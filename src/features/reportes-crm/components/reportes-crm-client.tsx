@@ -44,7 +44,6 @@ import { useAuthStore } from "@/shared/stores/auth-store";
 import { useActividadesReporte } from "../api/actividades-reporte";
 import { useObjetivosReporte } from "../api/objetivos-reporte";
 import type { ParamsReporteIcc } from "../api/reporte-icc";
-import { actividadesEnRango } from "../lib/actividades-vista";
 import { estadosReporteActividad, tiposReporteActividad } from "../lib/filtros-actividades";
 import type { AgenteCalendario } from "../lib/pdf-calendario-actividades";
 import {
@@ -138,8 +137,15 @@ export function ReportesCrmClient() {
     vista === "calendario" && asText(usuario?.cod_usuario)
       ? { cod_asesor: asText(usuario?.cod_usuario) }
       : null;
+  // Fechas y tipos se aplican al cambiar (como antes), ahora en el API.
+  const consultaActividades = vista === "visitas" ? consultaVisitas : consultaCalendario;
   const actividades = useActividadesReporte(
-    vista === "visitas" ? consultaVisitas : consultaCalendario,
+    consultaActividades && {
+      ...consultaActividades,
+      ...(inicio ? { fecha_inicio: inicio } : {}),
+      ...(fin ? { fecha_fin: fin } : {}),
+      ...(tiposActividad.length ? { cod_tipo: tiposActividad.join(",") } : {}),
+    },
   );
   const historial = useHistorialActividades(
     vista === "seguimiento" ? consultaSeguimientoClienteId : null,
@@ -195,13 +201,7 @@ export function ReportesCrmClient() {
     if (centroCostoActual?.cod_cc != null) setCcId(String(centroCostoActual.cod_cc));
   }, [centroCostoActual?.cod_cc]);
 
-  const filas = useMemo(() => {
-    const datos = actividades.data ?? [];
-    const enRango = actividadesEnRango(datos, inicio, fin);
-    return tiposActividad.length
-      ? enRango.filter((actividad) => tiposActividad.includes(String(actividad.cod_tipo ?? "")))
-      : enRango;
-  }, [actividades.data, fin, inicio, tiposActividad]);
+  const filas = useMemo(() => actividades.data ?? [], [actividades.data]);
   const agente = useMemo<AgenteCalendario>(() => {
     const empleado = (catalogoEmpleados.data ?? []).find(
       (item) => String(item.codUsuario) === asesor,

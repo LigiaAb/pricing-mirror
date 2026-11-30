@@ -1,0 +1,229 @@
+diff --git a/src/features/reportes-crm/api/actividades-reporte.ts b/src/features/reportes-crm/api/actividades-reporte.ts
+index 1215961..b330439 100644
+--- a/src/features/reportes-crm/api/actividades-reporte.ts
++++ b/src/features/reportes-crm/api/actividades-reporte.ts
+@@ -37,15 +37,22 @@ export interface FiltrosActividadesReporte {
+   cod_cc?: string | number;
+   cod_asesor?: string | number;
+   cod_estado?: string | number;
++  /** Rango de días de la fecha programada (YYYY-MM-DD), lo aplica el API. */
++  fecha_inicio?: string;
++  fecha_fin?: string;
++  /** Uno o varios tipos separados por coma ("7,8"). */
++  cod_tipo?: string;
+ }
+ const actividadesReporteOptions = (filtros: FiltrosActividadesReporte) =>
+   queryOptions({
+     queryKey: ["reportes-crm", "actividades", filtros],
+     queryFn: async () =>
+       parseEnvelope(
+-        await http.get<unknown>("/api/appweb/lista-actividades2", { params: { ...filtros } }),
++        await http.get<unknown>("/api/appweb/lista-actividades-filtrable", {
++          params: { ...filtros },
++        }),
+         actividadReporteSchema,
+-        "lista-actividades2",
++        "lista-actividades-filtrable",
+       ),
+     enabled: Boolean(filtros.cod_empresa || filtros.cod_cc || filtros.cod_asesor),
+   });
+diff --git a/src/features/reportes-crm/components/reportes-crm-client.tsx b/src/features/reportes-crm/components/reportes-crm-client.tsx
+index 1871b03..d05fbca 100644
+--- a/src/features/reportes-crm/components/reportes-crm-client.tsx
++++ b/src/features/reportes-crm/components/reportes-crm-client.tsx
+@@ -44,7 +44,6 @@ import { useAuthStore } from "@/shared/stores/auth-store";
+ import { useActividadesReporte } from "../api/actividades-reporte";
+ import { useObjetivosReporte } from "../api/objetivos-reporte";
+ import type { ParamsReporteIcc } from "../api/reporte-icc";
+-import { actividadesEnRango } from "../lib/actividades-vista";
+ import { estadosReporteActividad, tiposReporteActividad } from "../lib/filtros-actividades";
+ import type { AgenteCalendario } from "../lib/pdf-calendario-actividades";
+ import {
+@@ -138,8 +137,15 @@ export function ReportesCrmClient() {
+     vista === "calendario" && asText(usuario?.cod_usuario)
+       ? { cod_asesor: asText(usuario?.cod_usuario) }
+       : null;
++  // Fechas y tipos se aplican al cambiar (como antes), ahora en el API.
++  const consultaActividades = vista === "visitas" ? consultaVisitas : consultaCalendario;
+   const actividades = useActividadesReporte(
+-    vista === "visitas" ? consultaVisitas : consultaCalendario,
++    consultaActividades && {
++      ...consultaActividades,
++      ...(inicio ? { fecha_inicio: inicio } : {}),
++      ...(fin ? { fecha_fin: fin } : {}),
++      ...(tiposActividad.length ? { cod_tipo: tiposActividad.join(",") } : {}),
++    },
+   );
+   const historial = useHistorialActividades(
+     vista === "seguimiento" ? consultaSeguimientoClienteId : null,
+@@ -195,13 +201,7 @@ export function ReportesCrmClient() {
+     if (centroCostoActual?.cod_cc != null) setCcId(String(centroCostoActual.cod_cc));
+   }, [centroCostoActual?.cod_cc]);
+ 
+-  const filas = useMemo(() => {
+-    const datos = actividades.data ?? [];
+-    const enRango = actividadesEnRango(datos, inicio, fin);
+-    return tiposActividad.length
+-      ? enRango.filter((actividad) => tiposActividad.includes(String(actividad.cod_tipo ?? "")))
+-      : enRango;
+-  }, [actividades.data, fin, inicio, tiposActividad]);
++  const filas = useMemo(() => actividades.data ?? [], [actividades.data]);
+   const agente = useMemo<AgenteCalendario>(() => {
+     const empleado = (catalogoEmpleados.data ?? []).find(
+       (item) => String(item.codUsuario) === asesor,
+diff --git a/src/features/reportes-crm/lib/actividades-vista.ts b/src/features/reportes-crm/lib/actividades-vista.ts
+index fea433d..d5e692e 100644
+--- a/src/features/reportes-crm/lib/actividades-vista.ts
++++ b/src/features/reportes-crm/lib/actividades-vista.ts
+@@ -7,18 +7,6 @@ export function jsonSeguro<T>(valor: string | null | undefined): T[] {
+     return [];
+   }
+ }
+-export function actividadesEnRango(actividades: ActividadReporte[], inicio: string, fin: string) {
+-  // G-1: el API aún ignora las fechas; se filtra el conjunto ya acotado por empresa y CC.
+-  // Como el legacy: cada fecha filtra sola y se compara por día local (no UTC).
+-  if (!inicio && !fin) return actividades;
+-  const desde = inicio ? new Date(`${inicio}T00:00:00`).getTime() : Number.NEGATIVE_INFINITY;
+-  const hasta = fin ? new Date(`${fin}T23:59:59.999`).getTime() : Number.POSITIVE_INFINITY;
+-  if (Number.isNaN(desde) || Number.isNaN(hasta)) return [];
+-  return actividades.filter((actividad) => {
+-    const fecha = new Date(actividad.fecha_programada).getTime();
+-    return Number.isFinite(fecha) && fecha >= desde && fecha <= hasta;
+-  });
+-}
+ export interface ResultadoActividad {
+   COD_ACTIVIDAD?: string | number;
+   NOM_TIPO?: string;
+diff --git a/src/features/reportes/definiciones/crm/reporte-actividades.ts b/src/features/reportes/definiciones/crm/reporte-actividades.ts
+index ef00b50..ffda634 100644
+--- a/src/features/reportes/definiciones/crm/reporte-actividades.ts
++++ b/src/features/reportes/definiciones/crm/reporte-actividades.ts
+@@ -3,7 +3,6 @@ import {
+   type ActividadReporte,
+   actividadReporteSchema,
+ } from "@/features/reportes-crm/api/actividades-reporte";
+-import { actividadesEnRango } from "@/features/reportes-crm/lib/actividades-vista";
+ import {
+   type AgenteCalendario,
+   generarPdfCalendarioActividades,
+@@ -23,9 +22,9 @@ import {
+  * ACTIVIDADES (calendario de seguimientos del CRM)
+  *
+  * Igual al reporte "Actividades" de Reportes CRM: las actividades del usuario de la sesión
+- * (`lista-actividades2` con `cod_asesor`), fechas opcionales filtradas aquí por día local
+- * (el API no las aplica) y el PDF "Calendario de Seguimientos de actividades" de CRM. Sin
+- * empresa ni CC (como en CRM).
++ * (`lista-actividades-filtrable` con `cod_asesor`), fechas opcionales que filtra el API (día
++ * de la fecha programada, hora de Guatemala) y el PDF "Calendario de Seguimientos de
++ * actividades" de CRM. Sin empresa ni CC (como en CRM).
+  */
+ 
+ type Fila = ActividadReporte & { asesor: string };
+@@ -33,17 +32,20 @@ type Fila = ActividadReporte & { asesor: string };
+ async function consultar(params: ParamsReporte): Promise<Fila[]> {
+   const usuario = asText(useAuthStore.getState().user?.cod_usuario);
+   if (!usuario) return [];
++  const consulta = {
++    cod_asesor: usuario,
++    ...(params.fecha_inicio ? { fecha_inicio: params.fecha_inicio } : {}),
++    ...(params.fecha_fin ? { fecha_fin: params.fecha_fin } : {}),
++  };
+   const [actividades, empleados] = await Promise.all([
+     http
+-      .get<unknown>("/api/appweb/lista-actividades2", { params: { cod_asesor: usuario } })
+-      .then((r) => parseEnvelope(r, actividadReporteSchema, "lista-actividades2")),
++      .get<unknown>("/api/appweb/lista-actividades-filtrable", { params: consulta })
++      .then((r) => parseEnvelope(r, actividadReporteSchema, "lista-actividades-filtrable")),
+     empleadosUsuarios.fetchLista({}),
+   ]);
+   // Como la tabla de CRM: nombre del asesor por código de usuario.
+   const asesores = new Map(empleados.map((e) => [String(e.codUsuario), e.nombreCompleto]));
+-  return actividadesEnRango(actividades, params.fecha_inicio ?? "", params.fecha_fin ?? "").map(
+-    (a) => ({ ...a, asesor: asesores.get(String(a.cod_asesor ?? "")) ?? "" }),
+-  );
++  return actividades.map((a) => ({ ...a, asesor: asesores.get(String(a.cod_asesor ?? "")) ?? "" }));
+ }
+ 
+ /** Usuario de la sesión, que encabeza cada página del calendario (como en CRM). */
+diff --git a/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts b/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
+index fd8a896..8bfb026 100644
+--- a/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
++++ b/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
+@@ -19,9 +19,8 @@ import { filtroEstado, filtroTipo, filtroUsuario } from "../../lib/filtros";
+  * REPORTE DE VISITAS — HISTÓRICO (historial de actividades del CRM)
+  *
+  * Igual al "Reporte de visitas — histórico" de Reportes CRM (legacy
+- * `tabla_actividades_reporte_2`): `lista-actividades2` filtra por empresa, CC, asesor y
+- * estado; las fechas (por fecha programada, día local) y el tipo se filtran aquí, como en
+- * CRM, porque el API no los aplica.
++ * `tabla_actividades_reporte_2`): `lista-actividades-filtrable` filtra por empresa, CC,
++ * asesor, estado, tipo (uno o varios) y fechas (día de la fecha programada, hora de Guatemala).
+  */
+ 
+ const texto = z
+@@ -72,25 +71,23 @@ function primerResultado(json: string): Resultado | null {
+   }
+ }
+ 
+-/** Legacy: cada fecha filtra sola y se compara por día local con la fecha programada. */
+-function enRango(fecha: string, inicio: string | undefined, fin: string | undefined) {
+-  if (!inicio && !fin) return true;
+-  const valor = new Date(fecha).getTime();
+-  if (!Number.isFinite(valor)) return false;
+-  const desde = inicio ? new Date(`${inicio}T00:00:00`).getTime() : Number.NEGATIVE_INFINITY;
+-  const hasta = fin ? new Date(`${fin}T23:59:59.999`).getTime() : Number.POSITIVE_INFINITY;
+-  return valor >= desde && valor <= hasta;
+-}
+-
+ export async function consultar(params: ParamsReporte): Promise<Fila[]> {
+-  const { cod_empresa, cod_cc, cod_asesor, cod_estado } = params;
++  const { cod_empresa, cod_cc, cod_asesor, cod_estado, cod_tipo, fecha_inicio, fecha_fin } = params;
+   const consulta = Object.fromEntries(
+-    Object.entries({ cod_empresa, cod_cc, cod_asesor, cod_estado }).filter(([, v]) => v),
++    Object.entries({
++      cod_empresa,
++      cod_cc,
++      cod_asesor,
++      cod_estado,
++      cod_tipo,
++      fecha_inicio,
++      fecha_fin,
++    }).filter(([, v]) => v),
+   );
+   const [actividades, empleados] = await Promise.all([
+     http
+-      .get<unknown>("/api/appweb/lista-actividades2", { params: consulta })
+-      .then((r) => parseEnvelope(r, actividadSchema, "lista-actividades2")),
++      .get<unknown>("/api/appweb/lista-actividades-filtrable", { params: consulta })
++      .then((r) => parseEnvelope(r, actividadSchema, "lista-actividades-filtrable")),
+     empleadosUsuarios.fetchLista({}),
+   ]);
+   // Nombre del asesor: primer registro de cada usuario en el catálogo de empleados.
+@@ -99,20 +96,13 @@ export async function consultar(params: ParamsReporte): Promise<Fila[]> {
+     const clave = String(e.codUsuario);
+     if (!asesores.has(clave)) asesores.set(clave, e.nombreCompleto);
+   }
+-  return (
+-    actividades
+-      .filter((a) => enRango(a.fecha_programada, params.fecha_inicio, params.fecha_fin))
+-      // Tipo: selección múltiple, como en CRM ("7,8" = cualquiera de los dos).
+-      .filter(
+-        (a) => !params.cod_tipo || params.cod_tipo.split(",").includes(String(a.cod_tipo ?? "")),
+-      )
+-      .sort((a, b) => Number(a.cod_actividad) - Number(b.cod_actividad))
+-      .map((a) => ({
+-        ...a,
+-        asesor: asesores.get(String(a.cod_asesor ?? "")) ?? "",
+-        res: primerResultado(a.resultado),
+-      }))
+-  );
++  return actividades
++    .sort((a, b) => Number(a.cod_actividad) - Number(b.cod_actividad))
++    .map((a) => ({
++      ...a,
++      asesor: asesores.get(String(a.cod_asesor ?? "")) ?? "",
++      res: primerResultado(a.resultado),
++    }));
+ }
+ 
+ // ── Excel del reporte: el mismo de Reportes CRM (`ReporteActividades`) ──

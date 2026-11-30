@@ -19,9 +19,8 @@ import { filtroEstado, filtroTipo, filtroUsuario } from "../../lib/filtros";
  * REPORTE DE VISITAS — HISTÓRICO (historial de actividades del CRM)
  *
  * Igual al "Reporte de visitas — histórico" de Reportes CRM (legacy
- * `tabla_actividades_reporte_2`): `lista-actividades2` filtra por empresa, CC, asesor y
- * estado; las fechas (por fecha programada, día local) y el tipo se filtran aquí, como en
- * CRM, porque el API no los aplica.
+ * `tabla_actividades_reporte_2`): `lista-actividades-filtrable` filtra por empresa, CC,
+ * asesor, estado, tipo (uno o varios) y fechas (día de la fecha programada, hora de Guatemala).
  */
 
 const texto = z
@@ -72,25 +71,23 @@ function primerResultado(json: string): Resultado | null {
   }
 }
 
-/** Legacy: cada fecha filtra sola y se compara por día local con la fecha programada. */
-function enRango(fecha: string, inicio: string | undefined, fin: string | undefined) {
-  if (!inicio && !fin) return true;
-  const valor = new Date(fecha).getTime();
-  if (!Number.isFinite(valor)) return false;
-  const desde = inicio ? new Date(`${inicio}T00:00:00`).getTime() : Number.NEGATIVE_INFINITY;
-  const hasta = fin ? new Date(`${fin}T23:59:59.999`).getTime() : Number.POSITIVE_INFINITY;
-  return valor >= desde && valor <= hasta;
-}
-
 export async function consultar(params: ParamsReporte): Promise<Fila[]> {
-  const { cod_empresa, cod_cc, cod_asesor, cod_estado } = params;
+  const { cod_empresa, cod_cc, cod_asesor, cod_estado, cod_tipo, fecha_inicio, fecha_fin } = params;
   const consulta = Object.fromEntries(
-    Object.entries({ cod_empresa, cod_cc, cod_asesor, cod_estado }).filter(([, v]) => v),
+    Object.entries({
+      cod_empresa,
+      cod_cc,
+      cod_asesor,
+      cod_estado,
+      cod_tipo,
+      fecha_inicio,
+      fecha_fin,
+    }).filter(([, v]) => v),
   );
   const [actividades, empleados] = await Promise.all([
     http
-      .get<unknown>("/api/appweb/lista-actividades2", { params: consulta })
-      .then((r) => parseEnvelope(r, actividadSchema, "lista-actividades2")),
+      .get<unknown>("/api/appweb/lista-actividades-filtrable", { params: consulta })
+      .then((r) => parseEnvelope(r, actividadSchema, "lista-actividades-filtrable")),
     empleadosUsuarios.fetchLista({}),
   ]);
   // Nombre del asesor: primer registro de cada usuario en el catálogo de empleados.
@@ -99,20 +96,13 @@ export async function consultar(params: ParamsReporte): Promise<Fila[]> {
     const clave = String(e.codUsuario);
     if (!asesores.has(clave)) asesores.set(clave, e.nombreCompleto);
   }
-  return (
-    actividades
-      .filter((a) => enRango(a.fecha_programada, params.fecha_inicio, params.fecha_fin))
-      // Tipo: selección múltiple, como en CRM ("7,8" = cualquiera de los dos).
-      .filter(
-        (a) => !params.cod_tipo || params.cod_tipo.split(",").includes(String(a.cod_tipo ?? "")),
-      )
-      .sort((a, b) => Number(a.cod_actividad) - Number(b.cod_actividad))
-      .map((a) => ({
-        ...a,
-        asesor: asesores.get(String(a.cod_asesor ?? "")) ?? "",
-        res: primerResultado(a.resultado),
-      }))
-  );
+  return actividades
+    .sort((a, b) => Number(a.cod_actividad) - Number(b.cod_actividad))
+    .map((a) => ({
+      ...a,
+      asesor: asesores.get(String(a.cod_asesor ?? "")) ?? "",
+      res: primerResultado(a.resultado),
+    }));
 }
 
 // ── Excel del reporte: el mismo de Reportes CRM (`ReporteActividades`) ──

@@ -3,7 +3,6 @@ import {
   type ActividadReporte,
   actividadReporteSchema,
 } from "@/features/reportes-crm/api/actividades-reporte";
-import { actividadesEnRango } from "@/features/reportes-crm/lib/actividades-vista";
 import {
   type AgenteCalendario,
   generarPdfCalendarioActividades,
@@ -23,9 +22,9 @@ import {
  * ACTIVIDADES (calendario de seguimientos del CRM)
  *
  * Igual al reporte "Actividades" de Reportes CRM: las actividades del usuario de la sesión
- * (`lista-actividades2` con `cod_asesor`), fechas opcionales filtradas aquí por día local
- * (el API no las aplica) y el PDF "Calendario de Seguimientos de actividades" de CRM. Sin
- * empresa ni CC (como en CRM).
+ * (`lista-actividades-filtrable` con `cod_asesor`), fechas opcionales que filtra el API (día
+ * de la fecha programada, hora de Guatemala) y el PDF "Calendario de Seguimientos de
+ * actividades" de CRM. Sin empresa ni CC (como en CRM).
  */
 
 type Fila = ActividadReporte & { asesor: string };
@@ -33,17 +32,20 @@ type Fila = ActividadReporte & { asesor: string };
 async function consultar(params: ParamsReporte): Promise<Fila[]> {
   const usuario = asText(useAuthStore.getState().user?.cod_usuario);
   if (!usuario) return [];
+  const consulta = {
+    cod_asesor: usuario,
+    ...(params.fecha_inicio ? { fecha_inicio: params.fecha_inicio } : {}),
+    ...(params.fecha_fin ? { fecha_fin: params.fecha_fin } : {}),
+  };
   const [actividades, empleados] = await Promise.all([
     http
-      .get<unknown>("/api/appweb/lista-actividades2", { params: { cod_asesor: usuario } })
-      .then((r) => parseEnvelope(r, actividadReporteSchema, "lista-actividades2")),
+      .get<unknown>("/api/appweb/lista-actividades-filtrable", { params: consulta })
+      .then((r) => parseEnvelope(r, actividadReporteSchema, "lista-actividades-filtrable")),
     empleadosUsuarios.fetchLista({}),
   ]);
   // Como la tabla de CRM: nombre del asesor por código de usuario.
   const asesores = new Map(empleados.map((e) => [String(e.codUsuario), e.nombreCompleto]));
-  return actividadesEnRango(actividades, params.fecha_inicio ?? "", params.fecha_fin ?? "").map(
-    (a) => ({ ...a, asesor: asesores.get(String(a.cod_asesor ?? "")) ?? "" }),
-  );
+  return actividades.map((a) => ({ ...a, asesor: asesores.get(String(a.cod_asesor ?? "")) ?? "" }));
 }
 
 /** Usuario de la sesión, que encabeza cada página del calendario (como en CRM). */
