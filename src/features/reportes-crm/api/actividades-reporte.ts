@@ -37,15 +37,22 @@ export interface FiltrosActividadesReporte {
   cod_cc?: string | number;
   cod_asesor?: string | number;
   cod_estado?: string | number;
+  /** Rango de días de la fecha programada (YYYY-MM-DD), lo aplica el API. */
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  /** Uno o varios tipos separados por coma ("7,8"). */
+  cod_tipo?: string;
 }
 const actividadesReporteOptions = (filtros: FiltrosActividadesReporte) =>
   queryOptions({
     queryKey: ["reportes-crm", "actividades", filtros],
     queryFn: async () =>
       parseEnvelope(
-        await http.get<unknown>("/api/appweb/lista-actividades2", { params: { ...filtros } }),
+        await http.get<unknown>("/api/appweb/lista-actividades-filtrable", {
+          params: { ...filtros },
+        }),
         actividadReporteSchema,
-        "lista-actividades2",
+        "lista-actividades-filtrable",
       ),
     enabled: Boolean(filtros.cod_empresa || filtros.cod_cc || filtros.cod_asesor),
   });
