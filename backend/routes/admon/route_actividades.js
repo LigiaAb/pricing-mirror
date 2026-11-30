@@ -1,4 +1,4 @@
-const { getdatos_actividades_finalizadas, getdatos_actividad_2, getdatos_actividad, getdatos_actividad_sin_asignar, getdatos_actividades_en_curso, getdatos_actividades_vencidas, insertar_actividad, lista_contactos_actividad, agregar_contactos_actividad, actualizar_actividad, cambiar_estado_actividad, getdatos_resultados, eliminar_actividad, insertar_resultado, cerrar_actividades_vencidas, gethistorial_cliente, generar_seguimientos, conteo_actividades, listaactividades_historico } = require("../../app/controllers/actividades/actividades");
+const { getdatos_actividades_finalizadas, getdatos_actividad_2, getdatos_actividad, getdatos_actividad_sin_asignar, getdatos_actividades_en_curso, getdatos_actividades_vencidas, insertar_actividad, lista_contactos_actividad, agregar_contactos_actividad, actualizar_actividad, cambiar_estado_actividad, getdatos_resultados, eliminar_actividad, insertar_resultado, cerrar_actividades_vencidas, gethistorial_cliente, generar_seguimientos, conteo_actividades, listaactividades_historico, getdatos_actividad_filtrable } = require("../../app/controllers/actividades/actividades");
 const { report_icc } = require("../../app/controllers/actividades/actividades_reportes");
 const { getdatos_configuracion_actividad, insertar_configuracion_actividad, actualizar_configuracion_actividad } = require("../../app/controllers/admon/catalogos/configuracion_actividad");
 const { cerrar_seguimiento, cerrar_seguimientos_auto } = require("../../app/controllers/cotizaciones/cotizacion_cabecera");
@@ -157,6 +157,12 @@ module.exports.AppCloudRoutesActividades = (app) => {
 
       app.get("/report-icc", (req, res) => {
         report_icc(req.query)
+        .then((i) => {res.apiResponse(i)})
+        .catch(e => res.apiResponse(undefined,e.message,404));
+      });
+
+      app.get("/lista-actividades-filtrable", (req, res) => {
+        getdatos_actividad_filtrable(req.query)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
       });

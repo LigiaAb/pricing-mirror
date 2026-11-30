@@ -762,6 +762,166 @@ module.exports.getdatos_resultados = async (campos) => {
     }
 }
 
+/** true si el filtro viene con valor (ignora '', null y undefined). */
+const tieneValor = (campos, campo) =>
+    (campo in campos) && campos[campo] !== '' && campos[campo] !== null && campos[campo] !== undefined
+
+/** Lista de valores: acepta arreglo (`x[]=1&x[]=2`) o texto separado por comas (`1,2`). */
+const listaDelFiltro = (valor) =>
+    (Array.isArray(valor) ? valor : String(valor).split(','))
+        .map((v) => String(v).trim())
+        .filter((v) => v !== '')
+
+/** where = un valor; whereIn = varios. */
+const filtrarPorLista = (consulta, columna, valor) => {
+    const lista = listaDelFiltro(valor)
+    if(lista.length === 1) consulta.where(columna, lista[0])
+    else if(lista.length > 1) consulta.whereIn(columna, lista)
+}
+
+module.exports.getdatos_actividad_filtrable = async (campos = {}) => {
+    const estructuraConsulta =  azureSqlClient({"AC": "ACTIVIDAD"})
+    .leftJoin({ CL: "ENTIDAD" }, function () {
+        this.on( 'CL.ENTIDAD_ID', '=', 'AC.ENTIDAD_ID');
+    })
+    .leftJoin({ ES: "ESTADO" }, function () {
+        this.on( 'ES.ESTADO_ID', '=', 'AC.ESTADO_ID');
+    })
+    .leftJoin({ TI: "TIPO" }, function () {
+        this.on( 'TI.TIPO_ID', '=', 'AC.TIPO_ID');
+    })
+    .leftJoin({ TO: "TIPO" }, function () {
+        this.on( 'TO.TIPO_ID', '=', 'AC.OBJETIVO_TIPO_ID');
+    })
+
+    // Usuario (asesor, creador o cod_usuario + tipo_usuario)
+    filtrarPorUsuario(estructuraConsulta, campos)
+
+    // Fechas: un día (fecha_programada) o rango (fecha_inicio / fecha_fin)
+    filtrarPorFechaProgramada(estructuraConsulta, 'fecha_programada', 'fecha_programada', campos)
+    filtrarPorFechaProgramada(estructuraConsulta, 'fecha_inicio', 'fecha_fin', campos)
+
+    // Actividad(es)
+    if(tieneValor(campos, 'cod_actividad')){
+        filtrarPorLista(estructuraConsulta, 'AC.ACTIVIDAD_ID', campos.cod_actividad)
+    }
+    if(tieneValor(campos, 'lista_cod_actividades')){
+        filtrarPorLista(estructuraConsulta, 'AC.ACTIVIDAD_ID', campos.lista_cod_actividades)
+    }
+
+    // Catálogos (uno o varios)
+    if(tieneValor(campos, 'cod_estado')){
+        filtrarPorLista(estructuraConsulta, 'AC.ESTADO_ID', campos.cod_estado)
+    }
+    if(tieneValor(campos, 'cod_tipo')){
+        filtrarPorLista(estructuraConsulta, 'AC.TIPO_ID', campos.cod_tipo)
+    }
+    if(tieneValor(campos, 'excluir_tipo')){
+        estructuraConsulta.whereNotIn('AC.TIPO_ID', listaDelFiltro(campos.excluir_tipo))
+    }
+    if(tieneValor(campos, 'cod_empresa')){
+        estructuraConsulta.where('AC.EMPRESA_ID', campos.cod_empresa)
+    }
+    if(tieneValor(campos, 'cod_cc')){
+        estructuraConsulta.where('AC.CENCOS_ID', campos.cod_cc)
+    }
+    if(tieneValor(campos, 'cod_cliente')){
+        estructuraConsulta.where('AC.ENTIDAD_ID', campos.cod_cliente)
+    }
+    if(tieneValor(campos, 'cod_campana')){
+        estructuraConsulta.where('AC.CAMPANA_ID', campos.cod_campana)
+    }
+    if(tieneValor(campos, 'cod_objetivo')){
+        estructuraConsulta.where('AC.OBJETIVO_TIPO_ID', campos.cod_objetivo)
+    }
+
+    // Texto
+    if(tieneValor(campos, 'cod_documento')){
+        estructuraConsulta.whereLike('AC.ACTIVIDAD_COD_DOCUMENTO', `%${campos.cod_documento}%`)
+    }
+    if(tieneValor(campos, 'busqueda')){
+        const texto = `%${String(campos.busqueda).trim()}%`
+        estructuraConsulta.where(function () {
+            this.whereLike('AC.ACTIVIDAD_ASUNTO', texto)
+                .orWhereLike('AC.ACTIVIDAD_DESCRIPCION', texto)
+                .orWhereLike('CL.ENTIDAD_NOMBRE', texto)
+        })
+    }
+
+    const data = await estructuraConsulta.select(
+        "AC.ACTIVIDAD_ID AS COD_ACTIVIDAD",
+        "AC.ACTIVIDAD_FECHA AS FECHA_CREADA",
+        "AC.ACTIVIDAD_ASUNTO AS ASUNTO",
+        "AC.ACTIVIDAD_DESCRIPCION AS DESCRIPCION",
+        "AC.TIPO_ID AS COD_TIPO",
+        "TI.TIPO_DESCRIPCION AS NOM_TIPO",
+        "AC.ACTIVIDAD_FECHA_PROGRAMACION AS FECHA_PROGRAMADA",
+
+        "AC.EMPRESA_ID AS COD_EMP",
+        "AC.CENCOS_ID AS COD_CC",
+        "AC.ESTADO_ID AS COD_ESTADO",
+        "ES.ESTADO_DESCRIPCION AS ESTADO_DESC",
+        "AC.USUARIO_ID AS COD_ASESOR",
+
+        "AC.ENTIDAD_ID AS COD_CLIENTE",
+        "CL.ENTIDAD_NOMBRE AS NOMBRE_CLIENTE",
+
+        "AC.CAMPANA_ID AS COD_CAMPANA",
+        "AC.ACTIVIDAD_COD_DOCUMENTO AS COD_DOCUMENTO",
+        "AC.OBJETIVO_TIPO_ID AS COD_OBJETIVO_ACTIVIDAD",
+        "TO.TIPO_DESCRIPCION AS OBJETIVO_ACTIVIDAD_DESC",
+        "AC.USUARIO_CREADOR_ID AS COD_CREADOR",
+
+        azureSqlClient.raw(`
+            (
+                SELECT TOP 1 EC.ENTIDADCONTACTO_ID, EC.ENTIDADCONTACTO_NOMBRE, EC.ENTIDADCONTACTO_EMAIL, EC.ENTIDADCONTACTO_TELEFONO FROM ACTIVIDAD_CONTACTO ACO 
+                LEFT JOIN ENTIDAD_CONTACTO AS EC ON EC.ENTIDADCONTACTO_ID = ACO.ENTIDADCONTACTO_ID
+                WHERE ACO.ACTIVIDAD_ID = AC.ACTIVIDAD_ID AND ACO.ESTADO_ID = 1
+                FOR JSON PATH
+            ) AS CONTACTO`
+        ),
+        azureSqlClient.raw(`
+            (
+                SELECT * FROM (
+                    SELECT 
+                        AC2.ACTIVIDAD_ID AS COD_ACTIVIDAD, 
+                        AC2.ACTIVIDAD_DESCRIPCION AS DESCRIPCION, 
+                        AC2.ACTIVIDAD_FECHA_PROGRAMACION AS FECHA_PROGRAMADA,
+                        AC2.TIPO_ID AS COD_TIPO, 
+                        T2.TIPO_DESCRIPCION AS NOM_TIPO, 
+                        CONF.ABREVIATURA AS ABREVIATURA,
+                        NULL AS REFERENCIA
+                    FROM ACTIVIDAD AC2 
+                        LEFT JOIN ACTIVIDAD_RESULTADO AR ON AC2.ACTIVIDAD_ID = AR.ACTIVIDAD_RESULTADO_ACTIVIDAD
+                        LEFT JOIN TIPO T2 ON AC2.TIPO_ID = T2.TIPO_ID
+                        LEFT JOIN CONFIGURACION_ACTIVIDAD CONF ON AC2.TIPO_ID = CONF.TIPO_ACTIVIDAD_ID AND CONF.ESTADO_ID = 1
+                        WHERE AR.ACTIVIDAD_ID = AC.ACTIVIDAD_ID
+                        GROUP BY AC2.ACTIVIDAD_ID, AC2.ACTIVIDAD_DESCRIPCION, AC2.ACTIVIDAD_FECHA_PROGRAMACION, AC2.TIPO_ID, T2.TIPO_DESCRIPCION, CONF.ABREVIATURA
+                    UNION ALL
+                    SELECT 
+                        AR2.ACTIVIDAD_RESULTADO_ACTIVIDAD AS COD_ACTIVIDAD, 
+                        AR2.ACTIVIDAD_RESULTADO_DESCRIPCION AS DESCRIPCION, 
+                        AR2.ACTIVIDAD_RESULTADO_FECHA AS FECHA_PROGRAMADA,
+                        AR2.TIPO_ID AS COD_TIPO, 
+                        T3.TIPO_DESCRIPCION AS NOM_TIPO, 
+                        CONF2.ABREVIATURA AS ABREVIATURA,
+                        AR2.ACTIVIDAD_RESULTADO_REFERENCIA AS REFERENCIA
+                    FROM ACTIVIDAD_RESULTADO AR2
+                        LEFT JOIN TIPO T3 ON AR2.TIPO_ID = T3.TIPO_ID
+                        LEFT JOIN CONFIGURACION_ACTIVIDAD CONF2 ON AR2.TIPO_ID = CONF2.TIPO_ACTIVIDAD_ID AND CONF2.ESTADO_ID = 1
+                        WHERE AR2.ACTIVIDAD_ID = AC.ACTIVIDAD_ID  AND AR2.ACTIVIDAD_RESULTADO_ACTIVIDAD IS NULL
+                        GROUP BY AR2.ACTIVIDAD_RESULTADO_ACTIVIDAD, AR2.ACTIVIDAD_RESULTADO_REFERENCIA, AR2.ACTIVIDAD_RESULTADO_DESCRIPCION, 
+                            AR2.ACTIVIDAD_RESULTADO_FECHA, AR2.TIPO_ID, T3.TIPO_DESCRIPCION, CONF2.ABREVIATURA
+                ) AS CombinedData
+                FOR JSON PATH
+            ) AS RESULTADO`
+        )
+    )
+    .orderBy('AC.ACTIVIDAD_FECHA_PROGRAMACION', 'desc')
+
+    return data;
+}
+
 module.exports.getdatos_actividad_2 = async (campos) => {
     const estructuraConsulta =  azureSqlClient({"AC": "ACTIVIDAD"})  
     .leftJoin({ CL: "ENTIDAD" }, function () {

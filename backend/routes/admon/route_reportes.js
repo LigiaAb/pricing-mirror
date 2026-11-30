@@ -1,3 +1,4 @@
+const { default: axios } = require("axios");
 const { lista_reportes_disponibles, lista_modulos_reportes } = require("../../app/controllers/reportes/reportes");
 const { reporte_embarques_por_cliente_expo, reporte_embarques_por_cliente_expo_oracle, reporte_embarques_por_cliente_impo_oracle, reporte_embarques_por_cliente_impo, reporte_embarques_por_cliente_tropicargo_oracle, reporte_contenedores, reporte_embarques_por_cliente_azure } = require("../../app/controllers/reportes/reportes_embarques_expo");
 const { reporte_emb_fcl_transito_gt, reporte_emb_no_asignados_hk, reporte_emb_detalle_embarque } = require("../../app/controllers/reportes/reportes_embarques_transito");
@@ -81,4 +82,34 @@ module.exports.AppCloudRoutesModuloReportes = (app) => {
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });
+
+    app.get('/ticketss-activos', async (req, res) => {
+        //url del servicio; se concatena la api a consultar
+        const url_servicio = `${process.env.URL_NODE_CLIENTE}/api/pg/ticket-reporte`;
+
+        //confir basica de la peticion
+        const config = {
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        };
+        try{
+            console_log('Conssultando')
+            await axios.get(url_servicio, { }, config)
+                .then(async response => {
+                    console_log("Respuesta de peticion api:", url_servicio);
+                    console_log(JSON.stringify(response.data));
+                    res.apiResponse(response.data.data);
+                })
+                .catch(async error => {
+                    console_error('Error al realizar la petición de la api :', url_servicio, error);
+                    throw error
+                    // res.apiResponse( { 'success': false, "cod_mensaje": 1060, 'mensaje': `Error al consumir servicio api. ${url_servicio}` });
+                });
+        }
+        catch (e) {
+            console_error('Error al realizar la petición de la api :', url_servicio, error);
+            res.apiResponse( { 'success': false, "cod_mensaje": 1060, 'mensaje': `Error al consumir servicio api. ${url_servicio}` });
+        }
+    })
 }
