@@ -12,14 +12,14 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
 
 ## Archivos
 
-| Qué                                                                                                     | Dónde                                                          |
-| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Tipos de la definición: actor, área, grupo de campos y campo                                            | `shared/lib/instrucciones/tipos.ts`                            |
-| Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`           | `shared/lib/instrucciones/areas.ts`                            |
-| Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada) | `shared/lib/instrucciones/datos-maqueta.ts`                    |
-| Vista base de las dos: encabezado, stepper y card del área activa (`VistaInstrucciones`)                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
-| Encabezado (estado de la carta, datos, botones de acción) y ayuda del paso (`AyudaPaso`)                | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
-| Stepper: fila de pasos en pantallas anchas; «Paso N de M» con flechas en el celular                     | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
+| Qué                                                                                                                | Dónde                                                          |
+| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| Tipos de la definición: actor, área, grupo de campos y campo                                                       | `shared/lib/instrucciones/tipos.ts`                            |
+| Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`                      | `shared/lib/instrucciones/areas.ts`                            |
+| Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada)            | `shared/lib/instrucciones/datos-maqueta.ts`                    |
+| Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                  | `shared/components/instrucciones/vista-instrucciones.tsx`      |
+| Encabezado: estado de la carta (solo operador), datos y botones de acción                                          | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+| Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`) | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
 
 Cada vista solo pasa su actor y sus botones a `VistaInstrucciones`. Se agregan en los siguientes pasos de #336: el
 formulario de un área y la tabla de Producto.
@@ -29,6 +29,7 @@ formulario de un área y la tabla de Producto.
 `AREAS_INSTRUCCIONES` tiene las áreas en el orden de los pasos (`STEPS_CTS` del módulo actual). Cada área lleva:
 
 - `titulo` y `ayuda` (texto del paso, de `INSTRUCCIONES_POR_PASO` del módulo actual);
+- `icono` y `detalle`: icono y texto corto de su tab (como `icono` y `detalle` de las tabs del tracking);
 - `soloOperador`: Gastos, Rutas y Seguimiento no los ve el cliente;
 - `aplica`: cuándo se muestra, si no es siempre (Documentos y Fechas);
 - `grupos`: grupos de campos (`titulo` opcional).

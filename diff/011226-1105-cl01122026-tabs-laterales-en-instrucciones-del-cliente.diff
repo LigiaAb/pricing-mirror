@@ -1,0 +1,520 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/encabezado-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/encabezado-instrucciones.tsx
+index 9e26a93..437dbf5 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/encabezado-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/encabezado-instrucciones.tsx
+@@ -1,6 +1,5 @@
+ "use client";
+ 
+-import { Info } from "lucide-react";
+ import type * as React from "react";
+ import { Badge } from "@/shared/components/ui/badge";
+ import { type CartaInstrucciones, ESTADOS_CARTA } from "../../lib/instrucciones/datos-maqueta";
+@@ -9,15 +8,18 @@ import { Dato } from "../utils";
+ /* ==========================================================================
+  * ENCABEZADO DE LA CARTA DE INSTRUCCIONES (MAQUETA)
+  *
+- * Título, estado de la carta, datos del embarque y botones de acción (cada
+- * vista pasa los suyos, deshabilitados en la maqueta).
++ * Título, estado de la carta (solo el operador: al cliente no le sirve),
++ * datos del embarque y botones de acción (cada vista pasa los suyos,
++ * deshabilitados en la maqueta).
+  * ========================================================================== */
+ 
+ export function EncabezadoInstrucciones({
+   carta,
++  mostrarEstado,
+   acciones,
+ }: {
+   carta: CartaInstrucciones;
++  mostrarEstado: boolean;
+   acciones: React.ReactNode;
+ }) {
+   const estado = ESTADOS_CARTA[carta.estado];
+@@ -27,9 +29,11 @@ export function EncabezadoInstrucciones({
+         <div className="flex min-w-0 flex-col gap-1">
+           <div className="flex flex-wrap items-center gap-2">
+             <h2 className="text-xl font-semibold">Instrucciones del embarque</h2>
+-            <Badge variant={carta.estado === "completada" ? "success" : "warning"}>
+-              {estado.nombre}
+-            </Badge>
++            {mostrarEstado ? (
++              <Badge variant={carta.estado === "completada" ? "success" : "warning"}>
++                {estado.nombre}
++              </Badge>
++            ) : null}
+           </div>
+           <p className="text-sm text-muted-foreground">{carta.cliente}</p>
+         </div>
+@@ -45,13 +49,3 @@ export function EncabezadoInstrucciones({
+     </div>
+   );
+ }
+-
+-/** Texto de ayuda del paso activo. */
+-export function AyudaPaso({ texto }: { texto: string }) {
+-  return (
+-    <div className="flex items-start gap-2 rounded-lg border border-info/30 bg-info/10 px-3 py-2 text-sm">
+-      <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
+-      <span>{texto}</span>
+-    </div>
+-  );
+-}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
+index 14c2e2c..19df9ea 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
+@@ -2,18 +2,41 @@
+ 
+ import { ChevronLeft, ChevronRight } from "lucide-react";
+ import { Button } from "@/shared/components/ui/button";
+-import { cn } from "@/shared/lib/utils";
++import { TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
+ import type { AreaInstruccion } from "../../lib/instrucciones/tipos";
+ 
+ /* ==========================================================================
+- * STEPPER DE LAS ÁREAS (MAQUETA)
++ * NAVEGACIÓN ENTRE ÁREAS (MAQUETA)
+  *
+- * En pantallas anchas: todos los pasos en una fila (pasan a otra línea si no
+- * caben). En el celular: "Paso N de M" con el nombre del área y flechas
+- * para moverse, para que no se corte ni haya que hacer scroll de lado.
++ * Web (`md` en adelante): tabs laterales con icono, título y detalle, mismo
++ * diseño que las tabs del tracking (`TabsEmbarque` de v2/general). Van dentro
++ * del `Tabs` de `VistaInstrucciones`.
++ * Celular: "Paso N de M" con el área y flechas, para que no se corte ni haya
++ * que hacer scroll de lado.
+  * ========================================================================== */
+ 
+-export function StepperInstrucciones({
++/** Tabs laterales (solo web). */
++export function TabsAreas({ areas }: { areas: readonly AreaInstruccion[] }) {
++  return (
++    <TabsList className="hidden h-auto w-60 shrink-0 flex-col justify-start md:flex">
++      {areas.map((area) => {
++        const Icono = area.icono;
++        return (
++          <TabsTrigger key={area.id} value={area.id} className="w-full gap-2">
++            <Icono className="size-5 shrink-0" aria-hidden="true" />
++            <div className="flex w-full flex-wrap">
++              <span className="text-left">{area.titulo}</span>
++              <span className="w-full text-left text-[9px]">{area.detalle}</span>
++            </div>
++          </TabsTrigger>
++        );
++      })}
++    </TabsList>
++  );
++}
++
++/** Paso compacto con flechas (solo celular). */
++export function StepperMovil({
+   areas,
+   activa,
+   onCambiar,
+@@ -23,66 +46,41 @@ export function StepperInstrucciones({
+   onCambiar: (indice: number) => void;
+ }) {
+   const area = areas[activa];
++  const Icono = area?.icono;
+   return (
+-    <nav aria-label="Pasos de la carta de instrucciones">
+-      {/* Celular */}
+-      <div className="flex items-center justify-between gap-2 rounded-lg border bg-card p-2 sm:hidden">
+-        <Button
+-          type="button"
+-          variant="outline"
+-          size="icon"
+-          aria-label="Paso anterior"
+-          disabled={activa === 0}
+-          onClick={() => onCambiar(activa - 1)}
+-        >
+-          <ChevronLeft />
+-        </Button>
+-        <div className="flex min-w-0 flex-col items-center text-center">
++    <nav
++      aria-label="Pasos de la carta de instrucciones"
++      className="flex items-center justify-between gap-2 rounded-lg bg-surface-2 p-2 md:hidden"
++    >
++      <Button
++        type="button"
++        variant="outline"
++        size="icon"
++        aria-label="Paso anterior"
++        disabled={activa === 0}
++        onClick={() => onCambiar(activa - 1)}
++      >
++        <ChevronLeft />
++      </Button>
++      <div className="flex min-w-0 items-center gap-2">
++        {Icono ? <Icono className="size-5 shrink-0 text-primary" aria-hidden="true" /> : null}
++        <div className="flex min-w-0 flex-col">
++          <span className="truncate text-sm font-semibold">{area?.titulo}</span>
+           <span className="text-xs text-muted-foreground">
+             Paso {activa + 1} de {areas.length}
+           </span>
+-          <span className="truncate text-sm font-semibold">{area?.titulo}</span>
+         </div>
+-        <Button
+-          type="button"
+-          variant="outline"
+-          size="icon"
+-          aria-label="Paso siguiente"
+-          disabled={activa >= areas.length - 1}
+-          onClick={() => onCambiar(activa + 1)}
+-        >
+-          <ChevronRight />
+-        </Button>
+       </div>
+-
+-      {/* Pantallas anchas */}
+-      <ol className="hidden flex-wrap gap-1 rounded-lg border bg-card p-2 sm:flex">
+-        {areas.map((item, indice) => (
+-          <li key={item.id} className="shrink-0">
+-            <button
+-              type="button"
+-              aria-current={indice === activa ? "step" : undefined}
+-              onClick={() => onCambiar(indice)}
+-              className={cn(
+-                "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors",
+-                indice === activa
+-                  ? "bg-primary text-primary-foreground"
+-                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+-              )}
+-            >
+-              <span
+-                className={cn(
+-                  "flex size-5 items-center justify-center rounded-full border text-xs",
+-                  indice === activa ? "border-primary-foreground" : "border-current",
+-                )}
+-              >
+-                {indice + 1}
+-              </span>
+-              {item.titulo}
+-            </button>
+-          </li>
+-        ))}
+-      </ol>
++      <Button
++        type="button"
++        variant="outline"
++        size="icon"
++        aria-label="Paso siguiente"
++        disabled={activa >= areas.length - 1}
++        onClick={() => onCambiar(activa + 1)}
++      >
++        <ChevronRight />
++      </Button>
+     </nav>
+   );
+ }
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 46526ae..4923a6b 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -4,19 +4,22 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
+ import type * as React from "react";
+ import { useState } from "react";
+ import { Button } from "@/shared/components/ui/button";
++import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
+ import { areasDe } from "../../lib/instrucciones/areas";
+ import { CARTA_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
+ import type { ActorInstrucciones } from "../../lib/instrucciones/tipos";
+-import { Pendiente, SeccionEmbarque } from "../utils";
+-import { AyudaPaso, EncabezadoInstrucciones } from "./encabezado-instrucciones";
+-import { StepperInstrucciones } from "./stepper-instrucciones";
++import { EncabezadoPaso, Pendiente } from "../utils";
++import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
++import { StepperMovil, TabsAreas } from "./stepper-instrucciones";
+ 
+ /* ==========================================================================
+  * VISTA DE LA CARTA DE INSTRUCCIONES (MAQUETA)
+  *
+  * La misma para el cliente y el operador: cada uno ve sus áreas
+- * (`areasDe(actor)`) y pasa sus botones de acción. Los campos de cada área se
+- * agregan en el paso 5 de #336.
++ * (`areasDe(actor)`) y pasa sus botones de acción. Mismo diseño que las tabs
++ * del tracking (`TabsEmbarque`): tabs laterales en web y el área activa con
++ * `EncabezadoPaso`. El estado de la carta solo lo ve el operador. Los campos de
++ * cada área se agregan en el paso 5 de #336.
+  * ========================================================================== */
+ 
+ export function VistaInstrucciones({
+@@ -28,43 +31,64 @@ export function VistaInstrucciones({
+ }) {
+   const areas = areasDe(actor);
+   const [activa, setActiva] = useState(0);
+-  const area = areas[activa];
+ 
+   return (
+     <div className="flex w-full flex-col gap-4">
+-      <EncabezadoInstrucciones carta={CARTA_MAQUETA} acciones={acciones} />
+-      <StepperInstrucciones areas={areas} activa={activa} onCambiar={setActiva} />
+-      {area ? (
+-        <SeccionEmbarque titulo={area.titulo}>
+-          <div className="flex flex-col gap-3 p-4">
+-            <AyudaPaso texto={area.ayuda} />
+-            {area.aplica ? (
+-              <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
+-            ) : null}
+-            <Pendiente texto="Los campos de esta área se agregan en el paso 5." />
+-            <div className="flex justify-between gap-2">
+-              <Button
+-                type="button"
+-                variant="outline"
+-                disabled={activa === 0}
+-                onClick={() => setActiva(activa - 1)}
+-              >
+-                <ChevronLeft />
+-                Anterior
+-              </Button>
+-              <Button
+-                type="button"
+-                variant="outline"
+-                disabled={activa >= areas.length - 1}
+-                onClick={() => setActiva(activa + 1)}
+-              >
+-                Siguiente
+-                <ChevronRight />
+-              </Button>
+-            </div>
+-          </div>
+-        </SeccionEmbarque>
+-      ) : null}
++      <EncabezadoInstrucciones
++        carta={CARTA_MAQUETA}
++        mostrarEstado={actor === "operador"}
++        acciones={acciones}
++      />
++      <section className="rounded-lg border bg-card p-2 shadow-sm">
++        <Tabs
++          className="flex flex-col gap-2 md:flex-row"
++          value={areas[activa]?.id ?? ""}
++          onValueChange={(id) =>
++            setActiva(
++              Math.max(
++                0,
++                areas.findIndex((a) => a.id === id),
++              ),
++            )
++          }
++        >
++          <StepperMovil areas={areas} activa={activa} onCambiar={setActiva} />
++          <TabsAreas areas={areas} />
++          {areas.map((area) => (
++            <TabsContent
++              key={area.id}
++              value={area.id}
++              className="mt-0 flex min-w-0 grow flex-col gap-3 p-2 md:p-4"
++            >
++              <EncabezadoPaso titulo={area.titulo} descripcion={area.ayuda} />
++              {area.aplica ? (
++                <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
++              ) : null}
++              <Pendiente texto="Los campos de esta área se agregan en el paso 5." />
++              <div className="flex justify-between gap-2">
++                <Button
++                  type="button"
++                  variant="outline"
++                  disabled={activa === 0}
++                  onClick={() => setActiva(activa - 1)}
++                >
++                  <ChevronLeft />
++                  Anterior
++                </Button>
++                <Button
++                  type="button"
++                  variant="outline"
++                  disabled={activa >= areas.length - 1}
++                  onClick={() => setActiva(activa + 1)}
++                >
++                  Siguiente
++                  <ChevronRight />
++                </Button>
++              </div>
++            </TabsContent>
++          ))}
++        </Tabs>
++      </section>
+     </div>
+   );
+ }
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 1aa8cbd..caad79c 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -12,14 +12,14 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ 
+ ## Archivos
+ 
+-| Qué                                                                                                     | Dónde                                                          |
+-| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+-| Tipos de la definición: actor, área, grupo de campos y campo                                            | `shared/lib/instrucciones/tipos.ts`                            |
+-| Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`           | `shared/lib/instrucciones/areas.ts`                            |
+-| Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada) | `shared/lib/instrucciones/datos-maqueta.ts`                    |
+-| Vista base de las dos: encabezado, stepper y card del área activa (`VistaInstrucciones`)                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
+-| Encabezado (estado de la carta, datos, botones de acción) y ayuda del paso (`AyudaPaso`)                | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+-| Stepper: fila de pasos en pantallas anchas; «Paso N de M» con flechas en el celular                     | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
++| Qué                                                                                                                | Dónde                                                          |
++| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
++| Tipos de la definición: actor, área, grupo de campos y campo                                                       | `shared/lib/instrucciones/tipos.ts`                            |
++| Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`                      | `shared/lib/instrucciones/areas.ts`                            |
++| Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada)            | `shared/lib/instrucciones/datos-maqueta.ts`                    |
++| Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                  | `shared/components/instrucciones/vista-instrucciones.tsx`      |
++| Encabezado: estado de la carta (solo operador), datos y botones de acción                                          | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
++| Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`) | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
+ 
+ Cada vista solo pasa su actor y sus botones a `VistaInstrucciones`. Se agregan en los siguientes pasos de #336: el
+ formulario de un área y la tabla de Producto.
+@@ -29,6 +29,7 @@ formulario de un área y la tabla de Producto.
+ `AREAS_INSTRUCCIONES` tiene las áreas en el orden de los pasos (`STEPS_CTS` del módulo actual). Cada área lleva:
+ 
+ - `titulo` y `ayuda` (texto del paso, de `INSTRUCCIONES_POR_PASO` del módulo actual);
++- `icono` y `detalle`: icono y texto corto de su tab (como `icono` y `detalle` de las tabs del tracking);
+ - `soloOperador`: Gastos, Rutas y Seguimiento no los ve el cliente;
+ - `aplica`: cuándo se muestra, si no es siempre (Documentos y Fechas);
+ - `grupos`: grupos de campos (`titulo` opcional).
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index 46a67f3..cdb55c7 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -10,6 +10,19 @@
+  * issue #336, cada uno validado con la usuaria.
+  * ========================================================================== */
+ 
++import {
++  Activity,
++  Bell,
++  Building2,
++  CalendarDays,
++  ClipboardList,
++  FileText,
++  MapPin,
++  Package,
++  Receipt,
++  Route,
++  Wallet,
++} from "lucide-react";
+ import type { ActorInstrucciones, AreaInstruccion, CampoInstruccion } from "./tipos";
+ 
+ /** Ayuda de las áreas que no tienen texto propio en el módulo actual. */
+@@ -19,6 +32,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+   {
+     id: "shipper",
+     titulo: "Shipper",
++    detalle: "Quién envía la carga",
++    icono: Building2,
+     ayuda:
+       "Selecciona el shipper a utilizar. No olvides guardar tus cambios al final del formulario.",
+     soloOperador: false,
+@@ -27,6 +42,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+   {
+     id: "consignatario",
+     titulo: "Consignatario",
++    detalle: "Quién recibe la carga",
++    icono: MapPin,
+     ayuda:
+       "Selecciona un consignatario de tu lista o crea uno nuevo. No olvides guardar tus cambios.",
+     soloOperador: false,
+@@ -35,6 +52,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+   {
+     id: "notificacion",
+     titulo: "Notificación",
++    detalle: "Contacto para avisos",
++    icono: Bell,
+     ayuda: "Ingresa los datos de contacto. No olvides guardar tus cambios.",
+     soloOperador: false,
+     grupos: [],
+@@ -42,6 +61,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+   {
+     id: "producto",
+     titulo: "Producto",
++    detalle: "Cargas, pesos y medidas",
++    icono: Package,
+     ayuda: 'En la tabla, da clic en "Ver" y completa la información del producto.',
+     soloOperador: false,
+     grupos: [],
+@@ -49,6 +70,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+   {
+     id: "facturacion",
+     titulo: "Facturación",
++    detalle: "Datos para facturar",
++    icono: Receipt,
+     ayuda:
+       "Tus datos de facturación ya están ingresados. Verifica que la información sea correcta.",
+     soloOperador: false,
+@@ -57,6 +80,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+   {
+     id: "detalles",
+     titulo: "Detalles",
++    detalle: "Pago, carga e incoterm",
++    icono: ClipboardList,
+     ayuda: "Completa los detalles de pago, tipo de carga e incoterm de tu embarque.",
+     soloOperador: false,
+     grupos: [],
+@@ -64,6 +89,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+   {
+     id: "gastos",
+     titulo: "Gastos",
++    detalle: "Gastos del embarque",
++    icono: Wallet,
+     ayuda: AYUDA_GENERAL,
+     soloOperador: true,
+     grupos: [],
+@@ -71,6 +98,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+   {
+     id: "documentos",
+     titulo: "Documentos",
++    detalle: "Documentos requeridos",
++    icono: FileText,
+     ayuda: "Adjunta los documentos requeridos para continuar con el proceso.",
+     soloOperador: false,
+     aplica: "Solo si es carga peligrosa o lleva cobertura de seguro",
+@@ -79,6 +108,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+   {
+     id: "fechas",
+     titulo: "Fechas",
++    detalle: "Fecha de recolección",
++    icono: CalendarDays,
+     ayuda: "Indica la fecha y hora en que se realizará la recolección de tu carga.",
+     soloOperador: false,
+     aplica: "Solo si algún gasto es de recolección (rubro 12)",
+@@ -87,6 +118,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+   {
+     id: "rutas",
+     titulo: "Rutas",
++    detalle: "Tramos y vuelos",
++    icono: Route,
+     ayuda: AYUDA_GENERAL,
+     soloOperador: true,
+     grupos: [],
+@@ -94,6 +127,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+   {
+     id: "seguimiento",
+     titulo: "Seguimiento",
++    detalle: "Seguimiento del embarque",
++    icono: Activity,
+     ayuda: AYUDA_GENERAL,
+     soloOperador: true,
+     grupos: [],
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index 584c2a5..de6bf91 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -8,6 +8,7 @@
+  * (`v2/instrucciones/`). Cambiar quién edita un campo = cambiar 1 línea.
+  * ========================================================================== */
+ 
++import type { LucideIcon } from "lucide-react";
+ import type { CampoEmbarque } from "../campos-embarque";
+ 
+ /** Quién ve la carta: el cliente (link) o el operador (pantalla interna). */
+@@ -58,6 +59,9 @@ export type IdAreaInstruccion =
+ export type AreaInstruccion = {
+   id: IdAreaInstruccion;
+   titulo: string;
++  /** Texto corto debajo del título en la tab (como `detalle` de las tabs del tracking). */
++  detalle: string;
++  icono: LucideIcon;
+   /** Texto de ayuda del paso. */
+   ayuda: string;
+   /** Solo la ve el operador (Gastos, Rutas y Seguimiento). */

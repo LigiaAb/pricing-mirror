@@ -8,6 +8,7 @@
  * (`v2/instrucciones/`). Cambiar quién edita un campo = cambiar 1 línea.
  * ========================================================================== */
 
+import type { LucideIcon } from "lucide-react";
 import type { CampoEmbarque } from "../campos-embarque";
 
 /** Quién ve la carta: el cliente (link) o el operador (pantalla interna). */
@@ -58,6 +59,9 @@ export type IdAreaInstruccion =
 export type AreaInstruccion = {
   id: IdAreaInstruccion;
   titulo: string;
+  /** Texto corto debajo del título en la tab (como `detalle` de las tabs del tracking). */
+  detalle: string;
+  icono: LucideIcon;
   /** Texto de ayuda del paso. */
   ayuda: string;
   /** Solo la ve el operador (Gastos, Rutas y Seguimiento). */

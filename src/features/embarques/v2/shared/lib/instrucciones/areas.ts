@@ -10,6 +10,19 @@
  * issue #336, cada uno validado con la usuaria.
  * ========================================================================== */
 
+import {
+  Activity,
+  Bell,
+  Building2,
+  CalendarDays,
+  ClipboardList,
+  FileText,
+  MapPin,
+  Package,
+  Receipt,
+  Route,
+  Wallet,
+} from "lucide-react";
 import type { ActorInstrucciones, AreaInstruccion, CampoInstruccion } from "./tipos";
 
 /** Ayuda de las áreas que no tienen texto propio en el módulo actual. */
@@ -19,6 +32,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
     id: "shipper",
     titulo: "Shipper",
+    detalle: "Quién envía la carga",
+    icono: Building2,
     ayuda:
       "Selecciona el shipper a utilizar. No olvides guardar tus cambios al final del formulario.",
     soloOperador: false,
@@ -27,6 +42,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
     id: "consignatario",
     titulo: "Consignatario",
+    detalle: "Quién recibe la carga",
+    icono: MapPin,
     ayuda:
       "Selecciona un consignatario de tu lista o crea uno nuevo. No olvides guardar tus cambios.",
     soloOperador: false,
@@ -35,6 +52,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
     id: "notificacion",
     titulo: "Notificación",
+    detalle: "Contacto para avisos",
+    icono: Bell,
     ayuda: "Ingresa los datos de contacto. No olvides guardar tus cambios.",
     soloOperador: false,
     grupos: [],
@@ -42,6 +61,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
     id: "producto",
     titulo: "Producto",
+    detalle: "Cargas, pesos y medidas",
+    icono: Package,
     ayuda: 'En la tabla, da clic en "Ver" y completa la información del producto.',
     soloOperador: false,
     grupos: [],
@@ -49,6 +70,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
     id: "facturacion",
     titulo: "Facturación",
+    detalle: "Datos para facturar",
+    icono: Receipt,
     ayuda:
       "Tus datos de facturación ya están ingresados. Verifica que la información sea correcta.",
     soloOperador: false,
@@ -57,6 +80,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
     id: "detalles",
     titulo: "Detalles",
+    detalle: "Pago, carga e incoterm",
+    icono: ClipboardList,
     ayuda: "Completa los detalles de pago, tipo de carga e incoterm de tu embarque.",
     soloOperador: false,
     grupos: [],
@@ -64,6 +89,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
     id: "gastos",
     titulo: "Gastos",
+    detalle: "Gastos del embarque",
+    icono: Wallet,
     ayuda: AYUDA_GENERAL,
     soloOperador: true,
     grupos: [],
@@ -71,6 +98,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
     id: "documentos",
     titulo: "Documentos",
+    detalle: "Documentos requeridos",
+    icono: FileText,
     ayuda: "Adjunta los documentos requeridos para continuar con el proceso.",
     soloOperador: false,
     aplica: "Solo si es carga peligrosa o lleva cobertura de seguro",
@@ -79,6 +108,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
     id: "fechas",
     titulo: "Fechas",
+    detalle: "Fecha de recolección",
+    icono: CalendarDays,
     ayuda: "Indica la fecha y hora en que se realizará la recolección de tu carga.",
     soloOperador: false,
     aplica: "Solo si algún gasto es de recolección (rubro 12)",
@@ -87,6 +118,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
     id: "rutas",
     titulo: "Rutas",
+    detalle: "Tramos y vuelos",
+    icono: Route,
     ayuda: AYUDA_GENERAL,
     soloOperador: true,
     grupos: [],
@@ -94,6 +127,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
     id: "seguimiento",
     titulo: "Seguimiento",
+    detalle: "Seguimiento del embarque",
+    icono: Activity,
     ayuda: AYUDA_GENERAL,
     soloOperador: true,
     grupos: [],

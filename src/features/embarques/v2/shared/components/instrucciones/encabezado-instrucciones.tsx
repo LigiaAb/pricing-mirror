@@ -1,6 +1,5 @@
 "use client";
 
-import { Info } from "lucide-react";
 import type * as React from "react";
 import { Badge } from "@/shared/components/ui/badge";
 import { type CartaInstrucciones, ESTADOS_CARTA } from "../../lib/instrucciones/datos-maqueta";
@@ -9,15 +8,18 @@ import { Dato } from "../utils";
 /* ==========================================================================
  * ENCABEZADO DE LA CARTA DE INSTRUCCIONES (MAQUETA)
  *
- * Título, estado de la carta, datos del embarque y botones de acción (cada
- * vista pasa los suyos, deshabilitados en la maqueta).
+ * Título, estado de la carta (solo el operador: al cliente no le sirve),
+ * datos del embarque y botones de acción (cada vista pasa los suyos,
+ * deshabilitados en la maqueta).
  * ========================================================================== */
 
 export function EncabezadoInstrucciones({
   carta,
+  mostrarEstado,
   acciones,
 }: {
   carta: CartaInstrucciones;
+  mostrarEstado: boolean;
   acciones: React.ReactNode;
 }) {
   const estado = ESTADOS_CARTA[carta.estado];
@@ -27,9 +29,11 @@ export function EncabezadoInstrucciones({
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-semibold">Instrucciones del embarque</h2>
-            <Badge variant={carta.estado === "completada" ? "success" : "warning"}>
-              {estado.nombre}
-            </Badge>
+            {mostrarEstado ? (
+              <Badge variant={carta.estado === "completada" ? "success" : "warning"}>
+                {estado.nombre}
+              </Badge>
+            ) : null}
           </div>
           <p className="text-sm text-muted-foreground">{carta.cliente}</p>
         </div>
@@ -42,16 +46,6 @@ export function EncabezadoInstrucciones({
         <Dato label="Transporte" valor={carta.transporte} />
         <Dato label="Operación" valor={carta.operacion} />
       </div>
-    </div>
-  );
-}
-
-/** Texto de ayuda del paso activo. */
-export function AyudaPaso({ texto }: { texto: string }) {
-  return (
-    <div className="flex items-start gap-2 rounded-lg border border-info/30 bg-info/10 px-3 py-2 text-sm">
-      <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
-      <span>{texto}</span>
     </div>
   );
 }
