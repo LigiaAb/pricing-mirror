@@ -8,6 +8,8 @@ import { type CeldaExcel, exportarExcel } from "@/shared/lib/excel";
 import { asText } from "@/shared/lib/text";
 import { zIdSafe } from "@/shared/lib/zod-scalars";
 import { useAuthStore } from "@/shared/stores/auth-store";
+import { crearContenidoHistorico } from "../../contenido/crm/historico-agrupado";
+import type { ResultadoHistorico } from "../../lib/crm/historico-agrupado";
 import {
   type DescargaReporte,
   definirReporte,
@@ -50,7 +52,12 @@ interface Resultado {
   FECHA_PROGRAMADA?: string;
 }
 
-export type Fila = z.infer<typeof actividadSchema> & { asesor: string; res: Resultado | null };
+export type Fila = z.infer<typeof actividadSchema> & {
+  asesor: string;
+  res: Resultado | null;
+  /** Todos los resultados (agrupar por resultados, #360). */
+  resultados: ResultadoHistorico[];
+};
 
 /** Tipos de actividad que ofrecía el reporte en el legacy. */
 export const TIPOS_ACTIVIDAD = [
@@ -60,6 +67,17 @@ export const TIPOS_ACTIVIDAD = [
   "SEGUIMIENTO COTIZACION",
   "SEGUIMIENTO CTS",
 ] as const;
+
+/** Todos los resultados de la actividad (`resultado` viaja como JSON serializado). */
+function todosLosResultados(json: string): ResultadoHistorico[] {
+  if (!json) return [];
+  try {
+    const lista: unknown = JSON.parse(json);
+    return Array.isArray(lista) ? (lista as ResultadoHistorico[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 function primerResultado(json: string): Resultado | null {
   if (!json) return null;
@@ -75,6 +93,7 @@ export async function consultar(params: ParamsReporte): Promise<Fila[]> {
   const { cod_empresa, cod_cc, cod_asesor, cod_estado, cod_tipo, fecha_inicio, fecha_fin } = params;
   const consulta = Object.fromEntries(
     Object.entries({
+      lista_cod_actividades: params.lista_cod_actividades,
       cod_empresa,
       cod_cc,
       cod_asesor,
@@ -102,6 +121,7 @@ export async function consultar(params: ParamsReporte): Promise<Fila[]> {
       ...a,
       asesor: asesores.get(String(a.cod_asesor ?? "")) ?? "",
       res: primerResultado(a.resultado),
+      resultados: todosLosResultados(a.resultado),
     }));
 }
 
@@ -247,6 +267,11 @@ export const reporteVisitasHistorico = definirReporte<Fila>({
   // Como en Reportes CRM: solo Excel (sin PDF).
   descargas: { excel: (descarga) => excelActividades(true, descarga) },
   agrupacion: { filas: ["asesor"], columna: "tipo" },
+  // Tabla normal o agrupada por resultados (#360); las actividades relacionadas que no
+  // entraron por los filtros se piden por código.
+  Contenido: crearContenidoHistorico((codigos) =>
+    consultar({ lista_cod_actividades: codigos.join(",") }),
+  ),
   columnas: [
     { id: "codigo", label: "Código", valor: (f) => f.cod_actividad },
     { id: "tipo", label: "Tipo", valor: (f) => f.nom_tipo, agrupable: true },
