@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
 import { areasDe } from "../../lib/instrucciones/areas";
 import { CARTA_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
-import type { ActorInstrucciones } from "../../lib/instrucciones/tipos";
+import type { ActorInstrucciones, IdAreaInstruccion } from "../../lib/instrucciones/tipos";
 import { EncabezadoPaso } from "../utils";
 import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
 import { FormularioArea } from "./formulario-area";
@@ -25,9 +25,15 @@ import { StepperMovil, TabsAreas } from "./stepper-instrucciones";
 export function VistaInstrucciones({
   actor,
   acciones,
+  contenido = {},
 }: {
   actor: ActorInstrucciones;
   acciones: React.ReactNode;
+  /**
+   * Contenido propio de un área en lugar de sus campos (ej. tablas de Gastos y
+   * Rutas del operador). Lo pasa cada vista: `shared` no importa de ellas.
+   */
+  contenido?: Partial<Record<IdAreaInstruccion, React.ReactNode>>;
 }) {
   const areas = areasDe(actor);
   const [activa, setActiva] = useState(0);
@@ -64,7 +70,7 @@ export function VistaInstrucciones({
               {area.aplica ? (
                 <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
               ) : null}
-              <FormularioArea area={area} actor={actor} />
+              {contenido[area.id] ?? <FormularioArea area={area} actor={actor} />}
             </TabsContent>
           ))}
         </Tabs>

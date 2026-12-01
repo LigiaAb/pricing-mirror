@@ -15,7 +15,7 @@ import type { CampoEmbarque } from "../campos-embarque";
 export type ActorInstrucciones = "cliente" | "operador";
 
 /** De dónde sale el dato del campo. */
-export type OrigenCampoInstruccion = "cliente" | "cotizacion" | "maestro-entidades";
+export type OrigenCampoInstruccion = "cliente" | "operador" | "cotizacion" | "maestro-entidades";
 
 /**
  * Campo de un área. Reutiliza `CampoEmbarque` (clave, etiqueta, tipo y

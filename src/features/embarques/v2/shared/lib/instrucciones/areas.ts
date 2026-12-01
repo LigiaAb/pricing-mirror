@@ -3,7 +3,8 @@
  *
  * Orden y nombres de los pasos: `STEPS_CTS` (components/cts-detalle/
  * secciones-wizard-privado.tsx). Texto de ayuda: `INSTRUCCIONES_POR_PASO`
- * (components/public/instrucciones-paso.tsx). Cuándo aplica Documentos y
+ * (components/public/instrucciones-paso.tsx); Gastos, Rutas y Seguimiento no
+ * tienen texto en el módulo actual y llevan uno propio. Cuándo aplica Documentos y
  * Fechas: `usePasosWizard` (components/public/use-pasos-wizard.ts).
  *
  * Campos (`grupos`): los mismos de `campos-embarque.ts` (módulo actual). Quién
@@ -41,9 +42,6 @@ import type {
   CampoInstruccion,
   GrupoCamposInstruccion,
 } from "./tipos";
-
-/** Ayuda de las áreas que no tienen texto propio en el módulo actual. */
-const AYUDA_GENERAL = "Complete el formulario y guarde los cambios en cada sección.";
 
 type Quien = Pick<CampoInstruccion, "editaCliente" | "editaOperador" | "origen">;
 
@@ -116,6 +114,9 @@ function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposIns
 }
 
 const CLIENTE_EDITA: Quien = { editaCliente: true, editaOperador: false, origen: "cliente" };
+
+/** Áreas que solo ve el operador: lo llena él. */
+const SOLO_OPERADOR: Quien = { editaCliente: false, editaOperador: true, origen: "operador" };
 
 /** Pago y servicio: de la cotización (decisión de #335). */
 const DE_COTIZACION: Partial<CampoInstruccion> = {
@@ -233,7 +234,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     titulo: "Gastos",
     detalle: "Gastos del embarque",
     icono: Wallet,
-    ayuda: AYUDA_GENERAL,
+    ayuda: "Gastos de la coordinación (Due Agent y Due Carrier). Solo consulta.",
     soloOperador: true,
     grupos: [],
   },
@@ -269,7 +270,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     titulo: "Rutas",
     detalle: "Tramos y vuelos",
     icono: Route,
-    ayuda: AYUDA_GENERAL,
+    ayuda: "Agrega los tramos del embarque: aerolínea, aeropuertos de origen y destino y vuelo.",
     soloOperador: true,
     grupos: [],
   },
@@ -278,9 +279,30 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     titulo: "Seguimiento",
     detalle: "Seguimiento del embarque",
     icono: Activity,
-    ayuda: AYUDA_GENERAL,
+    ayuda: "Registra el seguimiento del embarque: descripción, contacto y fecha.",
     soloOperador: true,
-    grupos: [],
+    grupos: [
+      {
+        // `SeguimientoSection` del módulo actual (registra una actividad del embarque).
+        campos: [
+          {
+            key: "descripcion",
+            label: "Descripción",
+            tipo: "area",
+            ...SOLO_OPERADOR,
+            obligatorio: true,
+          },
+          {
+            key: "contacto",
+            label: "Contacto",
+            tipo: "catalogo",
+            ...SOLO_OPERADOR,
+            obligatorio: false,
+          },
+          { key: "fecha", label: "Fecha", tipo: "fecha", ...SOLO_OPERADOR, obligatorio: true },
+        ],
+      },
+    ],
   },
 ];
 
