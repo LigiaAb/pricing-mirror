@@ -8,8 +8,9 @@ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
 import { areasDe } from "../../lib/instrucciones/areas";
 import { CARTA_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
 import type { ActorInstrucciones } from "../../lib/instrucciones/tipos";
-import { EncabezadoPaso, Pendiente } from "../utils";
+import { EncabezadoPaso } from "../utils";
 import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
+import { FormularioArea } from "./formulario-area";
 import { StepperMovil, TabsAreas } from "./stepper-instrucciones";
 
 /* ==========================================================================
@@ -19,7 +20,7 @@ import { StepperMovil, TabsAreas } from "./stepper-instrucciones";
  * (`areasDe(actor)`) y pasa sus botones de acción. Mismo diseño que las tabs
  * del tracking (`TabsEmbarque`): tabs laterales en web y el área activa con
  * `EncabezadoPaso`. El estado de la carta solo lo ve el operador. Los campos de
- * cada área se agregan en el paso 5 de #336.
+ * cada área los dibuja `FormularioArea`.
  * ========================================================================== */
 
 export function VistaInstrucciones({
@@ -64,7 +65,7 @@ export function VistaInstrucciones({
               {area.aplica ? (
                 <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
               ) : null}
-              <Pendiente texto="Los campos de esta área se agregan en el paso 5." />
+              <FormularioArea area={area} actor={actor} />
               <div className="flex justify-between gap-2">
                 <Button
                   type="button"

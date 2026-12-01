@@ -1,0 +1,489 @@
+diff --git a/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+index 07f0e5e..a7db5c7 100644
+--- a/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+@@ -21,5 +21,5 @@ Referencia del módulo actual (solo lectura): `components/public/`.
+ | ----------------------------------------------------------------------------- | -------------------------------------------- |
+ | `VistaInstruccionesCliente`: `VistaInstrucciones` de `shared` con «Completar» | `components/vista-instrucciones-cliente.tsx` |
+ 
+-Import: `@/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente`. La card de cada
+-área con sus campos se agrega en los pasos 3 y 5 de #336.
++Import: `@/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente`. Los campos de cada
++área los dibuja `FormularioArea` (`v2/shared/components/instrucciones/formulario-area.tsx`).
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+new file mode 100644
+index 0000000..4586bd3
+--- /dev/null
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -0,0 +1,93 @@
++"use client";
++
++import { cn } from "@/shared/lib/utils";
++import { editaCampo } from "../../lib/instrucciones/areas";
++import { VALORES_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
++import type {
++  ActorInstrucciones,
++  AreaInstruccion,
++  CampoInstruccion,
++} from "../../lib/instrucciones/tipos";
++import type { CampoGestion, TipoCampo } from "../../lib/interacciones";
++import { CampoPorTipo } from "../campos";
++import { Pendiente, SoloConsulta } from "../utils";
++
++/* ==========================================================================
++ * FORMULARIO DE UN ÁREA DE LA CARTA (MAQUETA)
++ *
++ * Dibuja los grupos de campos del área con `CampoPorTipo` (los mismos campos
++ * que el resto de v2). Un campo que el actor no edita (`editaCampo`) sale
++ * deshabilitado con «Solo consulta». Sin guardado: cada campo guarda su valor
++ * solo en pantalla.
++ * ========================================================================== */
++
++/** Tipos que ocupan dos columnas (como en `CampoPorTipo`). */
++const ANCHO_DOBLE: readonly TipoCampo[] = ["area", "casillas", "fecha-hora", "archivo"];
++
++/** `CampoInstruccion` → `CampoGestion`, que es lo que recibe `CampoPorTipo`. */
++function aCampoGestion(campo: CampoInstruccion): CampoGestion {
++  return {
++    label: campo.label,
++    requerido: campo.obligatorio,
++    ...(campo.tipo == null ? {} : { tipo: campo.tipo }),
++    ...(campo.opciones == null ? {} : { opciones: campo.opciones }),
++    ...(campo.acepta == null ? {} : { acepta: campo.acepta }),
++  };
++}
++
++export function FormularioArea({
++  area,
++  actor,
++}: {
++  area: AreaInstruccion;
++  actor: ActorInstrucciones;
++}) {
++  if (area.grupos.length === 0) {
++    return <Pendiente texto="Los campos de esta área se agregan en el paso 5." />;
++  }
++  const valores = VALORES_MAQUETA[area.id] ?? {};
++
++  return (
++    <div className="flex flex-col gap-5">
++      {area.grupos.map((grupo) => (
++        // Solo el primer grupo puede ir sin título.
++        <fieldset key={grupo.titulo ?? "general"} className="flex flex-col gap-3">
++          {grupo.titulo ? (
++            <legend className="mb-1 text-sm font-semibold text-muted-foreground">
++              {grupo.titulo}
++            </legend>
++          ) : null}
++          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
++            {grupo.campos.map((campo) => {
++              const editable = editaCampo(campo, actor);
++              return (
++                <div
++                  key={campo.key}
++                  className={cn(
++                    "flex flex-col gap-1",
++                    ANCHO_DOBLE.includes(campo.tipo ?? "texto") && "sm:col-span-2",
++                  )}
++                >
++                  <CampoPorTipo
++                    id={`${area.id}-${campo.key}`}
++                    campo={aCampoGestion(campo)}
++                    soloLectura={!editable}
++                    valor={valores[campo.key]}
++                  />
++                  {editable && campo.aplica == null ? null : (
++                    <div className="flex flex-wrap items-center gap-2">
++                      {editable ? null : <SoloConsulta />}
++                      {campo.aplica ? (
++                        <span className="text-xs text-muted-foreground">{campo.aplica}</span>
++                      ) : null}
++                    </div>
++                  )}
++                </div>
++              );
++            })}
++          </div>
++        </fieldset>
++      ))}
++    </div>
++  );
++}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
+index 19df9ea..52ec3f2 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
+@@ -8,7 +8,7 @@ import type { AreaInstruccion } from "../../lib/instrucciones/tipos";
+ /* ==========================================================================
+  * NAVEGACIÓN ENTRE ÁREAS (MAQUETA)
+  *
+- * Web (`md` en adelante): tabs laterales con icono, título y detalle, mismo
++ * Web (`md` en adelante): tabs laterales con número de paso, icono, título y detalle, mismo
+  * diseño que las tabs del tracking (`TabsEmbarque` de v2/general). Van dentro
+  * del `Tabs` de `VistaInstrucciones`.
+  * Celular: "Paso N de M" con el área y flechas, para que no se corte ni haya
+@@ -19,10 +19,13 @@ import type { AreaInstruccion } from "../../lib/instrucciones/tipos";
+ export function TabsAreas({ areas }: { areas: readonly AreaInstruccion[] }) {
+   return (
+     <TabsList className="hidden h-auto w-60 shrink-0 flex-col justify-start md:flex">
+-      {areas.map((area) => {
++      {areas.map((area, indice) => {
+         const Icono = area.icono;
+         return (
+           <TabsTrigger key={area.id} value={area.id} className="w-full gap-2">
++            <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-current text-[10px] font-semibold">
++              {indice + 1}
++            </span>
+             <Icono className="size-5 shrink-0" aria-hidden="true" />
+             <div className="flex w-full flex-wrap">
+               <span className="text-left">{area.titulo}</span>
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 4923a6b..2e6471a 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -8,8 +8,9 @@ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
+ import { areasDe } from "../../lib/instrucciones/areas";
+ import { CARTA_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
+ import type { ActorInstrucciones } from "../../lib/instrucciones/tipos";
+-import { EncabezadoPaso, Pendiente } from "../utils";
++import { EncabezadoPaso } from "../utils";
+ import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
++import { FormularioArea } from "./formulario-area";
+ import { StepperMovil, TabsAreas } from "./stepper-instrucciones";
+ 
+ /* ==========================================================================
+@@ -19,7 +20,7 @@ import { StepperMovil, TabsAreas } from "./stepper-instrucciones";
+  * (`areasDe(actor)`) y pasa sus botones de acción. Mismo diseño que las tabs
+  * del tracking (`TabsEmbarque`): tabs laterales en web y el área activa con
+  * `EncabezadoPaso`. El estado de la carta solo lo ve el operador. Los campos de
+- * cada área se agregan en el paso 5 de #336.
++ * cada área los dibuja `FormularioArea`.
+  * ========================================================================== */
+ 
+ export function VistaInstrucciones({
+@@ -64,7 +65,7 @@ export function VistaInstrucciones({
+               {area.aplica ? (
+                 <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
+               ) : null}
+-              <Pendiente texto="Los campos de esta área se agregan en el paso 5." />
++              <FormularioArea area={area} actor={actor} />
+               <div className="flex justify-between gap-2">
+                 <Button
+                   type="button"
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index caad79c..699bf14 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -12,17 +12,21 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ 
+ ## Archivos
+ 
+-| Qué                                                                                                                | Dónde                                                          |
+-| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+-| Tipos de la definición: actor, área, grupo de campos y campo                                                       | `shared/lib/instrucciones/tipos.ts`                            |
+-| Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`                      | `shared/lib/instrucciones/areas.ts`                            |
+-| Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada)            | `shared/lib/instrucciones/datos-maqueta.ts`                    |
+-| Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                  | `shared/components/instrucciones/vista-instrucciones.tsx`      |
+-| Encabezado: estado de la carta (solo operador), datos y botones de acción                                          | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+-| Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`) | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
+-
+-Cada vista solo pasa su actor y sus botones a `VistaInstrucciones`. Se agregan en los siguientes pasos de #336: el
+-formulario de un área y la tabla de Producto.
++| Qué                                                                                                                              | Dónde                                                          |
++| -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
++| Tipos de la definición: actor, área, grupo de campos y campo                                                                     | `shared/lib/instrucciones/tipos.ts`                            |
++| Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`                                    | `shared/lib/instrucciones/areas.ts`                            |
++| Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada)                          | `shared/lib/instrucciones/datos-maqueta.ts`                    |
++| Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
++| Encabezado: estado de la carta (solo operador), datos y botones de acción                                                        | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
++| Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)               | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
++| Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`) | `shared/components/instrucciones/formulario-area.tsx`          |
++
++Cada vista solo pasa su actor y sus botones a `VistaInstrucciones`. Falta (paso 5 de #336): la tabla de Producto y
++Documentos.
++
++Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fechas salen de `campos-embarque.ts`
++(`camposDe` en `areas.ts`); quién los edita es el punto de partida de #336 y se valida área por área en el paso 5.
+ 
+ ## La definición
+ 
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index cdb55c7..8777ffd 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -6,8 +6,11 @@
+  * (components/public/instrucciones-paso.tsx). Cuándo aplica Documentos y
+  * Fechas: `usePasosWizard` (components/public/use-pasos-wizard.ts).
+  *
+- * Los campos de cada área (`grupos`) se agregan uno por uno en el paso 5 del
+- * issue #336, cada uno validado con la usuaria.
++ * Campos (`grupos`): los mismos de `campos-embarque.ts` (módulo actual). Quién
++ * los edita y de dónde salen es el punto de partida del issue #336 (lo que hace
++ * hoy el código actual, más las decisiones ya tomadas); cada área se valida con
++ * la usuaria en el paso 5. Producto (tabla y diálogo) y Documentos se agregan
++ * en ese paso.
+  * ========================================================================== */
+ 
+ import {
+@@ -23,11 +26,104 @@ import {
+   Route,
+   Wallet,
+ } from "lucide-react";
+-import type { ActorInstrucciones, AreaInstruccion, CampoInstruccion } from "./tipos";
++import {
++  CAMPOS_CONSIGNATARIO,
++  CAMPOS_DETALLES,
++  CAMPOS_FACTURACION,
++  CAMPOS_FECHAS,
++  CAMPOS_NOTIFICACION,
++  CAMPOS_SHIPPER,
++  type CampoEmbarque,
++} from "../campos-embarque";
++import type {
++  ActorInstrucciones,
++  AreaInstruccion,
++  CampoInstruccion,
++  GrupoCamposInstruccion,
++} from "./tipos";
+ 
+ /** Ayuda de las áreas que no tienen texto propio en el módulo actual. */
+ const AYUDA_GENERAL = "Complete el formulario y guarde los cambios en cada sección.";
+ 
++type Quien = Pick<CampoInstruccion, "editaCliente" | "editaOperador" | "origen">;
++
++/**
++ * Campos de `lista` con esas claves, en ese orden: quién los edita y de dónde
++ * salen (`quien`), con `ajustes` por clave. `obligatorio` = `requerido`.
++ */
++function camposDe(
++  lista: readonly CampoEmbarque[],
++  claves: readonly string[],
++  quien: Quien,
++  ajustes: Partial<Record<string, Partial<CampoInstruccion>>> = {},
++): CampoInstruccion[] {
++  return claves.flatMap((clave) => {
++    const base = lista.find((campo) => campo.key === clave);
++    if (base == null) return [];
++    const { requerido, soloLectura: _s, actividad: _a, mostrarSiempre: _m, ...resto } = base;
++    return [{ ...resto, ...quien, obligatorio: requerido ?? false, ...ajustes[clave] }];
++  });
++}
++
++/** El cliente elige o crea la entidad (maestro de entidades); el operador consulta. */
++const CLIENTE_EDITA_ENTIDAD: Quien = {
++  editaCliente: true,
++  editaOperador: false,
++  origen: "maestro-entidades",
++};
++
++/** Shipper y Consignatario: mismos campos (`camposEntidad` de `campos-embarque.ts`). */
++function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposInstruccion[] {
++  return [
++    {
++      campos: camposDe(
++        lista,
++        ["entidad_id", "entidad_nombre", "entidad_pais", "entidad_industria", "entidad_nit"],
++        CLIENTE_EDITA_ENTIDAD,
++      ),
++    },
++    {
++      titulo: "Dirección de recolección",
++      campos: camposDe(
++        lista,
++        [
++          "direccion_recoleccion",
++          "direccion_recoleccion_pais",
++          "direccion_recoleccion_depto",
++          "direccion_recoleccion_muni",
++          "direccion_recoleccion_ciudad",
++        ],
++        CLIENTE_EDITA_ENTIDAD,
++        // En el módulo actual no se edita (viene del maestro).
++        { direccion_recoleccion_pais: { editaCliente: false } },
++      ),
++    },
++    {
++      titulo: "Contacto",
++      campos: camposDe(
++        lista,
++        [
++          "entidadcontacto_id",
++          "_contacto_tipo_list",
++          "entidad_contacto_nombre",
++          "entidad_contacto_email",
++          "entidad_contacto_telefono",
++        ],
++        CLIENTE_EDITA_ENTIDAD,
++      ),
++    },
++  ];
++}
++
++const CLIENTE_EDITA: Quien = { editaCliente: true, editaOperador: false, origen: "cliente" };
++
++/** Pago y servicio: de la cotización (decisión de #335). */
++const DE_COTIZACION: Partial<CampoInstruccion> = {
++  editaCliente: false,
++  origen: "cotizacion",
++  aplica: "Si la cotización no lo trae, lo llena el cliente",
++};
++
+ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+   {
+     id: "shipper",
+@@ -37,7 +133,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     ayuda:
+       "Selecciona el shipper a utilizar. No olvides guardar tus cambios al final del formulario.",
+     soloOperador: false,
+-    grupos: [],
++    grupos: gruposEntidad(CAMPOS_SHIPPER),
+   },
+   {
+     id: "consignatario",
+@@ -47,7 +143,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     ayuda:
+       "Selecciona un consignatario de tu lista o crea uno nuevo. No olvides guardar tus cambios.",
+     soloOperador: false,
+-    grupos: [],
++    grupos: gruposEntidad(CAMPOS_CONSIGNATARIO),
+   },
+   {
+     id: "notificacion",
+@@ -56,7 +152,15 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     icono: Bell,
+     ayuda: "Ingresa los datos de contacto. No olvides guardar tus cambios.",
+     soloOperador: false,
+-    grupos: [],
++    grupos: [
++      {
++        campos: camposDe(
++          CAMPOS_NOTIFICACION,
++          ["nombre", "email", "telefono", "telefonoEmergencia"],
++          CLIENTE_EDITA,
++        ),
++      },
++    ],
+   },
+   {
+     id: "producto",
+@@ -75,7 +179,23 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     ayuda:
+       "Tus datos de facturación ya están ingresados. Verifica que la información sea correcta.",
+     soloOperador: false,
+-    grupos: [],
++    grupos: [
++      {
++        // Decisión de #336: el cliente ingresa sus datos para facturar (sin precios).
++        campos: camposDe(
++          CAMPOS_FACTURACION,
++          [
++            "cliente",
++            "numero",
++            "direccionFiscal",
++            "clienteContacto",
++            "clienteContactoEmail",
++            "clienteContactoTelefono",
++          ],
++          { ...CLIENTE_EDITA, origen: "maestro-entidades" },
++        ),
++      },
++    ],
+   },
+   {
+     id: "detalles",
+@@ -84,7 +204,29 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     icono: ClipboardList,
+     ayuda: "Completa los detalles de pago, tipo de carga e incoterm de tu embarque.",
+     soloOperador: false,
+-    grupos: [],
++    grupos: [
++      {
++        campos: camposDe(
++          CAMPOS_DETALLES,
++          [
++            "tipoPago",
++            "servicio",
++            "tipoCarga",
++            "incoterm",
++            "clasificacionCarga",
++            "peligrosidad",
++            "documentosCropa",
++            "instruccionesManejo",
++          ],
++          CLIENTE_EDITA,
++          {
++            tipoPago: DE_COTIZACION,
++            servicio: DE_COTIZACION,
++            documentosCropa: { aplica: "Solo si algún gasto es de documentos CROPA (rubro 127)" },
++          },
++        ),
++      },
++    ],
+   },
+   {
+     id: "gastos",
+@@ -113,7 +255,14 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     ayuda: "Indica la fecha y hora en que se realizará la recolección de tu carga.",
+     soloOperador: false,
+     aplica: "Solo si algún gasto es de recolección (rubro 12)",
+-    grupos: [],
++    grupos: [
++      {
++        campos: camposDe(CAMPOS_FECHAS, ["fecha_recoleccion"], {
++          ...CLIENTE_EDITA,
++          editaOperador: true,
++        }),
++      },
++    ],
+   },
+   {
+     id: "rutas",
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+index 7c5a6d3..af03850 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+@@ -6,6 +6,8 @@
+  * lib/constantes.ts del módulo actual.
+  * ========================================================================== */
+ 
++import type { IdAreaInstruccion } from "./tipos";
++
+ export type EstadoCarta = "incompleta" | "completada";
+ 
+ export const ESTADOS_CARTA: Record<EstadoCarta, { codigo: number; nombre: string }> = {
+@@ -28,3 +30,35 @@ export const CARTA_MAQUETA: CartaInstrucciones = {
+   operacion: "Exportación",
+   estado: "incompleta",
+ };
++
++/**
++ * Valores de ejemplo por área y clave del campo (texto, número y catálogo;
++ * `CampoPorTipo` solo recibe valor en esos tipos). Lo demás sale vacío.
++ */
++export const VALORES_MAQUETA: Partial<Record<IdAreaInstruccion, Record<string, string>>> = {
++  shipper: {
++    entidad_id: "Exportadora del Pacífico, S.A.",
++    entidad_nombre: "Exportadora del Pacífico, S.A.",
++    entidad_pais: "Guatemala",
++    entidad_industria: "Agroindustria",
++    entidad_nit: "1234567-8",
++    direccion_recoleccion_pais: "Guatemala",
++    direccion_recoleccion_depto: "Escuintla",
++    entidad_contacto_nombre: "María López",
++    entidad_contacto_email: "mlopez@ejemplo.com",
++    entidad_contacto_telefono: "+502 5555 0101",
++  },
++  consignatario: {
++    entidad_pais: "Estados Unidos",
++    direccion_recoleccion_pais: "Estados Unidos",
++  },
++  facturacion: {
++    cliente: "Exportadora del Pacífico, S.A.",
++    numero: "1234567-8",
++  },
++  detalles: {
++    tipoPago: "Prepaid",
++    servicio: "Puerta a aeropuerto",
++    tipoCarga: "General",
++  },
++};

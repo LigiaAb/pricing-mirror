@@ -8,7 +8,7 @@ import type { AreaInstruccion } from "../../lib/instrucciones/tipos";
 /* ==========================================================================
  * NAVEGACIÓN ENTRE ÁREAS (MAQUETA)
  *
- * Web (`md` en adelante): tabs laterales con icono, título y detalle, mismo
+ * Web (`md` en adelante): tabs laterales con número de paso, icono, título y detalle, mismo
  * diseño que las tabs del tracking (`TabsEmbarque` de v2/general). Van dentro
  * del `Tabs` de `VistaInstrucciones`.
  * Celular: "Paso N de M" con el área y flechas, para que no se corte ni haya
@@ -19,10 +19,13 @@ import type { AreaInstruccion } from "../../lib/instrucciones/tipos";
 export function TabsAreas({ areas }: { areas: readonly AreaInstruccion[] }) {
   return (
     <TabsList className="hidden h-auto w-60 shrink-0 flex-col justify-start md:flex">
-      {areas.map((area) => {
+      {areas.map((area, indice) => {
         const Icono = area.icono;
         return (
           <TabsTrigger key={area.id} value={area.id} className="w-full gap-2">
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-current text-[10px] font-semibold">
+              {indice + 1}
+            </span>
             <Icono className="size-5 shrink-0" aria-hidden="true" />
             <div className="flex w-full flex-wrap">
               <span className="text-left">{area.titulo}</span>

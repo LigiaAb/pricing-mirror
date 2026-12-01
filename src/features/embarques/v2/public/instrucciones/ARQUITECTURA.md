@@ -21,5 +21,5 @@ Referencia del módulo actual (solo lectura): `components/public/`.
 | ----------------------------------------------------------------------------- | -------------------------------------------- |
 | `VistaInstruccionesCliente`: `VistaInstrucciones` de `shared` con «Completar» | `components/vista-instrucciones-cliente.tsx` |
 
-Import: `@/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente`. La card de cada
-área con sus campos se agrega en los pasos 3 y 5 de #336.
+Import: `@/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente`. Los campos de cada
+área los dibuja `FormularioArea` (`v2/shared/components/instrucciones/formulario-area.tsx`).
