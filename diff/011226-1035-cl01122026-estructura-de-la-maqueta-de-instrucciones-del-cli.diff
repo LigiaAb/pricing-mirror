@@ -1,0 +1,325 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index a46607f..9f54696 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -8,13 +8,15 @@ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; I
+ `general/` es **solo la vista general** (tabla, resumen, tracking, tabs y Sheets). Los formularios de las
+ actividades van en la carpeta de su actor, y lo que usan todos en `shared/`:
+ 
+-| Carpeta        | Qué tiene                                                                                                                                                                                               |
+-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+-| `general/`     | Vista general: `VistaGeneral`, tabla, resumen, tracking general, tabs, Sheets, Información; operaciones (`lib/operaciones/`, `lib/registro-operaciones.ts`), `lib/pasos.ts` y `lib/datos-maqueta.ts`    |
+-| `operaciones/` | Formularios de OPS: `lib/gestion-actividades.ts` (`GESTION_OPERACIONES`) y formularios propios (`components/asignacion-guias.tsx`, `components/solicitud-reserva.tsx`)                                  |
+-| `bodegas/`     | Formularios de Bodega: `lib/gestion-actividades.ts` (`GESTION_BODEGAS`)                                                                                                                                 |
+-| `combex/`      | Formularios de CBX: `lib/gestion-actividades.ts` (`GESTION_COMBEX`)                                                                                                                                     |
+-| `shared/`      | Común: tipos, `DefinicionOperacion` (`lib/operacion.ts`) y su contexto, actividades del Excel, tipos de interacción, motor de gestión (`camposDe`, `accionDe`), tarjeta genérica y piezas (`utils.tsx`) |
++| Carpeta          | Qué tiene                                                                                                                                                                                               |
++| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
++| `general/`       | Vista general: `VistaGeneral`, tabla, resumen, tracking general, tabs, Sheets, Información; operaciones (`lib/operaciones/`, `lib/registro-operaciones.ts`), `lib/pasos.ts` y `lib/datos-maqueta.ts`    |
++| `operaciones/`   | Formularios de OPS: `lib/gestion-actividades.ts` (`GESTION_OPERACIONES`) y formularios propios (`components/asignacion-guias.tsx`, `components/solicitud-reserva.tsx`)                                  |
++| `bodegas/`       | Formularios de Bodega: `lib/gestion-actividades.ts` (`GESTION_BODEGAS`)                                                                                                                                 |
++| `combex/`        | Formularios de CBX: `lib/gestion-actividades.ts` (`GESTION_COMBEX`)                                                                                                                                     |
++| `instrucciones/` | Instrucciones del cliente, vista del operador (maqueta, #336). Ver su `ARQUITECTURA.md`                                                                                                                 |
++| `public/`        | Vistas que abre el cliente con el link: `public/instrucciones/` (maqueta, #336). Ver su `ARQUITECTURA.md`                                                                                               |
++| `shared/`        | Común: tipos, `DefinicionOperacion` (`lib/operacion.ts`) y su contexto, actividades del Excel, tipos de interacción, motor de gestión (`camposDe`, `accionDe`), tarjeta genérica y piezas (`utils.tsx`) |
+ 
+ Dependencias: `general` → actores → `shared`. `shared` no importa de `general` ni de los actores, y un actor
+ no importa de otro. La definición de cada operación (en `general/`) es la que junta las piezas de los actores.
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+new file mode 100644
+index 0000000..45bdc30
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -0,0 +1,19 @@
++# Embarques v2 · Instrucciones del cliente: vista del operador (maqueta)
++
++**Estado: solo maquetado** (issue #336). Es la vista interna de la carta de instrucciones. Sin API ni guardado:
++datos de ejemplo y botones de acción deshabilitados.
++
++- Muestra las áreas de `areasDe("operador")` (`v2/shared/lib/instrucciones/areas.ts`): las del cliente más
++  Gastos, Rutas y Seguimiento.
++- Un campo que el operador no edita sale deshabilitado con «Solo consulta» (`editaCampo(campo, "operador")`).
++- Botones de acción: **Link cliente** y **Crear coordinación** (deshabilitados).
++- La asignación de guías no va aquí: pasa al tracking (#334).
++
++Lo que comparte con la vista del cliente va en `v2/shared/`. Esta carpeta no importa de
++`v2/public/instrucciones/`.
++
++Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
++
++## Archivos
++
++Se agregan en los pasos 2 y 4 de #336.
+diff --git a/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+new file mode 100644
+index 0000000..68fba28
+--- /dev/null
++++ b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+@@ -0,0 +1,20 @@
++# Embarques v2 · Instrucciones del cliente: vista del cliente (maqueta)
++
++**Estado: solo maquetado** (issue #336). Es la vista que abre el cliente con el link. Sin API ni guardado:
++datos de ejemplo y botones de acción deshabilitados.
++
++- Muestra las áreas de `areasDe("cliente")` (`v2/shared/lib/instrucciones/areas.ts`): sin Gastos, Rutas ni
++  Seguimiento.
++- Solo muestra los campos que llena el cliente; no indica quién llena qué. Un campo que el cliente no edita sale
++  deshabilitado con «Solo consulta».
++- Botón de acción: **Completar** (deshabilitado).
++- La firma del instructivo se queda como hoy: descargar, firmar y subir el PDF.
++
++Lo que comparte con la vista del operador (definición de áreas, datos de ejemplo, formulario de un área, tabla
++de Producto y encabezado) va en `v2/shared/`. Esta carpeta no importa de `v2/instrucciones/`.
++
++Referencia del módulo actual (solo lectura): `components/public/`.
++
++## Archivos
++
++Se agregan en los pasos 2 y 3 de #336 (encabezado, stepper y card del área activa).
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+new file mode 100644
+index 0000000..69d57ef
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -0,0 +1,48 @@
++# Embarques v2 · Instrucciones del cliente: lo compartido (maqueta)
++
++**Estado: solo maquetado** (issue #336, parte de #335). Sin API ni guardado: datos de ejemplo y botones de acción
++deshabilitados, igual que `v2/general`.
++
++Aquí va lo que usan las dos vistas de la carta de instrucciones:
++
++| Vista        | Carpeta                    |
++| ------------ | -------------------------- |
++| Del cliente  | `v2/public/instrucciones/` |
++| Del operador | `v2/instrucciones/`        |
++
++## Archivos
++
++| Qué                                                                                           | Dónde                               |
++| --------------------------------------------------------------------------------------------- | ----------------------------------- |
++| Tipos de la definición: actor, área, grupo de campos y campo                                  | `shared/lib/instrucciones/tipos.ts` |
++| Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)` | `shared/lib/instrucciones/areas.ts` |
++
++Se agregan en los siguientes pasos de #336: datos de ejemplo, formulario de un área, tabla de Producto y encabezado.
++
++## La definición
++
++`AREAS_INSTRUCCIONES` tiene las áreas en el orden de los pasos (`STEPS_CTS` del módulo actual). Cada área lleva:
++
++- `titulo` y `ayuda` (texto del paso, de `INSTRUCCIONES_POR_PASO` del módulo actual);
++- `soloOperador`: Gastos, Rutas y Seguimiento no los ve el cliente;
++- `aplica`: cuándo se muestra, si no es siempre (Documentos y Fechas);
++- `grupos`: grupos de campos (`titulo` opcional).
++
++Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de `CampoEmbarque`
++(`shared/lib/campos-embarque.ts`) y agrega:
++
++| Propiedad       | Qué es                                                               |
++| --------------- | -------------------------------------------------------------------- |
++| `editaCliente`  | El cliente lo edita; si no, lo ve deshabilitado («Solo consulta»)    |
++| `editaOperador` | El operador lo edita; si no, lo ve deshabilitado                     |
++| `obligatorio`   | Se exige para completar el área                                      |
++| `origen`        | De dónde sale el dato: `cliente`, `cotizacion` o `maestro-entidades` |
++| `aplica`        | Cuándo aplica el campo, si no es siempre                             |
++
++Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
++`areasDe(actor)` y `editaCampo(campo, actor)`.
++
++## Dependencias
++
++`v2/public/instrucciones/` y `v2/instrucciones/` → `v2/shared/`. `shared` no importa de ninguna de las dos, y
++una vista no importa de la otra.
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+new file mode 100644
+index 0000000..46a67f3
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -0,0 +1,113 @@
++/* ==========================================================================
++ * ÁREAS DE LA CARTA DE INSTRUCCIONES (MAQUETA) — FUENTE DE VERDAD
++ *
++ * Orden y nombres de los pasos: `STEPS_CTS` (components/cts-detalle/
++ * secciones-wizard-privado.tsx). Texto de ayuda: `INSTRUCCIONES_POR_PASO`
++ * (components/public/instrucciones-paso.tsx). Cuándo aplica Documentos y
++ * Fechas: `usePasosWizard` (components/public/use-pasos-wizard.ts).
++ *
++ * Los campos de cada área (`grupos`) se agregan uno por uno en el paso 5 del
++ * issue #336, cada uno validado con la usuaria.
++ * ========================================================================== */
++
++import type { ActorInstrucciones, AreaInstruccion, CampoInstruccion } from "./tipos";
++
++/** Ayuda de las áreas que no tienen texto propio en el módulo actual. */
++const AYUDA_GENERAL = "Complete el formulario y guarde los cambios en cada sección.";
++
++export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
++  {
++    id: "shipper",
++    titulo: "Shipper",
++    ayuda:
++      "Selecciona el shipper a utilizar. No olvides guardar tus cambios al final del formulario.",
++    soloOperador: false,
++    grupos: [],
++  },
++  {
++    id: "consignatario",
++    titulo: "Consignatario",
++    ayuda:
++      "Selecciona un consignatario de tu lista o crea uno nuevo. No olvides guardar tus cambios.",
++    soloOperador: false,
++    grupos: [],
++  },
++  {
++    id: "notificacion",
++    titulo: "Notificación",
++    ayuda: "Ingresa los datos de contacto. No olvides guardar tus cambios.",
++    soloOperador: false,
++    grupos: [],
++  },
++  {
++    id: "producto",
++    titulo: "Producto",
++    ayuda: 'En la tabla, da clic en "Ver" y completa la información del producto.',
++    soloOperador: false,
++    grupos: [],
++  },
++  {
++    id: "facturacion",
++    titulo: "Facturación",
++    ayuda:
++      "Tus datos de facturación ya están ingresados. Verifica que la información sea correcta.",
++    soloOperador: false,
++    grupos: [],
++  },
++  {
++    id: "detalles",
++    titulo: "Detalles",
++    ayuda: "Completa los detalles de pago, tipo de carga e incoterm de tu embarque.",
++    soloOperador: false,
++    grupos: [],
++  },
++  {
++    id: "gastos",
++    titulo: "Gastos",
++    ayuda: AYUDA_GENERAL,
++    soloOperador: true,
++    grupos: [],
++  },
++  {
++    id: "documentos",
++    titulo: "Documentos",
++    ayuda: "Adjunta los documentos requeridos para continuar con el proceso.",
++    soloOperador: false,
++    aplica: "Solo si es carga peligrosa o lleva cobertura de seguro",
++    grupos: [],
++  },
++  {
++    id: "fechas",
++    titulo: "Fechas",
++    ayuda: "Indica la fecha y hora en que se realizará la recolección de tu carga.",
++    soloOperador: false,
++    aplica: "Solo si algún gasto es de recolección (rubro 12)",
++    grupos: [],
++  },
++  {
++    id: "rutas",
++    titulo: "Rutas",
++    ayuda: AYUDA_GENERAL,
++    soloOperador: true,
++    grupos: [],
++  },
++  {
++    id: "seguimiento",
++    titulo: "Seguimiento",
++    ayuda: AYUDA_GENERAL,
++    soloOperador: true,
++    grupos: [],
++  },
++];
++
++/** Áreas que ve cada actor (el cliente no ve las de solo operador). */
++export function areasDe(actor: ActorInstrucciones): readonly AreaInstruccion[] {
++  return actor === "operador"
++    ? AREAS_INSTRUCCIONES
++    : AREAS_INSTRUCCIONES.filter((area) => !area.soloOperador);
++}
++
++/** Si el actor puede editar el campo; si no, se muestra como «Solo consulta». */
++export function editaCampo(campo: CampoInstruccion, actor: ActorInstrucciones): boolean {
++  return actor === "cliente" ? campo.editaCliente : campo.editaOperador;
++}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+new file mode 100644
+index 0000000..584c2a5
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -0,0 +1,68 @@
++/* ==========================================================================
++ * TIPOS DE LA DEFINICIÓN DE INSTRUCCIONES DEL CLIENTE (MAQUETA)
++ *
++ * Describen las áreas de la carta de instrucciones (Shipper, Consignatario,
++ * Producto, …) y, por cada campo, quién lo edita, si es obligatorio y de dónde
++ * sale el dato. La definición (`areas.ts`) es la fuente de verdad de las dos
++ * vistas: la del cliente (`v2/public/instrucciones/`) y la del operador
++ * (`v2/instrucciones/`). Cambiar quién edita un campo = cambiar 1 línea.
++ * ========================================================================== */
++
++import type { CampoEmbarque } from "../campos-embarque";
++
++/** Quién ve la carta: el cliente (link) o el operador (pantalla interna). */
++export type ActorInstrucciones = "cliente" | "operador";
++
++/** De dónde sale el dato del campo. */
++export type OrigenCampoInstruccion = "cliente" | "cotizacion" | "maestro-entidades";
++
++/**
++ * Campo de un área. Reutiliza `CampoEmbarque` (clave, etiqueta, tipo y
++ * opciones), pero quién lo edita y si es obligatorio se definen aquí, así que
++ * no lleva `requerido` ni `soloLectura`.
++ */
++export type CampoInstruccion = Omit<
++  CampoEmbarque,
++  "requerido" | "soloLectura" | "actividad" | "mostrarSiempre"
++> & {
++  editaCliente: boolean;
++  editaOperador: boolean;
++  obligatorio: boolean;
++  origen: OrigenCampoInstruccion;
++  /** Cuándo aplica, si no es siempre (ej. "Solo si es carga peligrosa"). */
++  aplica?: string;
++};
++
++/** Grupo de campos dentro de un área (ej. "Dirección de recolección", "Contacto"). */
++export type GrupoCamposInstruccion = {
++  /** Sin título = campos sueltos al inicio del área. */
++  titulo?: string;
++  campos: readonly CampoInstruccion[];
++};
++
++/** Áreas de la carta, en el orden de los pasos (`STEPS_CTS` del módulo actual). */
++export type IdAreaInstruccion =
++  | "shipper"
++  | "consignatario"
++  | "notificacion"
++  | "producto"
++  | "facturacion"
++  | "detalles"
++  | "gastos"
++  | "documentos"
++  | "fechas"
++  | "rutas"
++  | "seguimiento";
++
++/** Un área = un paso del stepper y su card. */
++export type AreaInstruccion = {
++  id: IdAreaInstruccion;
++  titulo: string;
++  /** Texto de ayuda del paso. */
++  ayuda: string;
++  /** Solo la ve el operador (Gastos, Rutas y Seguimiento). */
++  soloOperador: boolean;
++  /** Cuándo aplica el área, si no es siempre (ej. Documentos). */
++  aplica?: string;
++  grupos: readonly GrupoCamposInstruccion[];
++};
