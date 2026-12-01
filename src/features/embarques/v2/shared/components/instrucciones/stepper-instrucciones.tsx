@@ -3,55 +3,76 @@
 import { AlertTriangle, CheckCircle, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
-import { ESTADOS_AREA, type EstadoArea } from "../../lib/instrucciones/estado";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/tooltip";
+import { cn } from "@/shared/lib/utils";
+import {
+  ESTADOS_AREA,
+  type EstadoArea,
+  mensajeEstado,
+  type ResultadoEstado,
+} from "../../lib/instrucciones/estado";
 import type { AreaInstruccion, IdAreaInstruccion } from "../../lib/instrucciones/tipos";
 
 /* ==========================================================================
  * NAVEGACIÓN ENTRE ÁREAS (MAQUETA)
  *
- * Web (`md` en adelante): tabs laterales con número de paso, icono, título y detalle, mismo
- * diseño que las tabs del tracking (`TabsEmbarque` de v2/general). Van dentro
- * del `Tabs` de `VistaInstrucciones`.
+ * Web (`md` en adelante): tabs laterales con número de paso, icono, título y
+ * detalle, mismo diseño que las tabs del tracking (`TabsEmbarque` de
+ * v2/general). Van dentro del `Tabs` de `VistaInstrucciones`.
  * Celular: "Paso N de M" con el área y flechas, para que no se corte ni haya
  * que hacer scroll de lado.
  *
- * Las dos muestran el estado de cada área (`IconoEstado`), con los mismos
- * iconos y colores que `StatusIndicator` del stepper del módulo actual.
+ * Las dos muestran el estado de cada área (`MarcaEstado`), con los mismos
+ * iconos, colores y mensajes que el stepper del módulo actual: tooltip al pasar
+ * el mouse y leyenda de colores (`LeyendaEstados`). En el celular, donde no hay
+ * mouse, el texto del estado va bajo el nombre del área.
  * ========================================================================== */
 
-type Estados = Partial<Record<IdAreaInstruccion, EstadoArea | null>>;
+type Estados = Partial<Record<IdAreaInstruccion, ResultadoEstado | null>>;
 
-/** Marca del estado de un área (sin marca si el área no tiene campos). */
-export function IconoEstado({ estado }: { estado: EstadoArea | null | undefined }) {
-  if (estado == null) return null;
-  const props = { className: "size-4 shrink-0", "aria-label": ESTADOS_AREA[estado] };
-  const titulo = ESTADOS_AREA[estado];
-  switch (estado) {
-    case "completa":
-      return (
-        <span title={titulo} className="text-emerald-500">
-          <CheckCircle {...props} />
+const ICONO_ESTADO: Record<EstadoArea, { Icono: typeof CheckCircle; color: string }> = {
+  completa: { Icono: CheckCircle, color: "text-emerald-500" },
+  "sin-guardar": { Icono: Clock, color: "text-amber-500" },
+  incompleta: { Icono: AlertTriangle, color: "text-amber-500" },
+  "pre-cliente": { Icono: AlertTriangle, color: "text-destructive" },
+};
+
+/** Marca del estado de un área con su tooltip (sin marca si el área no tiene campos). */
+export function MarcaEstado({ resultado }: { resultado: ResultadoEstado | null | undefined }) {
+  if (resultado == null) return null;
+  const { Icono, color } = ICONO_ESTADO[resultado.estado];
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className={cn("inline-flex shrink-0", color)}>
+          <Icono className="size-4" aria-label={mensajeEstado(resultado)} />
         </span>
-      );
-    case "sin-guardar":
-      return (
-        <span title={titulo} className="text-amber-500">
-          <Clock {...props} />
-        </span>
-      );
-    case "incompleta":
-      return (
-        <span title={titulo} className="text-amber-500">
-          <AlertTriangle {...props} />
-        </span>
-      );
-    case "falta-cliente":
-      return (
-        <span title={titulo} className="text-destructive">
-          <AlertTriangle {...props} />
-        </span>
-      );
-  }
+      </TooltipTrigger>
+      <TooltipContent side="right" className="max-w-64 px-2.5 py-1.5 text-xs">
+        {mensajeEstado(resultado)}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Nomenclatura de colores de las marcas. */
+export function LeyendaEstados({ className }: { className?: string | undefined }) {
+  return (
+    <ul
+      aria-label="Nomenclatura de colores"
+      className={cn("flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground", className)}
+    >
+      {(Object.keys(ICONO_ESTADO) as EstadoArea[]).map((estado) => {
+        const { Icono, color } = ICONO_ESTADO[estado];
+        return (
+          <li key={estado} className="flex items-center gap-1">
+            <Icono className={cn("size-3.5 shrink-0", color)} aria-hidden="true" />
+            {ESTADOS_AREA[estado]}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 /** Tabs laterales (solo web). */
@@ -63,24 +84,27 @@ export function TabsAreas({
   estados: Estados;
 }) {
   return (
-    <TabsList className="hidden h-auto w-60 shrink-0 flex-col justify-start md:flex">
-      {areas.map((area, indice) => {
-        const Icono = area.icono;
-        return (
-          <TabsTrigger key={area.id} value={area.id} className="w-full gap-2">
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-current text-[10px] font-semibold">
-              {indice + 1}
-            </span>
-            <Icono className="size-5 shrink-0" aria-hidden="true" />
-            <div className="flex w-full flex-wrap">
-              <span className="text-left">{area.titulo}</span>
-              <span className="w-full text-left text-[9px]">{area.detalle}</span>
-            </div>
-            <IconoEstado estado={estados[area.id]} />
-          </TabsTrigger>
-        );
-      })}
-    </TabsList>
+    <div className="hidden w-60 shrink-0 flex-col gap-2 md:flex">
+      <TabsList className="h-auto w-full flex-col justify-start">
+        {areas.map((area, indice) => {
+          const Icono = area.icono;
+          return (
+            <TabsTrigger key={area.id} value={area.id} className="w-full gap-2">
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-current text-[10px] font-semibold">
+                {indice + 1}
+              </span>
+              <Icono className="size-5 shrink-0" aria-hidden="true" />
+              <div className="flex w-full flex-wrap">
+                <span className="text-left">{area.titulo}</span>
+                <span className="w-full text-left text-[9px]">{area.detalle}</span>
+              </div>
+              <MarcaEstado resultado={estados[area.id]} />
+            </TabsTrigger>
+          );
+        })}
+      </TabsList>
+      <LeyendaEstados className="flex-col px-2" />
+    </div>
   );
 }
 
@@ -98,6 +122,7 @@ export function StepperMovil({
 }) {
   const area = areas[activa];
   const Icono = area?.icono;
+  const resultado = area ? estados[area.id] : null;
   return (
     <nav
       aria-label="Pasos de la carta de instrucciones"
@@ -118,10 +143,11 @@ export function StepperMovil({
         <div className="flex min-w-0 flex-col">
           <span className="flex items-center gap-1 truncate text-sm font-semibold">
             {area?.titulo}
-            {area ? <IconoEstado estado={estados[area.id]} /> : null}
+            <MarcaEstado resultado={resultado} />
           </span>
           <span className="text-xs text-muted-foreground">
             Paso {activa + 1} de {areas.length}
+            {resultado ? ` · ${ESTADOS_AREA[resultado.estado]}` : null}
           </span>
         </div>
       </div>

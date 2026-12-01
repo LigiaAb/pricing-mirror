@@ -21,6 +21,11 @@ export type CartaInstrucciones = {
   transporte: string;
   operacion: string;
   estado: EstadoCarta;
+  /**
+   * La entidad del cliente sigue como Pre-Cliente en el maestro (cod_tipo 5):
+   * el operador ve Facturación con la marca roja (`facturacion-publica.tsx`).
+   */
+  preCliente: boolean;
 };
 
 export const CARTA_MAQUETA: CartaInstrucciones = {
@@ -29,7 +34,46 @@ export const CARTA_MAQUETA: CartaInstrucciones = {
   transporte: "Aéreo",
   operacion: "Exportación",
   estado: "incompleta",
+  preCliente: true,
 };
+
+/**
+ * Filas de ejemplo de las áreas de filas (Producto: una por carga, claves de
+ * `CAMPOS_PRODUCTO`). La segunda carga no tiene partida arancelaria (incompleta).
+ */
+export const FILAS_MAQUETA: Partial<Record<IdAreaInstruccion, readonly Record<string, string>[]>> =
+  {
+    producto: [
+      {
+        cantidad: "4",
+        pesoTotal: "180",
+        unidadMedida: "Centímetros",
+        largo: "120",
+        alto: "100",
+        ancho: "80",
+        descripcion: "Café verde en sacos",
+        valor: "5200",
+        paisOrigenId: "Guatemala",
+        tipoEmbalaje: "Sacos",
+        partidaArancelaria: "0901.11.00",
+        regimenAduanal: "Exportación definitiva",
+      },
+      {
+        cantidad: "2",
+        pesoTotal: "60",
+        unidadMedida: "Centímetros",
+        largo: "60",
+        alto: "50",
+        ancho: "40",
+        descripcion: "Muestras de café tostado",
+        valor: "300",
+        paisOrigenId: "Guatemala",
+        tipoEmbalaje: "Cajas",
+        partidaArancelaria: "",
+        regimenAduanal: "Exportación definitiva",
+      },
+    ],
+  };
 
 /**
  * Valores de ejemplo por área y clave del campo (texto, número y catálogo;

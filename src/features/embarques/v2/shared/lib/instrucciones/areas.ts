@@ -10,8 +10,7 @@
  * Campos (`grupos`): los mismos de `campos-embarque.ts` (módulo actual). Quién
  * los edita y de dónde salen es el punto de partida del issue #336 (lo que hace
  * hoy el código actual, más las decisiones ya tomadas); cada área se valida con
- * la usuaria en el paso 5. Producto (tabla y diálogo) y Documentos se agregan
- * en ese paso.
+ * la usuaria en el paso 5. Documentos se agrega en ese paso.
  * ========================================================================== */
 
 import {
@@ -33,6 +32,7 @@ import {
   CAMPOS_FACTURACION,
   CAMPOS_FECHAS,
   CAMPOS_NOTIFICACION,
+  CAMPOS_PRODUCTO,
   CAMPOS_SHIPPER,
   type CampoEmbarque,
 } from "../campos-embarque";
@@ -213,7 +213,43 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     icono: Package,
     ayuda: 'En la tabla, da clic en "Ver" y completa la información del producto.',
     soloOperador: false,
-    grupos: [],
+    // Tabla de cargas y diálogo de una carga (`cargas-publicas` y
+    // `carga-form-dialog` del módulo actual). El CW se calcula (`producto.ts`).
+    filas: {
+      singular: "producto",
+      columnas: ["descripcion", "valor", "cantidad", "pesoTotal"],
+    },
+    grupos: [
+      {
+        titulo: "Bultos, peso y medidas",
+        campos: camposDe(
+          CAMPOS_PRODUCTO,
+          ["cantidad", "pesoTotal", "unidadMedida", "largo", "alto", "ancho"],
+          CLIENTE_EDITA,
+          // Obligatorios para completar la carga (`CAMPOS_OBLIGATORIOS_CARGA`).
+          {
+            largo: { obligatorio: true },
+            alto: { obligatorio: true },
+            ancho: { obligatorio: true },
+          },
+        ),
+      },
+      {
+        titulo: "Mercancía",
+        campos: camposDe(
+          CAMPOS_PRODUCTO,
+          [
+            "descripcion",
+            "valor",
+            "paisOrigenId",
+            "tipoEmbalaje",
+            "partidaArancelaria",
+            "regimenAduanal",
+          ],
+          CLIENTE_EDITA,
+        ),
+      },
+    ],
   },
   {
     id: "facturacion",
