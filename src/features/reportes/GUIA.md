@@ -308,6 +308,11 @@ tipo tiene cada asesor.
 agrupacion: { filas: ["asesor"], columna: "tipo" }, // (G)
 ```
 
+Opcional, `recursivo: { etiqueta, armar }`: interruptor en "Personaliza tu reporte" que cuelga,
+debajo de los niveles, una rama por fila raíz (`armar(filas)` → `RamaRecursiva[]`). Solo cambia el
+Resumen agrupado en pantalla; el Excel agrupado y las descargas no cambian. Ejemplo: "Agrupar por
+resultados" de `crm/reporte-visitas-historico.ts`.
+
 **(H) Descargas.** Opcional. El botón "Excel agrupado" (el Resumen agrupado) sale siempre;
 `descargas` agrega los botones **Excel** y/o **PDF**, que descargan el detalle (las filas).
 `excel` y `pdf` aceptan cada uno:

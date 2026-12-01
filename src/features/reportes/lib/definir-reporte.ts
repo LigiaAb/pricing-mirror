@@ -134,6 +134,24 @@ export interface DescargaReporte<TFila> {
   params: ParamsReporte;
 }
 
+/** Nodo de una rama recursiva del Resumen agrupado (ver `recursivo`). */
+export interface NodoRecursivo<TFila> {
+  id: string;
+  label: string;
+  /** Fila del nodo (sus medidas) o null si no tiene (ej. resultado final). */
+  fila: TFila | null;
+  /** Si la fila es del reporte y suma en las medidas (no las que no entraron por filtros). */
+  contar: boolean;
+  hijos: NodoRecursivo<TFila>[];
+}
+
+/** Rama recursiva: una fila raíz del reporte y su cadena debajo. */
+export interface RamaRecursiva<TFila> {
+  fila: TFila;
+  label: string;
+  hijos: NodoRecursivo<TFila>[];
+}
+
 export interface DefinicionReporte<TFila> {
   /**
    * Une el reporte con la API de reportes disponibles: `NOMENCLATURA` del `TIPO`
@@ -166,6 +184,16 @@ export interface DefinicionReporte<TFila> {
    * defecto, sí.
    */
   agrupado?: boolean;
+  /**
+   * Agrupación recursiva opcional del Resumen agrupado (interruptor en "Personaliza tu
+   * reporte"): debajo de los niveles, una rama por fila raíz con su cadena (ej. actividad →
+   * resultados → resultados de la actividad relacionada…). Las filas que quedan dentro de una
+   * rama no son raíz. No cambia ninguna descarga.
+   */
+  recursivo?: {
+    etiqueta: string;
+    armar: (filas: readonly TFila[]) => Promise<RamaRecursiva<TFila>[]>;
+  };
   /**
    * Descargas del reporte (opcionales: sin esto no tiene ninguna; en CRM unos tienen Excel,
    * otros PDF y otros ambos). `true` = el detalle con las columnas; una función = formato

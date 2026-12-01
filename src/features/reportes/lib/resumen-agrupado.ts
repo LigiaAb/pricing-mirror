@@ -1,6 +1,6 @@
 import type { ColumnaTabla, TreeNode } from "@/features/pricing/shared";
 import type { CampoConfig } from "@/shared/components/tabla-double/niveles-builder";
-import type { ColumnaReporte } from "./definir-reporte";
+import type { ColumnaReporte, NodoRecursivo, RamaRecursiva } from "./definir-reporte";
 
 /**
  * RESUMEN AGRUPADO (tabla dinámica genérica, igual que la de Reportes de pricing)
@@ -17,6 +17,8 @@ export interface ConfiguracionResumen {
   niveles: CampoConfig[];
   /** Campo de columnas; "" = sin columnas (solo el total). */
   columna: string;
+  /** Agrupación recursiva del reporte (`recursivo` de la definición) encendida. */
+  recursivo?: boolean | undefined;
 }
 
 const SIN_DATO = "SIN DATO";
@@ -74,6 +76,8 @@ export function calcularResumen<TFila>(
   filas: readonly TFila[],
   columnas: readonly ColumnaReporte<TFila>[],
   config: ConfiguracionResumen,
+  /** Ramas de la agrupación recursiva: cada fila dentro de una rama se agrupa con su raíz. */
+  ramas?: readonly RamaRecursiva<TFila>[],
 ): Resumen {
   const porId = new Map(columnas.map((c) => [c.id, c]));
   const texto = (campo: string, fila: TFila) => {
@@ -96,23 +100,76 @@ export function calcularResumen<TFila>(
     }
   };
 
-  for (const fila of filas) {
-    const valores = medidas.map((m) => m.valor(fila));
-    const grupo = config.columna ? texto(config.columna, fila) : CLAVE_TOTAL;
-    if (grupo !== CLAVE_TOTAL) valoresColumna.add(grupo);
+  // Recursivo: cada fila de una rama se agrupa por los niveles de su fila raíz.
+  const raizDe = new Map<TFila, TFila>();
+  const marcarRama = (raizRama: TFila, nodos: readonly NodoRecursivo<TFila>[]) => {
+    for (const n of nodos) {
+      if (n.contar && n.fila !== null) raizDe.set(n.fila, raizRama);
+      marcarRama(raizRama, n.hijos);
+    }
+  };
+  for (const rama of ramas ?? []) {
+    raizDe.set(rama.fila, rama.fila);
+    marcarRama(rama.fila, rama.hijos);
+  }
 
+  /** Nodo hoja (último nivel) de la fila; lo crea si no existe y suma en el camino. */
+  const hojaDe = (filaNiveles: TFila, grupo: string, valores: number[] | null) => {
     let nodo = raiz;
-    sumarEn(nodo, grupo, valores);
+    if (valores) sumarEn(nodo, grupo, valores);
     for (const nivel of config.niveles) {
-      const valor = texto(nivel.campo, fila);
+      const valor = texto(nivel.campo, filaNiveles);
       let hijo = nodo.hijos.get(valor);
       if (!hijo) {
         hijo = nuevoNodo(`${nodo.id}|${nivel.campo}:${valor}`, valor);
         nodo.hijos.set(valor, hijo);
       }
       nodo = hijo;
-      sumarEn(nodo, grupo, valores);
+      if (valores) sumarEn(nodo, grupo, valores);
     }
+    return nodo;
+  };
+  const grupoDe = (fila: TFila) => (config.columna ? texto(config.columna, fila) : CLAVE_TOTAL);
+
+  for (const fila of filas) {
+    const valores = medidas.map((m) => m.valor(fila));
+    const grupo = grupoDe(fila);
+    if (grupo !== CLAVE_TOTAL) valoresColumna.add(grupo);
+    hojaDe(raizDe.get(fila) ?? fila, grupo, valores);
+  }
+
+  // Ramas debajo de la hoja de su raíz; cada nodo con las medidas de su subárbol.
+  const nodoRama = (
+    padre: Nodo,
+    id: string,
+    label: string,
+    fila: TFila | null,
+    contar: boolean,
+    hijos: readonly NodoRecursivo<TFila>[],
+  ): Nodo => {
+    const nodo = nuevoNodo(`${padre.id}|r:${id}`, label);
+    padre.hijos.set(nodo.id, nodo);
+    for (const hijo of hijos) {
+      const nuevo = nodoRama(nodo, hijo.id, hijo.label, hijo.fila, hijo.contar, hijo.hijos);
+      for (const [clave, suma] of nuevo.sumas) {
+        const actual = nodo.sumas.get(clave) ?? medidas.map(() => 0);
+        nodo.sumas.set(
+          clave,
+          actual.map((v, i) => v + (suma[i] ?? 0)),
+        );
+      }
+    }
+    if (contar && fila !== null)
+      sumarEn(
+        nodo,
+        grupoDe(fila),
+        medidas.map((m) => m.valor(fila)),
+      );
+    return nodo;
+  };
+  for (const rama of ramas ?? []) {
+    const hoja = hojaDe(rama.fila, CLAVE_TOTAL, null);
+    nodoRama(hoja, rama.label, rama.label, rama.fila, true, rama.hijos);
   }
 
   const grupos = [...[...valoresColumna].sort(), CLAVE_TOTAL];
