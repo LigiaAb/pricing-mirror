@@ -1,3 +1,6 @@
+import { formatearFechaHora } from "@/shared/lib/date";
+import type { NodoRecursivo, RamaRecursiva } from "../definir-reporte";
+
 /**
  * Histórico de actividades agrupado por resultados (#360): árbol actividad → resultados →
  * resultados de la actividad relacionada → …
@@ -155,4 +158,90 @@ export function clavesExpandibles<TFila extends ActividadHistorico>(
     }
   }
   return claves;
+}
+
+/** Códigos por consulta (van en la URL). */
+const CODIGOS_POR_CONSULTA = 200;
+
+/**
+ * Actividades relacionadas que no entraron por los filtros, nivel por nivel (máximo
+ * `MAX_NIVELES`), pedidas por código en lotes.
+ */
+export async function buscarRelacionadas<TFila extends ActividadHistorico>(
+  filas: readonly TFila[],
+  consultarPorCodigos: (codigos: readonly string[]) => Promise<TFila[]>,
+): Promise<TFila[]> {
+  const conocidas = new Set(filas.map((f) => String(f.cod_actividad)));
+  const extras: TFila[] = [];
+  let pendientes = codigosFaltantes(filas, conocidas);
+  for (let nivel = 0; pendientes.length && nivel < MAX_NIVELES; nivel++) {
+    const lotes: string[][] = [];
+    for (let i = 0; i < pendientes.length; i += CODIGOS_POR_CONSULTA) {
+      lotes.push(pendientes.slice(i, i + CODIGOS_POR_CONSULTA));
+    }
+    const nuevas = (await Promise.all(lotes.map(consultarPorCodigos))).flat();
+    for (const codigo of pendientes) conocidas.add(codigo);
+    const vistas = new Set(extras.map((e) => String(e.cod_actividad)));
+    const agregadas = nuevas.filter((f) => !vistas.has(String(f.cod_actividad)));
+    extras.push(...agregadas);
+    pendientes = codigosFaltantes(agregadas, conocidas);
+  }
+  return extras;
+}
+
+/** Datos de la actividad que se muestran en el texto de la rama. */
+export interface ActividadEtiqueta extends ActividadHistorico {
+  nom_tipo: string;
+  nombre_cliente: string;
+  estado_desc: string;
+  fecha_programada: string;
+}
+
+const LARGO_DESCRIPCION = 60;
+
+const unir = (partes: readonly (string | undefined | null)[]) =>
+  partes.filter((p) => p?.trim()).join(" · ");
+
+function recortar(texto: string | undefined): string {
+  const limpio = (texto ?? "").replace(/\s+/g, " ").trim();
+  return limpio.length > LARGO_DESCRIPCION ? `${limpio.slice(0, LARGO_DESCRIPCION)}…` : limpio;
+}
+
+/**
+ * Árbol → ramas del Resumen agrupado. Raíz: `#123 · VISITA · CLIENTE · ESTADO`. Resultado con
+ * actividad: `LLAMADA → #124 · EN PROCESO · fecha` (la actividad relacionada en la misma
+ * línea). Resultado final: `TIPO (resultado final) · descripción`. Solo cuentan en las medidas
+ * las actividades que son filas del reporte.
+ */
+export function ramasPorResultados<TFila extends ActividadEtiqueta>(
+  arbol: readonly NodoActividad<TFila>[],
+  filasReporte: readonly TFila[],
+): RamaRecursiva<TFila>[] {
+  const delReporte = new Set<TFila>(filasReporte);
+  const convertir = (nodos: readonly NodoResultado<TFila>[]): NodoRecursivo<TFila>[] =>
+    nodos.map((nodo) => {
+      const { resultado, actividad } = nodo;
+      const tipo = resultado.NOM_TIPO?.trim() || "RESULTADO";
+      const label = actividad
+        ? unir([
+            `${tipo} → #${actividad.cod_actividad}`,
+            actividad.estado_desc,
+            actividad.fecha_programada ? formatearFechaHora(actividad.fecha_programada) : "",
+          ])
+        : codigoRelacionado(resultado)
+          ? unir([`${tipo} → #${codigoRelacionado(resultado)}`, recortar(resultado.DESCRIPCION)])
+          : unir([`${tipo} (resultado final)`, recortar(resultado.DESCRIPCION)]);
+      return {
+        id: nodo.clave,
+        label,
+        fila: actividad,
+        contar: actividad !== null && delReporte.has(actividad),
+        hijos: convertir(nodo.hijos),
+      };
+    });
+  return arbol.map(({ fila, hijos }) => ({
+    fila,
+    label: unir([`#${fila.cod_actividad}`, fila.nom_tipo, fila.nombre_cliente, fila.estado_desc]),
+    hijos: convertir(hijos),
+  }));
 }

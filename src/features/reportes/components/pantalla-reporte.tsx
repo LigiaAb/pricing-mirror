@@ -265,6 +265,20 @@ export function PantallaReporte({
     () => calcularResumen(filas, definicion.columnas, config),
     [filas, definicion.columnas, config],
   );
+  // Agrupación recursiva (`recursivo`): solo cambia el Resumen agrupado en pantalla; el Excel
+  // agrupado y las descargas del reporte siguen con `resumen` (sin ramas).
+  const recursivo = definicion.recursivo;
+  const ramas = useQuery({
+    ...CACHE_DYNAMIC,
+    queryKey: ["reportes", definicion.nomenclatura, "recursivo", consulta.dataUpdatedAt] as const,
+    queryFn: () => recursivo?.armar(filas) ?? Promise.resolve([]),
+    enabled: Boolean(recursivo && config.recursivo && filas.length),
+  });
+  const usaRamas = Boolean(recursivo && config.recursivo && ramas.data);
+  const resumenPantalla = React.useMemo(
+    () => (usaRamas ? calcularResumen(filas, definicion.columnas, config, ramas.data) : resumen),
+    [usaRamas, filas, definicion.columnas, config, ramas.data, resumen],
+  );
 
   // ── Descargas ──
   const pdf = usePdfReporte();
@@ -447,7 +461,12 @@ export function PantallaReporte({
                       titulo="Personaliza tu reporte"
                       subtitulo="Define cómo se agrupan y desglosan los datos"
                     />
-                    <PersonalizaReporte campos={campos} config={config} onChange={setConfig} />
+                    <PersonalizaReporte
+                      campos={campos}
+                      config={config}
+                      onChange={setConfig}
+                      etiquetaRecursivo={recursivo?.etiqueta}
+                    />
                   </Panel>
                 ) : null}
 
@@ -565,18 +584,30 @@ export function PantallaReporte({
             ) : resumen.data.length === 0 ? (
               <MensajeVacio>No hay datos para agrupar.</MensajeVacio>
             ) : (
-              <TablaDouble
-                // Se vuelve a montar al cambiar datos o agrupación para expandir el total general.
-                key={`${consulta.dataUpdatedAt}-${config.columna}-${config.niveles.map((n) => n.campo).join(",")}`}
-                data={resumen.data}
-                columns={resumen.columnas}
-                rowKey="id"
-                showTotals={false}
-                mostrarColumnaTotal={false}
-                mostrarTotalesPie={false}
-                firstColumnWidth={280}
-                nivelExpandidoInicial={1}
-              />
+              <>
+                {recursivo && config.recursivo && ramas.isFetching ? (
+                  <p className="mb-2 text-sm text-muted-foreground">
+                    Buscando actividades relacionadas…
+                  </p>
+                ) : null}
+                {recursivo && config.recursivo && ramas.isError ? (
+                  <p role="alert" className="mb-2 text-sm text-destructive">
+                    No se pudo armar «{recursivo.etiqueta}»: {ramas.error.message}
+                  </p>
+                ) : null}
+                <TablaDouble
+                  // Se vuelve a montar al cambiar datos o agrupación para expandir el total general.
+                  key={`${consulta.dataUpdatedAt}-${config.columna}-${config.niveles.map((n) => n.campo).join(",")}-${usaRamas}`}
+                  data={resumenPantalla.data}
+                  columns={resumenPantalla.columnas}
+                  rowKey="id"
+                  showTotals={false}
+                  mostrarColumnaTotal={false}
+                  mostrarTotalesPie={false}
+                  firstColumnWidth={280}
+                  nivelExpandidoInicial={1}
+                />
+              </>
             )}
           </div>
         </Panel>
