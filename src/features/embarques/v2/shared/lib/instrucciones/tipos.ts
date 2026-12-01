@@ -1,0 +1,68 @@
+/* ==========================================================================
+ * TIPOS DE LA DEFINICIÓN DE INSTRUCCIONES DEL CLIENTE (MAQUETA)
+ *
+ * Describen las áreas de la carta de instrucciones (Shipper, Consignatario,
+ * Producto, …) y, por cada campo, quién lo edita, si es obligatorio y de dónde
+ * sale el dato. La definición (`areas.ts`) es la fuente de verdad de las dos
+ * vistas: la del cliente (`v2/public/instrucciones/`) y la del operador
+ * (`v2/instrucciones/`). Cambiar quién edita un campo = cambiar 1 línea.
+ * ========================================================================== */
+
+import type { CampoEmbarque } from "../campos-embarque";
+
+/** Quién ve la carta: el cliente (link) o el operador (pantalla interna). */
+export type ActorInstrucciones = "cliente" | "operador";
+
+/** De dónde sale el dato del campo. */
+export type OrigenCampoInstruccion = "cliente" | "cotizacion" | "maestro-entidades";
+
+/**
+ * Campo de un área. Reutiliza `CampoEmbarque` (clave, etiqueta, tipo y
+ * opciones), pero quién lo edita y si es obligatorio se definen aquí, así que
+ * no lleva `requerido` ni `soloLectura`.
+ */
+export type CampoInstruccion = Omit<
+  CampoEmbarque,
+  "requerido" | "soloLectura" | "actividad" | "mostrarSiempre"
+> & {
+  editaCliente: boolean;
+  editaOperador: boolean;
+  obligatorio: boolean;
+  origen: OrigenCampoInstruccion;
+  /** Cuándo aplica, si no es siempre (ej. "Solo si es carga peligrosa"). */
+  aplica?: string;
+};
+
+/** Grupo de campos dentro de un área (ej. "Dirección de recolección", "Contacto"). */
+export type GrupoCamposInstruccion = {
+  /** Sin título = campos sueltos al inicio del área. */
+  titulo?: string;
+  campos: readonly CampoInstruccion[];
+};
+
+/** Áreas de la carta, en el orden de los pasos (`STEPS_CTS` del módulo actual). */
+export type IdAreaInstruccion =
+  | "shipper"
+  | "consignatario"
+  | "notificacion"
+  | "producto"
+  | "facturacion"
+  | "detalles"
+  | "gastos"
+  | "documentos"
+  | "fechas"
+  | "rutas"
+  | "seguimiento";
+
+/** Un área = un paso del stepper y su card. */
+export type AreaInstruccion = {
+  id: IdAreaInstruccion;
+  titulo: string;
+  /** Texto de ayuda del paso. */
+  ayuda: string;
+  /** Solo la ve el operador (Gastos, Rutas y Seguimiento). */
+  soloOperador: boolean;
+  /** Cuándo aplica el área, si no es siempre (ej. Documentos). */
+  aplica?: string;
+  grupos: readonly GrupoCamposInstruccion[];
+};

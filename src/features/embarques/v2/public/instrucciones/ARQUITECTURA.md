@@ -1,0 +1,20 @@
+# Embarques v2 · Instrucciones del cliente: vista del cliente (maqueta)
+
+**Estado: solo maquetado** (issue #336). Es la vista que abre el cliente con el link. Sin API ni guardado:
+datos de ejemplo y botones de acción deshabilitados.
+
+- Muestra las áreas de `areasDe("cliente")` (`v2/shared/lib/instrucciones/areas.ts`): sin Gastos, Rutas ni
+  Seguimiento.
+- Solo muestra los campos que llena el cliente; no indica quién llena qué. Un campo que el cliente no edita sale
+  deshabilitado con «Solo consulta».
+- Botón de acción: **Completar** (deshabilitado).
+- La firma del instructivo se queda como hoy: descargar, firmar y subir el PDF.
+
+Lo que comparte con la vista del operador (definición de áreas, datos de ejemplo, formulario de un área, tabla
+de Producto y encabezado) va en `v2/shared/`. Esta carpeta no importa de `v2/instrucciones/`.
+
+Referencia del módulo actual (solo lectura): `components/public/`.
+
+## Archivos
+
+Se agregan en los pasos 2 y 3 de #336 (encabezado, stepper y card del área activa).

@@ -8,13 +8,15 @@ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; I
 `general/` es **solo la vista general** (tabla, resumen, tracking, tabs y Sheets). Los formularios de las
 actividades van en la carpeta de su actor, y lo que usan todos en `shared/`:
 
-| Carpeta        | Qué tiene                                                                                                                                                                                               |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `general/`     | Vista general: `VistaGeneral`, tabla, resumen, tracking general, tabs, Sheets, Información; operaciones (`lib/operaciones/`, `lib/registro-operaciones.ts`), `lib/pasos.ts` y `lib/datos-maqueta.ts`    |
-| `operaciones/` | Formularios de OPS: `lib/gestion-actividades.ts` (`GESTION_OPERACIONES`) y formularios propios (`components/asignacion-guias.tsx`, `components/solicitud-reserva.tsx`)                                  |
-| `bodegas/`     | Formularios de Bodega: `lib/gestion-actividades.ts` (`GESTION_BODEGAS`)                                                                                                                                 |
-| `combex/`      | Formularios de CBX: `lib/gestion-actividades.ts` (`GESTION_COMBEX`)                                                                                                                                     |
-| `shared/`      | Común: tipos, `DefinicionOperacion` (`lib/operacion.ts`) y su contexto, actividades del Excel, tipos de interacción, motor de gestión (`camposDe`, `accionDe`), tarjeta genérica y piezas (`utils.tsx`) |
+| Carpeta          | Qué tiene                                                                                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `general/`       | Vista general: `VistaGeneral`, tabla, resumen, tracking general, tabs, Sheets, Información; operaciones (`lib/operaciones/`, `lib/registro-operaciones.ts`), `lib/pasos.ts` y `lib/datos-maqueta.ts`    |
+| `operaciones/`   | Formularios de OPS: `lib/gestion-actividades.ts` (`GESTION_OPERACIONES`) y formularios propios (`components/asignacion-guias.tsx`, `components/solicitud-reserva.tsx`)                                  |
+| `bodegas/`       | Formularios de Bodega: `lib/gestion-actividades.ts` (`GESTION_BODEGAS`)                                                                                                                                 |
+| `combex/`        | Formularios de CBX: `lib/gestion-actividades.ts` (`GESTION_COMBEX`)                                                                                                                                     |
+| `instrucciones/` | Instrucciones del cliente, vista del operador (maqueta, #336). Ver su `ARQUITECTURA.md`                                                                                                                 |
+| `public/`        | Vistas que abre el cliente con el link: `public/instrucciones/` (maqueta, #336). Ver su `ARQUITECTURA.md`                                                                                               |
+| `shared/`        | Común: tipos, `DefinicionOperacion` (`lib/operacion.ts`) y su contexto, actividades del Excel, tipos de interacción, motor de gestión (`camposDe`, `accionDe`), tarjeta genérica y piezas (`utils.tsx`) |
 
 Dependencias: `general` → actores → `shared`. `shared` no importa de `general` ni de los actores, y un actor
 no importa de otro. La definición de cada operación (en `general/`) es la que junta las piezas de los actores.
