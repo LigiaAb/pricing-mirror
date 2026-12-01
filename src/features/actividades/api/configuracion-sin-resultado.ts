@@ -58,11 +58,12 @@ export function leerFilaConfiguracion(raw: unknown): FilaConfiguracion | null {
 
 /**
  * Busca el tipo: primero por el nombre del tipo de resultado de la fila; si el back no lo
- * manda, por su código contra los tipos de resultado (`codigosSinResultado`).
+ * manda, por su código contra los tipos "sin resultado" (`codigosSinResultado`: tipos con
+ * `TIPO_TABLA = 'ACTIVIDAD'`, porque los resultados no finales generan una actividad).
  */
 export function buscarTipoSinResultado(
   filas: readonly FilaConfiguracion[],
-  codigosSinResultado: ReadonlySet<number>,
+  codigosSinResultado: ReadonlySet<number> = new Set(),
 ): TipoSinResultado | null {
   const fila =
     filas.find((f) => esNombreSinResultado(f.nom_tipo_resultado)) ??
@@ -79,11 +80,11 @@ async function fetchTipoSinResultado(codCc: number): Promise<TipoSinResultado | 
   const filas = unwrapEnvelope<unknown>(respuesta)
     .map(leerFilaConfiguracion)
     .filter((f): f is FilaConfiguracion => f !== null);
-  const porNombre = buscarTipoSinResultado(filas, new Set());
-  if (porNombre) return porNombre;
-  const tiposResultado = await tipos.fetchLista({ tipo_tabla: "RESULTADO" });
+  const porNombre = buscarTipoSinResultado(filas);
+  if (porNombre || !filas.length) return porNombre;
+  const tiposActividad = await tipos.fetchLista({ tipo_tabla: "ACTIVIDAD" });
   const codigos = new Set(
-    tiposResultado.filter((t) => esNombreSinResultado(t.nomTipo)).map((t) => Number(t.codTipo)),
+    tiposActividad.filter((t) => esNombreSinResultado(t.nomTipo)).map((t) => Number(t.codTipo)),
   );
   return buscarTipoSinResultado(filas, codigos);
 }
