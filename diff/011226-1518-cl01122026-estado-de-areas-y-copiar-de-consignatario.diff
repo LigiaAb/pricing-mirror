@@ -1,0 +1,754 @@
+diff --git a/src/features/embarques/v2/shared/components/campos.tsx b/src/features/embarques/v2/shared/components/campos.tsx
+index aef2bb6..5dd762d 100644
+--- a/src/features/embarques/v2/shared/components/campos.tsx
++++ b/src/features/embarques/v2/shared/components/campos.tsx
+@@ -96,8 +96,17 @@ export function CampoTexto({
+   className,
+   valor = "",
+   tipo = "text",
+-}: BaseCampo & { valor?: string | undefined; tipo?: "text" | "number" | undefined }) {
+-  const [texto, setTexto] = useState(valor);
++  onCambio,
++}: BaseCampo & {
++  valor?: string | undefined;
++  tipo?: "text" | "number" | undefined;
++  onCambio?: ((valor: string) => void) | undefined;
++}) {
++  const [texto, setTextoLocal] = useState(valor);
++  const setTexto = (nuevo: string) => {
++    setTextoLocal(nuevo);
++    onCambio?.(nuevo);
++  };
+   return (
+     <Field className={cn(className)}>
+       <Etiqueta id={id} label={label} requerido={requerido} />
+@@ -121,8 +130,23 @@ export function CampoTexto({
+ }
+ 
+ /** Texto largo (observaciones, detalle). */
+-export function CampoArea({ id, label, requerido, soloLectura, className }: BaseCampo) {
+-  const [texto, setTexto] = useState("");
++export function CampoArea({
++  id,
++  label,
++  requerido,
++  soloLectura,
++  className,
++  valor = "",
++  onCambio,
++}: BaseCampo & {
++  valor?: string | undefined;
++  onCambio?: ((valor: string) => void) | undefined;
++}) {
++  const [texto, setTextoLocal] = useState(valor);
++  const setTexto = (nuevo: string) => {
++    setTextoLocal(nuevo);
++    onCambio?.(nuevo);
++  };
+   const puedeLimpiar = texto !== "" && !soloLectura;
+   return (
+     <Field className={cn(className)}>
+@@ -153,8 +177,18 @@ export function CampoSeleccion({
+   soloLectura,
+   className,
+   opciones,
+-}: BaseCampo & { opciones: readonly string[] }) {
+-  const [valor, setValor] = useState("");
++  valor: valorInicial = "",
++  onCambio,
++}: BaseCampo & {
++  opciones: readonly string[];
++  valor?: string | undefined;
++  onCambio?: ((valor: string) => void) | undefined;
++}) {
++  const [valor, setValorLocal] = useState(valorInicial);
++  const setValor = (nuevo: string) => {
++    setValorLocal(nuevo);
++    onCambio?.(nuevo);
++  };
+   const puedeLimpiar = valor !== "" && !soloLectura;
+   return (
+     <Field className={cn(className)}>
+@@ -233,8 +267,19 @@ export function CampoCasillas({
+   soloLectura,
+   className,
+   opciones,
+-}: BaseCampo & { opciones: readonly string[] }) {
+-  const [marcadas, setMarcadas] = useState<string[]>([]);
++  valor = [],
++  onCambio,
++}: BaseCampo & {
++  opciones: readonly string[];
++  valor?: readonly string[] | undefined;
++  onCambio?: ((valor: readonly string[]) => void) | undefined;
++}) {
++  const [marcadas, setMarcadasLocal] = useState<readonly string[]>(valor);
++  const setMarcadas = (cambiar: (previas: readonly string[]) => readonly string[]) => {
++    const nuevas = cambiar(marcadas);
++    setMarcadasLocal(nuevas);
++    onCambio?.(nuevas);
++  };
+   return (
+     <Field className={cn(className)}>
+       <Etiqueta id={id} label={label} requerido={requerido} />
+@@ -268,8 +313,17 @@ export function CampoFecha({
+   className,
+   valor,
+   conHora = false,
+-}: BaseCampo & { valor?: Date | undefined; conHora?: boolean | undefined }) {
+-  const [fecha, setFecha] = useState<Date | undefined>(valor);
++  onCambio,
++}: BaseCampo & {
++  valor?: Date | undefined;
++  conHora?: boolean | undefined;
++  onCambio?: ((valor: Date | undefined) => void) | undefined;
++}) {
++  const [fecha, setFechaLocal] = useState<Date | undefined>(valor);
++  const setFecha = (nueva: Date | undefined) => {
++    setFechaLocal(nueva);
++    onCambio?.(nueva);
++  };
+   const [hora, setHora] = useState("");
+   const [abierto, setAbierto] = useState(false);
+   const puedeLimpiar = fecha !== undefined && !soloLectura;
+@@ -429,6 +483,9 @@ export function CampoArchivos({
+   );
+ }
+ 
++/** Separador de las casillas marcadas cuando el valor va como texto (`CampoPorTipo`). */
++export const SEPARADOR_CASILLAS = "|";
++
+ /**
+  * Un campo con el componente de su tipo. Lo usan la tarjeta de actividad y la
+  * tab Información: así un mismo tipo de dato se ve igual en toda la pantalla.
+@@ -445,34 +502,60 @@ export function CampoPorTipo({
+   soloLectura?: boolean | undefined;
+   /** Valor actual (texto, número y catálogo). */
+   valor?: string | undefined;
+-  /** Solo catálogo: avisa el valor elegido. */
++  /**
++   * Avisa el valor como texto: casillas separadas por `SEPARADOR_CASILLAS` y
++   * fechas en ISO. `valor` usa el mismo formato.
++   */
+   onCambio?: ((valor: string) => void) | undefined;
+ }) {
+   const base = { id, label: campo.label, requerido: campo.requerido ?? false, soloLectura };
++  const texto = { valor, onCambio };
+   const opciones = campo.opciones ?? [];
+ 
+   switch (campo.tipo ?? "texto") {
+     case "archivo":
+       return <CampoArchivos {...base} acepta={campo.acepta} className="sm:col-span-2" />;
+     case "area":
+-      return <CampoArea {...base} className="sm:col-span-2" />;
++      return <CampoArea {...base} {...texto} className="sm:col-span-2" />;
+     case "casillas":
+-      return <CampoCasillas {...base} opciones={opciones} className="sm:col-span-2" />;
++      return (
++        <CampoCasillas
++          {...base}
++          opciones={opciones}
++          valor={valor ? valor.split(SEPARADOR_CASILLAS) : []}
++          onCambio={onCambio && ((v) => onCambio(v.join(SEPARADOR_CASILLAS)))}
++          className="sm:col-span-2"
++        />
++      );
+     case "fecha":
+-      return <CampoFecha {...base} />;
++      return (
++        <CampoFecha
++          {...base}
++          valor={valor ? new Date(valor) : undefined}
++          onCambio={onCambio && ((v) => onCambio(v ? v.toISOString() : ""))}
++        />
++      );
+     case "fecha-hora":
+-      return <CampoFecha {...base} conHora className="sm:col-span-2" />;
++      return (
++        <CampoFecha
++          {...base}
++          conHora
++          valor={valor ? new Date(valor) : undefined}
++          onCambio={onCambio && ((v) => onCambio(v ? v.toISOString() : ""))}
++          className="sm:col-span-2"
++        />
++      );
+     case "seleccion":
+       return opciones.length > 0 ? (
+-        <CampoSeleccion {...base} opciones={opciones} />
++        <CampoSeleccion {...base} {...texto} opciones={opciones} />
+       ) : (
+         <CampoCatalogo {...base} valor={valor} onCambio={onCambio} />
+       );
+     case "catalogo":
+       return <CampoCatalogo {...base} valor={valor} onCambio={onCambio} />;
+     case "numero":
+-      return <CampoTexto {...base} valor={valor} tipo="number" />;
++      return <CampoTexto {...base} {...texto} tipo="number" />;
+     case "texto":
+-      return <CampoTexto {...base} valor={valor} />;
++      return <CampoTexto {...base} {...texto} />;
+   }
+ }
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index 682adcc..d08e060 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -1,11 +1,11 @@
+ "use client";
+ 
+-import { Plus, Save, X } from "lucide-react";
++import { Copy, Plus, Save, X } from "lucide-react";
+ import { useState } from "react";
+ import { Button } from "@/shared/components/ui/button";
+ import { cn } from "@/shared/lib/utils";
+ import { editaCampo } from "../../lib/instrucciones/areas";
+-import { VALORES_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
++import type { ValoresArea } from "../../lib/instrucciones/estado";
+ import type {
+   ActorInstrucciones,
+   AreaInstruccion,
+@@ -21,14 +21,20 @@ import { Pendiente, SoloConsulta } from "../utils";
+  * Dibuja los grupos de campos del área con `CampoPorTipo` (los mismos campos
+  * que el resto de v2). Un campo que el actor no edita (`editaCampo`) sale
+  * deshabilitado con «Solo consulta». Cada área tiene su «Guardar», como cada
+- * sección del módulo actual (deshabilitado en la maqueta: cada campo guarda su
+- * valor solo en pantalla). Si el actor no edita ningún campo, no hay «Guardar».
++ * sección del módulo actual (deshabilitado en la maqueta). Si el actor no edita
++ * ningún campo, no hay «Guardar».
++ *
++ * Los valores y el modo «Nuevo» viven en `VistaInstrucciones` (sobreviven al
++ * cambio de tab y dan el estado de cada tab); aquí solo se muestran y se avisan.
+  *
+  * Selectores con «Nuevo» (`campo.nuevo`) y campos que dependen de ellos
+  * (`campo.requiere`), como la entidad y el contacto del módulo actual: un campo
+  * se habilita solo con un valor elegido en su selector o en modo «Nuevo»;
+  * «Nuevo» (alterna con «Cancelar») bloquea el selector y vacía lo que depende
+- * de él.
++ * de él; «Cancelar» vuelve a lo guardado.
++ *
++ * `area.copiar` agrega un botón que llena campos con los de otra área (ej.
++ * «Copiar de consignatario»); si el origen está vacío, deja lo que había.
+  * ========================================================================== */
+ 
+ /** Tipos que ocupan todo el ancho (como el `sm:col-span-2` de `CampoPorTipo`). */
+@@ -48,53 +54,83 @@ function aCampoGestion(campo: CampoInstruccion): CampoGestion {
+ export function FormularioArea({
+   area,
+   actor,
++  valores,
++  guardados,
++  nuevos,
++  origenCopia = {},
++  onValores,
++  onNuevos,
+ }: {
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+-}) {
+-  const valores = VALORES_MAQUETA[area.id] ?? {};
+-  /** Valor elegido en cada selector (habilita los campos que dependen de él). */
+-  const [seleccion, setSeleccion] = useState<Record<string, string>>(() => ({ ...valores }));
++  valores: ValoresArea;
++  /** Valores al cargar: «Cancelar» vuelve a ellos. */
++  guardados: ValoresArea;
+   /** Selectores en modo «Nuevo». */
+-  const [nuevos, setNuevos] = useState<ReadonlySet<string>>(() => new Set());
++  nuevos: readonly string[];
++  /** Valores del área de `area.copiar.de`. */
++  origenCopia?: ValoresArea | undefined;
++  onValores: (valores: ValoresArea) => void;
++  onNuevos: (nuevos: readonly string[]) => void;
++}) {
++  /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
++  const [version, setVersion] = useState(0);
+ 
+   if (area.grupos.length === 0) {
+     return <Pendiente texto="Los campos de esta área se agregan en el paso 5." />;
+   }
+ 
+-  const porClave = new Map(area.grupos.flatMap((g) => g.campos).map((c) => [c.key, c]));
++  const campos = area.grupos.flatMap((grupo) => grupo.campos);
++  const porClave = new Map(campos.map((campo) => [campo.key, campo]));
+   const requiereDe = (clave: string | undefined) =>
+     clave == null ? undefined : porClave.get(clave)?.requiere;
+-  /**
+-   * El selector tiene valor (o está en «Nuevo») y lo de arriba también. Su
+-   * valor no cuenta si un selector de arriba está en «Nuevo» (quedó vacío).
+-   */
++  /** El selector tiene valor (o está en «Nuevo») y lo de arriba también. */
+   const activo = (clave: string): boolean =>
+-    (nuevos.has(clave) || (Boolean(seleccion[clave]) && !enNuevo(requiereDe(clave)))) &&
++    (nuevos.includes(clave) || Boolean(valores[clave])) &&
+     (requiereDe(clave) == null || activo(requiereDe(clave) ?? ""));
+-  /** La clave o algún selector del que depende está en «Nuevo». */
+-  const enNuevo = (clave: string | undefined): boolean =>
+-    clave != null && (nuevos.has(clave) || enNuevo(requiereDe(clave)));
+   const desciendeDe = (clave: string, ancestro: string): boolean => {
+     const padre = requiereDe(clave);
+     return padre != null && (padre === ancestro || desciendeDe(padre, ancestro));
+   };
++  const reemplazar = (cambios: ValoresArea) => {
++    onValores({ ...valores, ...cambios });
++    setVersion(version + 1);
++  };
+   const alternarNuevo = (clave: string) => {
+-    if (nuevos.has(clave)) {
+-      // «Cancelar»: vuelve al valor que tenía y sale de «Nuevo» lo que depende de él.
+-      setNuevos(new Set([...nuevos].filter((k) => k !== clave && !desciendeDe(k, clave))));
+-      setSeleccion({ ...seleccion, [clave]: valores[clave] ?? "" });
++    const afectados = campos
++      .filter((campo) => campo.key === clave || desciendeDe(campo.key, clave))
++      .map((campo) => campo.key);
++    if (nuevos.includes(clave)) {
++      // «Cancelar»: vuelve a lo guardado y sale de «Nuevo» lo que depende de él.
++      onNuevos(nuevos.filter((k) => !afectados.includes(k)));
++      reemplazar(Object.fromEntries(afectados.map((k) => [k, guardados[k] ?? ""])));
+     } else {
+-      setNuevos(new Set([...nuevos, clave]));
++      onNuevos([...nuevos, clave]);
++      reemplazar(Object.fromEntries(afectados.map((k) => [k, ""])));
+     }
+   };
++  const copiar = () => {
++    if (area.copiar == null) return;
++    reemplazar(
++      Object.fromEntries(
++        Object.entries(area.copiar.claves).map(([destino, origen]) => [
++          destino,
++          origenCopia[origen] || valores[destino] || "",
++        ]),
++      ),
++    );
++  };
+ 
+-  const editaAlguno = area.grupos.some((grupo) =>
+-    grupo.campos.some((campo) => editaCampo(campo, actor)),
+-  );
++  const editaAlguno = campos.some((campo) => editaCampo(campo, actor));
+ 
+   return (
+     <div className="flex flex-col gap-5">
++      {area.copiar && editaAlguno ? (
++        <Button type="button" variant="outline" className="self-start" onClick={copiar}>
++          <Copy />
++          {area.copiar.etiqueta}
++        </Button>
++      ) : null}
+       {area.grupos.map((grupo) => (
+         // Solo el primer grupo puede ir sin título.
+         <fieldset key={grupo.titulo ?? "general"} className="flex flex-col gap-3">
+@@ -107,8 +143,7 @@ export function FormularioArea({
+             {grupo.campos.map((campo) => {
+               const permiso = editaCampo(campo, actor);
+               const habilitado = campo.requiere == null || activo(campo.requiere);
+-              const vacio = nuevos.has(campo.key) || enNuevo(campo.requiere);
+-              const editable = permiso && habilitado && !nuevos.has(campo.key);
++              const editable = permiso && habilitado && !nuevos.includes(campo.key);
+               const conNuevo = campo.nuevo === true && permiso && habilitado;
+               return (
+                 <div
+@@ -123,17 +158,12 @@ export function FormularioArea({
+                   <div className="flex items-end gap-2">
+                     <div className="min-w-0 flex-1">
+                       <CampoPorTipo
+-                        // Al entrar o salir de «Nuevo» se vuelve a montar con su valor.
+-                        key={vacio ? "nuevo" : "elegido"}
++                        key={version}
+                         id={`${area.id}-${campo.key}`}
+                         campo={aCampoGestion(campo)}
+                         soloLectura={!editable}
+-                        valor={vacio ? undefined : valores[campo.key]}
+-                        onCambio={
+-                          campo.nuevo
+-                            ? (valor) => setSeleccion({ ...seleccion, [campo.key]: valor })
+-                            : undefined
+-                        }
++                        valor={valores[campo.key]}
++                        onCambio={(valor) => onValores({ ...valores, [campo.key]: valor })}
+                       />
+                     </div>
+                     {conNuevo ? (
+@@ -142,8 +172,8 @@ export function FormularioArea({
+                         variant="outline"
+                         onClick={() => alternarNuevo(campo.key)}
+                       >
+-                        {nuevos.has(campo.key) ? <X /> : <Plus />}
+-                        {nuevos.has(campo.key) ? "Cancelar" : "Nuevo"}
++                        {nuevos.includes(campo.key) ? <X /> : <Plus />}
++                        {nuevos.includes(campo.key) ? "Cancelar" : "Nuevo"}
+                       </Button>
+                     ) : null}
+                   </div>
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
+index 52ec3f2..8429fae 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
+@@ -1,9 +1,10 @@
+ "use client";
+ 
+-import { ChevronLeft, ChevronRight } from "lucide-react";
++import { AlertTriangle, CheckCircle, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+ import { Button } from "@/shared/components/ui/button";
+ import { TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
+-import type { AreaInstruccion } from "../../lib/instrucciones/tipos";
++import { ESTADOS_AREA, type EstadoArea } from "../../lib/instrucciones/estado";
++import type { AreaInstruccion, IdAreaInstruccion } from "../../lib/instrucciones/tipos";
+ 
+ /* ==========================================================================
+  * NAVEGACIÓN ENTRE ÁREAS (MAQUETA)
+@@ -13,10 +14,54 @@ import type { AreaInstruccion } from "../../lib/instrucciones/tipos";
+  * del `Tabs` de `VistaInstrucciones`.
+  * Celular: "Paso N de M" con el área y flechas, para que no se corte ni haya
+  * que hacer scroll de lado.
++ *
++ * Las dos muestran el estado de cada área (`IconoEstado`), con los mismos
++ * iconos y colores que `StatusIndicator` del stepper del módulo actual.
+  * ========================================================================== */
+ 
++type Estados = Partial<Record<IdAreaInstruccion, EstadoArea | null>>;
++
++/** Marca del estado de un área (sin marca si el área no tiene campos). */
++export function IconoEstado({ estado }: { estado: EstadoArea | null | undefined }) {
++  if (estado == null) return null;
++  const props = { className: "size-4 shrink-0", "aria-label": ESTADOS_AREA[estado] };
++  const titulo = ESTADOS_AREA[estado];
++  switch (estado) {
++    case "completa":
++      return (
++        <span title={titulo} className="text-emerald-500">
++          <CheckCircle {...props} />
++        </span>
++      );
++    case "sin-guardar":
++      return (
++        <span title={titulo} className="text-amber-500">
++          <Clock {...props} />
++        </span>
++      );
++    case "incompleta":
++      return (
++        <span title={titulo} className="text-amber-500">
++          <AlertTriangle {...props} />
++        </span>
++      );
++    case "falta-cliente":
++      return (
++        <span title={titulo} className="text-destructive">
++          <AlertTriangle {...props} />
++        </span>
++      );
++  }
++}
++
+ /** Tabs laterales (solo web). */
+-export function TabsAreas({ areas }: { areas: readonly AreaInstruccion[] }) {
++export function TabsAreas({
++  areas,
++  estados,
++}: {
++  areas: readonly AreaInstruccion[];
++  estados: Estados;
++}) {
+   return (
+     <TabsList className="hidden h-auto w-60 shrink-0 flex-col justify-start md:flex">
+       {areas.map((area, indice) => {
+@@ -31,6 +76,7 @@ export function TabsAreas({ areas }: { areas: readonly AreaInstruccion[] }) {
+               <span className="text-left">{area.titulo}</span>
+               <span className="w-full text-left text-[9px]">{area.detalle}</span>
+             </div>
++            <IconoEstado estado={estados[area.id]} />
+           </TabsTrigger>
+         );
+       })}
+@@ -43,10 +89,12 @@ export function StepperMovil({
+   areas,
+   activa,
+   onCambiar,
++  estados,
+ }: {
+   areas: readonly AreaInstruccion[];
+   activa: number;
+   onCambiar: (indice: number) => void;
++  estados: Estados;
+ }) {
+   const area = areas[activa];
+   const Icono = area?.icono;
+@@ -68,7 +116,10 @@ export function StepperMovil({
+       <div className="flex min-w-0 items-center gap-2">
+         {Icono ? <Icono className="size-5 shrink-0 text-primary" aria-hidden="true" /> : null}
+         <div className="flex min-w-0 flex-col">
+-          <span className="truncate text-sm font-semibold">{area?.titulo}</span>
++          <span className="flex items-center gap-1 truncate text-sm font-semibold">
++            {area?.titulo}
++            {area ? <IconoEstado estado={estados[area.id]} /> : null}
++          </span>
+           <span className="text-xs text-muted-foreground">
+             Paso {activa + 1} de {areas.length}
+           </span>
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 82e296e..a0668c9 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -4,7 +4,8 @@ import type * as React from "react";
+ import { useState } from "react";
+ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
+ import { areasDe } from "../../lib/instrucciones/areas";
+-import { CARTA_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
++import { CARTA_MAQUETA, VALORES_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
++import { type EstadoArea, estadoArea, type ValoresArea } from "../../lib/instrucciones/estado";
+ import type { ActorInstrucciones, IdAreaInstruccion } from "../../lib/instrucciones/tipos";
+ import { EncabezadoPaso } from "../utils";
+ import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
+@@ -20,8 +21,15 @@ import { StepperMovil, TabsAreas } from "./stepper-instrucciones";
+  * `EncabezadoPaso`. El estado de la carta solo lo ve el operador. Los campos de
+  * cada área y su «Guardar» los dibuja `FormularioArea`; para cambiar de área
+  * están las tabs (web) y las flechas del paso (celular).
++ *
++ * Aquí viven los valores de todas las áreas y su modo «Nuevo»: sobreviven al
++ * cambio de tab y dan el estado de cada tab (`estadoArea`: completa, sin
++ * guardar, incompleta o falta información del cliente), como el stepper del
++ * módulo actual. Lo guardado = datos de ejemplo (`VALORES_MAQUETA`).
+  * ========================================================================== */
+ 
++type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
++
+ export function VistaInstrucciones({
+   actor,
+   acciones,
+@@ -37,6 +45,23 @@ export function VistaInstrucciones({
+ }) {
+   const areas = areasDe(actor);
+   const [activa, setActiva] = useState(0);
++  const [valores, setValores] = useState<PorArea<ValoresArea>>(() => ({ ...VALORES_MAQUETA }));
++  const [nuevos, setNuevos] = useState<PorArea<readonly string[]>>({});
++
++  const estados: PorArea<EstadoArea | null> = Object.fromEntries(
++    areas.map((area) => [
++      area.id,
++      contenido[area.id] == null
++        ? estadoArea({
++            area,
++            actor,
++            valores: valores[area.id] ?? {},
++            guardados: VALORES_MAQUETA[area.id] ?? {},
++            nuevos: nuevos[area.id] ?? [],
++          })
++        : null,
++    ]),
++  );
+ 
+   return (
+     <div className="flex w-full flex-col gap-4">
+@@ -58,8 +83,8 @@ export function VistaInstrucciones({
+             )
+           }
+         >
+-          <StepperMovil areas={areas} activa={activa} onCambiar={setActiva} />
+-          <TabsAreas areas={areas} />
++          <StepperMovil areas={areas} activa={activa} onCambiar={setActiva} estados={estados} />
++          <TabsAreas areas={areas} estados={estados} />
+           {areas.map((area) => (
+             <TabsContent
+               key={area.id}
+@@ -70,7 +95,18 @@ export function VistaInstrucciones({
+               {area.aplica ? (
+                 <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
+               ) : null}
+-              {contenido[area.id] ?? <FormularioArea area={area} actor={actor} />}
++              {contenido[area.id] ?? (
++                <FormularioArea
++                  area={area}
++                  actor={actor}
++                  valores={valores[area.id] ?? {}}
++                  guardados={VALORES_MAQUETA[area.id] ?? {}}
++                  nuevos={nuevos[area.id] ?? []}
++                  origenCopia={area.copiar ? valores[area.copiar.de] : undefined}
++                  onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
++                  onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
++                />
++              )}
+             </TabsContent>
+           ))}
+         </Tabs>
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index bbc6e7c..ee98fce 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -21,6 +21,10 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Encabezado: estado de la carta (solo operador), datos y botones de acción                                                        | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+ | Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)               | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
+ | Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`) | `shared/components/instrucciones/formulario-area.tsx`          |
++| Estado de cada área para las tabs (`estadoArea`): completa, sin guardar, incompleta o falta información del cliente              | `shared/lib/instrucciones/estado.ts`                           |
++
++`VistaInstrucciones` guarda los valores y el modo «Nuevo» de todas las áreas (sobreviven al cambio de tab) y
++marca cada tab con su estado, con los mismos iconos que el stepper del módulo actual.
+ 
+ Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
+ operador: tablas de Gastos y Rutas). Falta (paso 5 de #336): la tabla de Producto y
+@@ -38,6 +42,7 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ - `soloOperador`: Gastos, Rutas y Seguimiento no los ve el cliente;
+ - `aplica`: cuándo se muestra, si no es siempre (Documentos y Fechas);
+ - `grupos`: grupos de campos (`titulo` opcional).
++- `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
+ 
+ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de `CampoEmbarque`
+ (`shared/lib/campos-embarque.ts`) y agrega:
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index 415ce19..1f5e077 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -186,6 +186,16 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     icono: Bell,
+     ayuda: "Ingresa los datos de contacto. No olvides guardar tus cambios.",
+     soloOperador: false,
++    // `handleCopiarConsignatario` del módulo actual (validado en #336).
++    copiar: {
++      etiqueta: "Copiar de consignatario",
++      de: "consignatario",
++      claves: {
++        nombre: "entidad_contacto_nombre",
++        email: "entidad_contacto_email",
++        telefono: "entidad_contacto_telefono",
++      },
++    },
+     grupos: [
+       {
+         campos: camposDe(
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+index 7029289..1ca7201 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+@@ -43,17 +43,21 @@ export const VALORES_MAQUETA: Partial<Record<IdAreaInstruccion, Record<string, s
+     entidad_industria: "Agroindustria",
+     entidad_nit: "1234567-8",
+     direccion_recoleccion_pais: "Guatemala",
++    direccion_recoleccion: "Km 52 carretera a Puerto Quetzal, Escuintla",
+     direccion_recoleccion_depto: "Escuintla",
+     entidadcontacto_id: "María López",
+     entidad_contacto_nombre: "María López",
+     entidad_contacto_email: "mlopez@ejemplo.com",
+     entidad_contacto_telefono: "+502 5555 0101",
+   },
+-  // Sin contacto elegido: sus campos salen deshabilitados hasta elegir uno o usar «Nuevo».
+   consignatario: {
+     entidad_id: "Pacific Imports LLC",
+     entidad_nombre: "Pacific Imports LLC",
+     entidad_pais: "Estados Unidos",
++    entidadcontacto_id: "John Smith",
++    entidad_contacto_nombre: "John Smith",
++    entidad_contacto_email: "jsmith@pacificimports.com",
++    entidad_contacto_telefono: "+1 305 555 0199",
+     direccion_recoleccion_pais: "Estados Unidos",
+   },
+   facturacion: {
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/estado.ts b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+new file mode 100644
+index 0000000..8f0035b
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+@@ -0,0 +1,75 @@
++/* ==========================================================================
++ * ESTADO DE CADA ÁREA DE LA CARTA (MAQUETA)
++ *
++ * Las mismas marcas que el stepper del módulo actual
++ * (components/stepper/index.tsx, `StatusIndicator`):
++ *   completa      → ✓ verde
++ *   sin-guardar   → reloj ámbar (completa, con cambios sin guardar)
++ *   incompleta    → triángulo ámbar (faltan obligatorios)
++ *   falta-cliente → triángulo rojo (vista del operador: lo que falta lo llena
++ *                   el cliente)
++ * Un área sin campos (Producto, Documentos, Gastos, Rutas) no lleva marca.
++ * ========================================================================== */
++
++import type { ActorInstrucciones, AreaInstruccion, CampoInstruccion } from "./tipos";
++
++/** Valores de los campos de un área, por clave (texto; ver `CampoPorTipo`). */
++export type ValoresArea = Readonly<Record<string, string>>;
++
++export type EstadoArea = "completa" | "sin-guardar" | "incompleta" | "falta-cliente";
++
++export const ESTADOS_AREA: Record<EstadoArea, string> = {
++  completa: "Completa",
++  "sin-guardar": "Cambios sin guardar",
++  incompleta: "Faltan datos obligatorios",
++  "falta-cliente": "Falta información del cliente",
++};
++
++/**
++ * Obligatorios sin valor. No cuentan los que tienen `aplica` (dependen de una
++ * condición que la maqueta no evalúa) ni un selector en modo «Nuevo» (como en
++ * el módulo actual, ahí deja de ser obligatorio).
++ */
++export function faltantes(
++  area: AreaInstruccion,
++  valores: ValoresArea,
++  nuevos: readonly string[],
++): CampoInstruccion[] {
++  return area.grupos
++    .flatMap((grupo) => grupo.campos)
++    .filter(
++      (campo) =>
++        campo.obligatorio &&
++        campo.aplica == null &&
++        !nuevos.includes(campo.key) &&
++        !valores[campo.key],
++    );
++}
++
++export function estadoArea({
++  area,
++  actor,
++  valores,
++  guardados,
++  nuevos,
++}: {
++  area: AreaInstruccion;
++  actor: ActorInstrucciones;
++  valores: ValoresArea;
++  /** Valores al cargar (lo guardado): si difieren, hay cambios sin guardar. */
++  guardados: ValoresArea;
++  nuevos: readonly string[];
++}): EstadoArea | null {
++  const campos = area.grupos.flatMap((grupo) => grupo.campos);
++  if (campos.length === 0) return null;
++
++  const faltan = faltantes(area, valores, nuevos);
++  if (faltan.length > 0) {
++    const soloCliente = faltan.every((campo) => campo.editaCliente && !campo.editaOperador);
++    return actor === "operador" && soloCliente ? "falta-cliente" : "incompleta";
++  }
++  const cambio =
++    nuevos.length > 0 ||
++    campos.some((campo) => (valores[campo.key] ?? "") !== (guardados[campo.key] ?? ""));
++  return cambio ? "sin-guardar" : "completa";
++}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index 07e7835..20b62fb 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -66,6 +66,17 @@ export type IdAreaInstruccion =
+   | "rutas"
+   | "seguimiento";
+ 
++/**
++ * Botón que llena campos del área con los de otra (ej. «Copiar de
++ * consignatario» en Notificación). Si el origen está vacío, deja lo que había.
++ */
++export type CopiarDeArea = {
++  etiqueta: string;
++  de: IdAreaInstruccion;
++  /** Clave de este área → clave del área de origen. */
++  claves: Readonly<Record<string, string>>;
++};
++
+ /** Un área = un paso del stepper y su card. */
+ export type AreaInstruccion = {
+   id: IdAreaInstruccion;
+@@ -79,5 +90,6 @@ export type AreaInstruccion = {
+   soloOperador: boolean;
+   /** Cuándo aplica el área, si no es siempre (ej. Documentos). */
+   aplica?: string;
++  copiar?: CopiarDeArea;
+   grupos: readonly GrupoCamposInstruccion[];
+ };

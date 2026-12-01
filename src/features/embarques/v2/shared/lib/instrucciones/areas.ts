@@ -186,6 +186,16 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     icono: Bell,
     ayuda: "Ingresa los datos de contacto. No olvides guardar tus cambios.",
     soloOperador: false,
+    // `handleCopiarConsignatario` del módulo actual (validado en #336).
+    copiar: {
+      etiqueta: "Copiar de consignatario",
+      de: "consignatario",
+      claves: {
+        nombre: "entidad_contacto_nombre",
+        email: "entidad_contacto_email",
+        telefono: "entidad_contacto_telefono",
+      },
+    },
     grupos: [
       {
         campos: camposDe(

@@ -43,17 +43,21 @@ export const VALORES_MAQUETA: Partial<Record<IdAreaInstruccion, Record<string, s
     entidad_industria: "Agroindustria",
     entidad_nit: "1234567-8",
     direccion_recoleccion_pais: "Guatemala",
+    direccion_recoleccion: "Km 52 carretera a Puerto Quetzal, Escuintla",
     direccion_recoleccion_depto: "Escuintla",
     entidadcontacto_id: "María López",
     entidad_contacto_nombre: "María López",
     entidad_contacto_email: "mlopez@ejemplo.com",
     entidad_contacto_telefono: "+502 5555 0101",
   },
-  // Sin contacto elegido: sus campos salen deshabilitados hasta elegir uno o usar «Nuevo».
   consignatario: {
     entidad_id: "Pacific Imports LLC",
     entidad_nombre: "Pacific Imports LLC",
     entidad_pais: "Estados Unidos",
+    entidadcontacto_id: "John Smith",
+    entidad_contacto_nombre: "John Smith",
+    entidad_contacto_email: "jsmith@pacificimports.com",
+    entidad_contacto_telefono: "+1 305 555 0199",
     direccion_recoleccion_pais: "Estados Unidos",
   },
   facturacion: {
