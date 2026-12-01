@@ -264,6 +264,7 @@ function Resultados({
   >;
 }>) {
   const [modalAbierto, setModalAbierto] = useState(false);
+  const [modalSinResultado, setModalSinResultado] = useState(false);
   const insertar = useInsertarResultado();
 
   const resultados = useResultadosActividad(Number(actividad.cod_actividad));
@@ -277,6 +278,12 @@ function Resultados({
     });
 
     actualizarActividad.mutate({ ...actividad, cod_estado: 24 });
+  };
+
+  // Sin resultados: el resultado se guarda de una vez y la actividad queda finalizada.
+  const guardarSinResultado = async (resultado: ResultadoActividad) => {
+    await insertar.mutateAsync({ ...resultado, cod_actividad: Number(actividad.cod_actividad) });
+    await actualizarActividad.mutateAsync({ ...actividad, cod_estado: 24 });
   };
 
   const columns = React.useMemo(
@@ -321,13 +328,25 @@ function Resultados({
         abierto={modalAbierto}
         onAbiertoChange={setModalAbierto}
       />
+      {modalSinResultado && (
+        <DialogoAgregarResultado
+          sinResultado
+          onGuardado={() => undefined}
+          onGuardarSinResultado={guardarSinResultado}
+          actividad={actividad}
+          abierto={modalSinResultado}
+          onAbiertoChange={setModalSinResultado}
+        />
+      )}
       <div className="mt-4 flex items-center justify-center">
         {!resultados.data?.length && (
           <Button
             className="mx-auto"
             variant={resultadosLocal.length ? "default" : "destructive"}
             disabled={insertar.isPending}
-            onClick={() => guardarResultados()}
+            onClick={() =>
+              resultadosLocal.length ? guardarResultados() : setModalSinResultado(true)
+            }
           >
             {!resultadosLocal.length ? (
               <>
