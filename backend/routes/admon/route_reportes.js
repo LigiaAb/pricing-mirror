@@ -98,7 +98,7 @@ module.exports.AppCloudRoutesModuloReportes = (app) => {
             await axios.get(url_servicio, { }, config)
                 .then(async response => {
                     console_log("Respuesta de peticion api:", url_servicio);
-                    console_log(JSON.stringify(response.data));
+                    // console_log(JSON.stringify(response.data));
                     res.apiResponse(response.data.data);
                 })
                 .catch(async error => {
@@ -108,7 +108,7 @@ module.exports.AppCloudRoutesModuloReportes = (app) => {
                 });
         }
         catch (e) {
-            console_error('Error al realizar la petición de la api :', url_servicio, error);
+            console_error('Error al realizar la petición de la api :', url_servicio, e);
             res.apiResponse( { 'success': false, "cod_mensaje": 1060, 'mensaje': `Error al consumir servicio api. ${url_servicio}` });
         }
     })

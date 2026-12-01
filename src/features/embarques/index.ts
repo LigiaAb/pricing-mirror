@@ -15,6 +15,7 @@ export { SeleccionarDestinoModal } from "./components/modales/seleccionar-destin
 export { ClientCtsPage } from "./components/pages/client-cts-page";
 export { ClientGestionEmbarquesPage } from "./components/pages/client-gestion-embarques-page";
 export { PublicCtsPage } from "./components/public/public-cts-page";
+export { ReporteContenedores } from "./components/reportes/reporte-contenedores";
 export { CargasSection } from "./components/secciones/cargas";
 export { CcaSection } from "./components/secciones/cca";
 export { ConsignatarioSection } from "./components/secciones/consignatario";

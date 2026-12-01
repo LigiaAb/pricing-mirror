@@ -1,6 +1,5 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { actividades } from "@/features/actividades";
 import {
@@ -116,7 +115,6 @@ export function SeguimientoSection({
     label: asText(c.entidadcontacto_nombre ?? c.entidad_nombre),
   }));
 
-  const queryClient = useQueryClient();
   const formValuesRef = useRef({ fecha: "", descripcion: "", contacto: "" });
   const [formValues, setFormValues] = useState({ fecha: "", descripcion: "", contacto: "" });
   const [formValid, setFormValid] = useState(false);
@@ -254,11 +252,6 @@ export function SeguimientoSection({
           return next;
         }
         return [...(prev || []), saved];
-      });
-    }
-    if (entidadIdCliente) {
-      queryClient.invalidateQueries({
-        queryKey: ["entidad-contacto", { cod_tipo: codTipoCliente, entidad_id: entidadIdCliente }],
       });
     }
     setOpenContactoDialog(false);
