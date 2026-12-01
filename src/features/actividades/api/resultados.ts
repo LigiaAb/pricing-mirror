@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { http } from "@/shared/api/client";
 import { parseEnvelope } from "@/shared/api/envelope";
+import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
 import { zIdSafeNull } from "@/shared/lib/zod-scalars";
 import { actividades, fechaActividad } from "./actividades";
 
@@ -48,7 +49,13 @@ export function useResultadosActividad(codActividad: number | null) {
 export function useInsertarResultado() {
   const queryClient = useQueryClient();
   return useMutation<Record<string, unknown>, Error, Record<string, unknown>>({
-    mutationFn: (payload) => http.post("/api/appweb/insertar-resultado", payload),
+    mutationFn: (payload) =>
+      http
+        .post<Record<string, unknown>>("/api/appweb/insertar-resultado", payload)
+        .then((respuesta) => {
+          exigirExitoDeMutacion(respuesta, "No se pudo guardar el resultado");
+          return respuesta;
+        }),
     meta: { successMessage: "Resultado registrado" },
     onSettled: async (_data, _error, variables) => {
       await Promise.all([
