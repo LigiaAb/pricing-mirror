@@ -1,0 +1,291 @@
+"use client";
+
+import { AlertTriangle, CheckCircle2, Eye, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/components/ui/alert-dialog";
+import { Button } from "@/shared/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/shared/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/tooltip";
+import { editaCampo } from "../../lib/instrucciones/areas";
+import { faltantes, type ValoresArea } from "../../lib/instrucciones/estado";
+import { calcularCw } from "../../lib/instrucciones/producto";
+import type { ActorInstrucciones, AreaInstruccion } from "../../lib/instrucciones/tipos";
+import { Dato, SoloConsulta } from "../utils";
+import { FormularioArea } from "./formulario-area";
+
+/* ==========================================================================
+ * ÁREA DE FILAS: TABLA Y DIÁLOGO DE UNA FILA (MAQUETA)
+ *
+ * Producto, como `cargas-publicas` y `carga-form-dialog` del módulo actual:
+ *   - «Agregar producto» y, por fila, Editar y Eliminar (o «Ver» si el actor
+ *     no edita); Eliminar pide confirmación (`cargas-publicas-eliminar-dialog`);
+ *   - marca por fila: ✓ verde completa o ⚠ ámbar con el tooltip de lo que falta;
+ *   - columnas `area.filas.columnas` más el CW calculado, y «CW total»;
+ *   - diálogo «Agregar / Editar / Ver producto» con los campos del área
+ *     (`FormularioArea`, sin su «Guardar») y el CW. En la maqueta, el «Guardar»
+ *     del diálogo solo actualiza la tabla en pantalla.
+ * ========================================================================== */
+
+const numero = new Intl.NumberFormat("es-GT", { maximumFractionDigits: 2 });
+
+export function TablaFilasArea({
+  area,
+  actor,
+  filas,
+  onFilas,
+}: {
+  area: AreaInstruccion;
+  actor: ActorInstrucciones;
+  filas: readonly ValoresArea[];
+  onFilas: (filas: readonly ValoresArea[]) => void;
+}) {
+  /** Fila abierta en el diálogo: índice, o `"nueva"`. */
+  const [abierta, setAbierta] = useState<number | "nueva" | null>(null);
+  const [borrador, setBorrador] = useState<ValoresArea>({});
+  /** Fila por eliminar, a la espera de confirmación. */
+  const [porEliminar, setPorEliminar] = useState<number | null>(null);
+
+  const campos = area.grupos.flatMap((grupo) => grupo.campos);
+  const columnas = (area.filas?.columnas ?? []).flatMap((clave) => {
+    const campo = campos.find((c) => c.key === clave);
+    return campo ? [campo] : [];
+  });
+  const singular = area.filas?.singular ?? "fila";
+  const edita = campos.some((campo) => editaCampo(campo, actor));
+  const cwTotal = filas.reduce((suma, fila) => suma + calcularCw(fila), 0);
+
+  const abrir = (fila: number | "nueva") => {
+    setBorrador(fila === "nueva" ? {} : (filas[fila] ?? {}));
+    setAbierta(fila);
+  };
+  const guardar = () => {
+    onFilas(
+      abierta === "nueva"
+        ? [...filas, borrador]
+        : filas.map((fila, indice) => (indice === abierta ? borrador : fila)),
+    );
+    setAbierta(null);
+  };
+  const titulo =
+    abierta === "nueva" ? `Agregar ${singular}` : edita ? `Editar ${singular}` : `Ver ${singular}`;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {edita ? (
+          <Button type="button" size="sm" onClick={() => abrir("nueva")}>
+            <Plus />
+            Agregar {singular}
+          </Button>
+        ) : (
+          <SoloConsulta />
+        )}
+        <span className="text-sm text-muted-foreground">
+          CW total: <strong className="text-foreground">{numero.format(cwTotal)} kg</strong>
+        </span>
+      </div>
+
+      <div className="overflow-x-auto rounded-md border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-20" />
+              <TableHead className="w-8" />
+              {columnas.map((campo) => (
+                <TableHead
+                  key={campo.key}
+                  className={campo.tipo === "numero" ? "text-right" : undefined}
+                >
+                  {campo.label}
+                </TableHead>
+              ))}
+              <TableHead className="text-right">CW (kg)</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filas.length === 0 ? (
+              <TableRow>
+                <TableCell
+                  colSpan={columnas.length + 3}
+                  className="h-20 text-center text-muted-foreground"
+                >
+                  No hay {singular}s. {edita ? `Use «Agregar ${singular}».` : ""}
+                </TableCell>
+              </TableRow>
+            ) : (
+              filas.map((fila, indice) => {
+                const falta = faltantes(campos, fila).map((campo) => campo.label);
+                return (
+                  // Las filas no tienen id en la maqueta; la posición es su identidad.
+                  // biome-ignore lint/suspicious/noArrayIndexKey: filas sin id propio.
+                  <TableRow key={indice}>
+                    <TableCell>
+                      {edita ? (
+                        <div className="flex gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            aria-label={`Editar ${singular}`}
+                            title={`Editar ${singular}`}
+                            onClick={() => abrir(indice)}
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-8 text-destructive"
+                            aria-label={`Eliminar ${singular}`}
+                            title={`Eliminar ${singular}`}
+                            onClick={() => setPorEliminar(indice)}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          aria-label={`Ver ${singular}`}
+                          title={`Ver ${singular}`}
+                          onClick={() => abrir(indice)}
+                        >
+                          <Eye className="size-4" />
+                        </Button>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          {falta.length === 0 ? (
+                            <CheckCircle2
+                              className="size-4 text-emerald-500"
+                              aria-label="Completo"
+                            />
+                          ) : (
+                            <AlertTriangle
+                              className="size-4 text-amber-500"
+                              aria-label="Faltan datos"
+                            />
+                          )}
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-64 px-2.5 py-1.5 text-xs">
+                          {falta.length === 0 ? "Completo" : `Faltan: ${falta.join(", ")}`}
+                        </TooltipContent>
+                      </Tooltip>
+                    </TableCell>
+                    {columnas.map((campo) => (
+                      <TableCell
+                        key={campo.key}
+                        className={campo.tipo === "numero" ? "text-right tabular-nums" : undefined}
+                      >
+                        {fila[campo.key] || "—"}
+                      </TableCell>
+                    ))}
+                    <TableCell className="text-right tabular-nums">
+                      {numero.format(calcularCw(fila))}
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+      </div>
+
+      {edita ? (
+        <div className="flex justify-end">
+          <Button type="button" disabled>
+            <Save />
+            Guardar
+          </Button>
+        </div>
+      ) : null}
+
+      <AlertDialog
+        open={porEliminar != null}
+        onOpenChange={(abrirDialogo) => !abrirDialogo && setPorEliminar(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar {singular}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción no se puede deshacer. El {singular} se eliminará de la lista.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => onFilas(filas.filter((_, indice) => indice !== porEliminar))}
+            >
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog
+        open={abierta != null}
+        onOpenChange={(abrirDialogo) => !abrirDialogo && setAbierta(null)}
+      >
+        <DialogContent className="max-h-[85vh] overflow-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{titulo}</DialogTitle>
+          </DialogHeader>
+          <FormularioArea
+            area={area}
+            actor={actor}
+            valores={borrador}
+            guardados={borrador}
+            nuevos={[]}
+            onValores={setBorrador}
+            onNuevos={() => undefined}
+            conGuardar={false}
+          />
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <Dato label="CW" valor={`${numero.format(calcularCw(borrador))} kg`} />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setAbierta(null)}>
+              {edita ? "Cancelar" : "Cerrar"}
+            </Button>
+            {edita ? (
+              <Button type="button" onClick={guardar}>
+                <Save />
+                Guardar
+              </Button>
+            ) : null}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

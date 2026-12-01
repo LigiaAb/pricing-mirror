@@ -12,23 +12,26 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
 
 ## Archivos
 
-| Qué                                                                                                                              | Dónde                                                          |
-| -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Tipos de la definición: actor, área, grupo de campos y campo                                                                     | `shared/lib/instrucciones/tipos.ts`                            |
-| Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`                                    | `shared/lib/instrucciones/areas.ts`                            |
-| Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada)                          | `shared/lib/instrucciones/datos-maqueta.ts`                    |
-| Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
-| Encabezado: estado de la carta (solo operador), datos y botones de acción                                                        | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
-| Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)               | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
-| Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`) | `shared/components/instrucciones/formulario-area.tsx`          |
-| Estado de cada área para las tabs (`estadoArea`): completa, sin guardar, incompleta o falta información del cliente              | `shared/lib/instrucciones/estado.ts`                           |
+| Qué                                                                                                                                              | Dónde                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| Tipos de la definición: actor, área, grupo de campos y campo                                                                                     | `shared/lib/instrucciones/tipos.ts`                            |
+| Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`                                                    | `shared/lib/instrucciones/areas.ts`                            |
+| Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada)                                          | `shared/lib/instrucciones/datos-maqueta.ts`                    |
+| Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
+| Encabezado: estado de la carta (solo operador), datos y botones de acción                                                                        | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+| Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)                               | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
+| Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`)                 | `shared/components/instrucciones/formulario-area.tsx`          |
+| Estado de cada área (`estadoArea`, `mensajeEstado`): completa, sin guardar, faltan campos o aún es Pre-Cliente, con lo que falta para el tooltip | `shared/lib/instrucciones/estado.ts`                           |
+| CW de una carga (`calcularCw`, misma regla que `computeCW` del módulo actual)                                                                    | `shared/lib/instrucciones/producto.ts`                         |
+| Área de filas (Producto): tabla con Editar/Eliminar (con confirmación) o Ver, marca por fila, CW total y diálogo de una fila (`TablaFilasArea`)  | `shared/components/instrucciones/tabla-filas-area.tsx`         |
 
 `VistaInstrucciones` guarda los valores y el modo «Nuevo» de todas las áreas (sobreviven al cambio de tab) y
-marca cada tab con su estado, con los mismos iconos que el stepper del módulo actual.
+marca cada tab con su estado, con los mismos iconos, colores y mensajes que el stepper del módulo actual: tooltip al
+pasar el mouse, leyenda de colores (`LeyendaEstados`) y, en el celular, el texto del estado bajo el nombre del área.
+La marca roja («Aún es Pre-Cliente») es solo de Facturación en la vista del operador, como en el módulo actual.
 
 Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
-operador: tablas de Gastos y Rutas). Falta (paso 5 de #336): la tabla de Producto y
-Documentos.
+operador: tablas de Gastos y Rutas). Falta (paso 5 de #336): Documentos.
 
 Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fechas salen de `campos-embarque.ts`
 (`camposDe` en `areas.ts`); quién los edita es el punto de partida de #336 y se valida área por área en el paso 5.
@@ -43,6 +46,8 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
 - `aplica`: cuándo se muestra, si no es siempre (Documentos y Fechas);
 - `grupos`: grupos de campos (`titulo` opcional).
 - `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
+- `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
+  `columnas` las que salen en la tabla.
 
 Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de `CampoEmbarque`
 (`shared/lib/campos-embarque.ts`) y agrega:

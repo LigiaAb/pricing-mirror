@@ -20,7 +20,8 @@ import { Pendiente, SoloConsulta } from "../utils";
  *
  * Dibuja los grupos de campos del área con `CampoPorTipo` (los mismos campos
  * que el resto de v2). Un campo que el actor no edita (`editaCampo`) sale
- * deshabilitado con «Solo consulta». Cada área tiene su «Guardar», como cada
+ * deshabilitado con «Solo consulta» (una sola etiqueta arriba si el actor no
+ * edita ningún campo del área; si no, en cada campo). Cada área tiene su «Guardar», como cada
  * sección del módulo actual (deshabilitado en la maqueta). Si el actor no edita
  * ningún campo, no hay «Guardar».
  *
@@ -60,6 +61,7 @@ export function FormularioArea({
   origenCopia = {},
   onValores,
   onNuevos,
+  conGuardar = true,
 }: {
   area: AreaInstruccion;
   actor: ActorInstrucciones;
@@ -72,6 +74,8 @@ export function FormularioArea({
   origenCopia?: ValoresArea | undefined;
   onValores: (valores: ValoresArea) => void;
   onNuevos: (nuevos: readonly string[]) => void;
+  /** Sin el «Guardar» del área (ej. dentro del diálogo de una fila de Producto). */
+  conGuardar?: boolean | undefined;
 }) {
   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
   const [version, setVersion] = useState(0);
@@ -125,6 +129,7 @@ export function FormularioArea({
 
   return (
     <div className="flex flex-col gap-5">
+      {editaAlguno ? null : <SoloConsulta className="self-start" />}
       {area.copiar && editaAlguno ? (
         <Button type="button" variant="outline" className="self-start" onClick={copiar}>
           <Copy />
@@ -177,9 +182,9 @@ export function FormularioArea({
                       </Button>
                     ) : null}
                   </div>
-                  {permiso && campo.aplica == null ? null : (
+                  {(permiso || !editaAlguno) && campo.aplica == null ? null : (
                     <div className="flex flex-wrap items-center gap-2">
-                      {permiso ? null : <SoloConsulta />}
+                      {permiso || !editaAlguno ? null : <SoloConsulta />}
                       {campo.aplica ? (
                         <span className="text-xs text-muted-foreground">{campo.aplica}</span>
                       ) : null}
@@ -191,7 +196,7 @@ export function FormularioArea({
           </div>
         </fieldset>
       ))}
-      {editaAlguno ? (
+      {editaAlguno && conGuardar ? (
         <div className="flex justify-end">
           <Button type="button" disabled>
             <Save />

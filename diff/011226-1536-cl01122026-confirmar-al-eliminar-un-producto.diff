@@ -1,0 +1,100 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+index b2a6e5c..4623724 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+@@ -2,6 +2,16 @@
+ 
+ import { AlertTriangle, CheckCircle2, Eye, Pencil, Plus, Save, Trash2 } from "lucide-react";
+ import { useState } from "react";
++import {
++  AlertDialog,
++  AlertDialogAction,
++  AlertDialogCancel,
++  AlertDialogContent,
++  AlertDialogDescription,
++  AlertDialogFooter,
++  AlertDialogHeader,
++  AlertDialogTitle,
++} from "@/shared/components/ui/alert-dialog";
+ import { Button } from "@/shared/components/ui/button";
+ import {
+   Dialog,
+@@ -31,7 +41,7 @@ import { FormularioArea } from "./formulario-area";
+  *
+  * Producto, como `cargas-publicas` y `carga-form-dialog` del módulo actual:
+  *   - «Agregar producto» y, por fila, Editar y Eliminar (o «Ver» si el actor
+- *     no edita);
++ *     no edita); Eliminar pide confirmación (`cargas-publicas-eliminar-dialog`);
+  *   - marca por fila: ✓ verde completa o ⚠ ámbar con el tooltip de lo que falta;
+  *   - columnas `area.filas.columnas` más el CW calculado, y «CW total»;
+  *   - diálogo «Agregar / Editar / Ver producto» con los campos del área
+@@ -55,6 +65,8 @@ export function TablaFilasArea({
+   /** Fila abierta en el diálogo: índice, o `"nueva"`. */
+   const [abierta, setAbierta] = useState<number | "nueva" | null>(null);
+   const [borrador, setBorrador] = useState<ValoresArea>({});
++  /** Fila por eliminar, a la espera de confirmación. */
++  const [porEliminar, setPorEliminar] = useState<number | null>(null);
+ 
+   const campos = area.grupos.flatMap((grupo) => grupo.campos);
+   const columnas = (area.filas?.columnas ?? []).flatMap((clave) => {
+@@ -151,7 +163,7 @@ export function TablaFilasArea({
+                             className="size-8 text-destructive"
+                             aria-label={`Eliminar ${singular}`}
+                             title={`Eliminar ${singular}`}
+-                            onClick={() => onFilas(filas.filter((_, i) => i !== indice))}
++                            onClick={() => setPorEliminar(indice)}
+                           >
+                             <Trash2 className="size-4" />
+                           </Button>
+@@ -218,6 +230,28 @@ export function TablaFilasArea({
+         </div>
+       ) : null}
+ 
++      <AlertDialog
++        open={porEliminar != null}
++        onOpenChange={(abrirDialogo) => !abrirDialogo && setPorEliminar(null)}
++      >
++        <AlertDialogContent>
++          <AlertDialogHeader>
++            <AlertDialogTitle>¿Eliminar {singular}?</AlertDialogTitle>
++            <AlertDialogDescription>
++              Esta acción no se puede deshacer. El {singular} se eliminará de la lista.
++            </AlertDialogDescription>
++          </AlertDialogHeader>
++          <AlertDialogFooter>
++            <AlertDialogCancel>Cancelar</AlertDialogCancel>
++            <AlertDialogAction
++              onClick={() => onFilas(filas.filter((_, indice) => indice !== porEliminar))}
++            >
++              Eliminar
++            </AlertDialogAction>
++          </AlertDialogFooter>
++        </AlertDialogContent>
++      </AlertDialog>
++
+       <Dialog
+         open={abierta != null}
+         onOpenChange={(abrirDialogo) => !abrirDialogo && setAbierta(null)}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 4530c41..7863d89 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -23,7 +23,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`)                 | `shared/components/instrucciones/formulario-area.tsx`          |
+ | Estado de cada área (`estadoArea`, `mensajeEstado`): completa, sin guardar, faltan campos o aún es Pre-Cliente, con lo que falta para el tooltip | `shared/lib/instrucciones/estado.ts`                           |
+ | CW de una carga (`calcularCw`, misma regla que `computeCW` del módulo actual)                                                                    | `shared/lib/instrucciones/producto.ts`                         |
+-| Área de filas (Producto): tabla con Editar/Eliminar o Ver, marca por fila, CW total y diálogo de una fila (`TablaFilasArea`)                     | `shared/components/instrucciones/tabla-filas-area.tsx`         |
++| Área de filas (Producto): tabla con Editar/Eliminar (con confirmación) o Ver, marca por fila, CW total y diálogo de una fila (`TablaFilasArea`)  | `shared/components/instrucciones/tabla-filas-area.tsx`         |
+ 
+ `VistaInstrucciones` guarda los valores y el modo «Nuevo» de todas las áreas (sobreviven al cambio de tab) y
+ marca cada tab con su estado, con los mismos iconos, colores y mensajes que el stepper del módulo actual: tooltip al
+@@ -31,8 +31,7 @@ pasar el mouse, leyenda de colores (`LeyendaEstados`) y, en el celular, el texto
+ La marca roja («Aún es Pre-Cliente») es solo de Facturación en la vista del operador, como en el módulo actual.
+ 
+ Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
+-operador: tablas de Gastos y Rutas). Falta (paso 5 de #336): la tabla de Producto y
+-Documentos.
++operador: tablas de Gastos y Rutas). Falta (paso 5 de #336): Documentos.
+ 
+ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fechas salen de `campos-embarque.ts`
+ (`camposDe` en `areas.ts`); quién los edita es el punto de partida de #336 y se valida área por área en el paso 5.

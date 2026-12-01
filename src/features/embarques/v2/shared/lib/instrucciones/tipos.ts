@@ -77,6 +77,18 @@ export type CopiarDeArea = {
   claves: Readonly<Record<string, string>>;
 };
 
+/**
+ * Área con varias filas (ej. Producto: una fila por carga). Los `grupos` del
+ * área son los campos de una fila, que se llenan en un diálogo; la tabla
+ * muestra `columnas`.
+ */
+export type FilasArea = {
+  /** Nombre de una fila en singular (ej. "producto": «Agregar producto»). */
+  singular: string;
+  /** Claves de los campos que salen como columnas de la tabla. */
+  columnas: readonly string[];
+};
+
 /** Un área = un paso del stepper y su card. */
 export type AreaInstruccion = {
   id: IdAreaInstruccion;
@@ -91,5 +103,6 @@ export type AreaInstruccion = {
   /** Cuándo aplica el área, si no es siempre (ej. Documentos). */
   aplica?: string;
   copiar?: CopiarDeArea;
+  filas?: FilasArea;
   grupos: readonly GrupoCamposInstruccion[];
 };
