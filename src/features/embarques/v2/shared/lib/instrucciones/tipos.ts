@@ -43,6 +43,12 @@ export type CampoInstruccion = Omit<
    * elegido en ese selector o en modo «Nuevo» (ej. los datos del contacto).
    */
   requiere?: string;
+  /**
+   * Actores que ven el botón «Agregar» junto al campo cuando está vacío: alta
+   * rápida en el maestro de entidades (NIT, dirección y contacto de
+   * Facturación, como `quickCreate` de `facturacion-publica.tsx`).
+   */
+  agregar?: readonly ActorInstrucciones[];
 };
 
 /** Grupo de campos dentro de un área (ej. "Dirección de recolección", "Contacto"). */
@@ -104,5 +110,12 @@ export type AreaInstruccion = {
   aplica?: string;
   copiar?: CopiarDeArea;
   filas?: FilasArea;
+  /** Actores que ven el botón «Recargar» del área (vuelve a leer el maestro). */
+  recargar?: readonly ActorInstrucciones[];
+  /**
+   * Aviso rojo «Pre-cliente pendiente» arriba del área cuando el cliente aún es
+   * Pre-Cliente (solo el operador, como `facturacion-publica.tsx`).
+   */
+  avisoPreCliente?: boolean;
   grupos: readonly GrupoCamposInstruccion[];
 };

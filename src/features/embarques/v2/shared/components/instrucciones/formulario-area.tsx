@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Plus, Save, X } from "lucide-react";
+import { Copy, Plus, RefreshCw, Save, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils";
@@ -36,6 +36,10 @@ import { Pendiente, SoloConsulta } from "../utils";
  *
  * `area.copiar` agrega un botón que llena campos con los de otra área (ej.
  * «Copiar de consignatario»); si el origen está vacío, deja lo que había.
+ *
+ * `area.recargar` y `campo.agregar` (Facturación del operador): «Recargar» del
+ * área y «Agregar» junto a un campo vacío (alta rápida en el maestro), como
+ * `facturacion-publica.tsx`. Deshabilitados en la maqueta.
  * ========================================================================== */
 
 /** Tipos que ocupan todo el ancho (como el `sm:col-span-2` de `CampoPorTipo`). */
@@ -129,7 +133,23 @@ export function FormularioArea({
 
   return (
     <div className="flex flex-col gap-5">
-      {editaAlguno ? null : <SoloConsulta className="self-start" />}
+      {editaAlguno && !area.recargar?.includes(actor) ? null : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {editaAlguno ? <span /> : <SoloConsulta />}
+          {area.recargar?.includes(actor) ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Recargar"
+              title="Recargar"
+              disabled
+            >
+              <RefreshCw className="size-4" />
+            </Button>
+          ) : null}
+        </div>
+      )}
       {area.copiar && editaAlguno ? (
         <Button type="button" variant="outline" className="self-start" onClick={copiar}>
           <Copy />
@@ -150,6 +170,7 @@ export function FormularioArea({
               const habilitado = campo.requiere == null || activo(campo.requiere);
               const editable = permiso && habilitado && !nuevos.includes(campo.key);
               const conNuevo = campo.nuevo === true && permiso && habilitado;
+              const conAgregar = campo.agregar?.includes(actor) === true && !valores[campo.key];
               return (
                 <div
                   key={campo.key}
@@ -179,6 +200,12 @@ export function FormularioArea({
                       >
                         {nuevos.includes(campo.key) ? <X /> : <Plus />}
                         {nuevos.includes(campo.key) ? "Cancelar" : "Nuevo"}
+                      </Button>
+                    ) : null}
+                    {conAgregar ? (
+                      <Button type="button" variant="outline" disabled>
+                        <Plus />
+                        Agregar
                       </Button>
                     ) : null}
                   </div>

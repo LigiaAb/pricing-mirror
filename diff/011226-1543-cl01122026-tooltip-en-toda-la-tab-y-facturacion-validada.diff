@@ -1,0 +1,388 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index 58882d5..0e668d8 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { Copy, Plus, Save, X } from "lucide-react";
++import { Copy, Plus, RefreshCw, Save, X } from "lucide-react";
+ import { useState } from "react";
+ import { Button } from "@/shared/components/ui/button";
+ import { cn } from "@/shared/lib/utils";
+@@ -36,6 +36,10 @@ import { Pendiente, SoloConsulta } from "../utils";
+  *
+  * `area.copiar` agrega un botón que llena campos con los de otra área (ej.
+  * «Copiar de consignatario»); si el origen está vacío, deja lo que había.
++ *
++ * `area.recargar` y `campo.agregar` (Facturación del operador): «Recargar» del
++ * área y «Agregar» junto a un campo vacío (alta rápida en el maestro), como
++ * `facturacion-publica.tsx`. Deshabilitados en la maqueta.
+  * ========================================================================== */
+ 
+ /** Tipos que ocupan todo el ancho (como el `sm:col-span-2` de `CampoPorTipo`). */
+@@ -129,7 +133,23 @@ export function FormularioArea({
+ 
+   return (
+     <div className="flex flex-col gap-5">
+-      {editaAlguno ? null : <SoloConsulta className="self-start" />}
++      {editaAlguno && !area.recargar?.includes(actor) ? null : (
++        <div className="flex flex-wrap items-center justify-between gap-2">
++          {editaAlguno ? <span /> : <SoloConsulta />}
++          {area.recargar?.includes(actor) ? (
++            <Button
++              type="button"
++              variant="outline"
++              size="icon"
++              aria-label="Recargar"
++              title="Recargar"
++              disabled
++            >
++              <RefreshCw className="size-4" />
++            </Button>
++          ) : null}
++        </div>
++      )}
+       {area.copiar && editaAlguno ? (
+         <Button type="button" variant="outline" className="self-start" onClick={copiar}>
+           <Copy />
+@@ -150,6 +170,7 @@ export function FormularioArea({
+               const habilitado = campo.requiere == null || activo(campo.requiere);
+               const editable = permiso && habilitado && !nuevos.includes(campo.key);
+               const conNuevo = campo.nuevo === true && permiso && habilitado;
++              const conAgregar = campo.agregar?.includes(actor) === true && !valores[campo.key];
+               return (
+                 <div
+                   key={campo.key}
+@@ -181,6 +202,12 @@ export function FormularioArea({
+                         {nuevos.includes(campo.key) ? "Cancelar" : "Nuevo"}
+                       </Button>
+                     ) : null}
++                    {conAgregar ? (
++                      <Button type="button" variant="outline" disabled>
++                        <Plus />
++                        Agregar
++                      </Button>
++                    ) : null}
+                   </div>
+                   {(permiso || !editaAlguno) && campo.aplica == null ? null : (
+                     <div className="flex flex-wrap items-center gap-2">
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
+index b7f133d..5c4ad7f 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+ import { AlertTriangle, CheckCircle, ChevronLeft, ChevronRight, Clock } from "lucide-react";
++import type { ReactElement } from "react";
+ import { Button } from "@/shared/components/ui/button";
+ import { TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
+ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/tooltip";
+@@ -24,8 +25,9 @@ import type { AreaInstruccion, IdAreaInstruccion } from "../../lib/instrucciones
+  *
+  * Las dos muestran el estado de cada área (`MarcaEstado`), con los mismos
+  * iconos, colores y mensajes que el stepper del módulo actual: tooltip al pasar
+- * el mouse y leyenda de colores (`LeyendaEstados`). En el celular, donde no hay
+- * mouse, el texto del estado va bajo el nombre del área.
++ * el mouse por todo el paso (`TooltipEstado`, como `StepItem` del stepper
++ * actual, no solo por la marca) y leyenda de colores (`LeyendaEstados`). En el
++ * celular, donde no hay mouse, el texto del estado va bajo el nombre del área.
+  * ========================================================================== */
+ 
+ type Estados = Partial<Record<IdAreaInstruccion, ResultadoEstado | null>>;
+@@ -37,18 +39,39 @@ const ICONO_ESTADO: Record<EstadoArea, { Icono: typeof CheckCircle; color: strin
+   "pre-cliente": { Icono: AlertTriangle, color: "text-destructive" },
+ };
+ 
+-/** Marca del estado de un área con su tooltip (sin marca si el área no tiene campos). */
++/** Marca del estado de un área (sin marca si el área no tiene campos). */
+ export function MarcaEstado({ resultado }: { resultado: ResultadoEstado | null | undefined }) {
+   if (resultado == null) return null;
+   const { Icono, color } = ICONO_ESTADO[resultado.estado];
++  return (
++    <span className={cn("inline-flex shrink-0", color)}>
++      <Icono className="size-4" aria-label={mensajeEstado(resultado)} />
++    </span>
++  );
++}
++
++/**
++ * Tooltip del estado sobre todo el paso (`children`: la tab o el paso del
++ * celular), como el stepper actual. Sin estado, el paso va sin tooltip. El
++ * disparador es un `div` que envuelve al paso: así el `data-state` del tooltip
++ * no pisa el `data-state="active"` de la tab (su color de activa).
++ */
++function TooltipEstado({
++  resultado,
++  side,
++  children,
++}: {
++  resultado: ResultadoEstado | null | undefined;
++  side: "right" | "bottom";
++  children: ReactElement;
++}) {
++  if (resultado == null) return children;
+   return (
+     <Tooltip>
+       <TooltipTrigger asChild>
+-        <span className={cn("inline-flex shrink-0", color)}>
+-          <Icono className="size-4" aria-label={mensajeEstado(resultado)} />
+-        </span>
++        <div className="flex w-full min-w-0">{children}</div>
+       </TooltipTrigger>
+-      <TooltipContent side="right" className="max-w-64 px-2.5 py-1.5 text-xs">
++      <TooltipContent side={side} className="max-w-64 px-2.5 py-1.5 text-xs">
+         {mensajeEstado(resultado)}
+       </TooltipContent>
+     </Tooltip>
+@@ -89,17 +112,19 @@ export function TabsAreas({
+         {areas.map((area, indice) => {
+           const Icono = area.icono;
+           return (
+-            <TabsTrigger key={area.id} value={area.id} className="w-full gap-2">
+-              <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-current text-[10px] font-semibold">
+-                {indice + 1}
+-              </span>
+-              <Icono className="size-5 shrink-0" aria-hidden="true" />
+-              <div className="flex w-full flex-wrap">
+-                <span className="text-left">{area.titulo}</span>
+-                <span className="w-full text-left text-[9px]">{area.detalle}</span>
+-              </div>
+-              <MarcaEstado resultado={estados[area.id]} />
+-            </TabsTrigger>
++            <TooltipEstado key={area.id} resultado={estados[area.id]} side="right">
++              <TabsTrigger value={area.id} className="w-full gap-2">
++                <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-current text-[10px] font-semibold">
++                  {indice + 1}
++                </span>
++                <Icono className="size-5 shrink-0" aria-hidden="true" />
++                <div className="flex w-full flex-wrap">
++                  <span className="text-left">{area.titulo}</span>
++                  <span className="w-full text-left text-[9px]">{area.detalle}</span>
++                </div>
++                <MarcaEstado resultado={estados[area.id]} />
++              </TabsTrigger>
++            </TooltipEstado>
+           );
+         })}
+       </TabsList>
+@@ -138,19 +163,21 @@ export function StepperMovil({
+       >
+         <ChevronLeft />
+       </Button>
+-      <div className="flex min-w-0 items-center gap-2">
+-        {Icono ? <Icono className="size-5 shrink-0 text-primary" aria-hidden="true" /> : null}
+-        <div className="flex min-w-0 flex-col">
+-          <span className="flex items-center gap-1 truncate text-sm font-semibold">
+-            {area?.titulo}
+-            <MarcaEstado resultado={resultado} />
+-          </span>
+-          <span className="text-xs text-muted-foreground">
+-            Paso {activa + 1} de {areas.length}
+-            {resultado ? ` · ${ESTADOS_AREA[resultado.estado]}` : null}
+-          </span>
++      <TooltipEstado resultado={resultado} side="bottom">
++        <div className="flex min-w-0 items-center gap-2">
++          {Icono ? <Icono className="size-5 shrink-0 text-primary" aria-hidden="true" /> : null}
++          <div className="flex min-w-0 flex-col">
++            <span className="flex items-center gap-1 truncate text-sm font-semibold">
++              {area?.titulo}
++              <MarcaEstado resultado={resultado} />
++            </span>
++            <span className="text-xs text-muted-foreground">
++              Paso {activa + 1} de {areas.length}
++              {resultado ? ` · ${ESTADOS_AREA[resultado.estado]}` : null}
++            </span>
++          </div>
+         </div>
+-      </div>
++      </TooltipEstado>
+       <Button
+         type="button"
+         variant="outline"
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index b8ed62e..4f9bfad 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -2,6 +2,7 @@
+ 
+ import type * as React from "react";
+ import { useState } from "react";
++import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
+ import { TooltipProvider } from "@/shared/components/ui/tooltip";
+ import { areasDe } from "../../lib/instrucciones/areas";
+@@ -11,7 +12,11 @@ import {
+   VALORES_MAQUETA,
+ } from "../../lib/instrucciones/datos-maqueta";
+ import { estadoArea, type ResultadoEstado, type ValoresArea } from "../../lib/instrucciones/estado";
+-import type { ActorInstrucciones, IdAreaInstruccion } from "../../lib/instrucciones/tipos";
++import type {
++  ActorInstrucciones,
++  AreaInstruccion,
++  IdAreaInstruccion,
++} from "../../lib/instrucciones/tipos";
+ import { EncabezadoPaso } from "../utils";
+ import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
+ import { FormularioArea } from "./formulario-area";
+@@ -56,6 +61,10 @@ export function VistaInstrucciones({
+   const [nuevos, setNuevos] = useState<PorArea<readonly string[]>>({});
+   const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({ ...FILAS_MAQUETA }));
+ 
++  // Como el módulo actual: solo Facturación (`avisoPreCliente`), en la vista del operador.
++  const esPreCliente = (area: AreaInstruccion) =>
++    actor === "operador" && area.avisoPreCliente === true && CARTA_MAQUETA.preCliente;
++
+   const estados: PorArea<ResultadoEstado | null> = Object.fromEntries(
+     areas.map((area) => [
+       area.id,
+@@ -67,9 +76,7 @@ export function VistaInstrucciones({
+             nuevos: nuevos[area.id] ?? [],
+             filas: filas[area.id],
+             filasGuardadas: FILAS_MAQUETA[area.id],
+-            // Como el módulo actual: solo Facturación, en la vista del operador.
+-            preCliente:
+-              actor === "operador" && area.id === "facturacion" && CARTA_MAQUETA.preCliente,
++            preCliente: esPreCliente(area),
+           })
+         : null,
+     ]),
+@@ -109,6 +116,12 @@ export function VistaInstrucciones({
+                 {area.aplica ? (
+                   <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
+                 ) : null}
++                <BannerInformativo
++                  ocultar={!esPreCliente(area)}
++                  severidad="error"
++                  titulo="Pre-cliente pendiente"
++                  mensaje="El pre-cliente debe convertirse en cliente."
++                />
+                 {contenido[area.id] ??
+                   (area.filas ? (
+                     <TablaFilasArea
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 7863d89..77c78b1 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -27,7 +27,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ 
+ `VistaInstrucciones` guarda los valores y el modo «Nuevo» de todas las áreas (sobreviven al cambio de tab) y
+ marca cada tab con su estado, con los mismos iconos, colores y mensajes que el stepper del módulo actual: tooltip al
+-pasar el mouse, leyenda de colores (`LeyendaEstados`) y, en el celular, el texto del estado bajo el nombre del área.
++pasar el mouse por toda la tab (no solo por la marca), leyenda de colores (`LeyendaEstados`) y, en el celular, el texto del estado bajo el nombre del área.
+ La marca roja («Aún es Pre-Cliente») es solo de Facturación en la vista del operador, como en el módulo actual.
+ 
+ Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
+@@ -46,6 +46,8 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ - `aplica`: cuándo se muestra, si no es siempre (Documentos y Fechas);
+ - `grupos`: grupos de campos (`titulo` opcional).
+ - `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
++- `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador);
++- `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);
+ - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
+   `columnas` las que salen en la tabla.
+ 
+@@ -61,6 +63,7 @@ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de
+ | `aplica`        | Cuándo aplica el campo, si no es siempre                                                |
+ | `nuevo`         | Selector con botón «Nuevo»/«Cancelar»: bloquea el selector y vacía lo que depende de él |
+ | `requiere`      | Clave del selector del que depende: se habilita con un valor elegido o en «Nuevo»       |
++| `agregar`       | Actores que ven «Agregar» junto al campo vacío (alta rápida en el maestro)              |
+ 
+ Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
+ `areasDe(actor)` y `editaCampo(campo, actor)`.
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index d35a81d..2f50428 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -71,6 +71,16 @@ const CLIENTE_EDITA_ENTIDAD: Quien = {
+   origen: "maestro-entidades",
+ };
+ 
++/** Solo consulta para los dos: el dato viene del maestro de entidades (Facturación). */
++const DEL_MAESTRO: Quien = {
++  editaCliente: false,
++  editaOperador: false,
++  origen: "maestro-entidades",
++};
++
++/** «Agregar» en el campo vacío: solo el operador, como el módulo actual. */
++const AGREGA_OPERADOR: Partial<CampoInstruccion> = { agregar: ["operador"] };
++
+ /** Campos de la entidad: se habilitan al elegirla o con «Nuevo». */
+ const DE_LA_ENTIDAD: Quien = { ...CLIENTE_EDITA_ENTIDAD, requiere: "entidad_id" };
+ 
+@@ -259,22 +269,33 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     ayuda:
+       "Tus datos de facturación ya están ingresados. Verifica que la información sea correcta.",
+     soloOperador: false,
++    // Validado en #336: como `facturacion-publica.tsx`, siempre de solo lectura (refleja
++    // el maestro). El operador agrega lo que falte y recarga; aviso si es Pre-Cliente.
++    recargar: ["operador"],
++    avisoPreCliente: true,
+     grupos: [
++      { titulo: "Información", campos: camposDe(CAMPOS_FACTURACION, ["cliente"], DEL_MAESTRO) },
++      {
++        titulo: "Dirección Fiscal",
++        campos: camposDe(CAMPOS_FACTURACION, ["direccionFiscal"], DEL_MAESTRO, {
++          direccionFiscal: AGREGA_OPERADOR,
++        }),
++      },
+       {
+-        // Decisión de #336: el cliente ingresa sus datos para facturar (sin precios).
++        titulo: "Contacto",
+         campos: camposDe(
+           CAMPOS_FACTURACION,
+-          [
+-            "cliente",
+-            "numero",
+-            "direccionFiscal",
+-            "clienteContacto",
+-            "clienteContactoEmail",
+-            "clienteContactoTelefono",
+-          ],
+-          { ...CLIENTE_EDITA, origen: "maestro-entidades" },
++          ["clienteContacto", "clienteContactoEmail", "clienteContactoTelefono"],
++          DEL_MAESTRO,
++          { clienteContacto: AGREGA_OPERADOR },
+         ),
+       },
++      {
++        titulo: "Identificación",
++        campos: camposDe(CAMPOS_FACTURACION, ["numero"], DEL_MAESTRO, {
++          numero: AGREGA_OPERADOR,
++        }),
++      },
+     ],
+   },
+   {
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index c5fb576..1a577a6 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -43,6 +43,12 @@ export type CampoInstruccion = Omit<
+    * elegido en ese selector o en modo «Nuevo» (ej. los datos del contacto).
+    */
+   requiere?: string;
++  /**
++   * Actores que ven el botón «Agregar» junto al campo cuando está vacío: alta
++   * rápida en el maestro de entidades (NIT, dirección y contacto de
++   * Facturación, como `quickCreate` de `facturacion-publica.tsx`).
++   */
++  agregar?: readonly ActorInstrucciones[];
+ };
+ 
+ /** Grupo de campos dentro de un área (ej. "Dirección de recolección", "Contacto"). */
+@@ -104,5 +110,12 @@ export type AreaInstruccion = {
+   aplica?: string;
+   copiar?: CopiarDeArea;
+   filas?: FilasArea;
++  /** Actores que ven el botón «Recargar» del área (vuelve a leer el maestro). */
++  recargar?: readonly ActorInstrucciones[];
++  /**
++   * Aviso rojo «Pre-cliente pendiente» arriba del área cuando el cliente aún es
++   * Pre-Cliente (solo el operador, como `facturacion-publica.tsx`).
++   */
++  avisoPreCliente?: boolean;
+   grupos: readonly GrupoCamposInstruccion[];
+ };
