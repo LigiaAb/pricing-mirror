@@ -6,6 +6,8 @@
  * lib/constantes.ts del módulo actual.
  * ========================================================================== */
 
+import type { IdAreaInstruccion } from "./tipos";
+
 export type EstadoCarta = "incompleta" | "completada";
 
 export const ESTADOS_CARTA: Record<EstadoCarta, { codigo: number; nombre: string }> = {
@@ -27,4 +29,36 @@ export const CARTA_MAQUETA: CartaInstrucciones = {
   transporte: "Aéreo",
   operacion: "Exportación",
   estado: "incompleta",
+};
+
+/**
+ * Valores de ejemplo por área y clave del campo (texto, número y catálogo;
+ * `CampoPorTipo` solo recibe valor en esos tipos). Lo demás sale vacío.
+ */
+export const VALORES_MAQUETA: Partial<Record<IdAreaInstruccion, Record<string, string>>> = {
+  shipper: {
+    entidad_id: "Exportadora del Pacífico, S.A.",
+    entidad_nombre: "Exportadora del Pacífico, S.A.",
+    entidad_pais: "Guatemala",
+    entidad_industria: "Agroindustria",
+    entidad_nit: "1234567-8",
+    direccion_recoleccion_pais: "Guatemala",
+    direccion_recoleccion_depto: "Escuintla",
+    entidad_contacto_nombre: "María López",
+    entidad_contacto_email: "mlopez@ejemplo.com",
+    entidad_contacto_telefono: "+502 5555 0101",
+  },
+  consignatario: {
+    entidad_pais: "Estados Unidos",
+    direccion_recoleccion_pais: "Estados Unidos",
+  },
+  facturacion: {
+    cliente: "Exportadora del Pacífico, S.A.",
+    numero: "1234567-8",
+  },
+  detalles: {
+    tipoPago: "Prepaid",
+    servicio: "Puerta a aeropuerto",
+    tipoCarga: "General",
+  },
 };

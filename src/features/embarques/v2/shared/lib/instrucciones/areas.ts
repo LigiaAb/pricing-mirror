@@ -6,8 +6,11 @@
  * (components/public/instrucciones-paso.tsx). Cuándo aplica Documentos y
  * Fechas: `usePasosWizard` (components/public/use-pasos-wizard.ts).
  *
- * Los campos de cada área (`grupos`) se agregan uno por uno en el paso 5 del
- * issue #336, cada uno validado con la usuaria.
+ * Campos (`grupos`): los mismos de `campos-embarque.ts` (módulo actual). Quién
+ * los edita y de dónde salen es el punto de partida del issue #336 (lo que hace
+ * hoy el código actual, más las decisiones ya tomadas); cada área se valida con
+ * la usuaria en el paso 5. Producto (tabla y diálogo) y Documentos se agregan
+ * en ese paso.
  * ========================================================================== */
 
 import {
@@ -23,10 +26,103 @@ import {
   Route,
   Wallet,
 } from "lucide-react";
-import type { ActorInstrucciones, AreaInstruccion, CampoInstruccion } from "./tipos";
+import {
+  CAMPOS_CONSIGNATARIO,
+  CAMPOS_DETALLES,
+  CAMPOS_FACTURACION,
+  CAMPOS_FECHAS,
+  CAMPOS_NOTIFICACION,
+  CAMPOS_SHIPPER,
+  type CampoEmbarque,
+} from "../campos-embarque";
+import type {
+  ActorInstrucciones,
+  AreaInstruccion,
+  CampoInstruccion,
+  GrupoCamposInstruccion,
+} from "./tipos";
 
 /** Ayuda de las áreas que no tienen texto propio en el módulo actual. */
 const AYUDA_GENERAL = "Complete el formulario y guarde los cambios en cada sección.";
+
+type Quien = Pick<CampoInstruccion, "editaCliente" | "editaOperador" | "origen">;
+
+/**
+ * Campos de `lista` con esas claves, en ese orden: quién los edita y de dónde
+ * salen (`quien`), con `ajustes` por clave. `obligatorio` = `requerido`.
+ */
+function camposDe(
+  lista: readonly CampoEmbarque[],
+  claves: readonly string[],
+  quien: Quien,
+  ajustes: Partial<Record<string, Partial<CampoInstruccion>>> = {},
+): CampoInstruccion[] {
+  return claves.flatMap((clave) => {
+    const base = lista.find((campo) => campo.key === clave);
+    if (base == null) return [];
+    const { requerido, soloLectura: _s, actividad: _a, mostrarSiempre: _m, ...resto } = base;
+    return [{ ...resto, ...quien, obligatorio: requerido ?? false, ...ajustes[clave] }];
+  });
+}
+
+/** El cliente elige o crea la entidad (maestro de entidades); el operador consulta. */
+const CLIENTE_EDITA_ENTIDAD: Quien = {
+  editaCliente: true,
+  editaOperador: false,
+  origen: "maestro-entidades",
+};
+
+/** Shipper y Consignatario: mismos campos (`camposEntidad` de `campos-embarque.ts`). */
+function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposInstruccion[] {
+  return [
+    {
+      campos: camposDe(
+        lista,
+        ["entidad_id", "entidad_nombre", "entidad_pais", "entidad_industria", "entidad_nit"],
+        CLIENTE_EDITA_ENTIDAD,
+      ),
+    },
+    {
+      titulo: "Dirección de recolección",
+      campos: camposDe(
+        lista,
+        [
+          "direccion_recoleccion",
+          "direccion_recoleccion_pais",
+          "direccion_recoleccion_depto",
+          "direccion_recoleccion_muni",
+          "direccion_recoleccion_ciudad",
+        ],
+        CLIENTE_EDITA_ENTIDAD,
+        // En el módulo actual no se edita (viene del maestro).
+        { direccion_recoleccion_pais: { editaCliente: false } },
+      ),
+    },
+    {
+      titulo: "Contacto",
+      campos: camposDe(
+        lista,
+        [
+          "entidadcontacto_id",
+          "_contacto_tipo_list",
+          "entidad_contacto_nombre",
+          "entidad_contacto_email",
+          "entidad_contacto_telefono",
+        ],
+        CLIENTE_EDITA_ENTIDAD,
+      ),
+    },
+  ];
+}
+
+const CLIENTE_EDITA: Quien = { editaCliente: true, editaOperador: false, origen: "cliente" };
+
+/** Pago y servicio: de la cotización (decisión de #335). */
+const DE_COTIZACION: Partial<CampoInstruccion> = {
+  editaCliente: false,
+  origen: "cotizacion",
+  aplica: "Si la cotización no lo trae, lo llena el cliente",
+};
 
 export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
@@ -37,7 +133,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     ayuda:
       "Selecciona el shipper a utilizar. No olvides guardar tus cambios al final del formulario.",
     soloOperador: false,
-    grupos: [],
+    grupos: gruposEntidad(CAMPOS_SHIPPER),
   },
   {
     id: "consignatario",
@@ -47,7 +143,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     ayuda:
       "Selecciona un consignatario de tu lista o crea uno nuevo. No olvides guardar tus cambios.",
     soloOperador: false,
-    grupos: [],
+    grupos: gruposEntidad(CAMPOS_CONSIGNATARIO),
   },
   {
     id: "notificacion",
@@ -56,7 +152,15 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     icono: Bell,
     ayuda: "Ingresa los datos de contacto. No olvides guardar tus cambios.",
     soloOperador: false,
-    grupos: [],
+    grupos: [
+      {
+        campos: camposDe(
+          CAMPOS_NOTIFICACION,
+          ["nombre", "email", "telefono", "telefonoEmergencia"],
+          CLIENTE_EDITA,
+        ),
+      },
+    ],
   },
   {
     id: "producto",
@@ -75,7 +179,23 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     ayuda:
       "Tus datos de facturación ya están ingresados. Verifica que la información sea correcta.",
     soloOperador: false,
-    grupos: [],
+    grupos: [
+      {
+        // Decisión de #336: el cliente ingresa sus datos para facturar (sin precios).
+        campos: camposDe(
+          CAMPOS_FACTURACION,
+          [
+            "cliente",
+            "numero",
+            "direccionFiscal",
+            "clienteContacto",
+            "clienteContactoEmail",
+            "clienteContactoTelefono",
+          ],
+          { ...CLIENTE_EDITA, origen: "maestro-entidades" },
+        ),
+      },
+    ],
   },
   {
     id: "detalles",
@@ -84,7 +204,29 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     icono: ClipboardList,
     ayuda: "Completa los detalles de pago, tipo de carga e incoterm de tu embarque.",
     soloOperador: false,
-    grupos: [],
+    grupos: [
+      {
+        campos: camposDe(
+          CAMPOS_DETALLES,
+          [
+            "tipoPago",
+            "servicio",
+            "tipoCarga",
+            "incoterm",
+            "clasificacionCarga",
+            "peligrosidad",
+            "documentosCropa",
+            "instruccionesManejo",
+          ],
+          CLIENTE_EDITA,
+          {
+            tipoPago: DE_COTIZACION,
+            servicio: DE_COTIZACION,
+            documentosCropa: { aplica: "Solo si algún gasto es de documentos CROPA (rubro 127)" },
+          },
+        ),
+      },
+    ],
   },
   {
     id: "gastos",
@@ -113,7 +255,14 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     ayuda: "Indica la fecha y hora en que se realizará la recolección de tu carga.",
     soloOperador: false,
     aplica: "Solo si algún gasto es de recolección (rubro 12)",
-    grupos: [],
+    grupos: [
+      {
+        campos: camposDe(CAMPOS_FECHAS, ["fecha_recoleccion"], {
+          ...CLIENTE_EDITA,
+          editaOperador: true,
+        }),
+      },
+    ],
   },
   {
     id: "rutas",
