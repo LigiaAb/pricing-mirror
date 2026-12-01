@@ -22,6 +22,7 @@
 
 import React from "react";
 
+import { commodities as catalogoCommodities } from "@/features/catalogos";
 import {
   type CatalogosPricing,
   esNombre,
@@ -175,6 +176,17 @@ function useConstruirCatalogosCotizacion() {
   const codigosFletes = React.useMemo(() => obtenerCodigosFletes(base.rubros), [base.rubros]);
   const codRubroIVA = React.useMemo(() => obtenerCodRubroIVA(base.rubros), [base.rubros]);
 
+  // Commodities activos (mismo catálogo que la pestaña Commodities de Tarifas).
+  const commoditiesFetch = catalogoCommodities.useLista({ cod_estado: COD_ESTADO_ACTIVO });
+  const criterios = React.useMemo<Record<string, OpcionCriterio[]>>(
+    () => ({
+      cod_commodity: (commoditiesFetch.data ?? [])
+        .filter((item) => Number(item.cod_estado) === COD_ESTADO_ACTIVO)
+        .map((item) => ({ value: item.cod_commodity, label: item.nombre })),
+    }),
+    [commoditiesFetch.data],
+  );
+
   return React.useMemo(
     () => ({
       isLoading,
@@ -186,10 +198,10 @@ function useConstruirCatalogosCotizacion() {
       formulario,
 
       /**
-       * Opciones de los criterios dinámicos, por campo (cod_equipo, cod_commodity...).
-       * TODO: conectar sus fuentes reales (hoy llega vacío, igual que antes).
+       * Opciones de los criterios dinámicos, por campo.
+       * Hoy: cod_commodity. TODO: conectar las demás fuentes (cod_equipo...).
        */
-      criterios: CRITERIOS_VACIOS,
+      criterios,
 
       /** Rubros que se consideran flete. */
       codigosFletes,
@@ -197,11 +209,11 @@ function useConstruirCatalogosCotizacion() {
       /** cod_rubro del IVA (buscado por nombre). */
       codRubroIVA,
     }),
-    [isLoading, calculo, formulario, codigosFletes, codRubroIVA],
+    [isLoading, calculo, formulario, criterios, codigosFletes, codRubroIVA],
   );
 }
 
-const CRITERIOS_VACIOS: Record<string, OpcionCriterio[]> = {};
+const COD_ESTADO_ACTIVO = 1;
 
 export type CatalogosCotizacion = ReturnType<typeof useConstruirCatalogosCotizacion>;
 

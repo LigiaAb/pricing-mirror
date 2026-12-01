@@ -1,0 +1,45 @@
+diff --git a/app/controllers/tarifas/tarifa.js b/app/controllers/tarifas/tarifa.js
+index 3a1293c..2a8dd89 100644
+--- a/app/controllers/tarifas/tarifa.js
++++ b/app/controllers/tarifas/tarifa.js
+@@ -283,8 +283,8 @@ module.exports.calcular_tarifa_plantilla = async (campos) => {
+                     // NO SE HA ENVIADO EL VALOR CORRECTO PARA EL CALCULO
+                     if(!valor_calculo) continue
+ 
+-                    // EL METODO NO APLICA PARA EL PAIS O LA ENTIDAD
+-                    if(!ruta || !entidad) continue 
++                    // EL METODO NO APLICA PARA EL PAIS, LA ENTIDAD O EL COMMODITY
++                    if(!ruta || !entidad || !commodity) continue 
+                     
+                     let costo = 0
+                     let venta = 0
+@@ -683,6 +683,9 @@ module.exports.calcular_tarifa_servicios = async (campos) => {
+                     const entidad = await validarEntidad(metodo.COD_METODO, campos.entidad_id, metodo.COD_TIPO_TARIFA)
+                     if(!entidad) continue
+ 
++                    const commodity = await validarCommodity(metodo.COD_METODO, metodo.METODO_TODOS_LOS_COMMODITIES, campos.cod_commodity)
++                    if(!commodity) continue
++
+                     const key_origen = !!campos.cod_puntoenlace_origen ? `PE_${campos.cod_puntoenlace_origen}`
+                                             : `CI_${campos.cod_ciudad_origen}`
+                     const key_destino = !!campos.cod_puntoenlace_destino ? `PE_${campos.cod_puntoenlace_destino}`
+@@ -1222,6 +1225,9 @@ module.exports.calcular_scalling_fee = async (campos) => {
+                 const entidad = await validarEntidad(metodo.COD_METODO, campos.entidad_id, metodo.COD_TIPO_TARIFA)
+                 if(!entidad) continue 
+ 
++                const commodity = await validarCommodity(metodo.COD_METODO, metodo.METODO_TODOS_LOS_COMMODITIES, campos.cod_commodity)
++                if(!commodity) continue
++
+                 const key_origen = !!campos.cod_puntoenlace_origen ? `PE_${campos.cod_puntoenlace_origen}`
+                                         : `CI_${campos.cod_ciudad_origen}`
+                 const key_destino = !!campos.cod_puntoenlace_destino ? `PE_${campos.cod_puntoenlace_destino}`
+@@ -1528,6 +1534,9 @@ const validarEntidad = async (cod_metodo, entidad_id, cod_tipo_tarifa) => {
+ }
+ 
+ const validarCommodity = async (cod_metodo, metodo_todos_los_commodities, cod_commodity) => {
++    // SIN COMMODITY EN LOS CRITERIOS NO SE FILTRA
++    if(cod_commodity == null || ['', 'null', 'undefined'].includes(String(cod_commodity).trim())) return true
++
+     const commodities = await azureSqlClient({MC: "METODO_COMMODITY"})
+         .where('MC.METODO_ID',`${cod_metodo}`)
+         .where('MC.ESTADO_ID',1)
