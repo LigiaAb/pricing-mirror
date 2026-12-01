@@ -23,7 +23,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
 | Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`)                 | `shared/components/instrucciones/formulario-area.tsx`          |
 | Estado de cada área (`estadoArea`, `mensajeEstado`): completa, sin guardar, faltan campos o aún es Pre-Cliente, con lo que falta para el tooltip | `shared/lib/instrucciones/estado.ts`                           |
 | CW de una carga (`calcularCw`, misma regla que `computeCW` del módulo actual)                                                                    | `shared/lib/instrucciones/producto.ts`                         |
-| Área de filas (Producto): tabla con Editar/Eliminar o Ver, marca por fila, CW total y diálogo de una fila (`TablaFilasArea`)                     | `shared/components/instrucciones/tabla-filas-area.tsx`         |
+| Área de filas (Producto): tabla con Editar/Eliminar (con confirmación) o Ver, marca por fila, CW total y diálogo de una fila (`TablaFilasArea`)  | `shared/components/instrucciones/tabla-filas-area.tsx`         |
 
 `VistaInstrucciones` guarda los valores y el modo «Nuevo» de todas las áreas (sobreviven al cambio de tab) y
 marca cada tab con su estado, con los mismos iconos, colores y mensajes que el stepper del módulo actual: tooltip al
@@ -31,8 +31,7 @@ pasar el mouse, leyenda de colores (`LeyendaEstados`) y, en el celular, el texto
 La marca roja («Aún es Pre-Cliente») es solo de Facturación en la vista del operador, como en el módulo actual.
 
 Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
-operador: tablas de Gastos y Rutas). Falta (paso 5 de #336): la tabla de Producto y
-Documentos.
+operador: tablas de Gastos y Rutas). Falta (paso 5 de #336): Documentos.
 
 Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fechas salen de `campos-embarque.ts`
 (`camposDe` en `areas.ts`); quién los edita es el punto de partida de #336 y se valida área por área en el paso 5.
