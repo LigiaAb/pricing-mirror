@@ -9,7 +9,8 @@
  *   pre-cliente → triángulo rojo: «Aún es Pre-Cliente». Solo Facturación en la
  *                 vista del operador, cuando la entidad del cliente sigue como
  *                 Pre-Cliente en el maestro (`facturacion-publica.tsx`)
- * Un área sin campos (Documentos, Gastos, Rutas) no lleva marca.
+ * Un área sin campos (Gastos, Rutas) no lleva marca. Documentos: faltan sus
+ * obligatorios sin subir (`documentosFaltantes`).
  * ========================================================================== */
 
 import type { AreaInstruccion, CampoInstruccion, CondicionInstruccion } from "./tipos";
@@ -31,6 +32,8 @@ export type ResultadoEstado = {
   estado: EstadoArea;
   /** Lo que falta (etiquetas de los campos; en un área de filas, con el número de fila). */
   faltan: readonly string[];
+  /** Qué falta: campos (por omisión) o documentos. */
+  unidad?: "documento";
 };
 
 /** Si el campo va en la carta: sin `condicion`, siempre; con ella, si la carta la cumple. */
@@ -64,7 +67,7 @@ export function faltantes(
 }
 
 /** Mensaje del tooltip, como `buildTooltipText` del stepper actual (más la lista de lo que falta). */
-export function mensajeEstado({ estado, faltan }: ResultadoEstado): string {
+export function mensajeEstado({ estado, faltan, unidad }: ResultadoEstado): string {
   switch (estado) {
     case "completa":
       return "Completa";
@@ -74,7 +77,7 @@ export function mensajeEstado({ estado, faltan }: ResultadoEstado): string {
       return "Aún es Pre-Cliente: el cliente no está creado en el maestro de entidades";
     case "incompleta": {
       const plural = faltan.length > 1 ? "s" : "";
-      return `Faltan ${faltan.length} campo${plural}: ${faltan.join(", ")}`;
+      return `Faltan ${faltan.length} ${unidad ?? "campo"}${plural}: ${faltan.join(", ")}`;
     }
   }
 }

@@ -348,6 +348,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     ayuda: "Adjunta los documentos requeridos para continuar con el proceso.",
     soloOperador: false,
     aplica: "Solo si es carga peligrosa o lleva cobertura de seguro",
+    documentos: true,
     grupos: [],
   },
   {

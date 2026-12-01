@@ -8,16 +8,20 @@ import { TooltipProvider } from "@/shared/components/ui/tooltip";
 import { areasDe } from "../../lib/instrucciones/areas";
 import {
   CARTA_MAQUETA,
+  DOCUMENTOS_MAQUETA,
   FILAS_MAQUETA,
   VALORES_MAQUETA,
 } from "../../lib/instrucciones/datos-maqueta";
+import { estadoDocumentos } from "../../lib/instrucciones/documentos";
 import { estadoArea, type ResultadoEstado, type ValoresArea } from "../../lib/instrucciones/estado";
 import type {
   ActorInstrucciones,
   AreaInstruccion,
   IdAreaInstruccion,
 } from "../../lib/instrucciones/tipos";
+import { SEPARADOR_CASILLAS } from "../campos";
 import { EncabezadoPaso } from "../utils";
+import { DocumentosArea } from "./documentos-area";
 import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
 import { FormularioArea } from "./formulario-area";
 import { LeyendaEstados, StepperMovil, TabsAreas } from "./stepper-instrucciones";
@@ -37,7 +41,8 @@ import { TablaFilasArea } from "./tabla-filas-area";
  * las áreas de filas (Producto, `TablaFilasArea`): sobreviven al cambio de tab
  * y dan el estado de cada tab (`estadoArea`: completa, sin guardar, faltan
  * campos o aún es Pre-Cliente), como el stepper del módulo actual. Lo guardado
- * = datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`).
+ * = datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`). Documentos lo dibuja
+ * `DocumentosArea` (los de CROPA, según lo marcado en Detalles).
  * ========================================================================== */
 
 type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
@@ -65,6 +70,21 @@ export function VistaInstrucciones({
   const esPreCliente = (area: AreaInstruccion) =>
     actor === "operador" && area.avisoPreCliente === true && CARTA_MAQUETA.preCliente;
 
+  // Documentos: tarjetas propias (`DocumentosArea`) y su marca (`estadoDocumentos`).
+  const contenidoDe = (area: AreaInstruccion): React.ReactNode =>
+    area.documentos ? (
+      <DocumentosArea
+        actor={actor}
+        condiciones={CARTA_MAQUETA.condiciones}
+        subidos={DOCUMENTOS_MAQUETA}
+        cropaElegidos={(valores.detalles?.documentosCropa ?? "")
+          .split(SEPARADOR_CASILLAS)
+          .filter(Boolean)}
+      />
+    ) : (
+      contenido[area.id]
+    );
+
   const estados: PorArea<ResultadoEstado | null> = Object.fromEntries(
     areas.map((area) => [
       area.id,
@@ -82,6 +102,11 @@ export function VistaInstrucciones({
         : null,
     ]),
   );
+  for (const area of areas) {
+    if (area.documentos) {
+      estados[area.id] = estadoDocumentos(actor, CARTA_MAQUETA.condiciones, DOCUMENTOS_MAQUETA);
+    }
+  }
 
   return (
     <TooltipProvider>
@@ -123,7 +148,7 @@ export function VistaInstrucciones({
                   titulo="Pre-cliente pendiente"
                   mensaje="El pre-cliente debe convertirse en cliente."
                 />
-                {contenido[area.id] ??
+                {contenidoDe(area) ??
                   (area.filas ? (
                     <TablaFilasArea
                       area={area}
