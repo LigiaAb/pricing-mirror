@@ -167,6 +167,7 @@ export function VistaInstrucciones({
                       onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
                       onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
                       condiciones={CARTA_MAQUETA.condiciones}
+                      cartaCompletada={CARTA_MAQUETA.estado === "completada"}
                     />
                   ))}
               </TabsContent>
