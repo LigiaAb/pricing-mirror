@@ -1,0 +1,153 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index ae2a2cb..0353240 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -46,7 +46,8 @@ import { Pendiente, SoloConsulta } from "../utils";
+  * Avisos arriba del área, como `detalles-publica.tsx`: azul «Aún no se ha
+  * guardado» (`area.avisoSinGuardar`) mientras faltan campos o hay cambios, y
+  * ámbar (`campo.avisoVacio`) mientras ese campo está vacío, para quien lo edita.
+- * Un campo con `condicion` que la carta no cumple no se muestra.
++ * Un campo con `condicion` que la carta no cumple no se muestra; uno con
++ * `hastaCompletar` sale en «Solo consulta» si la carta está Completada.
+  * ========================================================================== */
+ 
+ /** Tipos que ocupan todo el ancho (como el `sm:col-span-2` de `CampoPorTipo`). */
+@@ -74,6 +75,7 @@ export function FormularioArea({
+   onNuevos,
+   conGuardar = true,
+   condiciones = [],
++  cartaCompletada = false,
+ }: {
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+@@ -90,6 +92,8 @@ export function FormularioArea({
+   conGuardar?: boolean | undefined;
+   /** Condiciones que cumple la carta (`CampoInstruccion.condicion`). */
+   condiciones?: readonly CondicionInstruccion[] | undefined;
++  /** La carta está Completada: no se edita lo que tiene `hastaCompletar`. */
++  cartaCompletada?: boolean | undefined;
+ }) {
+   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
+   const [version, setVersion] = useState(0);
+@@ -139,7 +143,7 @@ export function FormularioArea({
+     );
+   };
+ 
+-  const editaAlguno = campos.some((campo) => editaCampo(campo, actor));
++  const editaAlguno = campos.some((campo) => editaCampo(campo, actor, cartaCompletada));
+   const resultado = estadoArea({ area, valores, guardados, nuevos, condiciones });
+   const sinGuardar =
+     area.avisoSinGuardar?.includes(actor) === true &&
+@@ -147,7 +151,7 @@ export function FormularioArea({
+   const avisosVacio = campos.flatMap((campo) =>
+     campo.avisoVacio &&
+     campoVisible(campo, condiciones) &&
+-    editaCampo(campo, actor) &&
++    editaCampo(campo, actor, cartaCompletada) &&
+     !valores[campo.key]
+       ? [{ key: campo.key, ...campo.avisoVacio }]
+       : [],
+@@ -204,7 +208,7 @@ export function FormularioArea({
+             {grupo.campos.map((campo) => {
+               // Condición que la carta no cumple: el campo no va.
+               if (!campoVisible(campo, condiciones)) return null;
+-              const permiso = editaCampo(campo, actor);
++              const permiso = editaCampo(campo, actor, cartaCompletada);
+               const habilitado = campo.requiere == null || activo(campo.requiere);
+               const editable = permiso && habilitado && !nuevos.includes(campo.key);
+               const conNuevo = campo.nuevo === true && permiso && habilitado;
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 7891ba6..54d3fbe 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -167,6 +167,7 @@ export function VistaInstrucciones({
+                       onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
+                       onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
+                       condiciones={CARTA_MAQUETA.condiciones}
++                      cartaCompletada={CARTA_MAQUETA.estado === "completada"}
+                     />
+                   ))}
+               </TabsContent>
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 2029586..7cc4ab0 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -51,7 +51,7 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ - `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador);
+ - `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);
+ - `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
+-  (Detalles: el cliente);
++  (Detalles y Fechas: el cliente);
+ - `documentos`: área de documentos (tarjetas para subir PDF) en lugar de campos;
+ - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
+   `columnas` las que salen en la tabla.
+@@ -71,6 +71,7 @@ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de
+ | `agregar`       | Actores que ven «Agregar» junto al campo vacío (alta rápida en el maestro)              |
+ | `condicion`     | Condición de la carta (`CARTA_MAQUETA.condiciones`): si no se cumple, el campo no va    |
+ | `avisoVacio`    | Aviso ámbar arriba del área mientras el campo está vacío, para quien lo edita           |
++| `hastaCompletar` | Actores que lo editan solo mientras la carta no está Completada (Fechas: el operador) |
+ 
+ Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
+ `areasDe(actor)` y `editaCampo(campo, actor)`.
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index f0f7ac9..0600588 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -359,12 +359,22 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     ayuda: "Indica la fecha y hora en que se realizará la recolección de tu carga.",
+     soloOperador: false,
+     aplica: "Solo si algún gasto es de recolección (rubro 12)",
++    avisoSinGuardar: ["cliente"],
+     grupos: [
+       {
+-        campos: camposDe(CAMPOS_FECHAS, ["fecha_recoleccion"], {
+-          ...CLIENTE_EDITA,
+-          editaOperador: true,
+-        }),
++        // Como `fechas-publicas.tsx`, más la hora; el operador la edita mientras la carta no está Completada.
++        campos: camposDe(
++          CAMPOS_FECHAS,
++          ["fecha_recoleccion"],
++          { ...CLIENTE_EDITA, editaOperador: true },
++          {
++            fecha_recoleccion: {
++              label: "Fecha y hora de recolección",
++              tipo: "fecha-hora",
++              hastaCompletar: ["operador"],
++            },
++          },
++        ),
+       },
+     ],
+   },
+@@ -416,7 +426,15 @@ export function areasDe(actor: ActorInstrucciones): readonly AreaInstruccion[] {
+     : AREAS_INSTRUCCIONES.filter((area) => !area.soloOperador);
+ }
+ 
+-/** Si el actor puede editar el campo; si no, se muestra como «Solo consulta». */
+-export function editaCampo(campo: CampoInstruccion, actor: ActorInstrucciones): boolean {
++/**
++ * Si el actor puede editar el campo; si no, se muestra como «Solo consulta».
++ * Con la carta Completada, no edita lo que solo edita hasta completar (`hastaCompletar`).
++ */
++export function editaCampo(
++  campo: CampoInstruccion,
++  actor: ActorInstrucciones,
++  cartaCompletada = false,
++): boolean {
++  if (cartaCompletada && campo.hastaCompletar?.includes(actor) === true) return false;
+   return actor === "cliente" ? campo.editaCliente : campo.editaOperador;
+ }
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index b625f8e..0a500d9 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -58,6 +58,8 @@ export type CampoInstruccion = Omit<
+    * Facturación, como `quickCreate` de `facturacion-publica.tsx`).
+    */
+   agregar?: readonly ActorInstrucciones[];
++  /** Actores que lo editan solo mientras la carta no está Completada (Fechas: el operador). */
++  hastaCompletar?: readonly ActorInstrucciones[];
+   /**
+    * Condición de la carta: si la carta no la cumple, el campo no se muestra ni
+    * se exige; si la cumple, se muestra y, si es obligatorio, se exige.

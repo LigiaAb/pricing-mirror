@@ -46,7 +46,8 @@ import { Pendiente, SoloConsulta } from "../utils";
  * Avisos arriba del área, como `detalles-publica.tsx`: azul «Aún no se ha
  * guardado» (`area.avisoSinGuardar`) mientras faltan campos o hay cambios, y
  * ámbar (`campo.avisoVacio`) mientras ese campo está vacío, para quien lo edita.
- * Un campo con `condicion` que la carta no cumple no se muestra.
+ * Un campo con `condicion` que la carta no cumple no se muestra; uno con
+ * `hastaCompletar` sale en «Solo consulta» si la carta está Completada.
  * ========================================================================== */
 
 /** Tipos que ocupan todo el ancho (como el `sm:col-span-2` de `CampoPorTipo`). */
@@ -74,6 +75,7 @@ export function FormularioArea({
   onNuevos,
   conGuardar = true,
   condiciones = [],
+  cartaCompletada = false,
 }: {
   area: AreaInstruccion;
   actor: ActorInstrucciones;
@@ -90,6 +92,8 @@ export function FormularioArea({
   conGuardar?: boolean | undefined;
   /** Condiciones que cumple la carta (`CampoInstruccion.condicion`). */
   condiciones?: readonly CondicionInstruccion[] | undefined;
+  /** La carta está Completada: no se edita lo que tiene `hastaCompletar`. */
+  cartaCompletada?: boolean | undefined;
 }) {
   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
   const [version, setVersion] = useState(0);
@@ -139,7 +143,7 @@ export function FormularioArea({
     );
   };
 
-  const editaAlguno = campos.some((campo) => editaCampo(campo, actor));
+  const editaAlguno = campos.some((campo) => editaCampo(campo, actor, cartaCompletada));
   const resultado = estadoArea({ area, valores, guardados, nuevos, condiciones });
   const sinGuardar =
     area.avisoSinGuardar?.includes(actor) === true &&
@@ -147,7 +151,7 @@ export function FormularioArea({
   const avisosVacio = campos.flatMap((campo) =>
     campo.avisoVacio &&
     campoVisible(campo, condiciones) &&
-    editaCampo(campo, actor) &&
+    editaCampo(campo, actor, cartaCompletada) &&
     !valores[campo.key]
       ? [{ key: campo.key, ...campo.avisoVacio }]
       : [],
@@ -204,7 +208,7 @@ export function FormularioArea({
             {grupo.campos.map((campo) => {
               // Condición que la carta no cumple: el campo no va.
               if (!campoVisible(campo, condiciones)) return null;
-              const permiso = editaCampo(campo, actor);
+              const permiso = editaCampo(campo, actor, cartaCompletada);
               const habilitado = campo.requiere == null || activo(campo.requiere);
               const editable = permiso && habilitado && !nuevos.includes(campo.key);
               const conNuevo = campo.nuevo === true && permiso && habilitado;

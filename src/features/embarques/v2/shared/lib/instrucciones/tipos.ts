@@ -17,9 +17,11 @@ export type ActorInstrucciones = "cliente" | "operador";
 /**
  * Condición de la carta de la que depende un campo (`CampoInstruccion.condicion`).
  * `documentos-cropa`: algún gasto es de documentos CROPA (rubro 127;
- * `showCropaDocs` del módulo actual).
+ * `showCropaDocs` del módulo actual). `carga-peligrosa` (clasificación de carga
+ * peligrosa) y `cobertura-seguro`: piden la Hoja de Seguridad y la Factura
+ * Cobertura Seguro (Documentos).
  */
-export type CondicionInstruccion = "documentos-cropa";
+export type CondicionInstruccion = "documentos-cropa" | "carga-peligrosa" | "cobertura-seguro";
 
 /** De dónde sale el dato del campo. */
 export type OrigenCampoInstruccion = "cliente" | "operador" | "cotizacion" | "maestro-entidades";
@@ -56,6 +58,8 @@ export type CampoInstruccion = Omit<
    * Facturación, como `quickCreate` de `facturacion-publica.tsx`).
    */
   agregar?: readonly ActorInstrucciones[];
+  /** Actores que lo editan solo mientras la carta no está Completada (Fechas: el operador). */
+  hastaCompletar?: readonly ActorInstrucciones[];
   /**
    * Condición de la carta: si la carta no la cumple, el campo no se muestra ni
    * se exige; si la cumple, se muestra y, si es obligatorio, se exige.
@@ -127,6 +131,8 @@ export type AreaInstruccion = {
   aplica?: string;
   copiar?: CopiarDeArea;
   filas?: FilasArea;
+  /** Área de documentos (tarjetas para subir PDF, `DocumentosArea`) en lugar de campos. */
+  documentos?: boolean;
   /** Actores que ven el botón «Recargar» del área (vuelve a leer el maestro). */
   recargar?: readonly ActorInstrucciones[];
   /**
