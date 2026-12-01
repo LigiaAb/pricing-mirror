@@ -1,28 +1,80 @@
 /* ==========================================================================
  * DATOS DE EJEMPLO DE LAS ÁREAS DEL OPERADOR (MAQUETA)
  *
- * Gastos: mismas columnas que `TablaDue` (components/tablas/tabla-due.tsx):
- * Rubro, Tipo, Costo y Venta. Rutas: claves de `CAMPOS_RUTA`
- * (v2/shared/lib/campos-embarque.ts).
+ * Gastos: mismo formato que Due Agent y Due Carrier de Cotizaciones en lectura
+ * (pricing/cotizacion/calculo/components/due-agent.tsx y due-carrier.tsx).
+ * Rutas: claves de `CAMPOS_RUTA` (v2/shared/lib/campos-embarque.ts).
  * ========================================================================== */
 
+/** Un servicio de Due Agent o Due Carrier, como lo muestra Cotizaciones en lectura. */
 export type GastoMaqueta = {
-  rubro: string;
-  tipo: string;
-  costo: number;
+  codServicio: number;
+  siglas: string;
+  servicio: string;
+  /** SPOT, flete o ninguno (columna Tipo de Cotizaciones). */
+  tipo: "spot" | "flete" | null;
+  simbolo: string;
   venta: number;
+  /** Detalles del método de la tarifa (`tipo_desc: descripción`). */
+  detalles: readonly { tipo: string; descripcion: string }[];
 };
 
-export const GASTOS_DUE_AGENT: readonly GastoMaqueta[] = [
-  { rubro: "Flete aéreo", tipo: "Prepaid", costo: 1250, venta: 1480 },
-  { rubro: "Recolección", tipo: "Prepaid", costo: 85, venta: 120 },
-  { rubro: "Documentación", tipo: "Prepaid", costo: 25, venta: 40 },
-];
+export const DUE_AGENT_MAQUETA = {
+  entidad: "CROPA, S.A.",
+  gastos: [
+    {
+      codServicio: 101,
+      siglas: "FLT",
+      servicio: "Flete aéreo",
+      tipo: "flete",
+      simbolo: "$",
+      venta: 1480,
+      detalles: [{ tipo: "Método", descripcion: "Por kilo (CW 320 kg)" }],
+    },
+    {
+      codServicio: 112,
+      siglas: "REC",
+      servicio: "Recolección",
+      tipo: null,
+      simbolo: "$",
+      venta: 120,
+      detalles: [{ tipo: "Método", descripcion: "Fijo" }],
+    },
+    {
+      codServicio: 127,
+      siglas: "DOC",
+      servicio: "Documentos de exportación",
+      tipo: "spot",
+      simbolo: "$",
+      venta: 40,
+      detalles: [],
+    },
+  ] satisfies readonly GastoMaqueta[],
+};
 
-export const GASTOS_DUE_CARRIER: readonly GastoMaqueta[] = [
-  { rubro: "Fuel surcharge", tipo: "Prepaid", costo: 180, venta: 210 },
-  { rubro: "Security fee", tipo: "Prepaid", costo: 35, venta: 45 },
-];
+export const DUE_CARRIER_MAQUETA = {
+  entidad: "Avianca",
+  gastos: [
+    {
+      codServicio: 205,
+      siglas: "FSC",
+      servicio: "Fuel surcharge",
+      tipo: null,
+      simbolo: "$",
+      venta: 210,
+      detalles: [{ tipo: "Método", descripcion: "Por kilo" }],
+    },
+    {
+      codServicio: 206,
+      siglas: "SCC",
+      servicio: "Security fee",
+      tipo: null,
+      simbolo: "$",
+      venta: 45,
+      detalles: [],
+    },
+  ] satisfies readonly GastoMaqueta[],
+};
 
 export const RUTAS_MAQUETA: readonly Record<string, string>[] = [
   {
