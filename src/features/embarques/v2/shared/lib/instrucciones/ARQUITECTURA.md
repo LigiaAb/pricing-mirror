@@ -12,12 +12,17 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
 
 ## Archivos
 
-| Qué                                                                                           | Dónde                               |
-| --------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Tipos de la definición: actor, área, grupo de campos y campo                                  | `shared/lib/instrucciones/tipos.ts` |
-| Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)` | `shared/lib/instrucciones/areas.ts` |
+| Qué                                                                                                     | Dónde                                                          |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Tipos de la definición: actor, área, grupo de campos y campo                                            | `shared/lib/instrucciones/tipos.ts`                            |
+| Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`           | `shared/lib/instrucciones/areas.ts`                            |
+| Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada) | `shared/lib/instrucciones/datos-maqueta.ts`                    |
+| Vista base de las dos: encabezado, stepper y card del área activa (`VistaInstrucciones`)                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
+| Encabezado (estado de la carta, datos, botones de acción) y ayuda del paso (`AyudaPaso`)                | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+| Stepper: fila de pasos en pantallas anchas; «Paso N de M» con flechas en el celular                     | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
 
-Se agregan en los siguientes pasos de #336: datos de ejemplo, formulario de un área, tabla de Producto y encabezado.
+Cada vista solo pasa su actor y sus botones a `VistaInstrucciones`. Se agregan en los siguientes pasos de #336: el
+formulario de un área y la tabla de Producto.
 
 ## La definición
 

@@ -16,4 +16,8 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
 
 ## Archivos
 
-Se agregan en los pasos 2 y 4 de #336.
+| Qué                                                                                                      | Dónde                                         |
+| -------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `VistaInstruccionesOperador`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación» | `components/vista-instrucciones-operador.tsx` |
+
+Import: `@/features/embarques/v2/instrucciones/components/vista-instrucciones-operador`.

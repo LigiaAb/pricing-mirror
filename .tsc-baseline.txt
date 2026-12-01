@@ -69,6 +69,7 @@ src/features/embarques/components/public/use-flags-carta-publica.ts: error TS230
 src/features/embarques/components/public/use-flags-carta-publica.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/components/public/use-flags-carta-publica.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/components/public/use-guardar-seccion-publica.ts: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
+src/features/embarques/components/reportes/reporte-contenedores.tsx: error TS2305: Module '"@/features/catalogos"' has no exported member 'opcionesDeTipo'.
 src/features/embarques/components/secciones/cca.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/secciones/cca.tsx: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
 src/features/embarques/components/secciones/cca.tsx: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.

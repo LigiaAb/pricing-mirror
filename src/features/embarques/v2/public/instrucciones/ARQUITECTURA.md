@@ -17,4 +17,9 @@ Referencia del módulo actual (solo lectura): `components/public/`.
 
 ## Archivos
 
-Se agregan en los pasos 2 y 3 de #336 (encabezado, stepper y card del área activa).
+| Qué                                                                           | Dónde                                        |
+| ----------------------------------------------------------------------------- | -------------------------------------------- |
+| `VistaInstruccionesCliente`: `VistaInstrucciones` de `shared` con «Completar» | `components/vista-instrucciones-cliente.tsx` |
+
+Import: `@/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente`. La card de cada
+área con sus campos se agrega en los pasos 3 y 5 de #336.
