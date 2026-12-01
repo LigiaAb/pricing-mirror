@@ -348,6 +348,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     ayuda: "Adjunta los documentos requeridos para continuar con el proceso.",
     soloOperador: false,
     aplica: "Solo si es carga peligrosa o lleva cobertura de seguro",
+    documentos: true,
     grupos: [],
   },
   {
@@ -358,12 +359,22 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     ayuda: "Indica la fecha y hora en que se realizará la recolección de tu carga.",
     soloOperador: false,
     aplica: "Solo si algún gasto es de recolección (rubro 12)",
+    avisoSinGuardar: ["cliente"],
     grupos: [
       {
-        campos: camposDe(CAMPOS_FECHAS, ["fecha_recoleccion"], {
-          ...CLIENTE_EDITA,
-          editaOperador: true,
-        }),
+        // Como `fechas-publicas.tsx`, más la hora; el operador la edita mientras la carta no está Completada.
+        campos: camposDe(
+          CAMPOS_FECHAS,
+          ["fecha_recoleccion"],
+          { ...CLIENTE_EDITA, editaOperador: true },
+          {
+            fecha_recoleccion: {
+              label: "Fecha y hora de recolección",
+              tipo: "fecha-hora",
+              hastaCompletar: ["operador"],
+            },
+          },
+        ),
       },
     ],
   },
@@ -415,7 +426,15 @@ export function areasDe(actor: ActorInstrucciones): readonly AreaInstruccion[] {
     : AREAS_INSTRUCCIONES.filter((area) => !area.soloOperador);
 }
 
-/** Si el actor puede editar el campo; si no, se muestra como «Solo consulta». */
-export function editaCampo(campo: CampoInstruccion, actor: ActorInstrucciones): boolean {
+/**
+ * Si el actor puede editar el campo; si no, se muestra como «Solo consulta».
+ * Con la carta Completada, no edita lo que solo edita hasta completar (`hastaCompletar`).
+ */
+export function editaCampo(
+  campo: CampoInstruccion,
+  actor: ActorInstrucciones,
+  cartaCompletada = false,
+): boolean {
+  if (cartaCompletada && campo.hastaCompletar?.includes(actor) === true) return false;
   return actor === "cliente" ? campo.editaCliente : campo.editaOperador;
 }

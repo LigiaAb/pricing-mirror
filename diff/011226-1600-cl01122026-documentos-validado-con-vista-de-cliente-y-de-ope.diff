@@ -1,0 +1,1054 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/documentos-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/documentos-area.tsx
+new file mode 100644
+index 0000000..86eecd4
+--- /dev/null
++++ b/src/features/embarques/v2/shared/components/instrucciones/documentos-area.tsx
+@@ -0,0 +1,657 @@
++"use client";
++
++import {
++  AlertCircle,
++  CheckCircle2,
++  ChevronDown,
++  ChevronRight,
++  Clock,
++  Eye,
++  FileText,
++  FileUp,
++  FileWarning,
++  type LucideIcon,
++  Pencil,
++  RefreshCcw,
++  Save,
++  Server,
++  Upload,
++  UploadCloud,
++  X,
++} from "lucide-react";
++import type * as React from "react";
++import { useRef, useState } from "react";
++import { BannerInformativo } from "@/shared/components/banner-informativo";
++import { Badge } from "@/shared/components/ui/badge";
++import { Button } from "@/shared/components/ui/button";
++import {
++  Dialog,
++  DialogContent,
++  DialogFooter,
++  DialogHeader,
++  DialogTitle,
++} from "@/shared/components/ui/dialog";
++import { Input } from "@/shared/components/ui/input";
++import { Textarea } from "@/shared/components/ui/textarea";
++import { cn } from "@/shared/lib/utils";
++import {
++  type DocumentoCarta,
++  type DocumentosSubidos,
++  documentosDe,
++  documentosFaltantes,
++} from "../../lib/instrucciones/documentos";
++import type { ActorInstrucciones, CondicionInstruccion } from "../../lib/instrucciones/tipos";
++
++/* ==========================================================================
++ * ÁREA DE DOCUMENTOS DE LA CARTA (MAQUETA)
++ *
++ * Como el módulo actual, el cliente y el operador ven pantallas distintas
++ * (qué documentos ve cada uno: `documentosDe`):
++ *   - cliente (`documentos-publicas.tsx`, `documento-requerido-card.tsx`): un
++ *     aviso «Documento obligatorio pendiente» por documento y una tarjeta por
++ *     documento: pendiente (borde rojo, descripción opcional y zona para el
++ *     PDF) o «En Servidor» (borde verde, Ver PDF y Editar con «Actualizar
++ *     Documento»);
++ *   - operador (`secciones/documentos.tsx`): aviso «Documentos obligatorios
++ *     pendientes» y secciones colapsables con recarga: «Documentos Subidos»
++ *     (`documento-subido-card.tsx`: Ver PDF y «Editar documento»), «Documentos
++ *     Obligatorios» y «Documentos Pendientes» de CROPA
++ *     (`documento-pendiente-card.tsx`: descripción, zona para el PDF y Guardar).
++ * Elegir un PDF solo lo muestra en la tarjeta; Guardar, Ver PDF y Recargar
++ * están deshabilitados en la maqueta.
++ * ========================================================================== */
++
++/** `MAX_FILE_SIZE_MB` del módulo actual. */
++const MAXIMO_MB = 10;
++
++/** Zona para arrastrar o elegir un PDF (como `FileDropzone` del módulo actual). */
++function ZonaPdf({
++  onArchivo,
++  compacta = false,
++  etiqueta = "Arrastra el PDF aquí o haz clic para seleccionar",
++}: {
++  onArchivo: (archivo: File) => void;
++  compacta?: boolean;
++  etiqueta?: string;
++}) {
++  const entrada = useRef<HTMLInputElement>(null);
++  const [encima, setEncima] = useState(false);
++  const recibir = (archivo: File | undefined) => {
++    if (archivo?.type === "application/pdf" || archivo?.name.toLowerCase().endsWith(".pdf")) {
++      onArchivo(archivo);
++    }
++  };
++
++  return (
++    <button
++      type="button"
++      className={cn(
++        "flex w-full cursor-pointer flex-col items-center gap-1 rounded-lg border-2 border-dashed px-4 text-center transition-colors hover:border-primary",
++        compacta ? "py-2" : "py-6",
++        encima ? "border-primary bg-primary/5" : "border-input bg-muted/30",
++      )}
++      onClick={() => entrada.current?.click()}
++      onDragOver={(e) => {
++        e.preventDefault();
++        setEncima(true);
++      }}
++      onDragLeave={() => setEncima(false)}
++      onDrop={(e) => {
++        e.preventDefault();
++        setEncima(false);
++        recibir(e.dataTransfer.files[0]);
++      }}
++    >
++      <input
++        ref={entrada}
++        type="file"
++        accept="application/pdf,.pdf"
++        className="hidden"
++        onChange={(e) => {
++          recibir(e.target.files?.[0]);
++          e.target.value = "";
++        }}
++      />
++      <UploadCloud
++        className={cn("text-muted-foreground opacity-80", compacta ? "size-5" : "size-7")}
++      />
++      <span className={cn("font-medium", compacta ? "text-xs" : "text-sm")}>
++        {encima ? "Suelta el archivo aquí..." : etiqueta}
++      </span>
++      <span className="text-xs text-muted-foreground">Solo PDF · Máximo {MAXIMO_MB} MB</span>
++    </button>
++  );
++}
++
++/** Diálogo para reemplazar el PDF de un documento subido. */
++function DialogoEditar({
++  doc,
++  actor,
++  descripcion,
++  abierto,
++  onAbierto,
++}: {
++  doc: DocumentoCarta;
++  actor: ActorInstrucciones;
++  descripcion: string;
++  abierto: boolean;
++  onAbierto: (abierto: boolean) => void;
++}) {
++  const [archivo, setArchivo] = useState<File | null>(null);
++  const [comentario, setComentario] = useState(descripcion);
++  const cliente = actor === "cliente";
++
++  return (
++    <Dialog
++      open={abierto}
++      onOpenChange={(abrir) => {
++        setArchivo(null);
++        setComentario(descripcion);
++        onAbierto(abrir);
++      }}
++    >
++      <DialogContent className={cliente ? undefined : "sm:max-w-md"}>
++        <DialogHeader>
++          <DialogTitle>
++            {cliente
++              ? `Actualizar Documento — ${doc.nombreCliente ?? doc.nombre}`
++              : `Editar documento: ${doc.nombre}`}
++          </DialogTitle>
++        </DialogHeader>
++        <div className="space-y-3">
++          {archivo ? (
++            <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
++              <span className="break-all text-xs">{archivo.name}</span>
++              <Button
++                type="button"
++                variant="ghost"
++                size="icon"
++                aria-label="Quitar archivo"
++                onClick={() => setArchivo(null)}
++              >
++                <X className="size-4" />
++              </Button>
++            </div>
++          ) : (
++            <ZonaPdf
++              onArchivo={setArchivo}
++              etiqueta={
++                cliente
++                  ? "Arrastra el nuevo PDF aquí o haz clic para seleccionar"
++                  : "Arrastra aquí el PDF o haz clic para seleccionar"
++              }
++            />
++          )}
++          {cliente ? (
++            <Input
++              placeholder="Comentario (opcional)"
++              value={comentario}
++              maxLength={250}
++              onChange={(e) => setComentario(e.target.value)}
++            />
++          ) : (
++            <div className="space-y-2">
++              <label
++                htmlFor={`comentario-${doc.key}`}
++                className="text-sm font-medium text-muted-foreground"
++              >
++                Comentario
++              </label>
++              <Textarea
++                id={`comentario-${doc.key}`}
++                placeholder="Agregar un comentario..."
++                rows={3}
++                value={comentario}
++                maxLength={500}
++                onChange={(e) => setComentario(e.target.value)}
++              />
++            </div>
++          )}
++        </div>
++        {cliente ? (
++          <DialogFooter>
++            <Button type="button" variant="ghost" onClick={() => onAbierto(false)}>
++              Cancelar
++            </Button>
++            <Button type="button" disabled>
++              Guardar cambios
++            </Button>
++          </DialogFooter>
++        ) : archivo ? (
++          <Button type="button" className="w-full gap-2" disabled>
++            <Save className="size-4" />
++            Reemplazar archivo
++          </Button>
++        ) : null}
++      </DialogContent>
++    </Dialog>
++  );
++}
++
++/** Tarjeta del cliente (`documento-requerido-card.tsx`): pendiente o «En Servidor». */
++function TarjetaCliente({
++  doc,
++  subido,
++}: {
++  doc: DocumentoCarta;
++  subido?: { descripcion: string };
++}) {
++  const [descripcion, setDescripcion] = useState("");
++  const [archivo, setArchivo] = useState<File | null>(null);
++  const [editar, setEditar] = useState(false);
++
++  return (
++    <div
++      className={cn(
++        "flex-1 basis-[280px] rounded-xl border border-l-4 p-4",
++        subido ? "border-l-green-600 bg-green-600/5" : "border-l-destructive bg-card",
++      )}
++    >
++      <div className="space-y-3">
++        <div className="flex items-center justify-between gap-2">
++          <div className="flex min-w-0 items-center gap-2">
++            {subido ? (
++              <CheckCircle2 className="size-5 shrink-0 text-green-600" />
++            ) : (
++              <FileWarning className="size-5 shrink-0 text-destructive" />
++            )}
++            <span className="truncate text-sm font-semibold">
++              {doc.nombreCliente ?? doc.nombre}
++            </span>
++          </div>
++          {subido ? null : (
++            <span className="shrink-0 rounded-full border border-destructive px-2 py-0.5 text-xs font-semibold text-destructive">
++              Pendiente
++            </span>
++          )}
++        </div>
++
++        {subido ? (
++          subido.descripcion ? (
++            <p className="break-words text-xs text-muted-foreground">{subido.descripcion}</p>
++          ) : null
++        ) : (
++          <Input
++            placeholder="Descripción (opcional)"
++            value={descripcion}
++            maxLength={250}
++            onChange={(e) => setDescripcion(e.target.value)}
++          />
++        )}
++
++        {subido ? (
++          <div className="flex items-center justify-between pt-1">
++            <span className="inline-flex items-center gap-1 rounded-full border border-green-600 px-2 py-0.5 text-xs font-semibold text-green-600">
++              <CheckCircle2 className="size-3.5" /> En Servidor
++            </span>
++            <div className="flex gap-1">
++              <Button type="button" variant="ghost" size="icon" title="Ver PDF" disabled>
++                <Eye className="size-4" />
++              </Button>
++              <Button
++                type="button"
++                variant="ghost"
++                size="icon"
++                title="Editar"
++                onClick={() => setEditar(true)}
++              >
++                <Pencil className="size-4" />
++              </Button>
++            </div>
++          </div>
++        ) : archivo ? (
++          <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
++            <div className="flex min-w-0 items-center gap-2">
++              <FileText className="size-4 shrink-0 text-destructive" />
++              <span className="break-all text-xs">{archivo.name}</span>
++            </div>
++            <div className="flex shrink-0 items-center gap-1">
++              <Button type="button" size="sm" disabled>
++                <Upload className="size-4" />
++                Guardar
++              </Button>
++              <Button
++                type="button"
++                variant="ghost"
++                size="icon"
++                title="Quitar archivo"
++                onClick={() => setArchivo(null)}
++              >
++                <X className="size-4" />
++              </Button>
++            </div>
++          </div>
++        ) : (
++          <ZonaPdf onArchivo={setArchivo} compacta />
++        )}
++      </div>
++      {subido ? (
++        <DialogoEditar
++          doc={doc}
++          actor="cliente"
++          descripcion={subido.descripcion}
++          abierto={editar}
++          onAbierto={setEditar}
++        />
++      ) : null}
++    </div>
++  );
++}
++
++/** Sección colapsable del operador (`documentos-seccion-colapsable.tsx`). */
++function SeccionDocumentos({
++  titulo,
++  subtitulo,
++  icono: Icono,
++  fondoIcono,
++  badge,
++  children,
++}: {
++  titulo: string;
++  subtitulo: string;
++  icono: LucideIcon;
++  fondoIcono: string;
++  badge: React.ReactNode;
++  children: React.ReactNode;
++}) {
++  const [abierta, setAbierta] = useState(true);
++
++  return (
++    <div>
++      <div className="mb-3 flex w-full items-center justify-between gap-1 rounded-lg px-1 py-2 transition-colors hover:bg-muted/50">
++        <button
++          type="button"
++          aria-expanded={abierta}
++          className="flex flex-1 cursor-pointer items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
++          onClick={() => setAbierta(!abierta)}
++        >
++          <div className={cn("flex size-8 items-center justify-center rounded-full", fondoIcono)}>
++            <Icono className="size-4 text-white" />
++          </div>
++          <div className="text-left">
++            <h3 className="text-sm font-semibold leading-tight">{titulo}</h3>
++            <p className="text-xs text-muted-foreground">{subtitulo}</p>
++          </div>
++          {badge}
++          {abierta ? (
++            <ChevronDown className="size-4 text-muted-foreground" />
++          ) : (
++            <ChevronRight className="size-4 text-muted-foreground" />
++          )}
++        </button>
++        <Button
++          type="button"
++          variant="ghost"
++          size="icon"
++          className="size-8"
++          aria-label="Refrescar"
++          disabled
++        >
++          <RefreshCcw className="size-4" />
++        </Button>
++      </div>
++      {abierta ? (
++        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]">
++          {children}
++        </div>
++      ) : null}
++    </div>
++  );
++}
++
++/** Documento en servidor, vista del operador (`documento-subido-card.tsx`). */
++function TarjetaSubido({ doc, descripcion }: { doc: DocumentoCarta; descripcion: string }) {
++  const [editar, setEditar] = useState(false);
++
++  return (
++    <div className="relative overflow-hidden rounded-xl border border-green-200 bg-card shadow-sm transition-all hover:shadow-md dark:border-green-900/50">
++      <div className="absolute inset-y-0 left-0 w-1 bg-green-500" />
++      <div className="flex items-start gap-3 p-4 pl-5">
++        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-green-600 dark:bg-green-700">
++          <FileText className="size-5 text-white" />
++        </div>
++        <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
++          <div className="min-w-0">
++            <p className="text-sm font-semibold leading-tight">{doc.nombre}</p>
++            {descripcion ? (
++              <p className="mt-0.5 text-xs text-muted-foreground">{descripcion}</p>
++            ) : null}
++          </div>
++          <Badge className="shrink-0 bg-green-600 text-white hover:bg-green-700 dark:bg-green-700 dark:hover:bg-green-800">
++            <Server className="mr-1 size-3" />
++            En servidor
++          </Badge>
++        </div>
++      </div>
++      <div className="flex items-center gap-1 border-t bg-muted/30 px-4 py-2 pl-5">
++        <Button
++          type="button"
++          variant="ghost"
++          size="icon"
++          aria-label="Ver PDF"
++          title="Ver PDF"
++          className="size-7"
++          disabled
++        >
++          <Eye className="size-3.5" />
++        </Button>
++        <Button
++          type="button"
++          variant="ghost"
++          size="icon"
++          aria-label="Editar documento"
++          title="Editar documento"
++          className="size-7"
++          onClick={() => setEditar(true)}
++        >
++          <Pencil className="size-3.5" />
++        </Button>
++      </div>
++      <DialogoEditar
++        doc={doc}
++        actor="operador"
++        descripcion={descripcion}
++        abierto={editar}
++        onAbierto={setEditar}
++      />
++    </div>
++  );
++}
++
++/** Documento por subir, vista del operador (`documento-pendiente-card.tsx`). */
++function TarjetaPendiente({ doc, tipo }: { doc: DocumentoCarta; tipo: "obligatorio" | "cropa" }) {
++  const [descripcion, setDescripcion] = useState("");
++  const [archivo, setArchivo] = useState<File | null>(null);
++  const obligatorio = tipo === "obligatorio";
++
++  return (
++    <div
++      className={cn(
++        "relative overflow-hidden rounded-xl border bg-card shadow-sm transition-all hover:shadow-md",
++        obligatorio ? "border-destructive/40" : "border-amber-200 dark:border-amber-900/50",
++      )}
++    >
++      <div
++        className={cn(
++          "absolute inset-y-0 left-0 w-1",
++          obligatorio ? "bg-destructive" : "bg-amber-500",
++        )}
++      />
++      <div className="p-4 pl-5">
++        <div className="mb-3 flex items-start gap-3">
++          <div
++            className={cn(
++              "flex size-10 shrink-0 items-center justify-center rounded-lg",
++              obligatorio ? "bg-destructive" : "bg-amber-600 dark:bg-amber-700",
++            )}
++          >
++            <FileUp className="size-5 text-white" />
++          </div>
++          <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
++            <p className="text-sm font-semibold leading-tight">{doc.nombre}</p>
++            <Badge variant={obligatorio ? "destructive" : "secondary"} className="shrink-0 text-xs">
++              {obligatorio ? "Requerido" : "CROPA"}
++            </Badge>
++          </div>
++        </div>
++        <Input
++          placeholder="Descripción (opcional)"
++          className="mb-3 h-8 text-xs"
++          value={descripcion}
++          maxLength={250}
++          onChange={(e) => setDescripcion(e.target.value)}
++        />
++        {archivo ? (
++          <div className="space-y-3">
++            <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 dark:border-green-900/50 dark:bg-green-900/10">
++              <FileText className="size-4 shrink-0 text-green-500" />
++              <span className="flex-1 break-all text-sm font-medium text-green-700 dark:text-green-400">
++                {archivo.name}
++              </span>
++              <Button
++                type="button"
++                variant="ghost"
++                size="icon"
++                aria-label="Cambiar archivo"
++                title="Cambiar archivo"
++                className="size-6 text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300"
++                onClick={() => setArchivo(null)}
++              >
++                <FileUp className="size-3.5" />
++              </Button>
++            </div>
++            <Button type="button" size="sm" className="w-full gap-1.5" disabled>
++              <Save className="size-3.5" />
++              Guardar
++            </Button>
++          </div>
++        ) : (
++          <ZonaPdf
++            onArchivo={setArchivo}
++            etiqueta="Arrastra un PDF aquí o haz clic para seleccionar"
++          />
++        )}
++      </div>
++    </div>
++  );
++}
++
++export function DocumentosArea({
++  actor,
++  condiciones,
++  subidos,
++  cropaElegidos,
++}: {
++  actor: ActorInstrucciones;
++  condiciones: readonly CondicionInstruccion[];
++  subidos: DocumentosSubidos;
++  /** Opciones marcadas en «Documentos CROPA» (Detalles). */
++  cropaElegidos: readonly string[];
++}) {
++  const secciones = documentosDe({ actor, condiciones, subidos, cropaElegidos });
++  const faltan = documentosFaltantes(actor, condiciones, subidos);
++
++  if (actor === "cliente") {
++    return (
++      <div className="space-y-3">
++        {secciones.cliente.map((doc) => (
++          <BannerInformativo
++            key={`aviso-${doc.key}`}
++            ocultar={subidos[doc.key] != null}
++            severidad="warning"
++            titulo="Documento obligatorio pendiente"
++            mensaje={doc.mensaje ?? ""}
++          />
++        ))}
++        <div className="flex flex-wrap items-start gap-4">
++          {secciones.cliente.map((doc) => (
++            <TarjetaCliente
++              key={doc.key}
++              doc={doc}
++              {...(subidos[doc.key] == null ? {} : { subido: subidos[doc.key] })}
++            />
++          ))}
++        </div>
++      </div>
++    );
++  }
++
++  const { subidos: enServidor, obligatorios, cropa } = secciones;
++  return (
++    <div className="flex flex-col gap-3">
++      <BannerInformativo
++        ocultar={faltan.length === 0}
++        severidad="warning"
++        titulo="Documentos obligatorios pendientes"
++        mensaje={`Faltan ${faltan.length} documento(s) obligatorio(s) por cargar.`}
++      />
++      <div className="grid gap-6 lg:grid-cols-2">
++        {enServidor.length > 0 ? (
++          <div className="lg:col-span-2">
++            <SeccionDocumentos
++              titulo="Documentos Subidos"
++              subtitulo={`${enServidor.length} documento${enServidor.length === 1 ? "" : "s"} en servidor`}
++              icono={CheckCircle2}
++              fondoIcono="bg-green-600 dark:bg-green-700"
++              badge={
++                <Badge className="ml-2 bg-green-600 text-white hover:bg-green-700 dark:bg-green-700 dark:hover:bg-green-800">
++                  {enServidor.length}
++                </Badge>
++              }
++            >
++              {enServidor.map((doc) => (
++                <TarjetaSubido
++                  key={doc.key}
++                  doc={doc}
++                  descripcion={subidos[doc.key]?.descripcion ?? ""}
++                />
++              ))}
++            </SeccionDocumentos>
++          </div>
++        ) : null}
++        {obligatorios.length > 0 ? (
++          <SeccionDocumentos
++            titulo="Documentos Obligatorios"
++            subtitulo="Estos documentos son requeridos para continuar"
++            icono={AlertCircle}
++            fondoIcono="bg-destructive"
++            badge={
++              <Badge variant="destructive" className="ml-2">
++                {obligatorios.length}
++              </Badge>
++            }
++          >
++            {obligatorios.map((doc) => (
++              <TarjetaPendiente key={doc.key} doc={doc} tipo="obligatorio" />
++            ))}
++          </SeccionDocumentos>
++        ) : null}
++        {cropa.length > 0 ? (
++          <SeccionDocumentos
++            titulo="Documentos Pendientes"
++            subtitulo="Documentos adicionales pendientes de subir"
++            icono={Clock}
++            fondoIcono="bg-amber-600 dark:bg-amber-700"
++            badge={
++              <Badge variant="secondary" className="ml-2">
++                {cropa.length}
++              </Badge>
++            }
++          >
++            {cropa.map((doc) => (
++              <TarjetaPendiente key={doc.key} doc={doc} tipo="cropa" />
++            ))}
++          </SeccionDocumentos>
++        ) : null}
++        {enServidor.length + obligatorios.length + cropa.length === 0 ? (
++          <div className="col-span-full flex flex-col items-center justify-center rounded-xl border border-dashed py-12 text-center">
++            <FileText className="mb-3 size-10 text-muted-foreground/50" />
++            <p className="text-sm font-medium text-muted-foreground">
++              No hay documentos para mostrar
++            </p>
++          </div>
++        ) : null}
++      </div>
++    </div>
++  );
++}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 6a23f24..7891ba6 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -8,16 +8,20 @@ import { TooltipProvider } from "@/shared/components/ui/tooltip";
+ import { areasDe } from "../../lib/instrucciones/areas";
+ import {
+   CARTA_MAQUETA,
++  DOCUMENTOS_MAQUETA,
+   FILAS_MAQUETA,
+   VALORES_MAQUETA,
+ } from "../../lib/instrucciones/datos-maqueta";
++import { estadoDocumentos } from "../../lib/instrucciones/documentos";
+ import { estadoArea, type ResultadoEstado, type ValoresArea } from "../../lib/instrucciones/estado";
+ import type {
+   ActorInstrucciones,
+   AreaInstruccion,
+   IdAreaInstruccion,
+ } from "../../lib/instrucciones/tipos";
++import { SEPARADOR_CASILLAS } from "../campos";
+ import { EncabezadoPaso } from "../utils";
++import { DocumentosArea } from "./documentos-area";
+ import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
+ import { FormularioArea } from "./formulario-area";
+ import { LeyendaEstados, StepperMovil, TabsAreas } from "./stepper-instrucciones";
+@@ -37,7 +41,8 @@ import { TablaFilasArea } from "./tabla-filas-area";
+  * las áreas de filas (Producto, `TablaFilasArea`): sobreviven al cambio de tab
+  * y dan el estado de cada tab (`estadoArea`: completa, sin guardar, faltan
+  * campos o aún es Pre-Cliente), como el stepper del módulo actual. Lo guardado
+- * = datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`).
++ * = datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`). Documentos lo dibuja
++ * `DocumentosArea` (los de CROPA, según lo marcado en Detalles).
+  * ========================================================================== */
+ 
+ type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
+@@ -65,6 +70,21 @@ export function VistaInstrucciones({
+   const esPreCliente = (area: AreaInstruccion) =>
+     actor === "operador" && area.avisoPreCliente === true && CARTA_MAQUETA.preCliente;
+ 
++  // Documentos: tarjetas propias (`DocumentosArea`) y su marca (`estadoDocumentos`).
++  const contenidoDe = (area: AreaInstruccion): React.ReactNode =>
++    area.documentos ? (
++      <DocumentosArea
++        actor={actor}
++        condiciones={CARTA_MAQUETA.condiciones}
++        subidos={DOCUMENTOS_MAQUETA}
++        cropaElegidos={(valores.detalles?.documentosCropa ?? "")
++          .split(SEPARADOR_CASILLAS)
++          .filter(Boolean)}
++      />
++    ) : (
++      contenido[area.id]
++    );
++
+   const estados: PorArea<ResultadoEstado | null> = Object.fromEntries(
+     areas.map((area) => [
+       area.id,
+@@ -82,6 +102,11 @@ export function VistaInstrucciones({
+         : null,
+     ]),
+   );
++  for (const area of areas) {
++    if (area.documentos) {
++      estados[area.id] = estadoDocumentos(actor, CARTA_MAQUETA.condiciones, DOCUMENTOS_MAQUETA);
++    }
++  }
+ 
+   return (
+     <TooltipProvider>
+@@ -123,7 +148,7 @@ export function VistaInstrucciones({
+                   titulo="Pre-cliente pendiente"
+                   mensaje="El pre-cliente debe convertirse en cliente."
+                 />
+-                {contenido[area.id] ??
++                {contenidoDe(area) ??
+                   (area.filas ? (
+                     <TablaFilasArea
+                       area={area}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 3f36c37..2029586 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -23,6 +23,8 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`)                 | `shared/components/instrucciones/formulario-area.tsx`          |
+ | Estado de cada área (`estadoArea`, `mensajeEstado`): completa, sin guardar, faltan campos o aún es Pre-Cliente, con lo que falta para el tooltip | `shared/lib/instrucciones/estado.ts`                           |
+ | CW de una carga (`calcularCw`, misma regla que `computeCW` del módulo actual)                                                                    | `shared/lib/instrucciones/producto.ts`                         |
++| Documentos de la carta (`DOCUMENTOS_CARTA`), qué ve cada actor (`documentosDe`) y su marca (`estadoDocumentos`)                                   | `shared/lib/instrucciones/documentos.ts`                       |
++| Área de Documentos: tarjetas del cliente o secciones Subidos / Obligatorios / CROPA del operador (`DocumentosArea`)                              | `shared/components/instrucciones/documentos-area.tsx`          |
+ | Área de filas (Producto): tabla con Editar/Eliminar (con confirmación) o Ver, marca por fila, CW total y diálogo de una fila (`TablaFilasArea`)  | `shared/components/instrucciones/tabla-filas-area.tsx`         |
+ 
+ `VistaInstrucciones` guarda los valores y el modo «Nuevo» de todas las áreas (sobreviven al cambio de tab) y
+@@ -31,7 +33,7 @@ pasar el mouse por toda la tab (no solo por la marca), leyenda de colores (`Leye
+ La marca roja («Aún es Pre-Cliente») es solo de Facturación en la vista del operador, como en el módulo actual.
+ 
+ Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
+-operador: tablas de Gastos y Rutas). Falta (paso 5 de #336): Documentos.
++operador: tablas de Gastos y Rutas). Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
+ 
+ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fechas salen de `campos-embarque.ts`
+ (`camposDe` en `areas.ts`); quién los edita es el punto de partida de #336 y se valida área por área en el paso 5.
+@@ -50,6 +52,7 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ - `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);
+ - `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
+   (Detalles: el cliente);
++- `documentos`: área de documentos (tarjetas para subir PDF) en lugar de campos;
+ - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
+   `columnas` las que salen en la tabla.
+ 
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index 899d474..f0f7ac9 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -348,6 +348,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     ayuda: "Adjunta los documentos requeridos para continuar con el proceso.",
+     soloOperador: false,
+     aplica: "Solo si es carga peligrosa o lleva cobertura de seguro",
++    documentos: true,
+     grupos: [],
+   },
+   {
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+index e7b0385..b536bf5 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+@@ -6,6 +6,7 @@
+  * lib/constantes.ts del módulo actual.
+  * ========================================================================== */
+ 
++import type { DocumentosSubidos } from "./documentos";
+ import type { CondicionInstruccion, IdAreaInstruccion } from "./tipos";
+ 
+ export type EstadoCarta = "incompleta" | "completada";
+@@ -38,7 +39,15 @@ export const CARTA_MAQUETA: CartaInstrucciones = {
+   estado: "incompleta",
+   preCliente: true,
+   // Hay un gasto de documentos CROPA: Detalles pide elegir al menos 1 documento.
+-  condiciones: ["documentos-cropa"],
++  // Carga peligrosa y con cobertura de seguro: Documentos pide la Hoja de
++  // Seguridad (ya subida) y la Factura Cobertura Seguro (pendiente).
++  condiciones: ["documentos-cropa", "carga-peligrosa", "cobertura-seguro"],
++};
++
++/** Documentos de ejemplo en servidor (`key` de `DOCUMENTOS_CARTA`). */
++export const DOCUMENTOS_MAQUETA: DocumentosSubidos = {
++  documento_peligrosidad: { descripcion: "MSDS del producto, versión 2026" },
++  factura_electronica: { descripcion: "" },
+ };
+ 
+ /**
+@@ -116,5 +125,7 @@ export const VALORES_MAQUETA: Partial<Record<IdAreaInstruccion, Record<string, s
+     tipoPago: "Prepaid",
+     servicio: "Puerta a aeropuerto",
+     tipoCarga: "General",
++    clasificacionCarga: "Peligrosa",
++    peligrosidad: "Cobertura de Seguro",
+   },
+ };
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/documentos.ts b/src/features/embarques/v2/shared/lib/instrucciones/documentos.ts
+new file mode 100644
+index 0000000..333c23f
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/instrucciones/documentos.ts
+@@ -0,0 +1,160 @@
++/* ==========================================================================
++ * DOCUMENTOS DE LA CARTA DE INSTRUCCIONES (MAQUETA)
++ *
++ * Los mismos documentos que el módulo actual, que el cliente y el operador ven
++ * distinto:
++ *   - cliente (`documentos-publicas.tsx`): solo los obligatorios condicionales,
++ *     Hoja de Seguridad (carga peligrosa) y Factura Cobertura Seguro (cobertura
++ *     de seguro);
++ *   - operador (`secciones/documentos.tsx` y `use-documentos-coordinacion.ts`):
++ *     «Documentos Subidos» (todo lo que está en servidor), «Documentos
++ *     Obligatorios» pendientes (los condicionales que aplican y el Formulario
++ *     Instructivo firmado) y «Documentos Pendientes» de CROPA (los elegidos en
++ *     Detalles que aún no se suben).
++ * Códigos de tipo de documento: `DOCUMENTOS_INICIALES` (lib/documentos-coordinacion.ts)
++ * y `CROPA_DOCS` (lib/constantes.ts) del módulo actual.
++ * ========================================================================== */
++
++import type { ResultadoEstado } from "./estado";
++import type { ActorInstrucciones, CondicionInstruccion } from "./tipos";
++
++export type DocumentoCarta = {
++  key: string;
++  /** Nombre en la vista del operador. */
++  nombre: string;
++  /** Nombre en la vista del cliente, si cambia. */
++  nombreCliente?: string;
++  tipoDocumentoId: number;
++  /** Obligatorio solo si la carta cumple la condición (y solo entonces lo ve el cliente). */
++  condicion?: CondicionInstruccion;
++  /** Obligatorio siempre (solo el operador lo ve). */
++  obligatorio?: boolean;
++  /** Mensaje del aviso «Documento obligatorio pendiente» del cliente. */
++  mensaje?: string;
++  /** Opción de «Documentos CROPA» (Detalles) a la que corresponde. */
++  cropa?: string;
++};
++
++export const DOCUMENTOS_CARTA: readonly DocumentoCarta[] = [
++  {
++    key: "documento_peligrosidad",
++    nombre: "Hoja de Seguridad MSDS",
++    nombreCliente: "Hoja de Seguridad",
++    tipoDocumentoId: 343,
++    condicion: "carga-peligrosa",
++    mensaje: "Al tratarse de una carga peligrosa, debe cargar la Hoja de Seguridad (MSDS).",
++  },
++  {
++    key: "factura_cobertura_seguro",
++    nombre: "Factura Cobertura Seguro",
++    tipoDocumentoId: 315,
++    condicion: "cobertura-seguro",
++    mensaje: "Al tener cobertura de seguro, debe cargar la Factura de Cobertura de Seguro.",
++  },
++  { key: "factura_electronica", nombre: "Factura Electrónica", tipoDocumentoId: 254 },
++  { key: "lista_empaque", nombre: "Copia Lista de Empaque", tipoDocumentoId: 217 },
++  { key: "eur1", nombre: "EUR1", tipoDocumentoId: 257 },
++  { key: "otros", nombre: "Otros", tipoDocumentoId: 157, cropa: "Otros" },
++  { key: "deprex", nombre: "DEPREX", tipoDocumentoId: 219, cropa: "Deprex" },
++  {
++    key: "formulario_instructivo",
++    nombre: "Formulario Instructivo Firmado por el cliente",
++    tipoDocumentoId: 256,
++    obligatorio: true,
++  },
++  {
++    key: "dua_complementaria",
++    nombre: "DUA Complementaria",
++    tipoDocumentoId: 263,
++    cropa: "DUA Complementaria",
++  },
++  {
++    key: "dua_simplificada",
++    nombre: "DUA Simplificada",
++    tipoDocumentoId: 264,
++    cropa: "DUA Simplificada",
++  },
++  {
++    key: "dua_definitiva",
++    nombre: "DUA Definitiva",
++    tipoDocumentoId: 265,
++    cropa: "DUA Definitiva",
++  },
++];
++
++/** Documento en servidor (por `key`): su descripción. */
++export type DocumentosSubidos = Readonly<Record<string, { descripcion: string }>>;
++
++export type DocumentosPorSeccion = {
++  /** Cliente: los condicionales que aplican, subidos o no. Operador: vacío. */
++  cliente: readonly DocumentoCarta[];
++  subidos: readonly DocumentoCarta[];
++  obligatorios: readonly DocumentoCarta[];
++  cropa: readonly DocumentoCarta[];
++};
++
++function esObligatorio(doc: DocumentoCarta, condiciones: readonly CondicionInstruccion[]) {
++  return doc.obligatorio === true || (doc.condicion != null && condiciones.includes(doc.condicion));
++}
++
++/** Documentos que ve cada actor, como en el módulo actual. */
++export function documentosDe({
++  actor,
++  condiciones,
++  subidos,
++  cropaElegidos,
++}: {
++  actor: ActorInstrucciones;
++  condiciones: readonly CondicionInstruccion[];
++  subidos: DocumentosSubidos;
++  /** Opciones marcadas en «Documentos CROPA» (Detalles). */
++  cropaElegidos: readonly string[];
++}): DocumentosPorSeccion {
++  if (actor === "cliente") {
++    return {
++      cliente: DOCUMENTOS_CARTA.filter(
++        (doc) => doc.condicion != null && condiciones.includes(doc.condicion),
++      ),
++      subidos: [],
++      obligatorios: [],
++      cropa: [],
++    };
++  }
++  return {
++    cliente: [],
++    // Un documento en servidor se lista siempre, aunque ya no sea obligatorio.
++    subidos: DOCUMENTOS_CARTA.filter((doc) => subidos[doc.key] != null),
++    obligatorios: DOCUMENTOS_CARTA.filter(
++      (doc) => esObligatorio(doc, condiciones) && subidos[doc.key] == null,
++    ),
++    cropa: DOCUMENTOS_CARTA.filter(
++      (doc) => doc.cropa != null && cropaElegidos.includes(doc.cropa) && subidos[doc.key] == null,
++    ),
++  };
++}
++
++/** Obligatorios sin subir (marca de la tab y aviso). Los de CROPA no cuentan, como en el módulo actual. */
++export function documentosFaltantes(
++  actor: ActorInstrucciones,
++  condiciones: readonly CondicionInstruccion[],
++  subidos: DocumentosSubidos,
++): DocumentoCarta[] {
++  return DOCUMENTOS_CARTA.filter(
++    (doc) =>
++      (actor === "cliente"
++        ? doc.condicion != null && condiciones.includes(doc.condicion)
++        : esObligatorio(doc, condiciones)) && subidos[doc.key] == null,
++  );
++}
++
++/** Marca de la tab de Documentos: completa o faltan sus obligatorios. */
++export function estadoDocumentos(
++  actor: ActorInstrucciones,
++  condiciones: readonly CondicionInstruccion[],
++  subidos: DocumentosSubidos,
++): ResultadoEstado {
++  const faltan = documentosFaltantes(actor, condiciones, subidos).map((doc) =>
++    actor === "cliente" ? (doc.nombreCliente ?? doc.nombre) : doc.nombre,
++  );
++  return { estado: faltan.length > 0 ? "incompleta" : "completa", faltan, unidad: "documento" };
++}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/estado.ts b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+index f52a757..dfe3223 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+@@ -9,7 +9,8 @@
+  *   pre-cliente → triángulo rojo: «Aún es Pre-Cliente». Solo Facturación en la
+  *                 vista del operador, cuando la entidad del cliente sigue como
+  *                 Pre-Cliente en el maestro (`facturacion-publica.tsx`)
+- * Un área sin campos (Documentos, Gastos, Rutas) no lleva marca.
++ * Un área sin campos (Gastos, Rutas) no lleva marca. Documentos: faltan sus
++ * obligatorios sin subir (`documentosFaltantes`).
+  * ========================================================================== */
+ 
+ import type { AreaInstruccion, CampoInstruccion, CondicionInstruccion } from "./tipos";
+@@ -31,6 +32,8 @@ export type ResultadoEstado = {
+   estado: EstadoArea;
+   /** Lo que falta (etiquetas de los campos; en un área de filas, con el número de fila). */
+   faltan: readonly string[];
++  /** Qué falta: campos (por omisión) o documentos. */
++  unidad?: "documento";
+ };
+ 
+ /** Si el campo va en la carta: sin `condicion`, siempre; con ella, si la carta la cumple. */
+@@ -64,7 +67,7 @@ export function faltantes(
+ }
+ 
+ /** Mensaje del tooltip, como `buildTooltipText` del stepper actual (más la lista de lo que falta). */
+-export function mensajeEstado({ estado, faltan }: ResultadoEstado): string {
++export function mensajeEstado({ estado, faltan, unidad }: ResultadoEstado): string {
+   switch (estado) {
+     case "completa":
+       return "Completa";
+@@ -74,7 +77,7 @@ export function mensajeEstado({ estado, faltan }: ResultadoEstado): string {
+       return "Aún es Pre-Cliente: el cliente no está creado en el maestro de entidades";
+     case "incompleta": {
+       const plural = faltan.length > 1 ? "s" : "";
+-      return `Faltan ${faltan.length} campo${plural}: ${faltan.join(", ")}`;
++      return `Faltan ${faltan.length} ${unidad ?? "campo"}${plural}: ${faltan.join(", ")}`;
+     }
+   }
+ }
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index cc8feae..b625f8e 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -17,9 +17,11 @@ export type ActorInstrucciones = "cliente" | "operador";
+ /**
+  * Condición de la carta de la que depende un campo (`CampoInstruccion.condicion`).
+  * `documentos-cropa`: algún gasto es de documentos CROPA (rubro 127;
+- * `showCropaDocs` del módulo actual).
++ * `showCropaDocs` del módulo actual). `carga-peligrosa` (clasificación de carga
++ * peligrosa) y `cobertura-seguro`: piden la Hoja de Seguridad y la Factura
++ * Cobertura Seguro (Documentos).
+  */
+-export type CondicionInstruccion = "documentos-cropa";
++export type CondicionInstruccion = "documentos-cropa" | "carga-peligrosa" | "cobertura-seguro";
+ 
+ /** De dónde sale el dato del campo. */
+ export type OrigenCampoInstruccion = "cliente" | "operador" | "cotizacion" | "maestro-entidades";
+@@ -127,6 +129,8 @@ export type AreaInstruccion = {
+   aplica?: string;
+   copiar?: CopiarDeArea;
+   filas?: FilasArea;
++  /** Área de documentos (tarjetas para subir PDF, `DocumentosArea`) en lugar de campos. */
++  documentos?: boolean;
+   /** Actores que ven el botón «Recargar» del área (vuelve a leer el maestro). */
+   recargar?: readonly ActorInstrucciones[];
+   /**

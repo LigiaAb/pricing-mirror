@@ -10,6 +10,7 @@ import {
   empresas,
   tipos as tiposFetch,
 } from "@/features/catalogos";
+import { Alert } from "@/shared/components/ui/alert";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -34,19 +35,31 @@ import type { ResultadoActividad } from "../../api/resultados";
 
 const defaultDateTime = format(new Date(), "yyyy-MM-dd'T'00:00");
 
+/** Tipo de resultado "sin resultado" en Configuración de actividades (`nom_tipo_resultado`). */
+const TIPOS_RESULTADO_SIN_RESULTADO = ["FINALIZADO SIN RESULTADOS", "SIN RESULTADO"];
+
 export function DialogoAgregarResultado({
   actividad,
   abierto,
   onAbiertoChange,
   onGuardado,
+  sinResultado = false,
+  onGuardarSinResultado,
 }: Readonly<{
   actividad: Actividad;
   abierto: boolean;
   onAbiertoChange: (abierto: boolean) => void;
   onGuardado: (resultado: ResultadoActividad) => void;
+  /** Cierre sin resultados: tipo (de la configuración), fecha (ahora) y asesor bloqueados. */
+  sinResultado?: boolean | undefined;
+  /** Con `sinResultado`: guarda en la BD y cierra la actividad (si falla, el modal sigue abierto). */
+  onGuardarSinResultado?: ((resultado: ResultadoActividad) => Promise<void>) | undefined;
 }>) {
   const [tipoId, setTipoId] = useState("");
-  const [fechaProgramada, setFechaProgramada] = useState(defaultDateTime);
+  const [fechaProgramada, setFechaProgramada] = useState(() =>
+    sinResultado ? format(new Date(), "yyyy-MM-dd'T'HH:mm") : defaultDateTime,
+  );
+  const [guardando, setGuardando] = useState(false);
   const [descripcion, setDescripcion] = useState("");
   const [referencia, setReferencia] = useState("");
   const [empresaId, setEmpresaId] = useState(String(actividad.cod_emp));
@@ -113,7 +126,13 @@ export function DialogoAgregarResultado({
       ...new Map(configuraciones.map((tipo) => [tipo.cod_tipo_actividad, tipo])).values(),
     ].filter((tipo) => tipo.cod_tipo_actividad !== Number(actividad.cod_tipo));
   }, [actividad.cod_tipo, configuraciones]);
-  const tipo = tipos.find((item) => String(item.cod_tipo_actividad) === tipoId);
+  const tipoSinResultado = configuraciones.find((config) =>
+    TIPOS_RESULTADO_SIN_RESULTADO.includes(config.nom_tipo_resultado.trim().toUpperCase()),
+  );
+  const opcionesTipo = sinResultado ? (tipoSinResultado ? [tipoSinResultado] : []) : tipos;
+  const tipo = sinResultado
+    ? tipoSinResultado
+    : tipos.find((item) => String(item.cod_tipo_actividad) === tipoId);
 
   const guardar = async () => {
     // Hora local de Guatemala sin zona (igual que crear actividad): ACTIVIDAD_FECHA_PROGRAMACION es
@@ -141,13 +160,25 @@ export function DialogoAgregarResultado({
       cod_cc: Number(centroCostoId),
       cod_asesor: Number(asesorId),
       contactos: [],
-      cod_estado: tipo.solo_resultado ? 24 : 23,
+      cod_estado: sinResultado || tipo.solo_resultado ? 24 : 23,
       cod_campana: actividad.cod_campana,
-      crear_seguimiento: !tipo.solo_resultado,
+      crear_seguimiento: !sinResultado && !tipo.solo_resultado,
       reason_code: Number(reasonCode) || null,
     };
 
-    onGuardado(item);
+    if (sinResultado) {
+      setGuardando(true);
+      try {
+        await onGuardarSinResultado?.(item);
+      } catch {
+        // El toast de error lo muestra la mutación; el modal sigue abierto.
+        return;
+      } finally {
+        setGuardando(false);
+      }
+    } else {
+      onGuardado(item);
+    }
 
     // await insertar.mutateAsync({
     //   cod_actividad: actividad.cod_actividad,
@@ -179,10 +210,20 @@ export function DialogoAgregarResultado({
     <Dialog open={abierto} onOpenChange={onAbiertoChange}>
       <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Agregar resultado</DialogTitle>
-          <DialogDescription>Registra el resultado y su fecha de seguimiento.</DialogDescription>
+          <DialogTitle>{sinResultado ? "Cerrar sin resultados" : "Agregar resultado"}</DialogTitle>
+          <DialogDescription>
+            {sinResultado
+              ? "Se guarda el resultado y la actividad queda finalizada."
+              : "Registra el resultado y su fecha de seguimiento."}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
+          {sinResultado && !tipoSinResultado && (
+            <Alert variant="warning">
+              Configure en Configuración de actividades un tipo con resultado "SIN RESULTADO" para
+              este centro de costo.
+            </Alert>
+          )}
           <div className="space-y-2">
             <Label htmlFor="resultado-empresa">Empresa</Label>
             <Select
@@ -193,6 +234,7 @@ export function DialogoAgregarResultado({
                 setAsesorId("");
                 setTipoId("");
               }}
+              disabled={sinResultado}
             >
               <SelectTrigger id="resultado-empresa">
                 <SelectValue placeholder="Seleccione una empresa" />
@@ -215,7 +257,7 @@ export function DialogoAgregarResultado({
                 setAsesorId("");
                 setTipoId("");
               }}
-              disabled={!empresaId}
+              disabled={sinResultado || !empresaId}
             >
               <SelectTrigger id="resultado-centro-costo">
                 <SelectValue placeholder="Seleccione un centro de costo" />
@@ -231,7 +273,11 @@ export function DialogoAgregarResultado({
           </div>
           <div className="space-y-2">
             <Label htmlFor="resultado-asesor">Asesor responsable</Label>
-            <Select value={asesorId} onValueChange={setAsesorId} disabled={!centroCostoId}>
+            <Select
+              value={asesorId}
+              onValueChange={setAsesorId}
+              disabled={sinResultado || !centroCostoId}
+            >
               <SelectTrigger id="resultado-asesor">
                 <SelectValue placeholder="Seleccione un asesor" />
               </SelectTrigger>
@@ -246,12 +292,16 @@ export function DialogoAgregarResultado({
           </div>
           <div className="space-y-2">
             <Label htmlFor="resultado-tipo">Tipo de resultado *</Label>
-            <Select value={tipoId} onValueChange={setTipoId}>
+            <Select
+              value={sinResultado ? String(tipoSinResultado?.cod_tipo_actividad ?? "") : tipoId}
+              onValueChange={setTipoId}
+              disabled={sinResultado}
+            >
               <SelectTrigger id="resultado-tipo">
                 <SelectValue placeholder="Seleccione un tipo" />
               </SelectTrigger>
               <SelectContent className="z-[9999]">
-                {tipos.map((item) => (
+                {opcionesTipo.map((item) => (
                   <SelectItem key={item.cod_tipo_actividad} value={String(item.cod_tipo_actividad)}>
                     {item.nom_tipo_actividad}
                   </SelectItem>
@@ -296,6 +346,7 @@ export function DialogoAgregarResultado({
               type="datetime-local"
               value={fechaProgramada}
               onChange={(event) => setFechaProgramada(event.target.value)}
+              disabled={sinResultado}
             />
           </div>
           <div className="space-y-2">
@@ -310,6 +361,7 @@ export function DialogoAgregarResultado({
         <DialogFooter>
           <Button
             disabled={
+              guardando ||
               !empresaId ||
               !centroCostoId ||
               !asesorId ||
@@ -319,7 +371,11 @@ export function DialogoAgregarResultado({
             }
             onClick={guardar}
           >
-            Agregar resultado
+            {sinResultado
+              ? guardando
+                ? "Guardando…"
+                : "Guardar y cerrar actividad"
+              : "Agregar resultado"}
           </Button>
         </DialogFooter>
       </DialogContent>
