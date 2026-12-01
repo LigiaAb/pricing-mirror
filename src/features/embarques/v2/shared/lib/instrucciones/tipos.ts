@@ -58,6 +58,8 @@ export type CampoInstruccion = Omit<
    * Facturación, como `quickCreate` de `facturacion-publica.tsx`).
    */
   agregar?: readonly ActorInstrucciones[];
+  /** Actores que lo editan solo mientras la carta no está Completada (Fechas: el operador). */
+  hastaCompletar?: readonly ActorInstrucciones[];
   /**
    * Condición de la carta: si la carta no la cumple, el campo no se muestra ni
    * se exige; si la cumple, se muestra y, si es obligatorio, se exige.
