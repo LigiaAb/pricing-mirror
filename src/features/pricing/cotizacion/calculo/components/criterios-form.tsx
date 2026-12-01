@@ -4,6 +4,7 @@ import { Calculator, Ruler } from "lucide-react";
 import React from "react";
 import {
   CalculadoraMedidas,
+  ComboboxOpcion,
   type DimensionCalculo,
   type TotalesMedidas,
 } from "@/features/pricing/shared";
@@ -210,32 +211,27 @@ function CriterioInput({
   if (tipo === 4) {
     const opcionSeleccionada = buscarOpcionSeleccionada(value, options);
 
+    /*
+     * Select buscable (los catálogos como commodities son grandes).
+     * El formulario antiguo mantiene objetos de catálogo en valores
+     * (ej. cod_commodity = { value, label }): se devuelve la opción original.
+     */
+    const aCombo = (option: OpcionCriterio) => ({
+      value: String(option.value ?? ""),
+      label: option.label,
+      option,
+    });
+
     return (
-      <select
+      <ComboboxOpcion
+        label={criterio.descripcion}
         disabled={lectura}
-        className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-        value={opcionSeleccionada ? String(opcionSeleccionada.value) : ""}
-        onChange={(event) => {
-          const option = options.find((item) => String(item.value) === event.target.value) ?? null;
-
-          /*
-           * El formulario antiguo mantiene
-           * objetos de catálogo en valores.
-           *
-           * Ejemplo explícito:
-           * cod_commodity = { value, label }
-           */
-          onChange(option);
-        }}
-      >
-        <option value="">Seleccione</option>
-
-        {options.map((option) => (
-          <option key={String(option.value)} value={String(option.value)}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+        value={opcionSeleccionada ? aCombo(opcionSeleccionada) : null}
+        onChange={(item) => onChange(item?.option ?? null)}
+        options={options.map(aCombo)}
+        placeholder="Seleccione"
+        searchPlaceholder={`Buscar ${criterio.descripcion.toLowerCase()}...`}
+      />
     );
   }
 
