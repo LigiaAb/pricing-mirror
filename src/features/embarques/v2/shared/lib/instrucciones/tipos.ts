@@ -32,6 +32,17 @@ export type CampoInstruccion = Omit<
   origen: OrigenCampoInstruccion;
   /** Cuándo aplica, si no es siempre (ej. "Solo si es carga peligrosa"). */
   aplica?: string;
+  /**
+   * Selector con botón «Nuevo» (alterna con «Cancelar»), como el de la entidad
+   * y el del contacto del módulo actual: bloquea el selector y vacía los campos
+   * que dependen de él para capturar uno nuevo.
+   */
+  nuevo?: boolean;
+  /**
+   * Clave del selector del que depende: el campo se habilita solo con un valor
+   * elegido en ese selector o en modo «Nuevo» (ej. los datos del contacto).
+   */
+  requiere?: string;
 };
 
 /** Grupo de campos dentro de un área (ej. "Dirección de recolección", "Contacto"). */

@@ -42,13 +42,15 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
 Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de `CampoEmbarque`
 (`shared/lib/campos-embarque.ts`) y agrega:
 
-| Propiedad       | Qué es                                                                           |
-| --------------- | -------------------------------------------------------------------------------- |
-| `editaCliente`  | El cliente lo edita; si no, lo ve deshabilitado («Solo consulta»)                |
-| `editaOperador` | El operador lo edita; si no, lo ve deshabilitado                                 |
-| `obligatorio`   | Se exige para completar el área                                                  |
-| `origen`        | De dónde sale el dato: `cliente`, `operador`, `cotizacion` o `maestro-entidades` |
-| `aplica`        | Cuándo aplica el campo, si no es siempre                                         |
+| Propiedad       | Qué es                                                                                  |
+| --------------- | --------------------------------------------------------------------------------------- |
+| `editaCliente`  | El cliente lo edita; si no, lo ve deshabilitado («Solo consulta»)                       |
+| `editaOperador` | El operador lo edita; si no, lo ve deshabilitado                                        |
+| `obligatorio`   | Se exige para completar el área                                                         |
+| `origen`        | De dónde sale el dato: `cliente`, `operador`, `cotizacion` o `maestro-entidades`        |
+| `aplica`        | Cuándo aplica el campo, si no es siempre                                                |
+| `nuevo`         | Selector con botón «Nuevo»/«Cancelar»: bloquea el selector y vacía lo que depende de él |
+| `requiere`      | Clave del selector del que depende: se habilita con un valor elegido o en «Nuevo»       |
 
 Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
 `areasDe(actor)` y `editaCampo(campo, actor)`.
