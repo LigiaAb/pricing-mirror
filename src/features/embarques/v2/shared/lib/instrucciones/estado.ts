@@ -1,28 +1,36 @@
 /* ==========================================================================
  * ESTADO DE CADA ÁREA DE LA CARTA (MAQUETA)
  *
- * Las mismas marcas que el stepper del módulo actual
- * (components/stepper/index.tsx, `StatusIndicator`):
- *   completa      → ✓ verde
- *   sin-guardar   → reloj ámbar (completa, con cambios sin guardar)
- *   incompleta    → triángulo ámbar (faltan obligatorios)
- *   falta-cliente → triángulo rojo (vista del operador: lo que falta lo llena
- *                   el cliente)
- * Un área sin campos (Producto, Documentos, Gastos, Rutas) no lleva marca.
+ * Las mismas marcas, textos y tooltips que el stepper del módulo actual
+ * (components/stepper/index.tsx: `StatusIndicator` y `buildTooltipText`):
+ *   completa    → ✓ verde
+ *   sin-guardar → reloj ámbar: «Sin guardar» / «Datos completos pero no guardados»
+ *   incompleta  → triángulo ámbar: «N pendientes» / «Faltan N campos»
+ *   pre-cliente → triángulo rojo: «Aún es Pre-Cliente». Solo Facturación en la
+ *                 vista del operador, cuando la entidad del cliente sigue como
+ *                 Pre-Cliente en el maestro (`facturacion-publica.tsx`)
+ * Un área sin campos (Documentos, Gastos, Rutas) no lleva marca.
  * ========================================================================== */
 
-import type { ActorInstrucciones, AreaInstruccion, CampoInstruccion } from "./tipos";
+import type { AreaInstruccion, CampoInstruccion } from "./tipos";
 
-/** Valores de los campos de un área, por clave (texto; ver `CampoPorTipo`). */
+/** Valores de los campos de un área (o de una fila), por clave (texto; ver `CampoPorTipo`). */
 export type ValoresArea = Readonly<Record<string, string>>;
 
-export type EstadoArea = "completa" | "sin-guardar" | "incompleta" | "falta-cliente";
+export type EstadoArea = "completa" | "sin-guardar" | "incompleta" | "pre-cliente";
 
+/** Nomenclatura: texto corto de cada marca (leyenda y texto bajo el nombre de la tab). */
 export const ESTADOS_AREA: Record<EstadoArea, string> = {
   completa: "Completa",
-  "sin-guardar": "Cambios sin guardar",
-  incompleta: "Faltan datos obligatorios",
-  "falta-cliente": "Falta información del cliente",
+  "sin-guardar": "Sin guardar",
+  incompleta: "Faltan campos",
+  "pre-cliente": "Aún es Pre-Cliente",
+};
+
+export type ResultadoEstado = {
+  estado: EstadoArea;
+  /** Lo que falta (etiquetas de los campos; en un área de filas, con el número de fila). */
+  faltan: readonly string[];
 };
 
 /**
@@ -31,45 +39,78 @@ export const ESTADOS_AREA: Record<EstadoArea, string> = {
  * el módulo actual, ahí deja de ser obligatorio).
  */
 export function faltantes(
-  area: AreaInstruccion,
+  campos: readonly CampoInstruccion[],
   valores: ValoresArea,
-  nuevos: readonly string[],
+  nuevos: readonly string[] = [],
 ): CampoInstruccion[] {
-  return area.grupos
-    .flatMap((grupo) => grupo.campos)
-    .filter(
-      (campo) =>
-        campo.obligatorio &&
-        campo.aplica == null &&
-        !nuevos.includes(campo.key) &&
-        !valores[campo.key],
-    );
+  return campos.filter(
+    (campo) =>
+      campo.obligatorio &&
+      campo.aplica == null &&
+      !nuevos.includes(campo.key) &&
+      !valores[campo.key],
+  );
+}
+
+/** Mensaje del tooltip, como `buildTooltipText` del stepper actual (más la lista de lo que falta). */
+export function mensajeEstado({ estado, faltan }: ResultadoEstado): string {
+  switch (estado) {
+    case "completa":
+      return "Completa";
+    case "sin-guardar":
+      return "Datos completos pero no guardados";
+    case "pre-cliente":
+      return "Aún es Pre-Cliente: el cliente no está creado en el maestro de entidades";
+    case "incompleta": {
+      const plural = faltan.length > 1 ? "s" : "";
+      return `Faltan ${faltan.length} campo${plural}: ${faltan.join(", ")}`;
+    }
+  }
 }
 
 export function estadoArea({
   area,
-  actor,
   valores,
   guardados,
   nuevos,
+  filas,
+  filasGuardadas,
+  preCliente = false,
 }: {
   area: AreaInstruccion;
-  actor: ActorInstrucciones;
   valores: ValoresArea;
   /** Valores al cargar (lo guardado): si difieren, hay cambios sin guardar. */
   guardados: ValoresArea;
   nuevos: readonly string[];
-}): EstadoArea | null {
+  /** Área de filas (`area.filas`): las filas y las que había al cargar. */
+  filas?: readonly ValoresArea[] | undefined;
+  filasGuardadas?: readonly ValoresArea[] | undefined;
+  /** Facturación en la vista del operador: la entidad del cliente es Pre-Cliente. */
+  preCliente?: boolean | undefined;
+}): ResultadoEstado | null {
   const campos = area.grupos.flatMap((grupo) => grupo.campos);
   if (campos.length === 0) return null;
 
-  const faltan = faltantes(area, valores, nuevos);
-  if (faltan.length > 0) {
-    const soloCliente = faltan.every((campo) => campo.editaCliente && !campo.editaOperador);
-    return actor === "operador" && soloCliente ? "falta-cliente" : "incompleta";
+  let faltan: string[];
+  let cambio: boolean;
+  if (area.filas) {
+    const lista = filas ?? [];
+    faltan =
+      lista.length === 0
+        ? [`Al menos un ${area.filas.singular}`]
+        : lista.flatMap((fila, indice) =>
+            faltantes(campos, fila).map((campo) => `${campo.label} (fila ${indice + 1})`),
+          );
+    cambio = JSON.stringify(lista) !== JSON.stringify(filasGuardadas ?? []);
+  } else {
+    faltan = faltantes(campos, valores, nuevos).map((campo) => campo.label);
+    cambio =
+      nuevos.length > 0 ||
+      campos.some((campo) => (valores[campo.key] ?? "") !== (guardados[campo.key] ?? ""));
   }
-  const cambio =
-    nuevos.length > 0 ||
-    campos.some((campo) => (valores[campo.key] ?? "") !== (guardados[campo.key] ?? ""));
-  return cambio ? "sin-guardar" : "completa";
+
+  if (faltan.length > 0) return { estado: "incompleta", faltan };
+  if (cambio) return { estado: "sin-guardar", faltan };
+  if (preCliente) return { estado: "pre-cliente", faltan };
+  return { estado: "completa", faltan };
 }

@@ -1,0 +1,1087 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index d08e060..58882d5 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -20,7 +20,8 @@ import { Pendiente, SoloConsulta } from "../utils";
+  *
+  * Dibuja los grupos de campos del área con `CampoPorTipo` (los mismos campos
+  * que el resto de v2). Un campo que el actor no edita (`editaCampo`) sale
+- * deshabilitado con «Solo consulta». Cada área tiene su «Guardar», como cada
++ * deshabilitado con «Solo consulta» (una sola etiqueta arriba si el actor no
++ * edita ningún campo del área; si no, en cada campo). Cada área tiene su «Guardar», como cada
+  * sección del módulo actual (deshabilitado en la maqueta). Si el actor no edita
+  * ningún campo, no hay «Guardar».
+  *
+@@ -60,6 +61,7 @@ export function FormularioArea({
+   origenCopia = {},
+   onValores,
+   onNuevos,
++  conGuardar = true,
+ }: {
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+@@ -72,6 +74,8 @@ export function FormularioArea({
+   origenCopia?: ValoresArea | undefined;
+   onValores: (valores: ValoresArea) => void;
+   onNuevos: (nuevos: readonly string[]) => void;
++  /** Sin el «Guardar» del área (ej. dentro del diálogo de una fila de Producto). */
++  conGuardar?: boolean | undefined;
+ }) {
+   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
+   const [version, setVersion] = useState(0);
+@@ -125,6 +129,7 @@ export function FormularioArea({
+ 
+   return (
+     <div className="flex flex-col gap-5">
++      {editaAlguno ? null : <SoloConsulta className="self-start" />}
+       {area.copiar && editaAlguno ? (
+         <Button type="button" variant="outline" className="self-start" onClick={copiar}>
+           <Copy />
+@@ -177,9 +182,9 @@ export function FormularioArea({
+                       </Button>
+                     ) : null}
+                   </div>
+-                  {permiso && campo.aplica == null ? null : (
++                  {(permiso || !editaAlguno) && campo.aplica == null ? null : (
+                     <div className="flex flex-wrap items-center gap-2">
+-                      {permiso ? null : <SoloConsulta />}
++                      {permiso || !editaAlguno ? null : <SoloConsulta />}
+                       {campo.aplica ? (
+                         <span className="text-xs text-muted-foreground">{campo.aplica}</span>
+                       ) : null}
+@@ -191,7 +196,7 @@ export function FormularioArea({
+           </div>
+         </fieldset>
+       ))}
+-      {editaAlguno ? (
++      {editaAlguno && conGuardar ? (
+         <div className="flex justify-end">
+           <Button type="button" disabled>
+             <Save />
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
+index 8429fae..b7f133d 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/stepper-instrucciones.tsx
+@@ -3,55 +3,76 @@
+ import { AlertTriangle, CheckCircle, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+ import { Button } from "@/shared/components/ui/button";
+ import { TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
+-import { ESTADOS_AREA, type EstadoArea } from "../../lib/instrucciones/estado";
++import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/tooltip";
++import { cn } from "@/shared/lib/utils";
++import {
++  ESTADOS_AREA,
++  type EstadoArea,
++  mensajeEstado,
++  type ResultadoEstado,
++} from "../../lib/instrucciones/estado";
+ import type { AreaInstruccion, IdAreaInstruccion } from "../../lib/instrucciones/tipos";
+ 
+ /* ==========================================================================
+  * NAVEGACIÓN ENTRE ÁREAS (MAQUETA)
+  *
+- * Web (`md` en adelante): tabs laterales con número de paso, icono, título y detalle, mismo
+- * diseño que las tabs del tracking (`TabsEmbarque` de v2/general). Van dentro
+- * del `Tabs` de `VistaInstrucciones`.
++ * Web (`md` en adelante): tabs laterales con número de paso, icono, título y
++ * detalle, mismo diseño que las tabs del tracking (`TabsEmbarque` de
++ * v2/general). Van dentro del `Tabs` de `VistaInstrucciones`.
+  * Celular: "Paso N de M" con el área y flechas, para que no se corte ni haya
+  * que hacer scroll de lado.
+  *
+- * Las dos muestran el estado de cada área (`IconoEstado`), con los mismos
+- * iconos y colores que `StatusIndicator` del stepper del módulo actual.
++ * Las dos muestran el estado de cada área (`MarcaEstado`), con los mismos
++ * iconos, colores y mensajes que el stepper del módulo actual: tooltip al pasar
++ * el mouse y leyenda de colores (`LeyendaEstados`). En el celular, donde no hay
++ * mouse, el texto del estado va bajo el nombre del área.
+  * ========================================================================== */
+ 
+-type Estados = Partial<Record<IdAreaInstruccion, EstadoArea | null>>;
++type Estados = Partial<Record<IdAreaInstruccion, ResultadoEstado | null>>;
+ 
+-/** Marca del estado de un área (sin marca si el área no tiene campos). */
+-export function IconoEstado({ estado }: { estado: EstadoArea | null | undefined }) {
+-  if (estado == null) return null;
+-  const props = { className: "size-4 shrink-0", "aria-label": ESTADOS_AREA[estado] };
+-  const titulo = ESTADOS_AREA[estado];
+-  switch (estado) {
+-    case "completa":
+-      return (
+-        <span title={titulo} className="text-emerald-500">
+-          <CheckCircle {...props} />
+-        </span>
+-      );
+-    case "sin-guardar":
+-      return (
+-        <span title={titulo} className="text-amber-500">
+-          <Clock {...props} />
+-        </span>
+-      );
+-    case "incompleta":
+-      return (
+-        <span title={titulo} className="text-amber-500">
+-          <AlertTriangle {...props} />
+-        </span>
+-      );
+-    case "falta-cliente":
+-      return (
+-        <span title={titulo} className="text-destructive">
+-          <AlertTriangle {...props} />
++const ICONO_ESTADO: Record<EstadoArea, { Icono: typeof CheckCircle; color: string }> = {
++  completa: { Icono: CheckCircle, color: "text-emerald-500" },
++  "sin-guardar": { Icono: Clock, color: "text-amber-500" },
++  incompleta: { Icono: AlertTriangle, color: "text-amber-500" },
++  "pre-cliente": { Icono: AlertTriangle, color: "text-destructive" },
++};
++
++/** Marca del estado de un área con su tooltip (sin marca si el área no tiene campos). */
++export function MarcaEstado({ resultado }: { resultado: ResultadoEstado | null | undefined }) {
++  if (resultado == null) return null;
++  const { Icono, color } = ICONO_ESTADO[resultado.estado];
++  return (
++    <Tooltip>
++      <TooltipTrigger asChild>
++        <span className={cn("inline-flex shrink-0", color)}>
++          <Icono className="size-4" aria-label={mensajeEstado(resultado)} />
+         </span>
+-      );
+-  }
++      </TooltipTrigger>
++      <TooltipContent side="right" className="max-w-64 px-2.5 py-1.5 text-xs">
++        {mensajeEstado(resultado)}
++      </TooltipContent>
++    </Tooltip>
++  );
++}
++
++/** Nomenclatura de colores de las marcas. */
++export function LeyendaEstados({ className }: { className?: string | undefined }) {
++  return (
++    <ul
++      aria-label="Nomenclatura de colores"
++      className={cn("flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground", className)}
++    >
++      {(Object.keys(ICONO_ESTADO) as EstadoArea[]).map((estado) => {
++        const { Icono, color } = ICONO_ESTADO[estado];
++        return (
++          <li key={estado} className="flex items-center gap-1">
++            <Icono className={cn("size-3.5 shrink-0", color)} aria-hidden="true" />
++            {ESTADOS_AREA[estado]}
++          </li>
++        );
++      })}
++    </ul>
++  );
+ }
+ 
+ /** Tabs laterales (solo web). */
+@@ -63,24 +84,27 @@ export function TabsAreas({
+   estados: Estados;
+ }) {
+   return (
+-    <TabsList className="hidden h-auto w-60 shrink-0 flex-col justify-start md:flex">
+-      {areas.map((area, indice) => {
+-        const Icono = area.icono;
+-        return (
+-          <TabsTrigger key={area.id} value={area.id} className="w-full gap-2">
+-            <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-current text-[10px] font-semibold">
+-              {indice + 1}
+-            </span>
+-            <Icono className="size-5 shrink-0" aria-hidden="true" />
+-            <div className="flex w-full flex-wrap">
+-              <span className="text-left">{area.titulo}</span>
+-              <span className="w-full text-left text-[9px]">{area.detalle}</span>
+-            </div>
+-            <IconoEstado estado={estados[area.id]} />
+-          </TabsTrigger>
+-        );
+-      })}
+-    </TabsList>
++    <div className="hidden w-60 shrink-0 flex-col gap-2 md:flex">
++      <TabsList className="h-auto w-full flex-col justify-start">
++        {areas.map((area, indice) => {
++          const Icono = area.icono;
++          return (
++            <TabsTrigger key={area.id} value={area.id} className="w-full gap-2">
++              <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-current text-[10px] font-semibold">
++                {indice + 1}
++              </span>
++              <Icono className="size-5 shrink-0" aria-hidden="true" />
++              <div className="flex w-full flex-wrap">
++                <span className="text-left">{area.titulo}</span>
++                <span className="w-full text-left text-[9px]">{area.detalle}</span>
++              </div>
++              <MarcaEstado resultado={estados[area.id]} />
++            </TabsTrigger>
++          );
++        })}
++      </TabsList>
++      <LeyendaEstados className="flex-col px-2" />
++    </div>
+   );
+ }
+ 
+@@ -98,6 +122,7 @@ export function StepperMovil({
+ }) {
+   const area = areas[activa];
+   const Icono = area?.icono;
++  const resultado = area ? estados[area.id] : null;
+   return (
+     <nav
+       aria-label="Pasos de la carta de instrucciones"
+@@ -118,10 +143,11 @@ export function StepperMovil({
+         <div className="flex min-w-0 flex-col">
+           <span className="flex items-center gap-1 truncate text-sm font-semibold">
+             {area?.titulo}
+-            {area ? <IconoEstado estado={estados[area.id]} /> : null}
++            <MarcaEstado resultado={resultado} />
+           </span>
+           <span className="text-xs text-muted-foreground">
+             Paso {activa + 1} de {areas.length}
++            {resultado ? ` · ${ESTADOS_AREA[resultado.estado]}` : null}
+           </span>
+         </div>
+       </div>
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+new file mode 100644
+index 0000000..b2a6e5c
+--- /dev/null
++++ b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+@@ -0,0 +1,257 @@
++"use client";
++
++import { AlertTriangle, CheckCircle2, Eye, Pencil, Plus, Save, Trash2 } from "lucide-react";
++import { useState } from "react";
++import { Button } from "@/shared/components/ui/button";
++import {
++  Dialog,
++  DialogContent,
++  DialogFooter,
++  DialogHeader,
++  DialogTitle,
++} from "@/shared/components/ui/dialog";
++import {
++  Table,
++  TableBody,
++  TableCell,
++  TableHead,
++  TableHeader,
++  TableRow,
++} from "@/shared/components/ui/table";
++import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/tooltip";
++import { editaCampo } from "../../lib/instrucciones/areas";
++import { faltantes, type ValoresArea } from "../../lib/instrucciones/estado";
++import { calcularCw } from "../../lib/instrucciones/producto";
++import type { ActorInstrucciones, AreaInstruccion } from "../../lib/instrucciones/tipos";
++import { Dato, SoloConsulta } from "../utils";
++import { FormularioArea } from "./formulario-area";
++
++/* ==========================================================================
++ * ÁREA DE FILAS: TABLA Y DIÁLOGO DE UNA FILA (MAQUETA)
++ *
++ * Producto, como `cargas-publicas` y `carga-form-dialog` del módulo actual:
++ *   - «Agregar producto» y, por fila, Editar y Eliminar (o «Ver» si el actor
++ *     no edita);
++ *   - marca por fila: ✓ verde completa o ⚠ ámbar con el tooltip de lo que falta;
++ *   - columnas `area.filas.columnas` más el CW calculado, y «CW total»;
++ *   - diálogo «Agregar / Editar / Ver producto» con los campos del área
++ *     (`FormularioArea`, sin su «Guardar») y el CW. En la maqueta, el «Guardar»
++ *     del diálogo solo actualiza la tabla en pantalla.
++ * ========================================================================== */
++
++const numero = new Intl.NumberFormat("es-GT", { maximumFractionDigits: 2 });
++
++export function TablaFilasArea({
++  area,
++  actor,
++  filas,
++  onFilas,
++}: {
++  area: AreaInstruccion;
++  actor: ActorInstrucciones;
++  filas: readonly ValoresArea[];
++  onFilas: (filas: readonly ValoresArea[]) => void;
++}) {
++  /** Fila abierta en el diálogo: índice, o `"nueva"`. */
++  const [abierta, setAbierta] = useState<number | "nueva" | null>(null);
++  const [borrador, setBorrador] = useState<ValoresArea>({});
++
++  const campos = area.grupos.flatMap((grupo) => grupo.campos);
++  const columnas = (area.filas?.columnas ?? []).flatMap((clave) => {
++    const campo = campos.find((c) => c.key === clave);
++    return campo ? [campo] : [];
++  });
++  const singular = area.filas?.singular ?? "fila";
++  const edita = campos.some((campo) => editaCampo(campo, actor));
++  const cwTotal = filas.reduce((suma, fila) => suma + calcularCw(fila), 0);
++
++  const abrir = (fila: number | "nueva") => {
++    setBorrador(fila === "nueva" ? {} : (filas[fila] ?? {}));
++    setAbierta(fila);
++  };
++  const guardar = () => {
++    onFilas(
++      abierta === "nueva"
++        ? [...filas, borrador]
++        : filas.map((fila, indice) => (indice === abierta ? borrador : fila)),
++    );
++    setAbierta(null);
++  };
++  const titulo =
++    abierta === "nueva" ? `Agregar ${singular}` : edita ? `Editar ${singular}` : `Ver ${singular}`;
++
++  return (
++    <div className="flex flex-col gap-3">
++      <div className="flex flex-wrap items-center justify-between gap-2">
++        {edita ? (
++          <Button type="button" size="sm" onClick={() => abrir("nueva")}>
++            <Plus />
++            Agregar {singular}
++          </Button>
++        ) : (
++          <SoloConsulta />
++        )}
++        <span className="text-sm text-muted-foreground">
++          CW total: <strong className="text-foreground">{numero.format(cwTotal)} kg</strong>
++        </span>
++      </div>
++
++      <div className="overflow-x-auto rounded-md border">
++        <Table>
++          <TableHeader>
++            <TableRow>
++              <TableHead className="w-20" />
++              <TableHead className="w-8" />
++              {columnas.map((campo) => (
++                <TableHead
++                  key={campo.key}
++                  className={campo.tipo === "numero" ? "text-right" : undefined}
++                >
++                  {campo.label}
++                </TableHead>
++              ))}
++              <TableHead className="text-right">CW (kg)</TableHead>
++            </TableRow>
++          </TableHeader>
++          <TableBody>
++            {filas.length === 0 ? (
++              <TableRow>
++                <TableCell
++                  colSpan={columnas.length + 3}
++                  className="h-20 text-center text-muted-foreground"
++                >
++                  No hay {singular}s. {edita ? `Use «Agregar ${singular}».` : ""}
++                </TableCell>
++              </TableRow>
++            ) : (
++              filas.map((fila, indice) => {
++                const falta = faltantes(campos, fila).map((campo) => campo.label);
++                return (
++                  // Las filas no tienen id en la maqueta; la posición es su identidad.
++                  // biome-ignore lint/suspicious/noArrayIndexKey: filas sin id propio.
++                  <TableRow key={indice}>
++                    <TableCell>
++                      {edita ? (
++                        <div className="flex gap-1">
++                          <Button
++                            type="button"
++                            variant="ghost"
++                            size="icon"
++                            className="size-8"
++                            aria-label={`Editar ${singular}`}
++                            title={`Editar ${singular}`}
++                            onClick={() => abrir(indice)}
++                          >
++                            <Pencil className="size-4" />
++                          </Button>
++                          <Button
++                            type="button"
++                            variant="ghost"
++                            size="icon"
++                            className="size-8 text-destructive"
++                            aria-label={`Eliminar ${singular}`}
++                            title={`Eliminar ${singular}`}
++                            onClick={() => onFilas(filas.filter((_, i) => i !== indice))}
++                          >
++                            <Trash2 className="size-4" />
++                          </Button>
++                        </div>
++                      ) : (
++                        <Button
++                          type="button"
++                          variant="ghost"
++                          size="icon"
++                          className="size-8"
++                          aria-label={`Ver ${singular}`}
++                          title={`Ver ${singular}`}
++                          onClick={() => abrir(indice)}
++                        >
++                          <Eye className="size-4" />
++                        </Button>
++                      )}
++                    </TableCell>
++                    <TableCell>
++                      <Tooltip>
++                        <TooltipTrigger asChild>
++                          {falta.length === 0 ? (
++                            <CheckCircle2
++                              className="size-4 text-emerald-500"
++                              aria-label="Completo"
++                            />
++                          ) : (
++                            <AlertTriangle
++                              className="size-4 text-amber-500"
++                              aria-label="Faltan datos"
++                            />
++                          )}
++                        </TooltipTrigger>
++                        <TooltipContent className="max-w-64 px-2.5 py-1.5 text-xs">
++                          {falta.length === 0 ? "Completo" : `Faltan: ${falta.join(", ")}`}
++                        </TooltipContent>
++                      </Tooltip>
++                    </TableCell>
++                    {columnas.map((campo) => (
++                      <TableCell
++                        key={campo.key}
++                        className={campo.tipo === "numero" ? "text-right tabular-nums" : undefined}
++                      >
++                        {fila[campo.key] || "—"}
++                      </TableCell>
++                    ))}
++                    <TableCell className="text-right tabular-nums">
++                      {numero.format(calcularCw(fila))}
++                    </TableCell>
++                  </TableRow>
++                );
++              })
++            )}
++          </TableBody>
++        </Table>
++      </div>
++
++      {edita ? (
++        <div className="flex justify-end">
++          <Button type="button" disabled>
++            <Save />
++            Guardar
++          </Button>
++        </div>
++      ) : null}
++
++      <Dialog
++        open={abierta != null}
++        onOpenChange={(abrirDialogo) => !abrirDialogo && setAbierta(null)}
++      >
++        <DialogContent className="max-h-[85vh] overflow-auto sm:max-w-3xl">
++          <DialogHeader>
++            <DialogTitle>{titulo}</DialogTitle>
++          </DialogHeader>
++          <FormularioArea
++            area={area}
++            actor={actor}
++            valores={borrador}
++            guardados={borrador}
++            nuevos={[]}
++            onValores={setBorrador}
++            onNuevos={() => undefined}
++            conGuardar={false}
++          />
++          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
++            <Dato label="CW" valor={`${numero.format(calcularCw(borrador))} kg`} />
++          </div>
++          <DialogFooter>
++            <Button type="button" variant="outline" onClick={() => setAbierta(null)}>
++              {edita ? "Cancelar" : "Cerrar"}
++            </Button>
++            {edita ? (
++              <Button type="button" onClick={guardar}>
++                <Save />
++                Guardar
++              </Button>
++            ) : null}
++          </DialogFooter>
++        </DialogContent>
++      </Dialog>
++    </div>
++  );
++}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index a0668c9..b8ed62e 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -3,14 +3,20 @@
+ import type * as React from "react";
+ import { useState } from "react";
+ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
++import { TooltipProvider } from "@/shared/components/ui/tooltip";
+ import { areasDe } from "../../lib/instrucciones/areas";
+-import { CARTA_MAQUETA, VALORES_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
+-import { type EstadoArea, estadoArea, type ValoresArea } from "../../lib/instrucciones/estado";
++import {
++  CARTA_MAQUETA,
++  FILAS_MAQUETA,
++  VALORES_MAQUETA,
++} from "../../lib/instrucciones/datos-maqueta";
++import { estadoArea, type ResultadoEstado, type ValoresArea } from "../../lib/instrucciones/estado";
+ import type { ActorInstrucciones, IdAreaInstruccion } from "../../lib/instrucciones/tipos";
+ import { EncabezadoPaso } from "../utils";
+ import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
+ import { FormularioArea } from "./formulario-area";
+-import { StepperMovil, TabsAreas } from "./stepper-instrucciones";
++import { LeyendaEstados, StepperMovil, TabsAreas } from "./stepper-instrucciones";
++import { TablaFilasArea } from "./tabla-filas-area";
+ 
+ /* ==========================================================================
+  * VISTA DE LA CARTA DE INSTRUCCIONES (MAQUETA)
+@@ -22,10 +28,11 @@ import { StepperMovil, TabsAreas } from "./stepper-instrucciones";
+  * cada área y su «Guardar» los dibuja `FormularioArea`; para cambiar de área
+  * están las tabs (web) y las flechas del paso (celular).
+  *
+- * Aquí viven los valores de todas las áreas y su modo «Nuevo»: sobreviven al
+- * cambio de tab y dan el estado de cada tab (`estadoArea`: completa, sin
+- * guardar, incompleta o falta información del cliente), como el stepper del
+- * módulo actual. Lo guardado = datos de ejemplo (`VALORES_MAQUETA`).
++ * Aquí viven los valores de todas las áreas, su modo «Nuevo» y las filas de
++ * las áreas de filas (Producto, `TablaFilasArea`): sobreviven al cambio de tab
++ * y dan el estado de cada tab (`estadoArea`: completa, sin guardar, faltan
++ * campos o aún es Pre-Cliente), como el stepper del módulo actual. Lo guardado
++ * = datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`).
+  * ========================================================================== */
+ 
+ type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
+@@ -47,70 +54,86 @@ export function VistaInstrucciones({
+   const [activa, setActiva] = useState(0);
+   const [valores, setValores] = useState<PorArea<ValoresArea>>(() => ({ ...VALORES_MAQUETA }));
+   const [nuevos, setNuevos] = useState<PorArea<readonly string[]>>({});
++  const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({ ...FILAS_MAQUETA }));
+ 
+-  const estados: PorArea<EstadoArea | null> = Object.fromEntries(
++  const estados: PorArea<ResultadoEstado | null> = Object.fromEntries(
+     areas.map((area) => [
+       area.id,
+       contenido[area.id] == null
+         ? estadoArea({
+             area,
+-            actor,
+             valores: valores[area.id] ?? {},
+             guardados: VALORES_MAQUETA[area.id] ?? {},
+             nuevos: nuevos[area.id] ?? [],
++            filas: filas[area.id],
++            filasGuardadas: FILAS_MAQUETA[area.id],
++            // Como el módulo actual: solo Facturación, en la vista del operador.
++            preCliente:
++              actor === "operador" && area.id === "facturacion" && CARTA_MAQUETA.preCliente,
+           })
+         : null,
+     ]),
+   );
+ 
+   return (
+-    <div className="flex w-full flex-col gap-4">
+-      <EncabezadoInstrucciones
+-        carta={CARTA_MAQUETA}
+-        mostrarEstado={actor === "operador"}
+-        acciones={acciones}
+-      />
+-      <section className="rounded-lg border bg-card p-2 shadow-sm">
+-        <Tabs
+-          className="flex flex-col gap-2 md:flex-row"
+-          value={areas[activa]?.id ?? ""}
+-          onValueChange={(id) =>
+-            setActiva(
+-              Math.max(
+-                0,
+-                areas.findIndex((a) => a.id === id),
+-              ),
+-            )
+-          }
+-        >
+-          <StepperMovil areas={areas} activa={activa} onCambiar={setActiva} estados={estados} />
+-          <TabsAreas areas={areas} estados={estados} />
+-          {areas.map((area) => (
+-            <TabsContent
+-              key={area.id}
+-              value={area.id}
+-              className="mt-0 flex min-w-0 grow flex-col gap-3 p-2 md:p-4"
+-            >
+-              <EncabezadoPaso titulo={area.titulo} descripcion={area.ayuda} />
+-              {area.aplica ? (
+-                <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
+-              ) : null}
+-              {contenido[area.id] ?? (
+-                <FormularioArea
+-                  area={area}
+-                  actor={actor}
+-                  valores={valores[area.id] ?? {}}
+-                  guardados={VALORES_MAQUETA[area.id] ?? {}}
+-                  nuevos={nuevos[area.id] ?? []}
+-                  origenCopia={area.copiar ? valores[area.copiar.de] : undefined}
+-                  onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
+-                  onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
+-                />
+-              )}
+-            </TabsContent>
+-          ))}
+-        </Tabs>
+-      </section>
+-    </div>
++    <TooltipProvider>
++      <div className="flex w-full flex-col gap-4">
++        <EncabezadoInstrucciones
++          carta={CARTA_MAQUETA}
++          mostrarEstado={actor === "operador"}
++          acciones={acciones}
++        />
++        <section className="rounded-lg border bg-card p-2 shadow-sm">
++          <Tabs
++            className="flex flex-col gap-2 md:flex-row"
++            value={areas[activa]?.id ?? ""}
++            onValueChange={(id) =>
++              setActiva(
++                Math.max(
++                  0,
++                  areas.findIndex((a) => a.id === id),
++                ),
++              )
++            }
++          >
++            <StepperMovil areas={areas} activa={activa} onCambiar={setActiva} estados={estados} />
++            <LeyendaEstados className="px-2 md:hidden" />
++            <TabsAreas areas={areas} estados={estados} />
++            {areas.map((area) => (
++              <TabsContent
++                key={area.id}
++                value={area.id}
++                className="mt-0 flex min-w-0 grow flex-col gap-3 p-2 md:p-4"
++              >
++                <EncabezadoPaso titulo={area.titulo} descripcion={area.ayuda} />
++                {area.aplica ? (
++                  <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
++                ) : null}
++                {contenido[area.id] ??
++                  (area.filas ? (
++                    <TablaFilasArea
++                      area={area}
++                      actor={actor}
++                      filas={filas[area.id] ?? []}
++                      onFilas={(f) => setFilas((previas) => ({ ...previas, [area.id]: f }))}
++                    />
++                  ) : (
++                    <FormularioArea
++                      area={area}
++                      actor={actor}
++                      valores={valores[area.id] ?? {}}
++                      guardados={VALORES_MAQUETA[area.id] ?? {}}
++                      nuevos={nuevos[area.id] ?? []}
++                      origenCopia={area.copiar ? valores[area.copiar.de] : undefined}
++                      onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
++                      onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
++                    />
++                  ))}
++              </TabsContent>
++            ))}
++          </Tabs>
++        </section>
++      </div>
++    </TooltipProvider>
+   );
+ }
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index ee98fce..4530c41 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -12,19 +12,23 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ 
+ ## Archivos
+ 
+-| Qué                                                                                                                              | Dónde                                                          |
+-| -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+-| Tipos de la definición: actor, área, grupo de campos y campo                                                                     | `shared/lib/instrucciones/tipos.ts`                            |
+-| Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`                                    | `shared/lib/instrucciones/areas.ts`                            |
+-| Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada)                          | `shared/lib/instrucciones/datos-maqueta.ts`                    |
+-| Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
+-| Encabezado: estado de la carta (solo operador), datos y botones de acción                                                        | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+-| Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)               | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
+-| Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`) | `shared/components/instrucciones/formulario-area.tsx`          |
+-| Estado de cada área para las tabs (`estadoArea`): completa, sin guardar, incompleta o falta información del cliente              | `shared/lib/instrucciones/estado.ts`                           |
++| Qué                                                                                                                                              | Dónde                                                          |
++| ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
++| Tipos de la definición: actor, área, grupo de campos y campo                                                                                     | `shared/lib/instrucciones/tipos.ts`                            |
++| Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`                                                    | `shared/lib/instrucciones/areas.ts`                            |
++| Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada)                                          | `shared/lib/instrucciones/datos-maqueta.ts`                    |
++| Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
++| Encabezado: estado de la carta (solo operador), datos y botones de acción                                                                        | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
++| Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)                               | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
++| Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`)                 | `shared/components/instrucciones/formulario-area.tsx`          |
++| Estado de cada área (`estadoArea`, `mensajeEstado`): completa, sin guardar, faltan campos o aún es Pre-Cliente, con lo que falta para el tooltip | `shared/lib/instrucciones/estado.ts`                           |
++| CW de una carga (`calcularCw`, misma regla que `computeCW` del módulo actual)                                                                    | `shared/lib/instrucciones/producto.ts`                         |
++| Área de filas (Producto): tabla con Editar/Eliminar o Ver, marca por fila, CW total y diálogo de una fila (`TablaFilasArea`)                     | `shared/components/instrucciones/tabla-filas-area.tsx`         |
+ 
+ `VistaInstrucciones` guarda los valores y el modo «Nuevo» de todas las áreas (sobreviven al cambio de tab) y
+-marca cada tab con su estado, con los mismos iconos que el stepper del módulo actual.
++marca cada tab con su estado, con los mismos iconos, colores y mensajes que el stepper del módulo actual: tooltip al
++pasar el mouse, leyenda de colores (`LeyendaEstados`) y, en el celular, el texto del estado bajo el nombre del área.
++La marca roja («Aún es Pre-Cliente») es solo de Facturación en la vista del operador, como en el módulo actual.
+ 
+ Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
+ operador: tablas de Gastos y Rutas). Falta (paso 5 de #336): la tabla de Producto y
+@@ -43,6 +47,8 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ - `aplica`: cuándo se muestra, si no es siempre (Documentos y Fechas);
+ - `grupos`: grupos de campos (`titulo` opcional).
+ - `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
++- `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
++  `columnas` las que salen en la tabla.
+ 
+ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de `CampoEmbarque`
+ (`shared/lib/campos-embarque.ts`) y agrega:
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index 1f5e077..d35a81d 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -10,8 +10,7 @@
+  * Campos (`grupos`): los mismos de `campos-embarque.ts` (módulo actual). Quién
+  * los edita y de dónde salen es el punto de partida del issue #336 (lo que hace
+  * hoy el código actual, más las decisiones ya tomadas); cada área se valida con
+- * la usuaria en el paso 5. Producto (tabla y diálogo) y Documentos se agregan
+- * en ese paso.
++ * la usuaria en el paso 5. Documentos se agrega en ese paso.
+  * ========================================================================== */
+ 
+ import {
+@@ -33,6 +32,7 @@ import {
+   CAMPOS_FACTURACION,
+   CAMPOS_FECHAS,
+   CAMPOS_NOTIFICACION,
++  CAMPOS_PRODUCTO,
+   CAMPOS_SHIPPER,
+   type CampoEmbarque,
+ } from "../campos-embarque";
+@@ -213,7 +213,43 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     icono: Package,
+     ayuda: 'En la tabla, da clic en "Ver" y completa la información del producto.',
+     soloOperador: false,
+-    grupos: [],
++    // Tabla de cargas y diálogo de una carga (`cargas-publicas` y
++    // `carga-form-dialog` del módulo actual). El CW se calcula (`producto.ts`).
++    filas: {
++      singular: "producto",
++      columnas: ["descripcion", "valor", "cantidad", "pesoTotal"],
++    },
++    grupos: [
++      {
++        titulo: "Bultos, peso y medidas",
++        campos: camposDe(
++          CAMPOS_PRODUCTO,
++          ["cantidad", "pesoTotal", "unidadMedida", "largo", "alto", "ancho"],
++          CLIENTE_EDITA,
++          // Obligatorios para completar la carga (`CAMPOS_OBLIGATORIOS_CARGA`).
++          {
++            largo: { obligatorio: true },
++            alto: { obligatorio: true },
++            ancho: { obligatorio: true },
++          },
++        ),
++      },
++      {
++        titulo: "Mercancía",
++        campos: camposDe(
++          CAMPOS_PRODUCTO,
++          [
++            "descripcion",
++            "valor",
++            "paisOrigenId",
++            "tipoEmbalaje",
++            "partidaArancelaria",
++            "regimenAduanal",
++          ],
++          CLIENTE_EDITA,
++        ),
++      },
++    ],
+   },
+   {
+     id: "facturacion",
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+index 1ca7201..31c7872 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+@@ -21,6 +21,11 @@ export type CartaInstrucciones = {
+   transporte: string;
+   operacion: string;
+   estado: EstadoCarta;
++  /**
++   * La entidad del cliente sigue como Pre-Cliente en el maestro (cod_tipo 5):
++   * el operador ve Facturación con la marca roja (`facturacion-publica.tsx`).
++   */
++  preCliente: boolean;
+ };
+ 
+ export const CARTA_MAQUETA: CartaInstrucciones = {
+@@ -29,8 +34,47 @@ export const CARTA_MAQUETA: CartaInstrucciones = {
+   transporte: "Aéreo",
+   operacion: "Exportación",
+   estado: "incompleta",
++  preCliente: true,
+ };
+ 
++/**
++ * Filas de ejemplo de las áreas de filas (Producto: una por carga, claves de
++ * `CAMPOS_PRODUCTO`). La segunda carga no tiene partida arancelaria (incompleta).
++ */
++export const FILAS_MAQUETA: Partial<Record<IdAreaInstruccion, readonly Record<string, string>[]>> =
++  {
++    producto: [
++      {
++        cantidad: "4",
++        pesoTotal: "180",
++        unidadMedida: "Centímetros",
++        largo: "120",
++        alto: "100",
++        ancho: "80",
++        descripcion: "Café verde en sacos",
++        valor: "5200",
++        paisOrigenId: "Guatemala",
++        tipoEmbalaje: "Sacos",
++        partidaArancelaria: "0901.11.00",
++        regimenAduanal: "Exportación definitiva",
++      },
++      {
++        cantidad: "2",
++        pesoTotal: "60",
++        unidadMedida: "Centímetros",
++        largo: "60",
++        alto: "50",
++        ancho: "40",
++        descripcion: "Muestras de café tostado",
++        valor: "300",
++        paisOrigenId: "Guatemala",
++        tipoEmbalaje: "Cajas",
++        partidaArancelaria: "",
++        regimenAduanal: "Exportación definitiva",
++      },
++    ],
++  };
++
+ /**
+  * Valores de ejemplo por área y clave del campo (texto, número y catálogo;
+  * `CampoPorTipo` solo recibe valor en esos tipos). Lo demás sale vacío.
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/estado.ts b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+index 8f0035b..2a33d9a 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+@@ -1,28 +1,36 @@
+ /* ==========================================================================
+  * ESTADO DE CADA ÁREA DE LA CARTA (MAQUETA)
+  *
+- * Las mismas marcas que el stepper del módulo actual
+- * (components/stepper/index.tsx, `StatusIndicator`):
+- *   completa      → ✓ verde
+- *   sin-guardar   → reloj ámbar (completa, con cambios sin guardar)
+- *   incompleta    → triángulo ámbar (faltan obligatorios)
+- *   falta-cliente → triángulo rojo (vista del operador: lo que falta lo llena
+- *                   el cliente)
+- * Un área sin campos (Producto, Documentos, Gastos, Rutas) no lleva marca.
++ * Las mismas marcas, textos y tooltips que el stepper del módulo actual
++ * (components/stepper/index.tsx: `StatusIndicator` y `buildTooltipText`):
++ *   completa    → ✓ verde
++ *   sin-guardar → reloj ámbar: «Sin guardar» / «Datos completos pero no guardados»
++ *   incompleta  → triángulo ámbar: «N pendientes» / «Faltan N campos»
++ *   pre-cliente → triángulo rojo: «Aún es Pre-Cliente». Solo Facturación en la
++ *                 vista del operador, cuando la entidad del cliente sigue como
++ *                 Pre-Cliente en el maestro (`facturacion-publica.tsx`)
++ * Un área sin campos (Documentos, Gastos, Rutas) no lleva marca.
+  * ========================================================================== */
+ 
+-import type { ActorInstrucciones, AreaInstruccion, CampoInstruccion } from "./tipos";
++import type { AreaInstruccion, CampoInstruccion } from "./tipos";
+ 
+-/** Valores de los campos de un área, por clave (texto; ver `CampoPorTipo`). */
++/** Valores de los campos de un área (o de una fila), por clave (texto; ver `CampoPorTipo`). */
+ export type ValoresArea = Readonly<Record<string, string>>;
+ 
+-export type EstadoArea = "completa" | "sin-guardar" | "incompleta" | "falta-cliente";
++export type EstadoArea = "completa" | "sin-guardar" | "incompleta" | "pre-cliente";
+ 
++/** Nomenclatura: texto corto de cada marca (leyenda y texto bajo el nombre de la tab). */
+ export const ESTADOS_AREA: Record<EstadoArea, string> = {
+   completa: "Completa",
+-  "sin-guardar": "Cambios sin guardar",
+-  incompleta: "Faltan datos obligatorios",
+-  "falta-cliente": "Falta información del cliente",
++  "sin-guardar": "Sin guardar",
++  incompleta: "Faltan campos",
++  "pre-cliente": "Aún es Pre-Cliente",
++};
++
++export type ResultadoEstado = {
++  estado: EstadoArea;
++  /** Lo que falta (etiquetas de los campos; en un área de filas, con el número de fila). */
++  faltan: readonly string[];
+ };
+ 
+ /**
+@@ -31,45 +39,78 @@ export const ESTADOS_AREA: Record<EstadoArea, string> = {
+  * el módulo actual, ahí deja de ser obligatorio).
+  */
+ export function faltantes(
+-  area: AreaInstruccion,
++  campos: readonly CampoInstruccion[],
+   valores: ValoresArea,
+-  nuevos: readonly string[],
++  nuevos: readonly string[] = [],
+ ): CampoInstruccion[] {
+-  return area.grupos
+-    .flatMap((grupo) => grupo.campos)
+-    .filter(
+-      (campo) =>
+-        campo.obligatorio &&
+-        campo.aplica == null &&
+-        !nuevos.includes(campo.key) &&
+-        !valores[campo.key],
+-    );
++  return campos.filter(
++    (campo) =>
++      campo.obligatorio &&
++      campo.aplica == null &&
++      !nuevos.includes(campo.key) &&
++      !valores[campo.key],
++  );
++}
++
++/** Mensaje del tooltip, como `buildTooltipText` del stepper actual (más la lista de lo que falta). */
++export function mensajeEstado({ estado, faltan }: ResultadoEstado): string {
++  switch (estado) {
++    case "completa":
++      return "Completa";
++    case "sin-guardar":
++      return "Datos completos pero no guardados";
++    case "pre-cliente":
++      return "Aún es Pre-Cliente: el cliente no está creado en el maestro de entidades";
++    case "incompleta": {
++      const plural = faltan.length > 1 ? "s" : "";
++      return `Faltan ${faltan.length} campo${plural}: ${faltan.join(", ")}`;
++    }
++  }
+ }
+ 
+ export function estadoArea({
+   area,
+-  actor,
+   valores,
+   guardados,
+   nuevos,
++  filas,
++  filasGuardadas,
++  preCliente = false,
+ }: {
+   area: AreaInstruccion;
+-  actor: ActorInstrucciones;
+   valores: ValoresArea;
+   /** Valores al cargar (lo guardado): si difieren, hay cambios sin guardar. */
+   guardados: ValoresArea;
+   nuevos: readonly string[];
+-}): EstadoArea | null {
++  /** Área de filas (`area.filas`): las filas y las que había al cargar. */
++  filas?: readonly ValoresArea[] | undefined;
++  filasGuardadas?: readonly ValoresArea[] | undefined;
++  /** Facturación en la vista del operador: la entidad del cliente es Pre-Cliente. */
++  preCliente?: boolean | undefined;
++}): ResultadoEstado | null {
+   const campos = area.grupos.flatMap((grupo) => grupo.campos);
+   if (campos.length === 0) return null;
+ 
+-  const faltan = faltantes(area, valores, nuevos);
+-  if (faltan.length > 0) {
+-    const soloCliente = faltan.every((campo) => campo.editaCliente && !campo.editaOperador);
+-    return actor === "operador" && soloCliente ? "falta-cliente" : "incompleta";
++  let faltan: string[];
++  let cambio: boolean;
++  if (area.filas) {
++    const lista = filas ?? [];
++    faltan =
++      lista.length === 0
++        ? [`Al menos un ${area.filas.singular}`]
++        : lista.flatMap((fila, indice) =>
++            faltantes(campos, fila).map((campo) => `${campo.label} (fila ${indice + 1})`),
++          );
++    cambio = JSON.stringify(lista) !== JSON.stringify(filasGuardadas ?? []);
++  } else {
++    faltan = faltantes(campos, valores, nuevos).map((campo) => campo.label);
++    cambio =
++      nuevos.length > 0 ||
++      campos.some((campo) => (valores[campo.key] ?? "") !== (guardados[campo.key] ?? ""));
+   }
+-  const cambio =
+-    nuevos.length > 0 ||
+-    campos.some((campo) => (valores[campo.key] ?? "") !== (guardados[campo.key] ?? ""));
+-  return cambio ? "sin-guardar" : "completa";
++
++  if (faltan.length > 0) return { estado: "incompleta", faltan };
++  if (cambio) return { estado: "sin-guardar", faltan };
++  if (preCliente) return { estado: "pre-cliente", faltan };
++  return { estado: "completa", faltan };
+ }
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/producto.ts b/src/features/embarques/v2/shared/lib/instrucciones/producto.ts
+new file mode 100644
+index 0000000..e375b01
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/instrucciones/producto.ts
+@@ -0,0 +1,27 @@
++/* ==========================================================================
++ * CW DE UNA CARGA (MAQUETA)
++ *
++ * Misma regla que `computeCW` y `computePesoVolumetrico` del módulo actual
++ * (lib/cargas-calculos.ts): CW = el mayor entre el peso y el peso
++ * volumétrico ((largo × alto × ancho × bultos) / 6000, en cm), cada uno
++ * redondeado hacia arriba (`iataRoundKg`). En la maqueta las medidas van en cm
++ * (el factor por unidad de medida se agrega al conectar el catálogo).
++ * ========================================================================== */
++
++import type { ValoresArea } from "./estado";
++
++const DIVISOR_VOLUMETRICO_CM = 6000;
++
++const numero = (texto: string | undefined) => {
++  const valor = Number(texto);
++  return Number.isFinite(valor) && valor > 0 ? valor : 0;
++};
++
++export function calcularCw(carga: ValoresArea): number {
++  const peso = Math.ceil(numero(carga.pesoTotal));
++  const volumetrico = Math.ceil(
++    (numero(carga.largo) * numero(carga.alto) * numero(carga.ancho) * numero(carga.cantidad)) /
++      DIVISOR_VOLUMETRICO_CM,
++  );
++  return Math.max(peso, volumetrico);
++}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index 20b62fb..c5fb576 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -77,6 +77,18 @@ export type CopiarDeArea = {
+   claves: Readonly<Record<string, string>>;
+ };
+ 
++/**
++ * Área con varias filas (ej. Producto: una fila por carga). Los `grupos` del
++ * área son los campos de una fila, que se llenan en un diálogo; la tabla
++ * muestra `columnas`.
++ */
++export type FilasArea = {
++  /** Nombre de una fila en singular (ej. "producto": «Agregar producto»). */
++  singular: string;
++  /** Claves de los campos que salen como columnas de la tabla. */
++  columnas: readonly string[];
++};
++
+ /** Un área = un paso del stepper y su card. */
+ export type AreaInstruccion = {
+   id: IdAreaInstruccion;
+@@ -91,5 +103,6 @@ export type AreaInstruccion = {
+   /** Cuándo aplica el área, si no es siempre (ej. Documentos). */
+   aplica?: string;
+   copiar?: CopiarDeArea;
++  filas?: FilasArea;
+   grupos: readonly GrupoCamposInstruccion[];
+ };
