@@ -2,6 +2,16 @@
 
 import { AlertTriangle, CheckCircle2, Eye, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/components/ui/alert-dialog";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -31,7 +41,7 @@ import { FormularioArea } from "./formulario-area";
  *
  * Producto, como `cargas-publicas` y `carga-form-dialog` del módulo actual:
  *   - «Agregar producto» y, por fila, Editar y Eliminar (o «Ver» si el actor
- *     no edita);
+ *     no edita); Eliminar pide confirmación (`cargas-publicas-eliminar-dialog`);
  *   - marca por fila: ✓ verde completa o ⚠ ámbar con el tooltip de lo que falta;
  *   - columnas `area.filas.columnas` más el CW calculado, y «CW total»;
  *   - diálogo «Agregar / Editar / Ver producto» con los campos del área
@@ -55,6 +65,8 @@ export function TablaFilasArea({
   /** Fila abierta en el diálogo: índice, o `"nueva"`. */
   const [abierta, setAbierta] = useState<number | "nueva" | null>(null);
   const [borrador, setBorrador] = useState<ValoresArea>({});
+  /** Fila por eliminar, a la espera de confirmación. */
+  const [porEliminar, setPorEliminar] = useState<number | null>(null);
 
   const campos = area.grupos.flatMap((grupo) => grupo.campos);
   const columnas = (area.filas?.columnas ?? []).flatMap((clave) => {
@@ -151,7 +163,7 @@ export function TablaFilasArea({
                             className="size-8 text-destructive"
                             aria-label={`Eliminar ${singular}`}
                             title={`Eliminar ${singular}`}
-                            onClick={() => onFilas(filas.filter((_, i) => i !== indice))}
+                            onClick={() => setPorEliminar(indice)}
                           >
                             <Trash2 className="size-4" />
                           </Button>
@@ -217,6 +229,28 @@ export function TablaFilasArea({
           </Button>
         </div>
       ) : null}
+
+      <AlertDialog
+        open={porEliminar != null}
+        onOpenChange={(abrirDialogo) => !abrirDialogo && setPorEliminar(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar {singular}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción no se puede deshacer. El {singular} se eliminará de la lista.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => onFilas(filas.filter((_, indice) => indice !== porEliminar))}
+            >
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog
         open={abierta != null}
