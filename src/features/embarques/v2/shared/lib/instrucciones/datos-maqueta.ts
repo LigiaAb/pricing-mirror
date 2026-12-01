@@ -6,6 +6,7 @@
  * lib/constantes.ts del módulo actual.
  * ========================================================================== */
 
+import type { DocumentosSubidos } from "./documentos";
 import type { CondicionInstruccion, IdAreaInstruccion } from "./tipos";
 
 export type EstadoCarta = "incompleta" | "completada";
@@ -38,7 +39,15 @@ export const CARTA_MAQUETA: CartaInstrucciones = {
   estado: "incompleta",
   preCliente: true,
   // Hay un gasto de documentos CROPA: Detalles pide elegir al menos 1 documento.
-  condiciones: ["documentos-cropa"],
+  // Carga peligrosa y con cobertura de seguro: Documentos pide la Hoja de
+  // Seguridad (ya subida) y la Factura Cobertura Seguro (pendiente).
+  condiciones: ["documentos-cropa", "carga-peligrosa", "cobertura-seguro"],
+};
+
+/** Documentos de ejemplo en servidor (`key` de `DOCUMENTOS_CARTA`). */
+export const DOCUMENTOS_MAQUETA: DocumentosSubidos = {
+  documento_peligrosidad: { descripcion: "MSDS del producto, versión 2026" },
+  factura_electronica: { descripcion: "" },
 };
 
 /**
@@ -116,5 +125,7 @@ export const VALORES_MAQUETA: Partial<Record<IdAreaInstruccion, Record<string, s
     tipoPago: "Prepaid",
     servicio: "Puerta a aeropuerto",
     tipoCarga: "General",
+    clasificacionCarga: "Peligrosa",
+    peligrosidad: "Cobertura de Seguro",
   },
 };
