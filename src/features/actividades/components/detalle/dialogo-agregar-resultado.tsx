@@ -31,12 +31,10 @@ import {
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
 import type { Actividad } from "../../api/actividades";
+import { useTipoSinResultado } from "../../api/configuracion-sin-resultado";
 import type { ResultadoActividad } from "../../api/resultados";
 
 const defaultDateTime = format(new Date(), "yyyy-MM-dd'T'00:00");
-
-/** Tipo de resultado "sin resultado" en Configuración de actividades (`nom_tipo_resultado`). */
-const TIPOS_RESULTADO_SIN_RESULTADO = ["FINALIZADO SIN RESULTADOS", "SIN RESULTADO"];
 
 export function DialogoAgregarResultado({
   actividad,
@@ -126,9 +124,10 @@ export function DialogoAgregarResultado({
       ...new Map(configuraciones.map((tipo) => [tipo.cod_tipo_actividad, tipo])).values(),
     ].filter((tipo) => tipo.cod_tipo_actividad !== Number(actividad.cod_tipo));
   }, [actividad.cod_tipo, configuraciones]);
-  const tipoSinResultado = configuraciones.find((config) =>
-    TIPOS_RESULTADO_SIN_RESULTADO.includes(config.nom_tipo_resultado.trim().toUpperCase()),
-  );
+  const sinResultadoConsulta = useTipoSinResultado(Number(centroCostoId), sinResultado);
+  const tipoSinResultado = sinResultadoConsulta.data
+    ? { ...sinResultadoConsulta.data, solo_resultado: true }
+    : undefined;
   const opcionesTipo = sinResultado ? (tipoSinResultado ? [tipoSinResultado] : []) : tipos;
   const tipo = sinResultado
     ? tipoSinResultado
@@ -218,7 +217,10 @@ export function DialogoAgregarResultado({
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
-          {sinResultado && !tipoSinResultado && (
+          {sinResultado && sinResultadoConsulta.isLoading && (
+            <p className="text-sm text-muted-foreground">Buscando configuración…</p>
+          )}
+          {sinResultado && !sinResultadoConsulta.isLoading && !tipoSinResultado && (
             <Alert variant="warning">
               Configure en Configuración de actividades un tipo con resultado "SIN RESULTADO" para
               este centro de costo.
