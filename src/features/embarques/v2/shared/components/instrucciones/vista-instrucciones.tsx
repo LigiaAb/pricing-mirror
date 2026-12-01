@@ -2,6 +2,7 @@
 
 import type * as React from "react";
 import { useState } from "react";
+import { BannerInformativo } from "@/shared/components/banner-informativo";
 import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
 import { TooltipProvider } from "@/shared/components/ui/tooltip";
 import { areasDe } from "../../lib/instrucciones/areas";
@@ -11,7 +12,11 @@ import {
   VALORES_MAQUETA,
 } from "../../lib/instrucciones/datos-maqueta";
 import { estadoArea, type ResultadoEstado, type ValoresArea } from "../../lib/instrucciones/estado";
-import type { ActorInstrucciones, IdAreaInstruccion } from "../../lib/instrucciones/tipos";
+import type {
+  ActorInstrucciones,
+  AreaInstruccion,
+  IdAreaInstruccion,
+} from "../../lib/instrucciones/tipos";
 import { EncabezadoPaso } from "../utils";
 import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
 import { FormularioArea } from "./formulario-area";
@@ -56,6 +61,10 @@ export function VistaInstrucciones({
   const [nuevos, setNuevos] = useState<PorArea<readonly string[]>>({});
   const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({ ...FILAS_MAQUETA }));
 
+  // Como el módulo actual: solo Facturación (`avisoPreCliente`), en la vista del operador.
+  const esPreCliente = (area: AreaInstruccion) =>
+    actor === "operador" && area.avisoPreCliente === true && CARTA_MAQUETA.preCliente;
+
   const estados: PorArea<ResultadoEstado | null> = Object.fromEntries(
     areas.map((area) => [
       area.id,
@@ -67,9 +76,8 @@ export function VistaInstrucciones({
             nuevos: nuevos[area.id] ?? [],
             filas: filas[area.id],
             filasGuardadas: FILAS_MAQUETA[area.id],
-            // Como el módulo actual: solo Facturación, en la vista del operador.
-            preCliente:
-              actor === "operador" && area.id === "facturacion" && CARTA_MAQUETA.preCliente,
+            preCliente: esPreCliente(area),
+            condiciones: CARTA_MAQUETA.condiciones,
           })
         : null,
     ]),
@@ -109,6 +117,12 @@ export function VistaInstrucciones({
                 {area.aplica ? (
                   <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
                 ) : null}
+                <BannerInformativo
+                  ocultar={!esPreCliente(area)}
+                  severidad="error"
+                  titulo="Pre-cliente pendiente"
+                  mensaje="El pre-cliente debe convertirse en cliente."
+                />
                 {contenido[area.id] ??
                   (area.filas ? (
                     <TablaFilasArea
@@ -127,6 +141,7 @@ export function VistaInstrucciones({
                       origenCopia={area.copiar ? valores[area.copiar.de] : undefined}
                       onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
                       onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
+                      condiciones={CARTA_MAQUETA.condiciones}
                     />
                   ))}
               </TabsContent>

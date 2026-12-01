@@ -27,7 +27,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
 
 `VistaInstrucciones` guarda los valores y el modo «Nuevo» de todas las áreas (sobreviven al cambio de tab) y
 marca cada tab con su estado, con los mismos iconos, colores y mensajes que el stepper del módulo actual: tooltip al
-pasar el mouse, leyenda de colores (`LeyendaEstados`) y, en el celular, el texto del estado bajo el nombre del área.
+pasar el mouse por toda la tab (no solo por la marca), leyenda de colores (`LeyendaEstados`) y, en el celular, el texto del estado bajo el nombre del área.
 La marca roja («Aún es Pre-Cliente») es solo de Facturación en la vista del operador, como en el módulo actual.
 
 Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
@@ -46,6 +46,10 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
 - `aplica`: cuándo se muestra, si no es siempre (Documentos y Fechas);
 - `grupos`: grupos de campos (`titulo` opcional).
 - `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
+- `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador);
+- `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);
+- `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
+  (Detalles: el cliente);
 - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
   `columnas` las que salen en la tabla.
 
@@ -61,6 +65,9 @@ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de
 | `aplica`        | Cuándo aplica el campo, si no es siempre                                                |
 | `nuevo`         | Selector con botón «Nuevo»/«Cancelar»: bloquea el selector y vacía lo que depende de él |
 | `requiere`      | Clave del selector del que depende: se habilita con un valor elegido o en «Nuevo»       |
+| `agregar`       | Actores que ven «Agregar» junto al campo vacío (alta rápida en el maestro)              |
+| `condicion`     | Condición de la carta (`CARTA_MAQUETA.condiciones`): si no se cumple, el campo no va    |
+| `avisoVacio`    | Aviso ámbar arriba del área mientras el campo está vacío, para quien lo edita           |
 
 Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
 `areasDe(actor)` y `editaCampo(campo, actor)`.

@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, CheckCircle, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+import type { ReactElement } from "react";
 import { Button } from "@/shared/components/ui/button";
 import { TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/tooltip";
@@ -24,8 +25,9 @@ import type { AreaInstruccion, IdAreaInstruccion } from "../../lib/instrucciones
  *
  * Las dos muestran el estado de cada área (`MarcaEstado`), con los mismos
  * iconos, colores y mensajes que el stepper del módulo actual: tooltip al pasar
- * el mouse y leyenda de colores (`LeyendaEstados`). En el celular, donde no hay
- * mouse, el texto del estado va bajo el nombre del área.
+ * el mouse por todo el paso (`TooltipEstado`, como `StepItem` del stepper
+ * actual, no solo por la marca) y leyenda de colores (`LeyendaEstados`). En el
+ * celular, donde no hay mouse, el texto del estado va bajo el nombre del área.
  * ========================================================================== */
 
 type Estados = Partial<Record<IdAreaInstruccion, ResultadoEstado | null>>;
@@ -37,18 +39,39 @@ const ICONO_ESTADO: Record<EstadoArea, { Icono: typeof CheckCircle; color: strin
   "pre-cliente": { Icono: AlertTriangle, color: "text-destructive" },
 };
 
-/** Marca del estado de un área con su tooltip (sin marca si el área no tiene campos). */
+/** Marca del estado de un área (sin marca si el área no tiene campos). */
 export function MarcaEstado({ resultado }: { resultado: ResultadoEstado | null | undefined }) {
   if (resultado == null) return null;
   const { Icono, color } = ICONO_ESTADO[resultado.estado];
   return (
+    <span className={cn("inline-flex shrink-0", color)}>
+      <Icono className="size-4" aria-label={mensajeEstado(resultado)} />
+    </span>
+  );
+}
+
+/**
+ * Tooltip del estado sobre todo el paso (`children`: la tab o el paso del
+ * celular), como el stepper actual. Sin estado, el paso va sin tooltip. El
+ * disparador es un `div` que envuelve al paso: así el `data-state` del tooltip
+ * no pisa el `data-state="active"` de la tab (su color de activa).
+ */
+function TooltipEstado({
+  resultado,
+  side,
+  children,
+}: {
+  resultado: ResultadoEstado | null | undefined;
+  side: "right" | "bottom";
+  children: ReactElement;
+}) {
+  if (resultado == null) return children;
+  return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className={cn("inline-flex shrink-0", color)}>
-          <Icono className="size-4" aria-label={mensajeEstado(resultado)} />
-        </span>
+        <div className="flex w-full min-w-0">{children}</div>
       </TooltipTrigger>
-      <TooltipContent side="right" className="max-w-64 px-2.5 py-1.5 text-xs">
+      <TooltipContent side={side} className="max-w-64 px-2.5 py-1.5 text-xs">
         {mensajeEstado(resultado)}
       </TooltipContent>
     </Tooltip>
@@ -89,17 +112,19 @@ export function TabsAreas({
         {areas.map((area, indice) => {
           const Icono = area.icono;
           return (
-            <TabsTrigger key={area.id} value={area.id} className="w-full gap-2">
-              <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-current text-[10px] font-semibold">
-                {indice + 1}
-              </span>
-              <Icono className="size-5 shrink-0" aria-hidden="true" />
-              <div className="flex w-full flex-wrap">
-                <span className="text-left">{area.titulo}</span>
-                <span className="w-full text-left text-[9px]">{area.detalle}</span>
-              </div>
-              <MarcaEstado resultado={estados[area.id]} />
-            </TabsTrigger>
+            <TooltipEstado key={area.id} resultado={estados[area.id]} side="right">
+              <TabsTrigger value={area.id} className="w-full gap-2">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-current text-[10px] font-semibold">
+                  {indice + 1}
+                </span>
+                <Icono className="size-5 shrink-0" aria-hidden="true" />
+                <div className="flex w-full flex-wrap">
+                  <span className="text-left">{area.titulo}</span>
+                  <span className="w-full text-left text-[9px]">{area.detalle}</span>
+                </div>
+                <MarcaEstado resultado={estados[area.id]} />
+              </TabsTrigger>
+            </TooltipEstado>
           );
         })}
       </TabsList>
@@ -138,19 +163,21 @@ export function StepperMovil({
       >
         <ChevronLeft />
       </Button>
-      <div className="flex min-w-0 items-center gap-2">
-        {Icono ? <Icono className="size-5 shrink-0 text-primary" aria-hidden="true" /> : null}
-        <div className="flex min-w-0 flex-col">
-          <span className="flex items-center gap-1 truncate text-sm font-semibold">
-            {area?.titulo}
-            <MarcaEstado resultado={resultado} />
-          </span>
-          <span className="text-xs text-muted-foreground">
-            Paso {activa + 1} de {areas.length}
-            {resultado ? ` · ${ESTADOS_AREA[resultado.estado]}` : null}
-          </span>
+      <TooltipEstado resultado={resultado} side="bottom">
+        <div className="flex min-w-0 items-center gap-2">
+          {Icono ? <Icono className="size-5 shrink-0 text-primary" aria-hidden="true" /> : null}
+          <div className="flex min-w-0 flex-col">
+            <span className="flex items-center gap-1 truncate text-sm font-semibold">
+              {area?.titulo}
+              <MarcaEstado resultado={resultado} />
+            </span>
+            <span className="text-xs text-muted-foreground">
+              Paso {activa + 1} de {areas.length}
+              {resultado ? ` · ${ESTADOS_AREA[resultado.estado]}` : null}
+            </span>
+          </div>
         </div>
-      </div>
+      </TooltipEstado>
       <Button
         type="button"
         variant="outline"

@@ -71,6 +71,16 @@ const CLIENTE_EDITA_ENTIDAD: Quien = {
   origen: "maestro-entidades",
 };
 
+/** Solo consulta para los dos: el dato viene del maestro de entidades (Facturación). */
+const DEL_MAESTRO: Quien = {
+  editaCliente: false,
+  editaOperador: false,
+  origen: "maestro-entidades",
+};
+
+/** «Agregar» en el campo vacío: solo el operador, como el módulo actual. */
+const AGREGA_OPERADOR: Partial<CampoInstruccion> = { agregar: ["operador"] };
+
 /** Campos de la entidad: se habilitan al elegirla o con «Nuevo». */
 const DE_LA_ENTIDAD: Quien = { ...CLIENTE_EDITA_ENTIDAD, requiere: "entidad_id" };
 
@@ -150,13 +160,6 @@ const CLIENTE_EDITA: Quien = { editaCliente: true, editaOperador: false, origen:
 
 /** Áreas que solo ve el operador: lo llena él. */
 const SOLO_OPERADOR: Quien = { editaCliente: false, editaOperador: true, origen: "operador" };
-
-/** Pago y servicio: de la cotización (decisión de #335). */
-const DE_COTIZACION: Partial<CampoInstruccion> = {
-  editaCliente: false,
-  origen: "cotizacion",
-  aplica: "Si la cotización no lo trae, lo llena el cliente",
-};
 
 export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
@@ -259,21 +262,32 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     ayuda:
       "Tus datos de facturación ya están ingresados. Verifica que la información sea correcta.",
     soloOperador: false,
+    // Validado en #336: como `facturacion-publica.tsx`, siempre de solo lectura (refleja
+    // el maestro). El operador agrega lo que falte y recarga; aviso si es Pre-Cliente.
+    recargar: ["operador"],
+    avisoPreCliente: true,
     grupos: [
+      { titulo: "Información", campos: camposDe(CAMPOS_FACTURACION, ["cliente"], DEL_MAESTRO) },
       {
-        // Decisión de #336: el cliente ingresa sus datos para facturar (sin precios).
+        titulo: "Dirección Fiscal",
+        campos: camposDe(CAMPOS_FACTURACION, ["direccionFiscal"], DEL_MAESTRO, {
+          direccionFiscal: AGREGA_OPERADOR,
+        }),
+      },
+      {
+        titulo: "Contacto",
         campos: camposDe(
           CAMPOS_FACTURACION,
-          [
-            "cliente",
-            "numero",
-            "direccionFiscal",
-            "clienteContacto",
-            "clienteContactoEmail",
-            "clienteContactoTelefono",
-          ],
-          { ...CLIENTE_EDITA, origen: "maestro-entidades" },
+          ["clienteContacto", "clienteContactoEmail", "clienteContactoTelefono"],
+          DEL_MAESTRO,
+          { clienteContacto: AGREGA_OPERADOR },
         ),
+      },
+      {
+        titulo: "Identificación",
+        campos: camposDe(CAMPOS_FACTURACION, ["numero"], DEL_MAESTRO, {
+          numero: AGREGA_OPERADOR,
+        }),
       },
     ],
   },
@@ -284,8 +298,12 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     icono: ClipboardList,
     ayuda: "Completa los detalles de pago, tipo de carga e incoterm de tu embarque.",
     soloOperador: false,
+    // Validado en #336: como `detalles-publica.tsx`. El cliente edita todo (también pago y
+    // servicio); el operador solo consulta; el cliente ve los avisos del original.
+    avisoSinGuardar: ["cliente"],
     grupos: [
       {
+        titulo: "Clasificación",
         campos: camposDe(
           CAMPOS_DETALLES,
           [
@@ -300,9 +318,14 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
           ],
           CLIENTE_EDITA,
           {
-            tipoPago: DE_COTIZACION,
-            servicio: DE_COTIZACION,
-            documentosCropa: { aplica: "Solo si algún gasto es de documentos CROPA (rubro 127)" },
+            documentosCropa: {
+              aplica: "Solo si algún gasto es de documentos CROPA (rubro 127)",
+              condicion: "documentos-cropa",
+              avisoVacio: {
+                titulo: "Seleccione los documentos que elaborará CROPA",
+                mensaje: "Debe seleccionar al menos 1 documento.",
+              },
+            },
           },
         ),
       },

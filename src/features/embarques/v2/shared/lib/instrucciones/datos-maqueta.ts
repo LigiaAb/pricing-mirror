@@ -6,7 +6,7 @@
  * lib/constantes.ts del módulo actual.
  * ========================================================================== */
 
-import type { IdAreaInstruccion } from "./tipos";
+import type { CondicionInstruccion, IdAreaInstruccion } from "./tipos";
 
 export type EstadoCarta = "incompleta" | "completada";
 
@@ -26,6 +26,8 @@ export type CartaInstrucciones = {
    * el operador ve Facturación con la marca roja (`facturacion-publica.tsx`).
    */
   preCliente: boolean;
+  /** Condiciones que cumple la carta (ej. un gasto de documentos CROPA). */
+  condiciones: readonly CondicionInstruccion[];
 };
 
 export const CARTA_MAQUETA: CartaInstrucciones = {
@@ -35,6 +37,8 @@ export const CARTA_MAQUETA: CartaInstrucciones = {
   operacion: "Exportación",
   estado: "incompleta",
   preCliente: true,
+  // Hay un gasto de documentos CROPA: Detalles pide elegir al menos 1 documento.
+  condiciones: ["documentos-cropa"],
 };
 
 /**
