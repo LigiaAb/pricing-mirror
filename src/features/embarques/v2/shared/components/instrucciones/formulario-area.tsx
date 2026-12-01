@@ -2,14 +2,16 @@
 
 import { Copy, Plus, RefreshCw, Save, X } from "lucide-react";
 import { useState } from "react";
+import { BannerInformativo } from "@/shared/components/banner-informativo";
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils";
 import { editaCampo } from "../../lib/instrucciones/areas";
-import type { ValoresArea } from "../../lib/instrucciones/estado";
+import { campoVisible, estadoArea, type ValoresArea } from "../../lib/instrucciones/estado";
 import type {
   ActorInstrucciones,
   AreaInstruccion,
   CampoInstruccion,
+  CondicionInstruccion,
 } from "../../lib/instrucciones/tipos";
 import type { CampoGestion, TipoCampo } from "../../lib/interacciones";
 import { CampoPorTipo } from "../campos";
@@ -40,6 +42,11 @@ import { Pendiente, SoloConsulta } from "../utils";
  * `area.recargar` y `campo.agregar` (Facturación del operador): «Recargar» del
  * área y «Agregar» junto a un campo vacío (alta rápida en el maestro), como
  * `facturacion-publica.tsx`. Deshabilitados en la maqueta.
+ *
+ * Avisos arriba del área, como `detalles-publica.tsx`: azul «Aún no se ha
+ * guardado» (`area.avisoSinGuardar`) mientras faltan campos o hay cambios, y
+ * ámbar (`campo.avisoVacio`) mientras ese campo está vacío, para quien lo edita.
+ * Un campo con `condicion` que la carta no cumple no se muestra.
  * ========================================================================== */
 
 /** Tipos que ocupan todo el ancho (como el `sm:col-span-2` de `CampoPorTipo`). */
@@ -66,6 +73,7 @@ export function FormularioArea({
   onValores,
   onNuevos,
   conGuardar = true,
+  condiciones = [],
 }: {
   area: AreaInstruccion;
   actor: ActorInstrucciones;
@@ -80,6 +88,8 @@ export function FormularioArea({
   onNuevos: (nuevos: readonly string[]) => void;
   /** Sin el «Guardar» del área (ej. dentro del diálogo de una fila de Producto). */
   conGuardar?: boolean | undefined;
+  /** Condiciones que cumple la carta (`CampoInstruccion.condicion`). */
+  condiciones?: readonly CondicionInstruccion[] | undefined;
 }) {
   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
   const [version, setVersion] = useState(0);
@@ -130,9 +140,35 @@ export function FormularioArea({
   };
 
   const editaAlguno = campos.some((campo) => editaCampo(campo, actor));
+  const resultado = estadoArea({ area, valores, guardados, nuevos, condiciones });
+  const sinGuardar =
+    area.avisoSinGuardar?.includes(actor) === true &&
+    (resultado?.estado === "incompleta" || resultado?.estado === "sin-guardar");
+  const avisosVacio = campos.flatMap((campo) =>
+    campo.avisoVacio &&
+    campoVisible(campo, condiciones) &&
+    editaCampo(campo, actor) &&
+    !valores[campo.key]
+      ? [{ key: campo.key, ...campo.avisoVacio }]
+      : [],
+  );
 
   return (
     <div className="flex flex-col gap-5">
+      <BannerInformativo
+        ocultar={!sinGuardar}
+        severidad="info"
+        titulo="Aún no se ha guardado"
+        mensaje="Complete los datos obligatorios para guardar."
+      />
+      {avisosVacio.map((aviso) => (
+        <BannerInformativo
+          key={aviso.key}
+          severidad="warning"
+          titulo={aviso.titulo}
+          mensaje={aviso.mensaje}
+        />
+      ))}
       {editaAlguno && !area.recargar?.includes(actor) ? null : (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {editaAlguno ? <span /> : <SoloConsulta />}
@@ -166,6 +202,8 @@ export function FormularioArea({
           ) : null}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {grupo.campos.map((campo) => {
+              // Condición que la carta no cumple: el campo no va.
+              if (!campoVisible(campo, condiciones)) return null;
               const permiso = editaCampo(campo, actor);
               const habilitado = campo.requiere == null || activo(campo.requiere);
               const editable = permiso && habilitado && !nuevos.includes(campo.key);

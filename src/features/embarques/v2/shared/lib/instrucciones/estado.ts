@@ -12,7 +12,7 @@
  * Un área sin campos (Documentos, Gastos, Rutas) no lleva marca.
  * ========================================================================== */
 
-import type { AreaInstruccion, CampoInstruccion } from "./tipos";
+import type { AreaInstruccion, CampoInstruccion, CondicionInstruccion } from "./tipos";
 
 /** Valores de los campos de un área (o de una fila), por clave (texto; ver `CampoPorTipo`). */
 export type ValoresArea = Readonly<Record<string, string>>;
@@ -33,20 +33,31 @@ export type ResultadoEstado = {
   faltan: readonly string[];
 };
 
+/** Si el campo va en la carta: sin `condicion`, siempre; con ella, si la carta la cumple. */
+export function campoVisible(
+  campo: CampoInstruccion,
+  condiciones: readonly CondicionInstruccion[],
+): boolean {
+  return campo.condicion == null || condiciones.includes(campo.condicion);
+}
+
 /**
- * Obligatorios sin valor. No cuentan los que tienen `aplica` (dependen de una
- * condición que la maqueta no evalúa) ni un selector en modo «Nuevo» (como en
- * el módulo actual, ahí deja de ser obligatorio).
+ * Obligatorios sin valor. No cuentan los que no van en la carta (`campoVisible`),
+ * los que tienen `aplica` sin `condicion` (dependen de algo que la maqueta no
+ * evalúa) ni un selector en modo «Nuevo» (como en el módulo actual, ahí deja
+ * de ser obligatorio).
  */
 export function faltantes(
   campos: readonly CampoInstruccion[],
   valores: ValoresArea,
   nuevos: readonly string[] = [],
+  condiciones: readonly CondicionInstruccion[] = [],
 ): CampoInstruccion[] {
   return campos.filter(
     (campo) =>
       campo.obligatorio &&
-      campo.aplica == null &&
+      campoVisible(campo, condiciones) &&
+      (campo.aplica == null || campo.condicion != null) &&
       !nuevos.includes(campo.key) &&
       !valores[campo.key],
   );
@@ -76,6 +87,7 @@ export function estadoArea({
   filas,
   filasGuardadas,
   preCliente = false,
+  condiciones = [],
 }: {
   area: AreaInstruccion;
   valores: ValoresArea;
@@ -87,6 +99,8 @@ export function estadoArea({
   filasGuardadas?: readonly ValoresArea[] | undefined;
   /** Facturación en la vista del operador: la entidad del cliente es Pre-Cliente. */
   preCliente?: boolean | undefined;
+  /** Condiciones que cumple la carta (`CampoInstruccion.condicion`). */
+  condiciones?: readonly CondicionInstruccion[] | undefined;
 }): ResultadoEstado | null {
   const campos = area.grupos.flatMap((grupo) => grupo.campos);
   if (campos.length === 0) return null;
@@ -99,11 +113,13 @@ export function estadoArea({
       lista.length === 0
         ? [`Al menos un ${area.filas.singular}`]
         : lista.flatMap((fila, indice) =>
-            faltantes(campos, fila).map((campo) => `${campo.label} (fila ${indice + 1})`),
+            faltantes(campos, fila, [], condiciones).map(
+              (campo) => `${campo.label} (fila ${indice + 1})`,
+            ),
           );
     cambio = JSON.stringify(lista) !== JSON.stringify(filasGuardadas ?? []);
   } else {
-    faltan = faltantes(campos, valores, nuevos).map((campo) => campo.label);
+    faltan = faltantes(campos, valores, nuevos, condiciones).map((campo) => campo.label);
     cambio =
       nuevos.length > 0 ||
       campos.some((campo) => (valores[campo.key] ?? "") !== (guardados[campo.key] ?? ""));

@@ -161,13 +161,6 @@ const CLIENTE_EDITA: Quien = { editaCliente: true, editaOperador: false, origen:
 /** Áreas que solo ve el operador: lo llena él. */
 const SOLO_OPERADOR: Quien = { editaCliente: false, editaOperador: true, origen: "operador" };
 
-/** Pago y servicio: de la cotización (decisión de #335). */
-const DE_COTIZACION: Partial<CampoInstruccion> = {
-  editaCliente: false,
-  origen: "cotizacion",
-  aplica: "Si la cotización no lo trae, lo llena el cliente",
-};
-
 export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
   {
     id: "shipper",
@@ -305,8 +298,12 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     icono: ClipboardList,
     ayuda: "Completa los detalles de pago, tipo de carga e incoterm de tu embarque.",
     soloOperador: false,
+    // Validado en #336: como `detalles-publica.tsx`. El cliente edita todo (también pago y
+    // servicio); el operador solo consulta; el cliente ve los avisos del original.
+    avisoSinGuardar: ["cliente"],
     grupos: [
       {
+        titulo: "Clasificación",
         campos: camposDe(
           CAMPOS_DETALLES,
           [
@@ -321,9 +318,14 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
           ],
           CLIENTE_EDITA,
           {
-            tipoPago: DE_COTIZACION,
-            servicio: DE_COTIZACION,
-            documentosCropa: { aplica: "Solo si algún gasto es de documentos CROPA (rubro 127)" },
+            documentosCropa: {
+              aplica: "Solo si algún gasto es de documentos CROPA (rubro 127)",
+              condicion: "documentos-cropa",
+              avisoVacio: {
+                titulo: "Seleccione los documentos que elaborará CROPA",
+                mensaje: "Debe seleccionar al menos 1 documento.",
+              },
+            },
           },
         ),
       },

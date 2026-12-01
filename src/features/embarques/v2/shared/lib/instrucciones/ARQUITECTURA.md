@@ -48,6 +48,8 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
 - `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
 - `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador);
 - `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);
+- `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
+  (Detalles: el cliente);
 - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
   `columnas` las que salen en la tabla.
 
@@ -64,6 +66,8 @@ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de
 | `nuevo`         | Selector con botón «Nuevo»/«Cancelar»: bloquea el selector y vacía lo que depende de él |
 | `requiere`      | Clave del selector del que depende: se habilita con un valor elegido o en «Nuevo»       |
 | `agregar`       | Actores que ven «Agregar» junto al campo vacío (alta rápida en el maestro)              |
+| `condicion`     | Condición de la carta (`CARTA_MAQUETA.condiciones`): si no se cumple, el campo no va    |
+| `avisoVacio`    | Aviso ámbar arriba del área mientras el campo está vacío, para quien lo edita           |
 
 Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
 `areasDe(actor)` y `editaCampo(campo, actor)`.

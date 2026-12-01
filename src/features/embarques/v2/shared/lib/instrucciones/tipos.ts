@@ -14,6 +14,13 @@ import type { CampoEmbarque } from "../campos-embarque";
 /** Quién ve la carta: el cliente (link) o el operador (pantalla interna). */
 export type ActorInstrucciones = "cliente" | "operador";
 
+/**
+ * Condición de la carta de la que depende un campo (`CampoInstruccion.condicion`).
+ * `documentos-cropa`: algún gasto es de documentos CROPA (rubro 127;
+ * `showCropaDocs` del módulo actual).
+ */
+export type CondicionInstruccion = "documentos-cropa";
+
 /** De dónde sale el dato del campo. */
 export type OrigenCampoInstruccion = "cliente" | "operador" | "cotizacion" | "maestro-entidades";
 
@@ -49,6 +56,16 @@ export type CampoInstruccion = Omit<
    * Facturación, como `quickCreate` de `facturacion-publica.tsx`).
    */
   agregar?: readonly ActorInstrucciones[];
+  /**
+   * Condición de la carta: si la carta no la cumple, el campo no se muestra ni
+   * se exige; si la cumple, se muestra y, si es obligatorio, se exige.
+   */
+  condicion?: CondicionInstruccion;
+  /**
+   * Aviso ámbar arriba del área mientras el campo está vacío, para quien lo
+   * edita (ej. «Seleccione los documentos que elaborará CROPA»).
+   */
+  avisoVacio?: { titulo: string; mensaje: string };
 };
 
 /** Grupo de campos dentro de un área (ej. "Dirección de recolección", "Contacto"). */
@@ -117,5 +134,10 @@ export type AreaInstruccion = {
    * Pre-Cliente (solo el operador, como `facturacion-publica.tsx`).
    */
   avisoPreCliente?: boolean;
+  /**
+   * Actores que ven el aviso azul «Aún no se ha guardado» mientras al área le
+   * faltan campos o tiene cambios sin guardar (Detalles: el cliente).
+   */
+  avisoSinGuardar?: readonly ActorInstrucciones[];
   grupos: readonly GrupoCamposInstruccion[];
 };

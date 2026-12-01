@@ -1,0 +1,346 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index 0e668d8..ae2a2cb 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -2,14 +2,16 @@
+ 
+ import { Copy, Plus, RefreshCw, Save, X } from "lucide-react";
+ import { useState } from "react";
++import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Button } from "@/shared/components/ui/button";
+ import { cn } from "@/shared/lib/utils";
+ import { editaCampo } from "../../lib/instrucciones/areas";
+-import type { ValoresArea } from "../../lib/instrucciones/estado";
++import { campoVisible, estadoArea, type ValoresArea } from "../../lib/instrucciones/estado";
+ import type {
+   ActorInstrucciones,
+   AreaInstruccion,
+   CampoInstruccion,
++  CondicionInstruccion,
+ } from "../../lib/instrucciones/tipos";
+ import type { CampoGestion, TipoCampo } from "../../lib/interacciones";
+ import { CampoPorTipo } from "../campos";
+@@ -40,6 +42,11 @@ import { Pendiente, SoloConsulta } from "../utils";
+  * `area.recargar` y `campo.agregar` (Facturación del operador): «Recargar» del
+  * área y «Agregar» junto a un campo vacío (alta rápida en el maestro), como
+  * `facturacion-publica.tsx`. Deshabilitados en la maqueta.
++ *
++ * Avisos arriba del área, como `detalles-publica.tsx`: azul «Aún no se ha
++ * guardado» (`area.avisoSinGuardar`) mientras faltan campos o hay cambios, y
++ * ámbar (`campo.avisoVacio`) mientras ese campo está vacío, para quien lo edita.
++ * Un campo con `condicion` que la carta no cumple no se muestra.
+  * ========================================================================== */
+ 
+ /** Tipos que ocupan todo el ancho (como el `sm:col-span-2` de `CampoPorTipo`). */
+@@ -66,6 +73,7 @@ export function FormularioArea({
+   onValores,
+   onNuevos,
+   conGuardar = true,
++  condiciones = [],
+ }: {
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+@@ -80,6 +88,8 @@ export function FormularioArea({
+   onNuevos: (nuevos: readonly string[]) => void;
+   /** Sin el «Guardar» del área (ej. dentro del diálogo de una fila de Producto). */
+   conGuardar?: boolean | undefined;
++  /** Condiciones que cumple la carta (`CampoInstruccion.condicion`). */
++  condiciones?: readonly CondicionInstruccion[] | undefined;
+ }) {
+   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
+   const [version, setVersion] = useState(0);
+@@ -130,9 +140,35 @@ export function FormularioArea({
+   };
+ 
+   const editaAlguno = campos.some((campo) => editaCampo(campo, actor));
++  const resultado = estadoArea({ area, valores, guardados, nuevos, condiciones });
++  const sinGuardar =
++    area.avisoSinGuardar?.includes(actor) === true &&
++    (resultado?.estado === "incompleta" || resultado?.estado === "sin-guardar");
++  const avisosVacio = campos.flatMap((campo) =>
++    campo.avisoVacio &&
++    campoVisible(campo, condiciones) &&
++    editaCampo(campo, actor) &&
++    !valores[campo.key]
++      ? [{ key: campo.key, ...campo.avisoVacio }]
++      : [],
++  );
+ 
+   return (
+     <div className="flex flex-col gap-5">
++      <BannerInformativo
++        ocultar={!sinGuardar}
++        severidad="info"
++        titulo="Aún no se ha guardado"
++        mensaje="Complete los datos obligatorios para guardar."
++      />
++      {avisosVacio.map((aviso) => (
++        <BannerInformativo
++          key={aviso.key}
++          severidad="warning"
++          titulo={aviso.titulo}
++          mensaje={aviso.mensaje}
++        />
++      ))}
+       {editaAlguno && !area.recargar?.includes(actor) ? null : (
+         <div className="flex flex-wrap items-center justify-between gap-2">
+           {editaAlguno ? <span /> : <SoloConsulta />}
+@@ -166,6 +202,8 @@ export function FormularioArea({
+           ) : null}
+           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+             {grupo.campos.map((campo) => {
++              // Condición que la carta no cumple: el campo no va.
++              if (!campoVisible(campo, condiciones)) return null;
+               const permiso = editaCampo(campo, actor);
+               const habilitado = campo.requiere == null || activo(campo.requiere);
+               const editable = permiso && habilitado && !nuevos.includes(campo.key);
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 4f9bfad..6a23f24 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -77,6 +77,7 @@ export function VistaInstrucciones({
+             filas: filas[area.id],
+             filasGuardadas: FILAS_MAQUETA[area.id],
+             preCliente: esPreCliente(area),
++            condiciones: CARTA_MAQUETA.condiciones,
+           })
+         : null,
+     ]),
+@@ -140,6 +141,7 @@ export function VistaInstrucciones({
+                       origenCopia={area.copiar ? valores[area.copiar.de] : undefined}
+                       onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
+                       onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
++                      condiciones={CARTA_MAQUETA.condiciones}
+                     />
+                   ))}
+               </TabsContent>
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 77c78b1..3f36c37 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -48,6 +48,8 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ - `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
+ - `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador);
+ - `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);
++- `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
++  (Detalles: el cliente);
+ - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
+   `columnas` las que salen en la tabla.
+ 
+@@ -64,6 +66,8 @@ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de
+ | `nuevo`         | Selector con botón «Nuevo»/«Cancelar»: bloquea el selector y vacía lo que depende de él |
+ | `requiere`      | Clave del selector del que depende: se habilita con un valor elegido o en «Nuevo»       |
+ | `agregar`       | Actores que ven «Agregar» junto al campo vacío (alta rápida en el maestro)              |
++| `condicion`     | Condición de la carta (`CARTA_MAQUETA.condiciones`): si no se cumple, el campo no va    |
++| `avisoVacio`    | Aviso ámbar arriba del área mientras el campo está vacío, para quien lo edita           |
+ 
+ Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
+ `areasDe(actor)` y `editaCampo(campo, actor)`.
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index 2f50428..899d474 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -161,13 +161,6 @@ const CLIENTE_EDITA: Quien = { editaCliente: true, editaOperador: false, origen:
+ /** Áreas que solo ve el operador: lo llena él. */
+ const SOLO_OPERADOR: Quien = { editaCliente: false, editaOperador: true, origen: "operador" };
+ 
+-/** Pago y servicio: de la cotización (decisión de #335). */
+-const DE_COTIZACION: Partial<CampoInstruccion> = {
+-  editaCliente: false,
+-  origen: "cotizacion",
+-  aplica: "Si la cotización no lo trae, lo llena el cliente",
+-};
+-
+ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+   {
+     id: "shipper",
+@@ -305,8 +298,12 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     icono: ClipboardList,
+     ayuda: "Completa los detalles de pago, tipo de carga e incoterm de tu embarque.",
+     soloOperador: false,
++    // Validado en #336: como `detalles-publica.tsx`. El cliente edita todo (también pago y
++    // servicio); el operador solo consulta; el cliente ve los avisos del original.
++    avisoSinGuardar: ["cliente"],
+     grupos: [
+       {
++        titulo: "Clasificación",
+         campos: camposDe(
+           CAMPOS_DETALLES,
+           [
+@@ -321,9 +318,14 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+           ],
+           CLIENTE_EDITA,
+           {
+-            tipoPago: DE_COTIZACION,
+-            servicio: DE_COTIZACION,
+-            documentosCropa: { aplica: "Solo si algún gasto es de documentos CROPA (rubro 127)" },
++            documentosCropa: {
++              aplica: "Solo si algún gasto es de documentos CROPA (rubro 127)",
++              condicion: "documentos-cropa",
++              avisoVacio: {
++                titulo: "Seleccione los documentos que elaborará CROPA",
++                mensaje: "Debe seleccionar al menos 1 documento.",
++              },
++            },
+           },
+         ),
+       },
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+index 31c7872..e7b0385 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+@@ -6,7 +6,7 @@
+  * lib/constantes.ts del módulo actual.
+  * ========================================================================== */
+ 
+-import type { IdAreaInstruccion } from "./tipos";
++import type { CondicionInstruccion, IdAreaInstruccion } from "./tipos";
+ 
+ export type EstadoCarta = "incompleta" | "completada";
+ 
+@@ -26,6 +26,8 @@ export type CartaInstrucciones = {
+    * el operador ve Facturación con la marca roja (`facturacion-publica.tsx`).
+    */
+   preCliente: boolean;
++  /** Condiciones que cumple la carta (ej. un gasto de documentos CROPA). */
++  condiciones: readonly CondicionInstruccion[];
+ };
+ 
+ export const CARTA_MAQUETA: CartaInstrucciones = {
+@@ -35,6 +37,8 @@ export const CARTA_MAQUETA: CartaInstrucciones = {
+   operacion: "Exportación",
+   estado: "incompleta",
+   preCliente: true,
++  // Hay un gasto de documentos CROPA: Detalles pide elegir al menos 1 documento.
++  condiciones: ["documentos-cropa"],
+ };
+ 
+ /**
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/estado.ts b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+index 2a33d9a..f52a757 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+@@ -12,7 +12,7 @@
+  * Un área sin campos (Documentos, Gastos, Rutas) no lleva marca.
+  * ========================================================================== */
+ 
+-import type { AreaInstruccion, CampoInstruccion } from "./tipos";
++import type { AreaInstruccion, CampoInstruccion, CondicionInstruccion } from "./tipos";
+ 
+ /** Valores de los campos de un área (o de una fila), por clave (texto; ver `CampoPorTipo`). */
+ export type ValoresArea = Readonly<Record<string, string>>;
+@@ -33,20 +33,31 @@ export type ResultadoEstado = {
+   faltan: readonly string[];
+ };
+ 
++/** Si el campo va en la carta: sin `condicion`, siempre; con ella, si la carta la cumple. */
++export function campoVisible(
++  campo: CampoInstruccion,
++  condiciones: readonly CondicionInstruccion[],
++): boolean {
++  return campo.condicion == null || condiciones.includes(campo.condicion);
++}
++
+ /**
+- * Obligatorios sin valor. No cuentan los que tienen `aplica` (dependen de una
+- * condición que la maqueta no evalúa) ni un selector en modo «Nuevo» (como en
+- * el módulo actual, ahí deja de ser obligatorio).
++ * Obligatorios sin valor. No cuentan los que no van en la carta (`campoVisible`),
++ * los que tienen `aplica` sin `condicion` (dependen de algo que la maqueta no
++ * evalúa) ni un selector en modo «Nuevo» (como en el módulo actual, ahí deja
++ * de ser obligatorio).
+  */
+ export function faltantes(
+   campos: readonly CampoInstruccion[],
+   valores: ValoresArea,
+   nuevos: readonly string[] = [],
++  condiciones: readonly CondicionInstruccion[] = [],
+ ): CampoInstruccion[] {
+   return campos.filter(
+     (campo) =>
+       campo.obligatorio &&
+-      campo.aplica == null &&
++      campoVisible(campo, condiciones) &&
++      (campo.aplica == null || campo.condicion != null) &&
+       !nuevos.includes(campo.key) &&
+       !valores[campo.key],
+   );
+@@ -76,6 +87,7 @@ export function estadoArea({
+   filas,
+   filasGuardadas,
+   preCliente = false,
++  condiciones = [],
+ }: {
+   area: AreaInstruccion;
+   valores: ValoresArea;
+@@ -87,6 +99,8 @@ export function estadoArea({
+   filasGuardadas?: readonly ValoresArea[] | undefined;
+   /** Facturación en la vista del operador: la entidad del cliente es Pre-Cliente. */
+   preCliente?: boolean | undefined;
++  /** Condiciones que cumple la carta (`CampoInstruccion.condicion`). */
++  condiciones?: readonly CondicionInstruccion[] | undefined;
+ }): ResultadoEstado | null {
+   const campos = area.grupos.flatMap((grupo) => grupo.campos);
+   if (campos.length === 0) return null;
+@@ -99,11 +113,13 @@ export function estadoArea({
+       lista.length === 0
+         ? [`Al menos un ${area.filas.singular}`]
+         : lista.flatMap((fila, indice) =>
+-            faltantes(campos, fila).map((campo) => `${campo.label} (fila ${indice + 1})`),
++            faltantes(campos, fila, [], condiciones).map(
++              (campo) => `${campo.label} (fila ${indice + 1})`,
++            ),
+           );
+     cambio = JSON.stringify(lista) !== JSON.stringify(filasGuardadas ?? []);
+   } else {
+-    faltan = faltantes(campos, valores, nuevos).map((campo) => campo.label);
++    faltan = faltantes(campos, valores, nuevos, condiciones).map((campo) => campo.label);
+     cambio =
+       nuevos.length > 0 ||
+       campos.some((campo) => (valores[campo.key] ?? "") !== (guardados[campo.key] ?? ""));
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index 1a577a6..cc8feae 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -14,6 +14,13 @@ import type { CampoEmbarque } from "../campos-embarque";
+ /** Quién ve la carta: el cliente (link) o el operador (pantalla interna). */
+ export type ActorInstrucciones = "cliente" | "operador";
+ 
++/**
++ * Condición de la carta de la que depende un campo (`CampoInstruccion.condicion`).
++ * `documentos-cropa`: algún gasto es de documentos CROPA (rubro 127;
++ * `showCropaDocs` del módulo actual).
++ */
++export type CondicionInstruccion = "documentos-cropa";
++
+ /** De dónde sale el dato del campo. */
+ export type OrigenCampoInstruccion = "cliente" | "operador" | "cotizacion" | "maestro-entidades";
+ 
+@@ -49,6 +56,16 @@ export type CampoInstruccion = Omit<
+    * Facturación, como `quickCreate` de `facturacion-publica.tsx`).
+    */
+   agregar?: readonly ActorInstrucciones[];
++  /**
++   * Condición de la carta: si la carta no la cumple, el campo no se muestra ni
++   * se exige; si la cumple, se muestra y, si es obligatorio, se exige.
++   */
++  condicion?: CondicionInstruccion;
++  /**
++   * Aviso ámbar arriba del área mientras el campo está vacío, para quien lo
++   * edita (ej. «Seleccione los documentos que elaborará CROPA»).
++   */
++  avisoVacio?: { titulo: string; mensaje: string };
+ };
+ 
+ /** Grupo de campos dentro de un área (ej. "Dirección de recolección", "Contacto"). */
+@@ -117,5 +134,10 @@ export type AreaInstruccion = {
+    * Pre-Cliente (solo el operador, como `facturacion-publica.tsx`).
+    */
+   avisoPreCliente?: boolean;
++  /**
++   * Actores que ven el aviso azul «Aún no se ha guardado» mientras al área le
++   * faltan campos o tiene cambios sin guardar (Detalles: el cliente).
++   */
++  avisoSinGuardar?: readonly ActorInstrucciones[];
+   grupos: readonly GrupoCamposInstruccion[];
+ };

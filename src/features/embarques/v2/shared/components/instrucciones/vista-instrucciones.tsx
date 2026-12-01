@@ -77,6 +77,7 @@ export function VistaInstrucciones({
             filas: filas[area.id],
             filasGuardadas: FILAS_MAQUETA[area.id],
             preCliente: esPreCliente(area),
+            condiciones: CARTA_MAQUETA.condiciones,
           })
         : null,
     ]),
@@ -140,6 +141,7 @@ export function VistaInstrucciones({
                       origenCopia={area.copiar ? valores[area.copiar.de] : undefined}
                       onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
                       onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
+                      condiciones={CARTA_MAQUETA.condiciones}
                     />
                   ))}
               </TabsContent>
