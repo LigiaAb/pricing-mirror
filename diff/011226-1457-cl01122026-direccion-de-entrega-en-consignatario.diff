@@ -1,0 +1,40 @@
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index 4191704..415ce19 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -83,7 +83,11 @@ const DEL_CONTACTO: Quien = { ...CLIENTE_EDITA_ENTIDAD, requiere: "entidadcontac
+  * (`buildEntidadPublicFields`: entidad, Dirección, Contacto e Identificación),
+  * con «Nuevo» en la entidad y en el contacto (validado con la usuaria en #336).
+  */
+-function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposInstruccion[] {
++function gruposEntidad(
++  lista: readonly CampoEmbarque[],
++  /** Etiqueta de la dirección (Consignatario: «Dirección de entrega», validado en #336). */
++  etiquetaDireccion?: string,
++): readonly GrupoCamposInstruccion[] {
+   return [
+     {
+       campos: camposDe(lista, ["entidad_id"], CLIENTE_EDITA_ENTIDAD, {
+@@ -110,7 +114,12 @@ function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposIns
+         ],
+         DE_LA_ENTIDAD,
+         // En el módulo actual no se edita (viene del maestro).
+-        { direccion_recoleccion_pais: { editaCliente: false } },
++        {
++          direccion_recoleccion_pais: { editaCliente: false },
++          ...(etiquetaDireccion == null
++            ? {}
++            : { direccion_recoleccion: { label: etiquetaDireccion } }),
++        },
+       ),
+     },
+     {
+@@ -168,7 +177,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     ayuda:
+       "Selecciona un consignatario de tu lista o crea uno nuevo. No olvides guardar tus cambios.",
+     soloOperador: false,
+-    grupos: gruposEntidad(CAMPOS_CONSIGNATARIO),
++    grupos: gruposEntidad(CAMPOS_CONSIGNATARIO, "Dirección de entrega"),
+   },
+   {
+     id: "notificacion",
