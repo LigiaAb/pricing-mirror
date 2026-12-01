@@ -1,0 +1,149 @@
+diff --git a/src/features/actividades/api/configuracion-sin-resultado.ts b/src/features/actividades/api/configuracion-sin-resultado.ts
+new file mode 100644
+index 0000000..07ea5a2
+--- /dev/null
++++ b/src/features/actividades/api/configuracion-sin-resultado.ts
+@@ -0,0 +1,98 @@
++import { useQuery } from "@tanstack/react-query";
++import { tipos } from "@/features/catalogos";
++import { http } from "@/shared/api/client";
++import { unwrapEnvelope } from "@/shared/api/envelope";
++
++/**
++ * Tipo de resultado "sin resultado" (cerrar una actividad sin resultados, #359).
++ *
++ * Sale de Configuración de actividades del CC: la fila activa cuyo tipo de resultado se llama
++ * como uno de `NOMBRES_SIN_RESULTADO`; su tipo de actividad es el tipo del resultado.
++ * Consulta propia y tolerante: el catálogo `configuracionActividades` valida cada fila con un
++ * schema estricto y en producción descarta en silencio las que no cumplen (un `null`, un
++ * número como texto), así que la fila configurada podía no llegar.
++ */
++
++export const NOMBRES_SIN_RESULTADO = [
++  "FINALIZADO SIN RESULTADOS",
++  "FINALIZADO SIN RESULTADO",
++  "SIN RESULTADO",
++];
++
++export interface TipoSinResultado {
++  cod_tipo_actividad: number;
++  nom_tipo_actividad: string;
++}
++
++interface FilaConfiguracion extends TipoSinResultado {
++  cod_tipo_resultado: number;
++  nom_tipo_resultado: string;
++}
++
++/** Mayúsculas, sin acentos y con un solo espacio entre palabras. */
++export function normalizarNombre(texto: unknown): string {
++  return String(texto ?? "")
++    .normalize("NFD")
++    .replace(/[̀-ͯ]/g, "")
++    .toUpperCase()
++    .replace(/\s+/g, " ")
++    .trim();
++}
++
++const NOMBRES = new Set(NOMBRES_SIN_RESULTADO.map(normalizarNombre));
++export const esNombreSinResultado = (nombre: unknown) => NOMBRES.has(normalizarNombre(nombre));
++
++/** Lee una fila del back sin descartarla (números como texto, nulls). */
++export function leerFilaConfiguracion(raw: unknown): FilaConfiguracion | null {
++  if (!raw || typeof raw !== "object") return null;
++  const fila = raw as Record<string, unknown>;
++  const cod = Number(fila.cod_tipo_actividad);
++  if (!Number.isFinite(cod) || cod <= 0) return null;
++  return {
++    cod_tipo_actividad: cod,
++    nom_tipo_actividad: String(fila.nom_tipo_actividad ?? ""),
++    cod_tipo_resultado: Number(fila.cod_tipo_resultado) || 0,
++    nom_tipo_resultado: String(fila.nom_tipo_resultado ?? ""),
++  };
++}
++
++/**
++ * Busca el tipo: primero por el nombre del tipo de resultado de la fila; si el back no lo
++ * manda, por su código contra los tipos de resultado (`codigosSinResultado`).
++ */
++export function buscarTipoSinResultado(
++  filas: readonly FilaConfiguracion[],
++  codigosSinResultado: ReadonlySet<number>,
++): TipoSinResultado | null {
++  const fila =
++    filas.find((f) => esNombreSinResultado(f.nom_tipo_resultado)) ??
++    filas.find((f) => codigosSinResultado.has(f.cod_tipo_resultado));
++  return fila
++    ? { cod_tipo_actividad: fila.cod_tipo_actividad, nom_tipo_actividad: fila.nom_tipo_actividad }
++    : null;
++}
++
++async function fetchTipoSinResultado(codCc: number): Promise<TipoSinResultado | null> {
++  const respuesta = await http.get<unknown>("/api/appweb/lista-configuracion-actividad", {
++    params: { cod_cc: codCc, cod_estado: 1 },
++  });
++  const filas = unwrapEnvelope<unknown>(respuesta)
++    .map(leerFilaConfiguracion)
++    .filter((f): f is FilaConfiguracion => f !== null);
++  const porNombre = buscarTipoSinResultado(filas, new Set());
++  if (porNombre) return porNombre;
++  const tiposResultado = await tipos.fetchLista({ tipo_tabla: "RESULTADO" });
++  const codigos = new Set(
++    tiposResultado.filter((t) => esNombreSinResultado(t.nomTipo)).map((t) => Number(t.codTipo)),
++  );
++  return buscarTipoSinResultado(filas, codigos);
++}
++
++export function useTipoSinResultado(codCc: number, habilitado: boolean) {
++  return useQuery({
++    queryKey: ["actividades", "tipo-sin-resultado", codCc] as const,
++    queryFn: () => fetchTipoSinResultado(codCc),
++    enabled: habilitado && Number.isFinite(codCc) && codCc > 0,
++    staleTime: 0,
++  });
++}
+diff --git a/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx b/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
+index 51233d9..eb35b0e 100644
+--- a/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
++++ b/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
+@@ -31,13 +31,11 @@ import {
+ } from "@/shared/components/ui/select";
+ import { Textarea } from "@/shared/components/ui/textarea";
+ import type { Actividad } from "../../api/actividades";
++import { useTipoSinResultado } from "../../api/configuracion-sin-resultado";
+ import type { ResultadoActividad } from "../../api/resultados";
+ 
+ const defaultDateTime = format(new Date(), "yyyy-MM-dd'T'00:00");
+ 
+-/** Tipo de resultado "sin resultado" en Configuración de actividades (`nom_tipo_resultado`). */
+-const TIPOS_RESULTADO_SIN_RESULTADO = ["FINALIZADO SIN RESULTADOS", "SIN RESULTADO"];
+-
+ export function DialogoAgregarResultado({
+   actividad,
+   abierto,
+@@ -126,9 +124,10 @@ export function DialogoAgregarResultado({
+       ...new Map(configuraciones.map((tipo) => [tipo.cod_tipo_actividad, tipo])).values(),
+     ].filter((tipo) => tipo.cod_tipo_actividad !== Number(actividad.cod_tipo));
+   }, [actividad.cod_tipo, configuraciones]);
+-  const tipoSinResultado = configuraciones.find((config) =>
+-    TIPOS_RESULTADO_SIN_RESULTADO.includes(config.nom_tipo_resultado.trim().toUpperCase()),
+-  );
++  const sinResultadoConsulta = useTipoSinResultado(Number(centroCostoId), sinResultado);
++  const tipoSinResultado = sinResultadoConsulta.data
++    ? { ...sinResultadoConsulta.data, solo_resultado: true }
++    : undefined;
+   const opcionesTipo = sinResultado ? (tipoSinResultado ? [tipoSinResultado] : []) : tipos;
+   const tipo = sinResultado
+     ? tipoSinResultado
+@@ -218,7 +217,10 @@ export function DialogoAgregarResultado({
+           </DialogDescription>
+         </DialogHeader>
+         <div className="grid gap-4">
+-          {sinResultado && !tipoSinResultado && (
++          {sinResultado && sinResultadoConsulta.isLoading && (
++            <p className="text-sm text-muted-foreground">Buscando configuración…</p>
++          )}
++          {sinResultado && !sinResultadoConsulta.isLoading && !tipoSinResultado && (
+             <Alert variant="warning">
+               Configure en Configuración de actividades un tipo con resultado "SIN RESULTADO" para
+               este centro de costo.
