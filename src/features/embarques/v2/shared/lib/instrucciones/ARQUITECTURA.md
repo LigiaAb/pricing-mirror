@@ -21,6 +21,10 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
 | Encabezado: estado de la carta (solo operador), datos y botones de acción                                                        | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
 | Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)               | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
 | Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`) | `shared/components/instrucciones/formulario-area.tsx`          |
+| Estado de cada área para las tabs (`estadoArea`): completa, sin guardar, incompleta o falta información del cliente              | `shared/lib/instrucciones/estado.ts`                           |
+
+`VistaInstrucciones` guarda los valores y el modo «Nuevo» de todas las áreas (sobreviven al cambio de tab) y
+marca cada tab con su estado, con los mismos iconos que el stepper del módulo actual.
 
 Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
 operador: tablas de Gastos y Rutas). Falta (paso 5 de #336): la tabla de Producto y
@@ -38,6 +42,7 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
 - `soloOperador`: Gastos, Rutas y Seguimiento no los ve el cliente;
 - `aplica`: cuándo se muestra, si no es siempre (Documentos y Fechas);
 - `grupos`: grupos de campos (`titulo` opcional).
+- `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
 
 Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de `CampoEmbarque`
 (`shared/lib/campos-embarque.ts`) y agrega:

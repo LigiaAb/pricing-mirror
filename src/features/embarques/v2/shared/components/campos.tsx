@@ -96,8 +96,17 @@ export function CampoTexto({
   className,
   valor = "",
   tipo = "text",
-}: BaseCampo & { valor?: string | undefined; tipo?: "text" | "number" | undefined }) {
-  const [texto, setTexto] = useState(valor);
+  onCambio,
+}: BaseCampo & {
+  valor?: string | undefined;
+  tipo?: "text" | "number" | undefined;
+  onCambio?: ((valor: string) => void) | undefined;
+}) {
+  const [texto, setTextoLocal] = useState(valor);
+  const setTexto = (nuevo: string) => {
+    setTextoLocal(nuevo);
+    onCambio?.(nuevo);
+  };
   return (
     <Field className={cn(className)}>
       <Etiqueta id={id} label={label} requerido={requerido} />
@@ -121,8 +130,23 @@ export function CampoTexto({
 }
 
 /** Texto largo (observaciones, detalle). */
-export function CampoArea({ id, label, requerido, soloLectura, className }: BaseCampo) {
-  const [texto, setTexto] = useState("");
+export function CampoArea({
+  id,
+  label,
+  requerido,
+  soloLectura,
+  className,
+  valor = "",
+  onCambio,
+}: BaseCampo & {
+  valor?: string | undefined;
+  onCambio?: ((valor: string) => void) | undefined;
+}) {
+  const [texto, setTextoLocal] = useState(valor);
+  const setTexto = (nuevo: string) => {
+    setTextoLocal(nuevo);
+    onCambio?.(nuevo);
+  };
   const puedeLimpiar = texto !== "" && !soloLectura;
   return (
     <Field className={cn(className)}>
@@ -153,8 +177,18 @@ export function CampoSeleccion({
   soloLectura,
   className,
   opciones,
-}: BaseCampo & { opciones: readonly string[] }) {
-  const [valor, setValor] = useState("");
+  valor: valorInicial = "",
+  onCambio,
+}: BaseCampo & {
+  opciones: readonly string[];
+  valor?: string | undefined;
+  onCambio?: ((valor: string) => void) | undefined;
+}) {
+  const [valor, setValorLocal] = useState(valorInicial);
+  const setValor = (nuevo: string) => {
+    setValorLocal(nuevo);
+    onCambio?.(nuevo);
+  };
   const puedeLimpiar = valor !== "" && !soloLectura;
   return (
     <Field className={cn(className)}>
@@ -233,8 +267,19 @@ export function CampoCasillas({
   soloLectura,
   className,
   opciones,
-}: BaseCampo & { opciones: readonly string[] }) {
-  const [marcadas, setMarcadas] = useState<string[]>([]);
+  valor = [],
+  onCambio,
+}: BaseCampo & {
+  opciones: readonly string[];
+  valor?: readonly string[] | undefined;
+  onCambio?: ((valor: readonly string[]) => void) | undefined;
+}) {
+  const [marcadas, setMarcadasLocal] = useState<readonly string[]>(valor);
+  const setMarcadas = (cambiar: (previas: readonly string[]) => readonly string[]) => {
+    const nuevas = cambiar(marcadas);
+    setMarcadasLocal(nuevas);
+    onCambio?.(nuevas);
+  };
   return (
     <Field className={cn(className)}>
       <Etiqueta id={id} label={label} requerido={requerido} />
@@ -268,8 +313,17 @@ export function CampoFecha({
   className,
   valor,
   conHora = false,
-}: BaseCampo & { valor?: Date | undefined; conHora?: boolean | undefined }) {
-  const [fecha, setFecha] = useState<Date | undefined>(valor);
+  onCambio,
+}: BaseCampo & {
+  valor?: Date | undefined;
+  conHora?: boolean | undefined;
+  onCambio?: ((valor: Date | undefined) => void) | undefined;
+}) {
+  const [fecha, setFechaLocal] = useState<Date | undefined>(valor);
+  const setFecha = (nueva: Date | undefined) => {
+    setFechaLocal(nueva);
+    onCambio?.(nueva);
+  };
   const [hora, setHora] = useState("");
   const [abierto, setAbierto] = useState(false);
   const puedeLimpiar = fecha !== undefined && !soloLectura;
@@ -429,6 +483,9 @@ export function CampoArchivos({
   );
 }
 
+/** Separador de las casillas marcadas cuando el valor va como texto (`CampoPorTipo`). */
+export const SEPARADOR_CASILLAS = "|";
+
 /**
  * Un campo con el componente de su tipo. Lo usan la tarjeta de actividad y la
  * tab Información: así un mismo tipo de dato se ve igual en toda la pantalla.
@@ -445,34 +502,60 @@ export function CampoPorTipo({
   soloLectura?: boolean | undefined;
   /** Valor actual (texto, número y catálogo). */
   valor?: string | undefined;
-  /** Solo catálogo: avisa el valor elegido. */
+  /**
+   * Avisa el valor como texto: casillas separadas por `SEPARADOR_CASILLAS` y
+   * fechas en ISO. `valor` usa el mismo formato.
+   */
   onCambio?: ((valor: string) => void) | undefined;
 }) {
   const base = { id, label: campo.label, requerido: campo.requerido ?? false, soloLectura };
+  const texto = { valor, onCambio };
   const opciones = campo.opciones ?? [];
 
   switch (campo.tipo ?? "texto") {
     case "archivo":
       return <CampoArchivos {...base} acepta={campo.acepta} className="sm:col-span-2" />;
     case "area":
-      return <CampoArea {...base} className="sm:col-span-2" />;
+      return <CampoArea {...base} {...texto} className="sm:col-span-2" />;
     case "casillas":
-      return <CampoCasillas {...base} opciones={opciones} className="sm:col-span-2" />;
+      return (
+        <CampoCasillas
+          {...base}
+          opciones={opciones}
+          valor={valor ? valor.split(SEPARADOR_CASILLAS) : []}
+          onCambio={onCambio && ((v) => onCambio(v.join(SEPARADOR_CASILLAS)))}
+          className="sm:col-span-2"
+        />
+      );
     case "fecha":
-      return <CampoFecha {...base} />;
+      return (
+        <CampoFecha
+          {...base}
+          valor={valor ? new Date(valor) : undefined}
+          onCambio={onCambio && ((v) => onCambio(v ? v.toISOString() : ""))}
+        />
+      );
     case "fecha-hora":
-      return <CampoFecha {...base} conHora className="sm:col-span-2" />;
+      return (
+        <CampoFecha
+          {...base}
+          conHora
+          valor={valor ? new Date(valor) : undefined}
+          onCambio={onCambio && ((v) => onCambio(v ? v.toISOString() : ""))}
+          className="sm:col-span-2"
+        />
+      );
     case "seleccion":
       return opciones.length > 0 ? (
-        <CampoSeleccion {...base} opciones={opciones} />
+        <CampoSeleccion {...base} {...texto} opciones={opciones} />
       ) : (
         <CampoCatalogo {...base} valor={valor} onCambio={onCambio} />
       );
     case "catalogo":
       return <CampoCatalogo {...base} valor={valor} onCambio={onCambio} />;
     case "numero":
-      return <CampoTexto {...base} valor={valor} tipo="number" />;
+      return <CampoTexto {...base} {...texto} tipo="number" />;
     case "texto":
-      return <CampoTexto {...base} valor={valor} />;
+      return <CampoTexto {...base} {...texto} />;
   }
 }

@@ -66,6 +66,17 @@ export type IdAreaInstruccion =
   | "rutas"
   | "seguimiento";
 
+/**
+ * Botón que llena campos del área con los de otra (ej. «Copiar de
+ * consignatario» en Notificación). Si el origen está vacío, deja lo que había.
+ */
+export type CopiarDeArea = {
+  etiqueta: string;
+  de: IdAreaInstruccion;
+  /** Clave de este área → clave del área de origen. */
+  claves: Readonly<Record<string, string>>;
+};
+
 /** Un área = un paso del stepper y su card. */
 export type AreaInstruccion = {
   id: IdAreaInstruccion;
@@ -79,5 +90,6 @@ export type AreaInstruccion = {
   soloOperador: boolean;
   /** Cuándo aplica el área, si no es siempre (ej. Documentos). */
   aplica?: string;
+  copiar?: CopiarDeArea;
   grupos: readonly GrupoCamposInstruccion[];
 };

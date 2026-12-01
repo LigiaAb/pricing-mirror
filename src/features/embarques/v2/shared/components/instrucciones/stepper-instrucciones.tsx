@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertTriangle, CheckCircle, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
-import type { AreaInstruccion } from "../../lib/instrucciones/tipos";
+import { ESTADOS_AREA, type EstadoArea } from "../../lib/instrucciones/estado";
+import type { AreaInstruccion, IdAreaInstruccion } from "../../lib/instrucciones/tipos";
 
 /* ==========================================================================
  * NAVEGACIÓN ENTRE ÁREAS (MAQUETA)
@@ -13,10 +14,54 @@ import type { AreaInstruccion } from "../../lib/instrucciones/tipos";
  * del `Tabs` de `VistaInstrucciones`.
  * Celular: "Paso N de M" con el área y flechas, para que no se corte ni haya
  * que hacer scroll de lado.
+ *
+ * Las dos muestran el estado de cada área (`IconoEstado`), con los mismos
+ * iconos y colores que `StatusIndicator` del stepper del módulo actual.
  * ========================================================================== */
 
+type Estados = Partial<Record<IdAreaInstruccion, EstadoArea | null>>;
+
+/** Marca del estado de un área (sin marca si el área no tiene campos). */
+export function IconoEstado({ estado }: { estado: EstadoArea | null | undefined }) {
+  if (estado == null) return null;
+  const props = { className: "size-4 shrink-0", "aria-label": ESTADOS_AREA[estado] };
+  const titulo = ESTADOS_AREA[estado];
+  switch (estado) {
+    case "completa":
+      return (
+        <span title={titulo} className="text-emerald-500">
+          <CheckCircle {...props} />
+        </span>
+      );
+    case "sin-guardar":
+      return (
+        <span title={titulo} className="text-amber-500">
+          <Clock {...props} />
+        </span>
+      );
+    case "incompleta":
+      return (
+        <span title={titulo} className="text-amber-500">
+          <AlertTriangle {...props} />
+        </span>
+      );
+    case "falta-cliente":
+      return (
+        <span title={titulo} className="text-destructive">
+          <AlertTriangle {...props} />
+        </span>
+      );
+  }
+}
+
 /** Tabs laterales (solo web). */
-export function TabsAreas({ areas }: { areas: readonly AreaInstruccion[] }) {
+export function TabsAreas({
+  areas,
+  estados,
+}: {
+  areas: readonly AreaInstruccion[];
+  estados: Estados;
+}) {
   return (
     <TabsList className="hidden h-auto w-60 shrink-0 flex-col justify-start md:flex">
       {areas.map((area, indice) => {
@@ -31,6 +76,7 @@ export function TabsAreas({ areas }: { areas: readonly AreaInstruccion[] }) {
               <span className="text-left">{area.titulo}</span>
               <span className="w-full text-left text-[9px]">{area.detalle}</span>
             </div>
+            <IconoEstado estado={estados[area.id]} />
           </TabsTrigger>
         );
       })}
@@ -43,10 +89,12 @@ export function StepperMovil({
   areas,
   activa,
   onCambiar,
+  estados,
 }: {
   areas: readonly AreaInstruccion[];
   activa: number;
   onCambiar: (indice: number) => void;
+  estados: Estados;
 }) {
   const area = areas[activa];
   const Icono = area?.icono;
@@ -68,7 +116,10 @@ export function StepperMovil({
       <div className="flex min-w-0 items-center gap-2">
         {Icono ? <Icono className="size-5 shrink-0 text-primary" aria-hidden="true" /> : null}
         <div className="flex min-w-0 flex-col">
-          <span className="truncate text-sm font-semibold">{area?.titulo}</span>
+          <span className="flex items-center gap-1 truncate text-sm font-semibold">
+            {area?.titulo}
+            {area ? <IconoEstado estado={estados[area.id]} /> : null}
+          </span>
           <span className="text-xs text-muted-foreground">
             Paso {activa + 1} de {areas.length}
           </span>

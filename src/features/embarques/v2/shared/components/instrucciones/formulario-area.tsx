@@ -1,11 +1,11 @@
 "use client";
 
-import { Plus, Save, X } from "lucide-react";
+import { Copy, Plus, Save, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils";
 import { editaCampo } from "../../lib/instrucciones/areas";
-import { VALORES_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
+import type { ValoresArea } from "../../lib/instrucciones/estado";
 import type {
   ActorInstrucciones,
   AreaInstruccion,
@@ -21,14 +21,20 @@ import { Pendiente, SoloConsulta } from "../utils";
  * Dibuja los grupos de campos del área con `CampoPorTipo` (los mismos campos
  * que el resto de v2). Un campo que el actor no edita (`editaCampo`) sale
  * deshabilitado con «Solo consulta». Cada área tiene su «Guardar», como cada
- * sección del módulo actual (deshabilitado en la maqueta: cada campo guarda su
- * valor solo en pantalla). Si el actor no edita ningún campo, no hay «Guardar».
+ * sección del módulo actual (deshabilitado en la maqueta). Si el actor no edita
+ * ningún campo, no hay «Guardar».
+ *
+ * Los valores y el modo «Nuevo» viven en `VistaInstrucciones` (sobreviven al
+ * cambio de tab y dan el estado de cada tab); aquí solo se muestran y se avisan.
  *
  * Selectores con «Nuevo» (`campo.nuevo`) y campos que dependen de ellos
  * (`campo.requiere`), como la entidad y el contacto del módulo actual: un campo
  * se habilita solo con un valor elegido en su selector o en modo «Nuevo»;
  * «Nuevo» (alterna con «Cancelar») bloquea el selector y vacía lo que depende
- * de él.
+ * de él; «Cancelar» vuelve a lo guardado.
+ *
+ * `area.copiar` agrega un botón que llena campos con los de otra área (ej.
+ * «Copiar de consignatario»); si el origen está vacío, deja lo que había.
  * ========================================================================== */
 
 /** Tipos que ocupan todo el ancho (como el `sm:col-span-2` de `CampoPorTipo`). */
@@ -48,53 +54,83 @@ function aCampoGestion(campo: CampoInstruccion): CampoGestion {
 export function FormularioArea({
   area,
   actor,
+  valores,
+  guardados,
+  nuevos,
+  origenCopia = {},
+  onValores,
+  onNuevos,
 }: {
   area: AreaInstruccion;
   actor: ActorInstrucciones;
-}) {
-  const valores = VALORES_MAQUETA[area.id] ?? {};
-  /** Valor elegido en cada selector (habilita los campos que dependen de él). */
-  const [seleccion, setSeleccion] = useState<Record<string, string>>(() => ({ ...valores }));
+  valores: ValoresArea;
+  /** Valores al cargar: «Cancelar» vuelve a ellos. */
+  guardados: ValoresArea;
   /** Selectores en modo «Nuevo». */
-  const [nuevos, setNuevos] = useState<ReadonlySet<string>>(() => new Set());
+  nuevos: readonly string[];
+  /** Valores del área de `area.copiar.de`. */
+  origenCopia?: ValoresArea | undefined;
+  onValores: (valores: ValoresArea) => void;
+  onNuevos: (nuevos: readonly string[]) => void;
+}) {
+  /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
+  const [version, setVersion] = useState(0);
 
   if (area.grupos.length === 0) {
     return <Pendiente texto="Los campos de esta área se agregan en el paso 5." />;
   }
 
-  const porClave = new Map(area.grupos.flatMap((g) => g.campos).map((c) => [c.key, c]));
+  const campos = area.grupos.flatMap((grupo) => grupo.campos);
+  const porClave = new Map(campos.map((campo) => [campo.key, campo]));
   const requiereDe = (clave: string | undefined) =>
     clave == null ? undefined : porClave.get(clave)?.requiere;
-  /**
-   * El selector tiene valor (o está en «Nuevo») y lo de arriba también. Su
-   * valor no cuenta si un selector de arriba está en «Nuevo» (quedó vacío).
-   */
+  /** El selector tiene valor (o está en «Nuevo») y lo de arriba también. */
   const activo = (clave: string): boolean =>
-    (nuevos.has(clave) || (Boolean(seleccion[clave]) && !enNuevo(requiereDe(clave)))) &&
+    (nuevos.includes(clave) || Boolean(valores[clave])) &&
     (requiereDe(clave) == null || activo(requiereDe(clave) ?? ""));
-  /** La clave o algún selector del que depende está en «Nuevo». */
-  const enNuevo = (clave: string | undefined): boolean =>
-    clave != null && (nuevos.has(clave) || enNuevo(requiereDe(clave)));
   const desciendeDe = (clave: string, ancestro: string): boolean => {
     const padre = requiereDe(clave);
     return padre != null && (padre === ancestro || desciendeDe(padre, ancestro));
   };
+  const reemplazar = (cambios: ValoresArea) => {
+    onValores({ ...valores, ...cambios });
+    setVersion(version + 1);
+  };
   const alternarNuevo = (clave: string) => {
-    if (nuevos.has(clave)) {
-      // «Cancelar»: vuelve al valor que tenía y sale de «Nuevo» lo que depende de él.
-      setNuevos(new Set([...nuevos].filter((k) => k !== clave && !desciendeDe(k, clave))));
-      setSeleccion({ ...seleccion, [clave]: valores[clave] ?? "" });
+    const afectados = campos
+      .filter((campo) => campo.key === clave || desciendeDe(campo.key, clave))
+      .map((campo) => campo.key);
+    if (nuevos.includes(clave)) {
+      // «Cancelar»: vuelve a lo guardado y sale de «Nuevo» lo que depende de él.
+      onNuevos(nuevos.filter((k) => !afectados.includes(k)));
+      reemplazar(Object.fromEntries(afectados.map((k) => [k, guardados[k] ?? ""])));
     } else {
-      setNuevos(new Set([...nuevos, clave]));
+      onNuevos([...nuevos, clave]);
+      reemplazar(Object.fromEntries(afectados.map((k) => [k, ""])));
     }
   };
+  const copiar = () => {
+    if (area.copiar == null) return;
+    reemplazar(
+      Object.fromEntries(
+        Object.entries(area.copiar.claves).map(([destino, origen]) => [
+          destino,
+          origenCopia[origen] || valores[destino] || "",
+        ]),
+      ),
+    );
+  };
 
-  const editaAlguno = area.grupos.some((grupo) =>
-    grupo.campos.some((campo) => editaCampo(campo, actor)),
-  );
+  const editaAlguno = campos.some((campo) => editaCampo(campo, actor));
 
   return (
     <div className="flex flex-col gap-5">
+      {area.copiar && editaAlguno ? (
+        <Button type="button" variant="outline" className="self-start" onClick={copiar}>
+          <Copy />
+          {area.copiar.etiqueta}
+        </Button>
+      ) : null}
       {area.grupos.map((grupo) => (
         // Solo el primer grupo puede ir sin título.
         <fieldset key={grupo.titulo ?? "general"} className="flex flex-col gap-3">
@@ -107,8 +143,7 @@ export function FormularioArea({
             {grupo.campos.map((campo) => {
               const permiso = editaCampo(campo, actor);
               const habilitado = campo.requiere == null || activo(campo.requiere);
-              const vacio = nuevos.has(campo.key) || enNuevo(campo.requiere);
-              const editable = permiso && habilitado && !nuevos.has(campo.key);
+              const editable = permiso && habilitado && !nuevos.includes(campo.key);
               const conNuevo = campo.nuevo === true && permiso && habilitado;
               return (
                 <div
@@ -123,17 +158,12 @@ export function FormularioArea({
                   <div className="flex items-end gap-2">
                     <div className="min-w-0 flex-1">
                       <CampoPorTipo
-                        // Al entrar o salir de «Nuevo» se vuelve a montar con su valor.
-                        key={vacio ? "nuevo" : "elegido"}
+                        key={version}
                         id={`${area.id}-${campo.key}`}
                         campo={aCampoGestion(campo)}
                         soloLectura={!editable}
-                        valor={vacio ? undefined : valores[campo.key]}
-                        onCambio={
-                          campo.nuevo
-                            ? (valor) => setSeleccion({ ...seleccion, [campo.key]: valor })
-                            : undefined
-                        }
+                        valor={valores[campo.key]}
+                        onCambio={(valor) => onValores({ ...valores, [campo.key]: valor })}
                       />
                     </div>
                     {conNuevo ? (
@@ -142,8 +172,8 @@ export function FormularioArea({
                         variant="outline"
                         onClick={() => alternarNuevo(campo.key)}
                       >
-                        {nuevos.has(campo.key) ? <X /> : <Plus />}
-                        {nuevos.has(campo.key) ? "Cancelar" : "Nuevo"}
+                        {nuevos.includes(campo.key) ? <X /> : <Plus />}
+                        {nuevos.includes(campo.key) ? "Cancelar" : "Nuevo"}
                       </Button>
                     ) : null}
                   </div>
