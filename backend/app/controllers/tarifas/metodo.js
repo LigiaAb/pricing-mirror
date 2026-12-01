@@ -50,7 +50,7 @@ module.exports.insertar_metodos = async (campos) => {
                     TIPO_TARIFA_ID                  : campos.cod_tipo_tarifa, 
                     METODO_TODOS_LOS_PAISES         : campos.todos_los_paises, 
                     METODO_TODOS_LOS_CLIENTES       : campos.todos_los_clientes, 
-                    METODO_TODOS_LOS_COMMODITIES    : campos.todos_los_commodities || 1,
+                    METODO_TODOS_LOS_COMMODITIES    : campos.todos_los_commodities === false ? 0 : 1,
                     METODO_FECHA_INICIAL            : campos.fecha_inicial || await cropa_fecha_hora_actual(),
                     METODO_FECHA_FINAL              : campos.fecha_final, 
                     ESTADO_ID                       : campos.cod_estado || 1, 
