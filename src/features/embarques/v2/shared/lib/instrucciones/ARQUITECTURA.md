@@ -22,7 +22,8 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
 | Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)               | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
 | Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`) | `shared/components/instrucciones/formulario-area.tsx`          |
 
-Cada vista solo pasa su actor y sus botones a `VistaInstrucciones`. Falta (paso 5 de #336): la tabla de Producto y
+Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
+operador: tablas de Gastos y Rutas). Falta (paso 5 de #336): la tabla de Producto y
 Documentos.
 
 Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fechas salen de `campos-embarque.ts`
@@ -41,13 +42,13 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
 Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de `CampoEmbarque`
 (`shared/lib/campos-embarque.ts`) y agrega:
 
-| Propiedad       | Qué es                                                               |
-| --------------- | -------------------------------------------------------------------- |
-| `editaCliente`  | El cliente lo edita; si no, lo ve deshabilitado («Solo consulta»)    |
-| `editaOperador` | El operador lo edita; si no, lo ve deshabilitado                     |
-| `obligatorio`   | Se exige para completar el área                                      |
-| `origen`        | De dónde sale el dato: `cliente`, `cotizacion` o `maestro-entidades` |
-| `aplica`        | Cuándo aplica el campo, si no es siempre                             |
+| Propiedad       | Qué es                                                                           |
+| --------------- | -------------------------------------------------------------------------------- |
+| `editaCliente`  | El cliente lo edita; si no, lo ve deshabilitado («Solo consulta»)                |
+| `editaOperador` | El operador lo edita; si no, lo ve deshabilitado                                 |
+| `obligatorio`   | Se exige para completar el área                                                  |
+| `origen`        | De dónde sale el dato: `cliente`, `operador`, `cotizacion` o `maestro-entidades` |
+| `aplica`        | Cuándo aplica el campo, si no es siempre                                         |
 
 Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
 `areasDe(actor)` y `editaCampo(campo, actor)`.

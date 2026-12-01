@@ -1,0 +1,404 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index 3a091f6..bab85c3 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -20,4 +20,11 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | -------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+ | `VistaInstruccionesOperador`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación» | `components/vista-instrucciones-operador.tsx` |
+ 
++| Gastos: tablas Due Agent y Due Carrier (Rubro, Tipo, Costo, Venta, Total), solo consulta | `components/tabla-gastos.tsx` |
++| Rutas: un tramo por fila con las columnas de `CAMPOS_RUTA`; «Agregar» deshabilitado | `components/tabla-rutas.tsx` |
++| Datos de ejemplo de Gastos y Rutas | `lib/datos-maqueta.ts` |
++
++Gastos y Rutas se pasan a `VistaInstrucciones` con `contenido` (en lugar de los campos del área). Seguimiento
++usa los campos de `areas.ts` (descripción, contacto y fecha; los llena el operador) con su «Guardar».
++
+ Import: `@/features/embarques/v2/instrucciones/components/vista-instrucciones-operador`.
+diff --git a/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx b/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
+new file mode 100644
+index 0000000..a9a3bce
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
+@@ -0,0 +1,75 @@
++"use client";
++
++import {
++  Table,
++  TableBody,
++  TableCell,
++  TableFooter,
++  TableHead,
++  TableHeader,
++  TableRow,
++} from "@/shared/components/ui/table";
++import { SeccionEmbarque, SoloConsulta } from "../../shared/components/utils";
++import { GASTOS_DUE_AGENT, GASTOS_DUE_CARRIER, type GastoMaqueta } from "../lib/datos-maqueta";
++
++/* ==========================================================================
++ * GASTOS DEL EMBARQUE (MAQUETA, SOLO OPERADOR)
++ *
++ * Igual que `TablaGastosCoordinacion` del módulo actual: Due Agent y Due
++ * Carrier, cada uno con Rubro, Tipo, Costo, Venta y su total. Solo consulta.
++ * ========================================================================== */
++
++const moneda = new Intl.NumberFormat("es-GT", { style: "currency", currency: "USD" });
++
++function TablaDue({ titulo, gastos }: { titulo: string; gastos: readonly GastoMaqueta[] }) {
++  const total = (campo: "costo" | "venta") => gastos.reduce((suma, g) => suma + g[campo], 0);
++  return (
++    <SeccionEmbarque titulo={titulo}>
++      <Table>
++        <TableHeader>
++          <TableRow>
++            <TableHead>Rubro</TableHead>
++            <TableHead>Tipo</TableHead>
++            <TableHead className="text-right">Costo</TableHead>
++            <TableHead className="text-right">Venta</TableHead>
++          </TableRow>
++        </TableHeader>
++        <TableBody>
++          {gastos.map((gasto) => (
++            <TableRow key={gasto.rubro}>
++              <TableCell>{gasto.rubro}</TableCell>
++              <TableCell>{gasto.tipo}</TableCell>
++              <TableCell className="text-right">{moneda.format(gasto.costo)}</TableCell>
++              <TableCell className="text-right">{moneda.format(gasto.venta)}</TableCell>
++            </TableRow>
++          ))}
++        </TableBody>
++        <TableFooter>
++          <TableRow>
++            <TableCell colSpan={2} className="font-semibold">
++              Total
++            </TableCell>
++            <TableCell className="text-right font-semibold">
++              {moneda.format(total("costo"))}
++            </TableCell>
++            <TableCell className="text-right font-semibold">
++              {moneda.format(total("venta"))}
++            </TableCell>
++          </TableRow>
++        </TableFooter>
++      </Table>
++    </SeccionEmbarque>
++  );
++}
++
++export function TablaGastos() {
++  return (
++    <div className="flex flex-col gap-3">
++      <SoloConsulta className="self-start" />
++      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
++        <TablaDue titulo="Due Agent" gastos={GASTOS_DUE_AGENT} />
++        <TablaDue titulo="Due Carrier" gastos={GASTOS_DUE_CARRIER} />
++      </div>
++    </div>
++  );
++}
+diff --git a/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx b/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx
+new file mode 100644
+index 0000000..34a251a
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx
+@@ -0,0 +1,55 @@
++"use client";
++
++import { Plus } from "lucide-react";
++import { Button } from "@/shared/components/ui/button";
++import {
++  Table,
++  TableBody,
++  TableCell,
++  TableHead,
++  TableHeader,
++  TableRow,
++} from "@/shared/components/ui/table";
++import { CAMPOS_RUTA } from "../../shared/lib/campos-embarque";
++import { RUTAS_MAQUETA } from "../lib/datos-maqueta";
++
++/* ==========================================================================
++ * RUTAS DEL EMBARQUE (MAQUETA, SOLO OPERADOR)
++ *
++ * Igual que `RutasSection` del módulo actual: un tramo por fila, con las
++ * columnas de `CAMPOS_RUTA`. «Agregar» abre el diálogo del tramo
++ * (`ruta-dialog`); en la maqueta está deshabilitado.
++ * ========================================================================== */
++
++export function TablaRutas() {
++  return (
++    <div className="flex flex-col gap-3">
++      <div className="flex justify-end">
++        <Button type="button" variant="outline" disabled>
++          <Plus />
++          Agregar
++        </Button>
++      </div>
++      <div className="rounded-lg border">
++        <Table>
++          <TableHeader>
++            <TableRow>
++              {CAMPOS_RUTA.map((campo) => (
++                <TableHead key={campo.key}>{campo.label}</TableHead>
++              ))}
++            </TableRow>
++          </TableHeader>
++          <TableBody>
++            {RUTAS_MAQUETA.map((ruta) => (
++              <TableRow key={ruta.flightNumber}>
++                {CAMPOS_RUTA.map((campo) => (
++                  <TableCell key={campo.key}>{ruta[campo.key] ?? "—"}</TableCell>
++                ))}
++              </TableRow>
++            ))}
++          </TableBody>
++        </Table>
++      </div>
++    </div>
++  );
++}
+diff --git a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+index 4621b36..fc2f7d7 100644
+--- a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
++++ b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+@@ -3,12 +3,19 @@
+ import { Link, PlusCircle } from "lucide-react";
+ import { Button } from "@/shared/components/ui/button";
+ import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
++import { TablaGastos } from "./tabla-gastos";
++import { TablaRutas } from "./tabla-rutas";
+ 
+-/** Vista del operador. Maqueta: sin API, botones deshabilitados. */
++/**
++ * Vista del operador: las áreas del cliente (en solo consulta, salvo lo que el
++ * operador edita) más Gastos, Rutas y Seguimiento. Maqueta: sin API, botones
++ * deshabilitados.
++ */
+ export function VistaInstruccionesOperador() {
+   return (
+     <VistaInstrucciones
+       actor="operador"
++      contenido={{ gastos: <TablaGastos />, rutas: <TablaRutas /> }}
+       acciones={
+         <>
+           <Button type="button" variant="outline" disabled>
+diff --git a/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts b/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts
+new file mode 100644
+index 0000000..52ceac8
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts
+@@ -0,0 +1,44 @@
++/* ==========================================================================
++ * DATOS DE EJEMPLO DE LAS ÁREAS DEL OPERADOR (MAQUETA)
++ *
++ * Gastos: mismas columnas que `TablaDue` (components/tablas/tabla-due.tsx):
++ * Rubro, Tipo, Costo y Venta. Rutas: claves de `CAMPOS_RUTA`
++ * (v2/shared/lib/campos-embarque.ts).
++ * ========================================================================== */
++
++export type GastoMaqueta = {
++  rubro: string;
++  tipo: string;
++  costo: number;
++  venta: number;
++};
++
++export const GASTOS_DUE_AGENT: readonly GastoMaqueta[] = [
++  { rubro: "Flete aéreo", tipo: "Prepaid", costo: 1250, venta: 1480 },
++  { rubro: "Recolección", tipo: "Prepaid", costo: 85, venta: 120 },
++  { rubro: "Documentación", tipo: "Prepaid", costo: 25, venta: 40 },
++];
++
++export const GASTOS_DUE_CARRIER: readonly GastoMaqueta[] = [
++  { rubro: "Fuel surcharge", tipo: "Prepaid", costo: 180, venta: 210 },
++  { rubro: "Security fee", tipo: "Prepaid", costo: 35, venta: 45 },
++];
++
++export const RUTAS_MAQUETA: readonly Record<string, string>[] = [
++  {
++    codEntidadProv: "Avianca",
++    codPaisOrigen: "Guatemala",
++    puertoIdOrigen: "GUA - La Aurora",
++    codPaisDestino: "El Salvador",
++    puertoIdDestino: "SAL - Monseñor Romero",
++    flightNumber: "AV 625",
++  },
++  {
++    codEntidadProv: "Avianca",
++    codPaisOrigen: "El Salvador",
++    puertoIdOrigen: "SAL - Monseñor Romero",
++    codPaisDestino: "Estados Unidos",
++    puertoIdDestino: "MIA - Miami",
++    flightNumber: "AV 580",
++  },
++];
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 96da229..82e296e 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -5,7 +5,7 @@ import { useState } from "react";
+ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
+ import { areasDe } from "../../lib/instrucciones/areas";
+ import { CARTA_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
+-import type { ActorInstrucciones } from "../../lib/instrucciones/tipos";
++import type { ActorInstrucciones, IdAreaInstruccion } from "../../lib/instrucciones/tipos";
+ import { EncabezadoPaso } from "../utils";
+ import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
+ import { FormularioArea } from "./formulario-area";
+@@ -25,9 +25,15 @@ import { StepperMovil, TabsAreas } from "./stepper-instrucciones";
+ export function VistaInstrucciones({
+   actor,
+   acciones,
++  contenido = {},
+ }: {
+   actor: ActorInstrucciones;
+   acciones: React.ReactNode;
++  /**
++   * Contenido propio de un área en lugar de sus campos (ej. tablas de Gastos y
++   * Rutas del operador). Lo pasa cada vista: `shared` no importa de ellas.
++   */
++  contenido?: Partial<Record<IdAreaInstruccion, React.ReactNode>>;
+ }) {
+   const areas = areasDe(actor);
+   const [activa, setActiva] = useState(0);
+@@ -64,7 +70,7 @@ export function VistaInstrucciones({
+               {area.aplica ? (
+                 <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
+               ) : null}
+-              <FormularioArea area={area} actor={actor} />
++              {contenido[area.id] ?? <FormularioArea area={area} actor={actor} />}
+             </TabsContent>
+           ))}
+         </Tabs>
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 699bf14..5c1143e 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -22,7 +22,8 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)               | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
+ | Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`) | `shared/components/instrucciones/formulario-area.tsx`          |
+ 
+-Cada vista solo pasa su actor y sus botones a `VistaInstrucciones`. Falta (paso 5 de #336): la tabla de Producto y
++Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
++operador: tablas de Gastos y Rutas). Falta (paso 5 de #336): la tabla de Producto y
+ Documentos.
+ 
+ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fechas salen de `campos-embarque.ts`
+@@ -41,13 +42,13 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de `CampoEmbarque`
+ (`shared/lib/campos-embarque.ts`) y agrega:
+ 
+-| Propiedad       | Qué es                                                               |
+-| --------------- | -------------------------------------------------------------------- |
+-| `editaCliente`  | El cliente lo edita; si no, lo ve deshabilitado («Solo consulta»)    |
+-| `editaOperador` | El operador lo edita; si no, lo ve deshabilitado                     |
+-| `obligatorio`   | Se exige para completar el área                                      |
+-| `origen`        | De dónde sale el dato: `cliente`, `cotizacion` o `maestro-entidades` |
+-| `aplica`        | Cuándo aplica el campo, si no es siempre                             |
++| Propiedad       | Qué es                                                                           |
++| --------------- | -------------------------------------------------------------------------------- |
++| `editaCliente`  | El cliente lo edita; si no, lo ve deshabilitado («Solo consulta»)                |
++| `editaOperador` | El operador lo edita; si no, lo ve deshabilitado                                 |
++| `obligatorio`   | Se exige para completar el área                                                  |
++| `origen`        | De dónde sale el dato: `cliente`, `operador`, `cotizacion` o `maestro-entidades` |
++| `aplica`        | Cuándo aplica el campo, si no es siempre                                         |
+ 
+ Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
+ `areasDe(actor)` y `editaCampo(campo, actor)`.
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index 8777ffd..21005c7 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -3,7 +3,8 @@
+  *
+  * Orden y nombres de los pasos: `STEPS_CTS` (components/cts-detalle/
+  * secciones-wizard-privado.tsx). Texto de ayuda: `INSTRUCCIONES_POR_PASO`
+- * (components/public/instrucciones-paso.tsx). Cuándo aplica Documentos y
++ * (components/public/instrucciones-paso.tsx); Gastos, Rutas y Seguimiento no
++ * tienen texto en el módulo actual y llevan uno propio. Cuándo aplica Documentos y
+  * Fechas: `usePasosWizard` (components/public/use-pasos-wizard.ts).
+  *
+  * Campos (`grupos`): los mismos de `campos-embarque.ts` (módulo actual). Quién
+@@ -42,9 +43,6 @@ import type {
+   GrupoCamposInstruccion,
+ } from "./tipos";
+ 
+-/** Ayuda de las áreas que no tienen texto propio en el módulo actual. */
+-const AYUDA_GENERAL = "Complete el formulario y guarde los cambios en cada sección.";
+-
+ type Quien = Pick<CampoInstruccion, "editaCliente" | "editaOperador" | "origen">;
+ 
+ /**
+@@ -117,6 +115,9 @@ function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposIns
+ 
+ const CLIENTE_EDITA: Quien = { editaCliente: true, editaOperador: false, origen: "cliente" };
+ 
++/** Áreas que solo ve el operador: lo llena él. */
++const SOLO_OPERADOR: Quien = { editaCliente: false, editaOperador: true, origen: "operador" };
++
+ /** Pago y servicio: de la cotización (decisión de #335). */
+ const DE_COTIZACION: Partial<CampoInstruccion> = {
+   editaCliente: false,
+@@ -233,7 +234,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     titulo: "Gastos",
+     detalle: "Gastos del embarque",
+     icono: Wallet,
+-    ayuda: AYUDA_GENERAL,
++    ayuda: "Gastos de la coordinación (Due Agent y Due Carrier). Solo consulta.",
+     soloOperador: true,
+     grupos: [],
+   },
+@@ -269,7 +270,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     titulo: "Rutas",
+     detalle: "Tramos y vuelos",
+     icono: Route,
+-    ayuda: AYUDA_GENERAL,
++    ayuda: "Agrega los tramos del embarque: aerolínea, aeropuertos de origen y destino y vuelo.",
+     soloOperador: true,
+     grupos: [],
+   },
+@@ -278,9 +279,30 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     titulo: "Seguimiento",
+     detalle: "Seguimiento del embarque",
+     icono: Activity,
+-    ayuda: AYUDA_GENERAL,
++    ayuda: "Registra el seguimiento del embarque: descripción, contacto y fecha.",
+     soloOperador: true,
+-    grupos: [],
++    grupos: [
++      {
++        // `SeguimientoSection` del módulo actual (registra una actividad del embarque).
++        campos: [
++          {
++            key: "descripcion",
++            label: "Descripción",
++            tipo: "area",
++            ...SOLO_OPERADOR,
++            obligatorio: true,
++          },
++          {
++            key: "contacto",
++            label: "Contacto",
++            tipo: "catalogo",
++            ...SOLO_OPERADOR,
++            obligatorio: false,
++          },
++          { key: "fecha", label: "Fecha", tipo: "fecha", ...SOLO_OPERADOR, obligatorio: true },
++        ],
++      },
++    ],
+   },
+ ];
+ 
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index de6bf91..ba553dd 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -15,7 +15,7 @@ import type { CampoEmbarque } from "../campos-embarque";
+ export type ActorInstrucciones = "cliente" | "operador";
+ 
+ /** De dónde sale el dato del campo. */
+-export type OrigenCampoInstruccion = "cliente" | "cotizacion" | "maestro-entidades";
++export type OrigenCampoInstruccion = "cliente" | "operador" | "cotizacion" | "maestro-entidades";
+ 
+ /**
+  * Campo de un área. Reutiliza `CampoEmbarque` (clave, etiqueta, tipo y

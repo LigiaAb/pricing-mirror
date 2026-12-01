@@ -20,4 +20,11 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
 | -------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | `VistaInstruccionesOperador`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación» | `components/vista-instrucciones-operador.tsx` |
 
+| Gastos: tablas Due Agent y Due Carrier (Rubro, Tipo, Costo, Venta, Total), solo consulta | `components/tabla-gastos.tsx` |
+| Rutas: un tramo por fila con las columnas de `CAMPOS_RUTA`; «Agregar» deshabilitado | `components/tabla-rutas.tsx` |
+| Datos de ejemplo de Gastos y Rutas | `lib/datos-maqueta.ts` |
+
+Gastos y Rutas se pasan a `VistaInstrucciones` con `contenido` (en lugar de los campos del área). Seguimiento
+usa los campos de `areas.ts` (descripción, contacto y fecha; los llena el operador) con su «Guardar».
+
 Import: `@/features/embarques/v2/instrucciones/components/vista-instrucciones-operador`.
