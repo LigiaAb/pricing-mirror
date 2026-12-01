@@ -195,7 +195,13 @@ export function CampoCatalogo({
   className,
   valor = "",
   opciones,
-}: BaseCampo & { valor?: string | undefined; opciones?: readonly OpcionCampo[] | undefined }) {
+  onCambio,
+}: BaseCampo & {
+  valor?: string | undefined;
+  opciones?: readonly OpcionCampo[] | undefined;
+  /** Avisa el valor elegido (ej. el selector de la entidad habilita sus campos). */
+  onCambio?: ((valor: string) => void) | undefined;
+}) {
   const [seleccion, setSeleccion] = useState(valor);
   const lista = opciones ?? (valor ? [{ value: valor, label: valor }] : []);
   return (
@@ -205,7 +211,10 @@ export function CampoCatalogo({
         clearable
         id={id}
         value={seleccion}
-        onChange={(v: string) => setSeleccion(v)}
+        onChange={(v: string) => {
+          setSeleccion(v);
+          onCambio?.(v);
+        }}
         options={lista}
         placeholder="Seleccionar..."
         searchPlaceholder={`Buscar ${label.toLowerCase()}...`}
@@ -429,12 +438,15 @@ export function CampoPorTipo({
   campo,
   soloLectura,
   valor,
+  onCambio,
 }: {
   id: string;
   campo: CampoGestion;
   soloLectura?: boolean | undefined;
   /** Valor actual (texto, número y catálogo). */
   valor?: string | undefined;
+  /** Solo catálogo: avisa el valor elegido. */
+  onCambio?: ((valor: string) => void) | undefined;
 }) {
   const base = { id, label: campo.label, requerido: campo.requerido ?? false, soloLectura };
   const opciones = campo.opciones ?? [];
@@ -454,10 +466,10 @@ export function CampoPorTipo({
       return opciones.length > 0 ? (
         <CampoSeleccion {...base} opciones={opciones} />
       ) : (
-        <CampoCatalogo {...base} valor={valor} />
+        <CampoCatalogo {...base} valor={valor} onCambio={onCambio} />
       );
     case "catalogo":
-      return <CampoCatalogo {...base} valor={valor} />;
+      return <CampoCatalogo {...base} valor={valor} onCambio={onCambio} />;
     case "numero":
       return <CampoTexto {...base} valor={valor} tipo="number" />;
     case "texto":

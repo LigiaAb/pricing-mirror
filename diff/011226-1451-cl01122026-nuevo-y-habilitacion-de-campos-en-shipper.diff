@@ -1,0 +1,338 @@
+diff --git a/src/features/embarques/v2/shared/components/campos.tsx b/src/features/embarques/v2/shared/components/campos.tsx
+index c76b69c..aef2bb6 100644
+--- a/src/features/embarques/v2/shared/components/campos.tsx
++++ b/src/features/embarques/v2/shared/components/campos.tsx
+@@ -195,7 +195,13 @@ export function CampoCatalogo({
+   className,
+   valor = "",
+   opciones,
+-}: BaseCampo & { valor?: string | undefined; opciones?: readonly OpcionCampo[] | undefined }) {
++  onCambio,
++}: BaseCampo & {
++  valor?: string | undefined;
++  opciones?: readonly OpcionCampo[] | undefined;
++  /** Avisa el valor elegido (ej. el selector de la entidad habilita sus campos). */
++  onCambio?: ((valor: string) => void) | undefined;
++}) {
+   const [seleccion, setSeleccion] = useState(valor);
+   const lista = opciones ?? (valor ? [{ value: valor, label: valor }] : []);
+   return (
+@@ -205,7 +211,10 @@ export function CampoCatalogo({
+         clearable
+         id={id}
+         value={seleccion}
+-        onChange={(v: string) => setSeleccion(v)}
++        onChange={(v: string) => {
++          setSeleccion(v);
++          onCambio?.(v);
++        }}
+         options={lista}
+         placeholder="Seleccionar..."
+         searchPlaceholder={`Buscar ${label.toLowerCase()}...`}
+@@ -429,12 +438,15 @@ export function CampoPorTipo({
+   campo,
+   soloLectura,
+   valor,
++  onCambio,
+ }: {
+   id: string;
+   campo: CampoGestion;
+   soloLectura?: boolean | undefined;
+   /** Valor actual (texto, número y catálogo). */
+   valor?: string | undefined;
++  /** Solo catálogo: avisa el valor elegido. */
++  onCambio?: ((valor: string) => void) | undefined;
+ }) {
+   const base = { id, label: campo.label, requerido: campo.requerido ?? false, soloLectura };
+   const opciones = campo.opciones ?? [];
+@@ -454,10 +466,10 @@ export function CampoPorTipo({
+       return opciones.length > 0 ? (
+         <CampoSeleccion {...base} opciones={opciones} />
+       ) : (
+-        <CampoCatalogo {...base} valor={valor} />
++        <CampoCatalogo {...base} valor={valor} onCambio={onCambio} />
+       );
+     case "catalogo":
+-      return <CampoCatalogo {...base} valor={valor} />;
++      return <CampoCatalogo {...base} valor={valor} onCambio={onCambio} />;
+     case "numero":
+       return <CampoTexto {...base} valor={valor} tipo="number" />;
+     case "texto":
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index 0507522..682adcc 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+-import { Save } from "lucide-react";
++import { Plus, Save, X } from "lucide-react";
++import { useState } from "react";
+ import { Button } from "@/shared/components/ui/button";
+ import { cn } from "@/shared/lib/utils";
+ import { editaCampo } from "../../lib/instrucciones/areas";
+@@ -22,6 +23,12 @@ import { Pendiente, SoloConsulta } from "../utils";
+  * deshabilitado con «Solo consulta». Cada área tiene su «Guardar», como cada
+  * sección del módulo actual (deshabilitado en la maqueta: cada campo guarda su
+  * valor solo en pantalla). Si el actor no edita ningún campo, no hay «Guardar».
++ *
++ * Selectores con «Nuevo» (`campo.nuevo`) y campos que dependen de ellos
++ * (`campo.requiere`), como la entidad y el contacto del módulo actual: un campo
++ * se habilita solo con un valor elegido en su selector o en modo «Nuevo»;
++ * «Nuevo» (alterna con «Cancelar») bloquea el selector y vacía lo que depende
++ * de él.
+  * ========================================================================== */
+ 
+ /** Tipos que ocupan todo el ancho (como el `sm:col-span-2` de `CampoPorTipo`). */
+@@ -45,10 +52,43 @@ export function FormularioArea({
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+ }) {
++  const valores = VALORES_MAQUETA[area.id] ?? {};
++  /** Valor elegido en cada selector (habilita los campos que dependen de él). */
++  const [seleccion, setSeleccion] = useState<Record<string, string>>(() => ({ ...valores }));
++  /** Selectores en modo «Nuevo». */
++  const [nuevos, setNuevos] = useState<ReadonlySet<string>>(() => new Set());
++
+   if (area.grupos.length === 0) {
+     return <Pendiente texto="Los campos de esta área se agregan en el paso 5." />;
+   }
+-  const valores = VALORES_MAQUETA[area.id] ?? {};
++
++  const porClave = new Map(area.grupos.flatMap((g) => g.campos).map((c) => [c.key, c]));
++  const requiereDe = (clave: string | undefined) =>
++    clave == null ? undefined : porClave.get(clave)?.requiere;
++  /**
++   * El selector tiene valor (o está en «Nuevo») y lo de arriba también. Su
++   * valor no cuenta si un selector de arriba está en «Nuevo» (quedó vacío).
++   */
++  const activo = (clave: string): boolean =>
++    (nuevos.has(clave) || (Boolean(seleccion[clave]) && !enNuevo(requiereDe(clave)))) &&
++    (requiereDe(clave) == null || activo(requiereDe(clave) ?? ""));
++  /** La clave o algún selector del que depende está en «Nuevo». */
++  const enNuevo = (clave: string | undefined): boolean =>
++    clave != null && (nuevos.has(clave) || enNuevo(requiereDe(clave)));
++  const desciendeDe = (clave: string, ancestro: string): boolean => {
++    const padre = requiereDe(clave);
++    return padre != null && (padre === ancestro || desciendeDe(padre, ancestro));
++  };
++  const alternarNuevo = (clave: string) => {
++    if (nuevos.has(clave)) {
++      // «Cancelar»: vuelve al valor que tenía y sale de «Nuevo» lo que depende de él.
++      setNuevos(new Set([...nuevos].filter((k) => k !== clave && !desciendeDe(k, clave))));
++      setSeleccion({ ...seleccion, [clave]: valores[clave] ?? "" });
++    } else {
++      setNuevos(new Set([...nuevos, clave]));
++    }
++  };
++
+   const editaAlguno = area.grupos.some((grupo) =>
+     grupo.campos.some((campo) => editaCampo(campo, actor)),
+   );
+@@ -65,24 +105,51 @@ export function FormularioArea({
+           ) : null}
+           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+             {grupo.campos.map((campo) => {
+-              const editable = editaCampo(campo, actor);
++              const permiso = editaCampo(campo, actor);
++              const habilitado = campo.requiere == null || activo(campo.requiere);
++              const vacio = nuevos.has(campo.key) || enNuevo(campo.requiere);
++              const editable = permiso && habilitado && !nuevos.has(campo.key);
++              const conNuevo = campo.nuevo === true && permiso && habilitado;
+               return (
+                 <div
+                   key={campo.key}
+                   className={cn(
+                     "flex flex-col gap-1",
+                     ANCHO_DOBLE.includes(campo.tipo ?? "texto") && "sm:col-span-2 lg:col-span-3",
++                    // Sin selector elegido: se ve que aún no se puede llenar.
++                    permiso && !habilitado && "opacity-50",
+                   )}
+                 >
+-                  <CampoPorTipo
+-                    id={`${area.id}-${campo.key}`}
+-                    campo={aCampoGestion(campo)}
+-                    soloLectura={!editable}
+-                    valor={valores[campo.key]}
+-                  />
+-                  {editable && campo.aplica == null ? null : (
++                  <div className="flex items-end gap-2">
++                    <div className="min-w-0 flex-1">
++                      <CampoPorTipo
++                        // Al entrar o salir de «Nuevo» se vuelve a montar con su valor.
++                        key={vacio ? "nuevo" : "elegido"}
++                        id={`${area.id}-${campo.key}`}
++                        campo={aCampoGestion(campo)}
++                        soloLectura={!editable}
++                        valor={vacio ? undefined : valores[campo.key]}
++                        onCambio={
++                          campo.nuevo
++                            ? (valor) => setSeleccion({ ...seleccion, [campo.key]: valor })
++                            : undefined
++                        }
++                      />
++                    </div>
++                    {conNuevo ? (
++                      <Button
++                        type="button"
++                        variant="outline"
++                        onClick={() => alternarNuevo(campo.key)}
++                      >
++                        {nuevos.has(campo.key) ? <X /> : <Plus />}
++                        {nuevos.has(campo.key) ? "Cancelar" : "Nuevo"}
++                      </Button>
++                    ) : null}
++                  </div>
++                  {permiso && campo.aplica == null ? null : (
+                     <div className="flex flex-wrap items-center gap-2">
+-                      {editable ? null : <SoloConsulta />}
++                      {permiso ? null : <SoloConsulta />}
+                       {campo.aplica ? (
+                         <span className="text-xs text-muted-foreground">{campo.aplica}</span>
+                       ) : null}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 5c1143e..bbc6e7c 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -42,13 +42,15 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de `CampoEmbarque`
+ (`shared/lib/campos-embarque.ts`) y agrega:
+ 
+-| Propiedad       | Qué es                                                                           |
+-| --------------- | -------------------------------------------------------------------------------- |
+-| `editaCliente`  | El cliente lo edita; si no, lo ve deshabilitado («Solo consulta»)                |
+-| `editaOperador` | El operador lo edita; si no, lo ve deshabilitado                                 |
+-| `obligatorio`   | Se exige para completar el área                                                  |
+-| `origen`        | De dónde sale el dato: `cliente`, `operador`, `cotizacion` o `maestro-entidades` |
+-| `aplica`        | Cuándo aplica el campo, si no es siempre                                         |
++| Propiedad       | Qué es                                                                                  |
++| --------------- | --------------------------------------------------------------------------------------- |
++| `editaCliente`  | El cliente lo edita; si no, lo ve deshabilitado («Solo consulta»)                       |
++| `editaOperador` | El operador lo edita; si no, lo ve deshabilitado                                        |
++| `obligatorio`   | Se exige para completar el área                                                         |
++| `origen`        | De dónde sale el dato: `cliente`, `operador`, `cotizacion` o `maestro-entidades`        |
++| `aplica`        | Cuándo aplica el campo, si no es siempre                                                |
++| `nuevo`         | Selector con botón «Nuevo»/«Cancelar»: bloquea el selector y vacía lo que depende de él |
++| `requiere`      | Clave del selector del que depende: se habilita con un valor elegido o en «Nuevo»       |
+ 
+ Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
+ `areasDe(actor)` y `editaCampo(campo, actor)`.
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index 8232054..4191704 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -43,7 +43,8 @@ import type {
+   GrupoCamposInstruccion,
+ } from "./tipos";
+ 
+-type Quien = Pick<CampoInstruccion, "editaCliente" | "editaOperador" | "origen">;
++type Quien = Pick<CampoInstruccion, "editaCliente" | "editaOperador" | "origen"> &
++  Pick<Partial<CampoInstruccion>, "requiere">;
+ 
+ /**
+  * Campos de `lista` con esas claves, en ese orden: quién los edita y de dónde
+@@ -70,20 +71,31 @@ const CLIENTE_EDITA_ENTIDAD: Quien = {
+   origen: "maestro-entidades",
+ };
+ 
++/** Campos de la entidad: se habilitan al elegirla o con «Nuevo». */
++const DE_LA_ENTIDAD: Quien = { ...CLIENTE_EDITA_ENTIDAD, requiere: "entidad_id" };
++
++/** Campos del contacto: se habilitan al elegirlo o con «Nuevo». */
++const DEL_CONTACTO: Quien = { ...CLIENTE_EDITA_ENTIDAD, requiere: "entidadcontacto_id" };
++
+ /**
+  * Shipper y Consignatario: mismos campos (`camposEntidad` de `campos-embarque.ts`)
+  * y las mismas secciones que el formulario del cliente en el módulo actual
+- * (`buildEntidadPublicFields`: entidad, Dirección, Contacto e Identificación).
++ * (`buildEntidadPublicFields`: entidad, Dirección, Contacto e Identificación),
++ * con «Nuevo» en la entidad y en el contacto (validado con la usuaria en #336).
+  */
+ function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposInstruccion[] {
+   return [
+-    { campos: camposDe(lista, ["entidad_id"], CLIENTE_EDITA_ENTIDAD) },
++    {
++      campos: camposDe(lista, ["entidad_id"], CLIENTE_EDITA_ENTIDAD, {
++        entidad_id: { nuevo: true },
++      }),
++    },
+     {
+       titulo: "Datos de la entidad",
+       campos: camposDe(
+         lista,
+         ["entidad_nombre", "entidad_pais", "direccion_recoleccion_ciudad", "entidad_industria"],
+-        CLIENTE_EDITA_ENTIDAD,
++        DE_LA_ENTIDAD,
+       ),
+     },
+     {
+@@ -96,7 +108,7 @@ function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposIns
+           "direccion_recoleccion_depto",
+           "direccion_recoleccion_muni",
+         ],
+-        CLIENTE_EDITA_ENTIDAD,
++        DE_LA_ENTIDAD,
+         // En el módulo actual no se edita (viene del maestro).
+         { direccion_recoleccion_pais: { editaCliente: false } },
+       ),
+@@ -112,10 +124,16 @@ function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposIns
+           "entidad_contacto_email",
+           "entidad_contacto_telefono",
+         ],
+-        CLIENTE_EDITA_ENTIDAD,
++        DEL_CONTACTO,
++        {
++          entidadcontacto_id: { nuevo: true, requiere: "entidad_id" },
++          // Casillas (validado en #336). Opciones de ejemplo: al conectar, catálogo
++          // `tipos` con `tipo_tabla: "ENTIDAD_CONTACTOS"` (módulo actual).
++          _contacto_tipo_list: { opciones: ["Operativo", "Administrativo", "Facturación"] },
++        },
+       ),
+     },
+-    { titulo: "Identificación", campos: camposDe(lista, ["entidad_nit"], CLIENTE_EDITA_ENTIDAD) },
++    { titulo: "Identificación", campos: camposDe(lista, ["entidad_nit"], DE_LA_ENTIDAD) },
+   ];
+ }
+ 
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+index af03850..7029289 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+@@ -44,11 +44,15 @@ export const VALORES_MAQUETA: Partial<Record<IdAreaInstruccion, Record<string, s
+     entidad_nit: "1234567-8",
+     direccion_recoleccion_pais: "Guatemala",
+     direccion_recoleccion_depto: "Escuintla",
++    entidadcontacto_id: "María López",
+     entidad_contacto_nombre: "María López",
+     entidad_contacto_email: "mlopez@ejemplo.com",
+     entidad_contacto_telefono: "+502 5555 0101",
+   },
++  // Sin contacto elegido: sus campos salen deshabilitados hasta elegir uno o usar «Nuevo».
+   consignatario: {
++    entidad_id: "Pacific Imports LLC",
++    entidad_nombre: "Pacific Imports LLC",
+     entidad_pais: "Estados Unidos",
+     direccion_recoleccion_pais: "Estados Unidos",
+   },
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index ba553dd..07e7835 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -32,6 +32,17 @@ export type CampoInstruccion = Omit<
+   origen: OrigenCampoInstruccion;
+   /** Cuándo aplica, si no es siempre (ej. "Solo si es carga peligrosa"). */
+   aplica?: string;
++  /**
++   * Selector con botón «Nuevo» (alterna con «Cancelar»), como el de la entidad
++   * y el del contacto del módulo actual: bloquea el selector y vacía los campos
++   * que dependen de él para capturar uno nuevo.
++   */
++  nuevo?: boolean;
++  /**
++   * Clave del selector del que depende: el campo se habilita solo con un valor
++   * elegido en ese selector o en modo «Nuevo» (ej. los datos del contacto).
++   */
++  requiere?: string;
+ };
+ 
+ /** Grupo de campos dentro de un área (ej. "Dirección de recolección", "Contacto"). */

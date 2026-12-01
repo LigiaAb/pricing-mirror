@@ -43,7 +43,8 @@ import type {
   GrupoCamposInstruccion,
 } from "./tipos";
 
-type Quien = Pick<CampoInstruccion, "editaCliente" | "editaOperador" | "origen">;
+type Quien = Pick<CampoInstruccion, "editaCliente" | "editaOperador" | "origen"> &
+  Pick<Partial<CampoInstruccion>, "requiere">;
 
 /**
  * Campos de `lista` con esas claves, en ese orden: quién los edita y de dónde
@@ -70,20 +71,31 @@ const CLIENTE_EDITA_ENTIDAD: Quien = {
   origen: "maestro-entidades",
 };
 
+/** Campos de la entidad: se habilitan al elegirla o con «Nuevo». */
+const DE_LA_ENTIDAD: Quien = { ...CLIENTE_EDITA_ENTIDAD, requiere: "entidad_id" };
+
+/** Campos del contacto: se habilitan al elegirlo o con «Nuevo». */
+const DEL_CONTACTO: Quien = { ...CLIENTE_EDITA_ENTIDAD, requiere: "entidadcontacto_id" };
+
 /**
  * Shipper y Consignatario: mismos campos (`camposEntidad` de `campos-embarque.ts`)
  * y las mismas secciones que el formulario del cliente en el módulo actual
- * (`buildEntidadPublicFields`: entidad, Dirección, Contacto e Identificación).
+ * (`buildEntidadPublicFields`: entidad, Dirección, Contacto e Identificación),
+ * con «Nuevo» en la entidad y en el contacto (validado con la usuaria en #336).
  */
 function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposInstruccion[] {
   return [
-    { campos: camposDe(lista, ["entidad_id"], CLIENTE_EDITA_ENTIDAD) },
+    {
+      campos: camposDe(lista, ["entidad_id"], CLIENTE_EDITA_ENTIDAD, {
+        entidad_id: { nuevo: true },
+      }),
+    },
     {
       titulo: "Datos de la entidad",
       campos: camposDe(
         lista,
         ["entidad_nombre", "entidad_pais", "direccion_recoleccion_ciudad", "entidad_industria"],
-        CLIENTE_EDITA_ENTIDAD,
+        DE_LA_ENTIDAD,
       ),
     },
     {
@@ -96,7 +108,7 @@ function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposIns
           "direccion_recoleccion_depto",
           "direccion_recoleccion_muni",
         ],
-        CLIENTE_EDITA_ENTIDAD,
+        DE_LA_ENTIDAD,
         // En el módulo actual no se edita (viene del maestro).
         { direccion_recoleccion_pais: { editaCliente: false } },
       ),
@@ -112,10 +124,16 @@ function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposIns
           "entidad_contacto_email",
           "entidad_contacto_telefono",
         ],
-        CLIENTE_EDITA_ENTIDAD,
+        DEL_CONTACTO,
+        {
+          entidadcontacto_id: { nuevo: true, requiere: "entidad_id" },
+          // Casillas (validado en #336). Opciones de ejemplo: al conectar, catálogo
+          // `tipos` con `tipo_tabla: "ENTIDAD_CONTACTOS"` (módulo actual).
+          _contacto_tipo_list: { opciones: ["Operativo", "Administrativo", "Facturación"] },
+        },
       ),
     },
-    { titulo: "Identificación", campos: camposDe(lista, ["entidad_nit"], CLIENTE_EDITA_ENTIDAD) },
+    { titulo: "Identificación", campos: camposDe(lista, ["entidad_nit"], DE_LA_ENTIDAD) },
   ];
 }
 
