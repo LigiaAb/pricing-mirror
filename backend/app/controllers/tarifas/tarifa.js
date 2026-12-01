@@ -1534,8 +1534,8 @@ const validarEntidad = async (cod_metodo, entidad_id, cod_tipo_tarifa) => {
 }
 
 const validarCommodity = async (cod_metodo, metodo_todos_los_commodities, cod_commodity) => {
-    // SIN COMMODITY EN LOS CRITERIOS NO SE FILTRA
-    if(cod_commodity == null || ['', 'null', 'undefined'].includes(String(cod_commodity).trim())) return true
+    // SIN COMMODITY EN LOS CRITERIOS: SOLO APLICAN LOS METODOS PARA TODOS LOS COMMODITIES
+    if(cod_commodity == null || ['', 'null', 'undefined'].includes(String(cod_commodity).trim())) return !!metodo_todos_los_commodities
 
     const commodities = await azureSqlClient({MC: "METODO_COMMODITY"})
         .where('MC.METODO_ID',`${cod_metodo}`)
