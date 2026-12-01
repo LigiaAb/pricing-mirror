@@ -11,9 +11,10 @@ export type GastoMaqueta = {
   codServicio: number;
   siglas: string;
   servicio: string;
-  /** SPOT, flete o ninguno (columna Tipo de Cotizaciones). */
-  tipo: "spot" | "flete" | null;
+  /** Tipo de pago (columna Tipo del módulo actual, `tipo_pago_label`). */
+  tipoPago: "Prepaid" | "Collect";
   simbolo: string;
+  costo: number;
   venta: number;
   /** Detalles del método de la tarifa (`tipo_desc: descripción`). */
   detalles: readonly { tipo: string; descripcion: string }[];
@@ -26,8 +27,9 @@ export const DUE_AGENT_MAQUETA = {
       codServicio: 101,
       siglas: "FLT",
       servicio: "Flete aéreo",
-      tipo: "flete",
+      tipoPago: "Prepaid",
       simbolo: "$",
+      costo: 1150,
       venta: 1480,
       detalles: [{ tipo: "Método", descripcion: "Por kilo (CW 320 kg)" }],
     },
@@ -35,8 +37,9 @@ export const DUE_AGENT_MAQUETA = {
       codServicio: 112,
       siglas: "REC",
       servicio: "Recolección",
-      tipo: null,
+      tipoPago: "Prepaid",
       simbolo: "$",
+      costo: 80,
       venta: 120,
       detalles: [{ tipo: "Método", descripcion: "Fijo" }],
     },
@@ -44,8 +47,9 @@ export const DUE_AGENT_MAQUETA = {
       codServicio: 127,
       siglas: "DOC",
       servicio: "Documentos de exportación",
-      tipo: "spot",
+      tipoPago: "Prepaid",
       simbolo: "$",
+      costo: 25,
       venta: 40,
       detalles: [],
     },
@@ -59,8 +63,9 @@ export const DUE_CARRIER_MAQUETA = {
       codServicio: 205,
       siglas: "FSC",
       servicio: "Fuel surcharge",
-      tipo: null,
+      tipoPago: "Prepaid",
       simbolo: "$",
+      costo: 210,
       venta: 210,
       detalles: [{ tipo: "Método", descripcion: "Por kilo" }],
     },
@@ -68,8 +73,9 @@ export const DUE_CARRIER_MAQUETA = {
       codServicio: 206,
       siglas: "SCC",
       servicio: "Security fee",
-      tipo: null,
+      tipoPago: "Collect",
       simbolo: "$",
+      costo: 45,
       venta: 45,
       detalles: [],
     },

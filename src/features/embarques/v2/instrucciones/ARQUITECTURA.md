@@ -19,7 +19,7 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
 | Qué                                                                                                                               | Dónde                                         |
 | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | `VistaInstruccionesOperador`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»                          | `components/vista-instrucciones-operador.tsx` |
-| Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura (Código, Tipo, Siglas, Servicio, Venta, Detalle, TOTAL) | `components/tabla-gastos.tsx`                 |
+| Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar) | `components/tabla-gastos.tsx`                 |
 | Rutas: un tramo por fila con las columnas de `CAMPOS_RUTA`; «Agregar» deshabilitado                                               | `components/tabla-rutas.tsx`                  |
 | Datos de ejemplo de Gastos y Rutas                                                                                                | `lib/datos-maqueta.ts`                        |
 

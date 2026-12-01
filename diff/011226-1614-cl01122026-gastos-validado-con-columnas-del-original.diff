@@ -1,0 +1,225 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index 822c510..f086985 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -19,7 +19,7 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | Qué                                                                                                                               | Dónde                                         |
+ | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+ | `VistaInstruccionesOperador`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»                          | `components/vista-instrucciones-operador.tsx` |
+-| Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura (Código, Tipo, Siglas, Servicio, Venta, Detalle, TOTAL) | `components/tabla-gastos.tsx`                 |
++| Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar) | `components/tabla-gastos.tsx`                 |
+ | Rutas: un tramo por fila con las columnas de `CAMPOS_RUTA`; «Agregar» deshabilitado                                               | `components/tabla-rutas.tsx`                  |
+ | Datos de ejemplo de Gastos y Rutas                                                                                                | `lib/datos-maqueta.ts`                        |
+ 
+diff --git a/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx b/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
+index 56e14e5..ae3e6da 100644
+--- a/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
++++ b/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
+@@ -1,5 +1,7 @@
+ "use client";
+ 
++import { RefreshCcw } from "lucide-react";
++import { Button } from "@/shared/components/ui/button";
+ import {
+   Table,
+   TableBody,
+@@ -17,9 +19,11 @@ import { DUE_AGENT_MAQUETA, DUE_CARRIER_MAQUETA, type GastoMaqueta } from "../li
+  *
+  * Mismo formato que Due Agent y Due Carrier de Cotizaciones en lectura
+  * (pricing/cotizacion/calculo/components/due-agent.tsx y due-carrier.tsx):
+- * barra lateral con el título en vertical, entidad y descripción arriba, y la
+- * tabla Código, Tipo, Siglas, Servicio, Venta y Detalle con el TOTAL por
+- * moneda. Solo consulta: sin acciones ni inputs.
++ * barra lateral con el título en vertical, entidad y descripción arriba. Las
++ * columnas son las del módulo actual (`TablaDue` en `tabla-gastos-coordinacion.tsx`):
++ * Rubro, Tipo (de pago), Costo, Venta y Detalle, con el TOTAL de costo y venta
++ * por moneda, y «Recargar datos» (deshabilitado en la maqueta). Solo consulta:
++ * sin «Añadir» servicio, como en la carta (`mostrarAgregarServicio={false}`).
+  * ========================================================================== */
+ 
+ const numero = new Intl.NumberFormat("es-GT", {
+@@ -27,18 +31,6 @@ const numero = new Intl.NumberFormat("es-GT", {
+   maximumFractionDigits: 2,
+ });
+ 
+-/** Columna Tipo de Cotizaciones: etiqueta SPOT, "Flete" o "—". */
+-function Tipo({ tipo }: { tipo: GastoMaqueta["tipo"] }) {
+-  if (tipo === "spot") {
+-    return (
+-      <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+-        SPOT
+-      </span>
+-    );
+-  }
+-  return tipo === "flete" ? <span className="text-xs text-muted-foreground">Flete</span> : "—";
+-}
+-
+ /** Columna Detalle de Cotizaciones (`Detalles` de calculo/components/utils.tsx). */
+ function Detalles({ detalles }: { detalles: GastoMaqueta["detalles"] }) {
+   if (detalles.length === 0) return <span className="text-muted-foreground">—</span>;
+@@ -63,9 +55,13 @@ function SeccionDue({
+   entidad: string;
+   gastos: readonly GastoMaqueta[];
+ }) {
+-  const totales = new Map<string, number>();
++  const totales = new Map<string, { costo: number; venta: number }>();
+   for (const gasto of gastos) {
+-    totales.set(gasto.simbolo, (totales.get(gasto.simbolo) ?? 0) + gasto.venta);
++    const total = totales.get(gasto.simbolo) ?? { costo: 0, venta: 0 };
++    totales.set(gasto.simbolo, {
++      costo: total.costo + gasto.costo,
++      venta: total.venta + gasto.venta,
++    });
+   }
+ 
+   return (
+@@ -77,7 +73,20 @@ function SeccionDue({
+       </div>
+       <div className="min-w-0 flex-1">
+         <div className="space-y-1 border-b px-4 py-3">
+-          <p className="text-sm font-medium text-primary">{entidad}</p>
++          <div className="flex items-center justify-between gap-2">
++            <p className="text-sm font-medium text-primary">{entidad}</p>
++            <Button
++              type="button"
++              variant="ghost"
++              size="icon"
++              className="size-7"
++              aria-label="Recargar datos"
++              title="Recargar datos"
++              disabled
++            >
++              <RefreshCcw className="size-4" />
++            </Button>
++          </div>
+           <p className="text-sm text-muted-foreground">
+             Servicios de <strong className="text-foreground">{titulo}</strong> de la coordinación.
+           </p>
+@@ -87,10 +96,9 @@ function SeccionDue({
+             <Table>
+               <TableHeader>
+                 <TableRow>
+-                  <TableHead>Código</TableHead>
+-                  <TableHead>Tipo</TableHead>
+-                  <TableHead>Siglas</TableHead>
+-                  <TableHead>Servicio</TableHead>
++                  <TableHead>Rubro</TableHead>
++                  <TableHead className="text-center">Tipo</TableHead>
++                  <TableHead className="text-right">Costo</TableHead>
+                   <TableHead className="text-right">Venta</TableHead>
+                   <TableHead>Detalle</TableHead>
+                 </TableRow>
+@@ -98,12 +106,20 @@ function SeccionDue({
+               <TableBody>
+                 {gastos.map((gasto) => (
+                   <TableRow key={gasto.codServicio}>
+-                    <TableCell className="font-mono text-xs">[{gasto.codServicio}]</TableCell>
+                     <TableCell>
+-                      <Tipo tipo={gasto.tipo} />
++                      <div className="flex flex-col">
++                        <span className="text-sm font-medium text-primary">{gasto.servicio}</span>
++                        <span className="font-mono text-xs text-muted-foreground">
++                          [{gasto.codServicio}] {gasto.siglas}
++                        </span>
++                      </div>
++                    </TableCell>
++                    <TableCell className="text-center text-xs text-muted-foreground">
++                      {gasto.tipoPago}
++                    </TableCell>
++                    <TableCell className="text-right tabular-nums">
++                      {gasto.simbolo} {numero.format(gasto.costo)}
+                     </TableCell>
+-                    <TableCell className="font-medium">[{gasto.siglas}]</TableCell>
+-                    <TableCell>{gasto.servicio}</TableCell>
+                     <TableCell className="text-right font-medium tabular-nums">
+                       {gasto.simbolo} {numero.format(gasto.venta)}
+                     </TableCell>
+@@ -116,11 +132,14 @@ function SeccionDue({
+               <TableFooter>
+                 {[...totales].map(([simbolo, total]) => (
+                   <TableRow key={simbolo}>
+-                    <TableCell colSpan={4} className="font-semibold">
++                    <TableCell colSpan={2} className="font-semibold text-primary">
+                       TOTAL
+                     </TableCell>
+                     <TableCell className="text-right font-semibold tabular-nums">
+-                      {simbolo} {numero.format(total)}
++                      {simbolo} {numero.format(total.costo)}
++                    </TableCell>
++                    <TableCell className="text-right font-semibold tabular-nums">
++                      {simbolo} {numero.format(total.venta)}
+                     </TableCell>
+                     <TableCell />
+                   </TableRow>
+diff --git a/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts b/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts
+index 7514fac..3c9ae9f 100644
+--- a/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts
++++ b/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts
+@@ -11,9 +11,10 @@ export type GastoMaqueta = {
+   codServicio: number;
+   siglas: string;
+   servicio: string;
+-  /** SPOT, flete o ninguno (columna Tipo de Cotizaciones). */
+-  tipo: "spot" | "flete" | null;
++  /** Tipo de pago (columna Tipo del módulo actual, `tipo_pago_label`). */
++  tipoPago: "Prepaid" | "Collect";
+   simbolo: string;
++  costo: number;
+   venta: number;
+   /** Detalles del método de la tarifa (`tipo_desc: descripción`). */
+   detalles: readonly { tipo: string; descripcion: string }[];
+@@ -26,8 +27,9 @@ export const DUE_AGENT_MAQUETA = {
+       codServicio: 101,
+       siglas: "FLT",
+       servicio: "Flete aéreo",
+-      tipo: "flete",
++      tipoPago: "Prepaid",
+       simbolo: "$",
++      costo: 1150,
+       venta: 1480,
+       detalles: [{ tipo: "Método", descripcion: "Por kilo (CW 320 kg)" }],
+     },
+@@ -35,8 +37,9 @@ export const DUE_AGENT_MAQUETA = {
+       codServicio: 112,
+       siglas: "REC",
+       servicio: "Recolección",
+-      tipo: null,
++      tipoPago: "Prepaid",
+       simbolo: "$",
++      costo: 80,
+       venta: 120,
+       detalles: [{ tipo: "Método", descripcion: "Fijo" }],
+     },
+@@ -44,8 +47,9 @@ export const DUE_AGENT_MAQUETA = {
+       codServicio: 127,
+       siglas: "DOC",
+       servicio: "Documentos de exportación",
+-      tipo: "spot",
++      tipoPago: "Prepaid",
+       simbolo: "$",
++      costo: 25,
+       venta: 40,
+       detalles: [],
+     },
+@@ -59,8 +63,9 @@ export const DUE_CARRIER_MAQUETA = {
+       codServicio: 205,
+       siglas: "FSC",
+       servicio: "Fuel surcharge",
+-      tipo: null,
++      tipoPago: "Prepaid",
+       simbolo: "$",
++      costo: 210,
+       venta: 210,
+       detalles: [{ tipo: "Método", descripcion: "Por kilo" }],
+     },
+@@ -68,8 +73,9 @@ export const DUE_CARRIER_MAQUETA = {
+       codServicio: 206,
+       siglas: "SCC",
+       servicio: "Security fee",
+-      tipo: null,
++      tipoPago: "Collect",
+       simbolo: "$",
++      costo: 45,
+       venta: 45,
+       detalles: [],
+     },
