@@ -17,7 +17,7 @@ reportes/
     crm/
       index.ts                REPORTES_CRM (1 línea por reporte, en orden de correlativo)
       reporte-visitas-historico.ts  CRM-RVH-01 Reporte de visitas — histórico; plantilla;
-                              `Contenido` con "Agrupar por resultados" (`contenido/crm/historico-agrupado.tsx`)
+                              `recursivo` "Agrupar por resultados" en el Resumen agrupado
       reporte-visitas.ts      CRM-RV-02 Reporte de visitas (planificación): reusa la consulta y
                               el Excel del histórico
       reporte-actividades.ts  CRM-A-03 Actividades (calendario PDF, del usuario de la sesión;
@@ -58,7 +58,8 @@ reportes/
     resumen-agrupado.ts       tabla dinámica genérica (calcularResumen → árbol de TablaDouble)
     exportar.ts               Excel agrupado (resumen) y PDF/Excel genéricos del reporte (detalle)
     crm/historico-agrupado.ts árbol del histórico agrupado por resultados (armarArbol: actividad →
-                              resultados → resultados de la actividad relacionada, recursivo)
+                              resultados → resultados de la actividad relacionada, recursivo;
+                              ramasPorResultados → ramas de `recursivo`)
     excel-reporte.ts          COPIA del generador de Excel de Reportes de pricing (Excel agrupado
                               y Excel del reporte, `excel: true`; `colorFondoCelda` rellena celdas)
   components/

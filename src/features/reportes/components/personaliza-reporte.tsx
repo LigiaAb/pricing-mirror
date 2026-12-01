@@ -1,6 +1,7 @@
 "use client";
 
 import NivelesBuilder, { type CampoConfig } from "@/shared/components/tabla-double/niveles-builder";
+import { Label } from "@/shared/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -8,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/components/ui/select";
+import { Switch } from "@/shared/components/ui/switch";
 import type { ConfiguracionResumen } from "../lib/resumen-agrupado";
 
 /** El Select de Radix no acepta "" como valor: "sin columnas" se guarda como "". */
@@ -22,10 +24,13 @@ export function PersonalizaReporte({
   campos,
   config,
   onChange,
+  etiquetaRecursivo,
 }: Readonly<{
   campos: CampoConfig[];
   config: ConfiguracionResumen;
   onChange: (config: ConfiguracionResumen) => void;
+  /** Con la agrupación recursiva del reporte (`recursivo`): texto de su interruptor. */
+  etiquetaRecursivo?: string | undefined;
 }>) {
   return (
     <div className="space-y-4 p-4">
@@ -57,6 +62,16 @@ export function PersonalizaReporte({
         nivelesActivos={config.niveles}
         onChange={(niveles) => onChange({ ...config, niveles })}
       />
+      {etiquetaRecursivo ? (
+        <div className="flex items-center gap-2">
+          <Switch
+            id="resumen-recursivo"
+            checked={Boolean(config.recursivo)}
+            onCheckedChange={(recursivo) => onChange({ ...config, recursivo })}
+          />
+          <Label htmlFor="resumen-recursivo">{etiquetaRecursivo}</Label>
+        </div>
+      ) : null}
     </div>
   );
 }

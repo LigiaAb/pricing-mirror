@@ -1,0 +1,806 @@
+diff --git a/src/features/reportes/ARQUITECTURA.md b/src/features/reportes/ARQUITECTURA.md
+index 808f4b2..8c38908 100644
+--- a/src/features/reportes/ARQUITECTURA.md
++++ b/src/features/reportes/ARQUITECTURA.md
+@@ -17,7 +17,7 @@ reportes/
+     crm/
+       index.ts                REPORTES_CRM (1 línea por reporte, en orden de correlativo)
+       reporte-visitas-historico.ts  CRM-RVH-01 Reporte de visitas — histórico; plantilla;
+-                              `Contenido` con "Agrupar por resultados" (`contenido/crm/historico-agrupado.tsx`)
++                              `recursivo` "Agrupar por resultados" en el Resumen agrupado
+       reporte-visitas.ts      CRM-RV-02 Reporte de visitas (planificación): reusa la consulta y
+                               el Excel del histórico
+       reporte-actividades.ts  CRM-A-03 Actividades (calendario PDF, del usuario de la sesión;
+@@ -58,7 +58,8 @@ reportes/
+     resumen-agrupado.ts       tabla dinámica genérica (calcularResumen → árbol de TablaDouble)
+     exportar.ts               Excel agrupado (resumen) y PDF/Excel genéricos del reporte (detalle)
+     crm/historico-agrupado.ts árbol del histórico agrupado por resultados (armarArbol: actividad →
+-                              resultados → resultados de la actividad relacionada, recursivo)
++                              resultados → resultados de la actividad relacionada, recursivo;
++                              ramasPorResultados → ramas de `recursivo`)
+     excel-reporte.ts          COPIA del generador de Excel de Reportes de pricing (Excel agrupado
+                               y Excel del reporte, `excel: true`; `colorFondoCelda` rellena celdas)
+   components/
+diff --git a/src/features/reportes/GUIA.md b/src/features/reportes/GUIA.md
+index c6db0ef..1d58f60 100644
+--- a/src/features/reportes/GUIA.md
++++ b/src/features/reportes/GUIA.md
+@@ -308,6 +308,11 @@ tipo tiene cada asesor.
+ agrupacion: { filas: ["asesor"], columna: "tipo" }, // (G)
+ ```
+ 
++Opcional, `recursivo: { etiqueta, armar }`: interruptor en "Personaliza tu reporte" que cuelga,
++debajo de los niveles, una rama por fila raíz (`armar(filas)` → `RamaRecursiva[]`). Solo cambia el
++Resumen agrupado en pantalla; el Excel agrupado y las descargas no cambian. Ejemplo: "Agrupar por
++resultados" de `crm/reporte-visitas-historico.ts`.
++
+ **(H) Descargas.** Opcional. El botón "Excel agrupado" (el Resumen agrupado) sale siempre;
+ `descargas` agrega los botones **Excel** y/o **PDF**, que descargan el detalle (las filas).
+ `excel` y `pdf` aceptan cada uno:
+diff --git a/src/features/reportes/components/pantalla-reporte.tsx b/src/features/reportes/components/pantalla-reporte.tsx
+index bba11c3..36bcc7f 100644
+--- a/src/features/reportes/components/pantalla-reporte.tsx
++++ b/src/features/reportes/components/pantalla-reporte.tsx
+@@ -265,6 +265,20 @@ export function PantallaReporte({
+     () => calcularResumen(filas, definicion.columnas, config),
+     [filas, definicion.columnas, config],
+   );
++  // Agrupación recursiva (`recursivo`): solo cambia el Resumen agrupado en pantalla; el Excel
++  // agrupado y las descargas del reporte siguen con `resumen` (sin ramas).
++  const recursivo = definicion.recursivo;
++  const ramas = useQuery({
++    ...CACHE_DYNAMIC,
++    queryKey: ["reportes", definicion.nomenclatura, "recursivo", consulta.dataUpdatedAt] as const,
++    queryFn: () => recursivo?.armar(filas) ?? Promise.resolve([]),
++    enabled: Boolean(recursivo && config.recursivo && filas.length),
++  });
++  const usaRamas = Boolean(recursivo && config.recursivo && ramas.data);
++  const resumenPantalla = React.useMemo(
++    () => (usaRamas ? calcularResumen(filas, definicion.columnas, config, ramas.data) : resumen),
++    [usaRamas, filas, definicion.columnas, config, ramas.data, resumen],
++  );
+ 
+   // ── Descargas ──
+   const pdf = usePdfReporte();
+@@ -447,7 +461,12 @@ export function PantallaReporte({
+                       titulo="Personaliza tu reporte"
+                       subtitulo="Define cómo se agrupan y desglosan los datos"
+                     />
+-                    <PersonalizaReporte campos={campos} config={config} onChange={setConfig} />
++                    <PersonalizaReporte
++                      campos={campos}
++                      config={config}
++                      onChange={setConfig}
++                      etiquetaRecursivo={recursivo?.etiqueta}
++                    />
+                   </Panel>
+                 ) : null}
+ 
+@@ -565,18 +584,30 @@ export function PantallaReporte({
+             ) : resumen.data.length === 0 ? (
+               <MensajeVacio>No hay datos para agrupar.</MensajeVacio>
+             ) : (
+-              <TablaDouble
+-                // Se vuelve a montar al cambiar datos o agrupación para expandir el total general.
+-                key={`${consulta.dataUpdatedAt}-${config.columna}-${config.niveles.map((n) => n.campo).join(",")}`}
+-                data={resumen.data}
+-                columns={resumen.columnas}
+-                rowKey="id"
+-                showTotals={false}
+-                mostrarColumnaTotal={false}
+-                mostrarTotalesPie={false}
+-                firstColumnWidth={280}
+-                nivelExpandidoInicial={1}
+-              />
++              <>
++                {recursivo && config.recursivo && ramas.isFetching ? (
++                  <p className="mb-2 text-sm text-muted-foreground">
++                    Buscando actividades relacionadas…
++                  </p>
++                ) : null}
++                {recursivo && config.recursivo && ramas.isError ? (
++                  <p role="alert" className="mb-2 text-sm text-destructive">
++                    No se pudo armar «{recursivo.etiqueta}»: {ramas.error.message}
++                  </p>
++                ) : null}
++                <TablaDouble
++                  // Se vuelve a montar al cambiar datos o agrupación para expandir el total general.
++                  key={`${consulta.dataUpdatedAt}-${config.columna}-${config.niveles.map((n) => n.campo).join(",")}-${usaRamas}`}
++                  data={resumenPantalla.data}
++                  columns={resumenPantalla.columnas}
++                  rowKey="id"
++                  showTotals={false}
++                  mostrarColumnaTotal={false}
++                  mostrarTotalesPie={false}
++                  firstColumnWidth={280}
++                  nivelExpandidoInicial={1}
++                />
++              </>
+             )}
+           </div>
+         </Panel>
+diff --git a/src/features/reportes/components/personaliza-reporte.tsx b/src/features/reportes/components/personaliza-reporte.tsx
+index 09f8239..9a31a6e 100644
+--- a/src/features/reportes/components/personaliza-reporte.tsx
++++ b/src/features/reportes/components/personaliza-reporte.tsx
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+ import NivelesBuilder, { type CampoConfig } from "@/shared/components/tabla-double/niveles-builder";
++import { Label } from "@/shared/components/ui/label";
+ import {
+   Select,
+   SelectContent,
+@@ -8,6 +9,7 @@ import {
+   SelectTrigger,
+   SelectValue,
+ } from "@/shared/components/ui/select";
++import { Switch } from "@/shared/components/ui/switch";
+ import type { ConfiguracionResumen } from "../lib/resumen-agrupado";
+ 
+ /** El Select de Radix no acepta "" como valor: "sin columnas" se guarda como "". */
+@@ -22,10 +24,13 @@ export function PersonalizaReporte({
+   campos,
+   config,
+   onChange,
++  etiquetaRecursivo,
+ }: Readonly<{
+   campos: CampoConfig[];
+   config: ConfiguracionResumen;
+   onChange: (config: ConfiguracionResumen) => void;
++  /** Con la agrupación recursiva del reporte (`recursivo`): texto de su interruptor. */
++  etiquetaRecursivo?: string | undefined;
+ }>) {
+   return (
+     <div className="space-y-4 p-4">
+@@ -57,6 +62,16 @@ export function PersonalizaReporte({
+         nivelesActivos={config.niveles}
+         onChange={(niveles) => onChange({ ...config, niveles })}
+       />
++      {etiquetaRecursivo ? (
++        <div className="flex items-center gap-2">
++          <Switch
++            id="resumen-recursivo"
++            checked={Boolean(config.recursivo)}
++            onCheckedChange={(recursivo) => onChange({ ...config, recursivo })}
++          />
++          <Label htmlFor="resumen-recursivo">{etiquetaRecursivo}</Label>
++        </div>
++      ) : null}
+     </div>
+   );
+ }
+diff --git a/src/features/reportes/contenido/crm/historico-agrupado.tsx b/src/features/reportes/contenido/crm/historico-agrupado.tsx
+deleted file mode 100644
+index a47dc86..0000000
+--- a/src/features/reportes/contenido/crm/historico-agrupado.tsx
++++ /dev/null
+@@ -1,325 +0,0 @@
+-"use client";
+-
+-import { useQuery } from "@tanstack/react-query";
+-import { ChevronDown, ChevronRight } from "lucide-react";
+-import React from "react";
+-import { Button } from "@/shared/components/ui/button";
+-import { Input } from "@/shared/components/ui/input";
+-import { Label } from "@/shared/components/ui/label";
+-import { Switch } from "@/shared/components/ui/switch";
+-import {
+-  Table,
+-  TableBody,
+-  TableCell,
+-  TableHead,
+-  TableHeader,
+-  TableRow,
+-} from "@/shared/components/ui/table";
+-import { formatearFechaHora } from "@/shared/lib/date";
+-import { cn } from "@/shared/lib/utils";
+-import { TablaReporte } from "../../components/contenido-reporte";
+-import type { Fila } from "../../definiciones/crm/reporte-visitas-historico";
+-import {
+-  armarArbol,
+-  clavesExpandibles,
+-  codigoRelacionado,
+-  codigosFaltantes,
+-  MAX_NIVELES,
+-  type NodoActividad,
+-  type NodoResultado,
+-} from "../../lib/crm/historico-agrupado";
+-import type { ContenidoReporteProps } from "../../lib/definir-reporte";
+-
+-/**
+- * Vista del Reporte de visitas — histórico (#360): la tabla de siempre o, con "Agrupar por
+- * resultados", un árbol que se expande: actividad → sus resultados; cada línea de resultado
+- * trae en la misma línea su actividad relacionada (seguimiento) y debajo los resultados de esa
+- * actividad, y así sucesivamente. La actividad relacionada no tiene línea propia.
+- */
+-
+-/** Pide las actividades por código (las relacionadas que no entraron por los filtros). */
+-type ConsultarPorCodigos = (codigos: readonly string[]) => Promise<Fila[]>;
+-
+-/** Códigos por consulta (van en la URL). */
+-const CODIGOS_POR_CONSULTA = 200;
+-const RAICES_POR_PAGINA = 50;
+-
+-const COLUMNAS = [
+-  "Código",
+-  "Tipo",
+-  "Asesor",
+-  "Cliente",
+-  "Estado",
+-  "Fecha de programación",
+-  "Fecha de ejecución",
+-  "Objetivo",
+-  "Tipo de Resultado",
+-  "Comentarios",
+-  "Fecha de reprogramación",
+-] as const;
+-
+-const fecha = (valor: string | undefined | null) => (valor ? formatearFechaHora(valor) : "");
+-
+-/** Actividades relacionadas que faltan, nivel por nivel (máximo `MAX_NIVELES`). */
+-async function buscarRelacionadas(
+-  filas: readonly Fila[],
+-  consultarPorCodigos: ConsultarPorCodigos,
+-): Promise<Fila[]> {
+-  const conocidas = new Set(filas.map((f) => String(f.cod_actividad)));
+-  const extras: Fila[] = [];
+-  let pendientes = codigosFaltantes(filas, conocidas);
+-  for (let nivel = 0; pendientes.length && nivel < MAX_NIVELES; nivel++) {
+-    const lotes: string[][] = [];
+-    for (let i = 0; i < pendientes.length; i += CODIGOS_POR_CONSULTA) {
+-      lotes.push(pendientes.slice(i, i + CODIGOS_POR_CONSULTA));
+-    }
+-    const nuevas = (await Promise.all(lotes.map(consultarPorCodigos))).flat();
+-    for (const codigo of pendientes) conocidas.add(codigo);
+-    const agregadas = nuevas.filter(
+-      (f) => !extras.some((e) => e.cod_actividad === f.cod_actividad),
+-    );
+-    extras.push(...agregadas);
+-    pendientes = codigosFaltantes(agregadas, conocidas);
+-  }
+-  return extras;
+-}
+-
+-function Expandir({
+-  abierto,
+-  visible,
+-  nivel,
+-  onClick,
+-}: Readonly<{ abierto: boolean; visible: boolean; nivel: number; onClick: () => void }>) {
+-  return (
+-    <span className="inline-flex items-center" style={{ paddingLeft: `${nivel * 1.25}rem` }}>
+-      {visible ? (
+-        <button
+-          type="button"
+-          className="mr-1 rounded p-0.5 text-muted-foreground hover:bg-muted"
+-          aria-label={abierto ? "Contraer" : "Expandir"}
+-          onClick={onClick}
+-        >
+-          {abierto ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+-        </button>
+-      ) : (
+-        <span className="mr-1 inline-block size-5" />
+-      )}
+-    </span>
+-  );
+-}
+-
+-function FilasResultado({
+-  nodos,
+-  abiertos,
+-  alternar,
+-}: Readonly<{
+-  nodos: readonly NodoResultado<Fila>[];
+-  abiertos: ReadonlySet<string>;
+-  alternar: (clave: string) => void;
+-}>) {
+-  return nodos.map((nodo) => {
+-    const { resultado, actividad } = nodo;
+-    const abierto = abiertos.has(nodo.clave);
+-    const codigo = codigoRelacionado(resultado);
+-    return (
+-      <React.Fragment key={nodo.clave}>
+-        <TableRow className="bg-muted/30">
+-          <TableCell className="whitespace-nowrap">
+-            <Expandir
+-              abierto={abierto}
+-              visible={nodo.hijos.length > 0}
+-              nivel={nodo.nivel}
+-              onClick={() => alternar(nodo.clave)}
+-            />
+-            {codigo ?? "Resultado final"}
+-          </TableCell>
+-          <TableCell>{actividad?.nom_tipo ?? ""}</TableCell>
+-          <TableCell>{actividad?.asesor ?? ""}</TableCell>
+-          <TableCell>{actividad?.nombre_cliente ?? ""}</TableCell>
+-          <TableCell>{actividad?.estado_desc ?? ""}</TableCell>
+-          <TableCell className="whitespace-nowrap">{fecha(actividad?.fecha_creada)}</TableCell>
+-          <TableCell className="whitespace-nowrap">{fecha(actividad?.fecha_programada)}</TableCell>
+-          <TableCell>{actividad?.objetivo_actividad_desc ?? ""}</TableCell>
+-          <TableCell>{resultado.NOM_TIPO ?? ""}</TableCell>
+-          <TableCell>{resultado.DESCRIPCION ?? ""}</TableCell>
+-          <TableCell className="whitespace-nowrap">{fecha(resultado.FECHA_PROGRAMADA)}</TableCell>
+-        </TableRow>
+-        {abierto && <FilasResultado nodos={nodo.hijos} abiertos={abiertos} alternar={alternar} />}
+-      </React.Fragment>
+-    );
+-  });
+-}
+-
+-function FilaActividad({
+-  nodo,
+-  abiertos,
+-  alternar,
+-}: Readonly<{
+-  nodo: NodoActividad<Fila>;
+-  abiertos: ReadonlySet<string>;
+-  alternar: (clave: string) => void;
+-}>) {
+-  const { fila } = nodo;
+-  const abierto = abiertos.has(nodo.clave);
+-  return (
+-    <>
+-      <TableRow>
+-        <TableCell className="whitespace-nowrap font-medium">
+-          <Expandir
+-            abierto={abierto}
+-            visible={nodo.hijos.length > 0}
+-            nivel={0}
+-            onClick={() => alternar(nodo.clave)}
+-          />
+-          {fila.cod_actividad}
+-        </TableCell>
+-        <TableCell>{fila.nom_tipo}</TableCell>
+-        <TableCell>{fila.asesor}</TableCell>
+-        <TableCell>{fila.nombre_cliente}</TableCell>
+-        <TableCell>{fila.estado_desc}</TableCell>
+-        <TableCell className="whitespace-nowrap">{fecha(fila.fecha_creada)}</TableCell>
+-        <TableCell className="whitespace-nowrap">{fecha(fila.fecha_programada)}</TableCell>
+-        <TableCell>{fila.objetivo_actividad_desc}</TableCell>
+-        <TableCell colSpan={3} className="text-muted-foreground">
+-          {nodo.hijos.length
+-            ? `${nodo.hijos.length} resultado${nodo.hijos.length === 1 ? "" : "s"}`
+-            : "Sin resultados"}
+-        </TableCell>
+-      </TableRow>
+-      {abierto && <FilasResultado nodos={nodo.hijos} abiertos={abiertos} alternar={alternar} />}
+-    </>
+-  );
+-}
+-
+-function TablaAgrupada({
+-  filas,
+-  consultarPorCodigos,
+-}: Readonly<{ filas: readonly Fila[]; consultarPorCodigos: ConsultarPorCodigos }>) {
+-  const codigos = React.useMemo(() => filas.map((f) => String(f.cod_actividad)), [filas]);
+-  const relacionadas = useQuery({
+-    queryKey: ["reportes", "historico-relacionadas", codigos],
+-    queryFn: () => buscarRelacionadas(filas, consultarPorCodigos),
+-  });
+-  const [busqueda, setBusqueda] = React.useState("");
+-  const [abiertos, setAbiertos] = React.useState<ReadonlySet<string>>(new Set());
+-  const [visibles, setVisibles] = React.useState(RAICES_POR_PAGINA);
+-
+-  const arbol = React.useMemo(
+-    () => armarArbol(filas, relacionadas.data ?? []),
+-    [filas, relacionadas.data],
+-  );
+-  const filtrado = React.useMemo(() => {
+-    const texto = busqueda.trim().toLowerCase();
+-    if (!texto) return arbol;
+-    return arbol.filter((nodo) => nodo.fila.nombre_cliente.toLowerCase().includes(texto));
+-  }, [arbol, busqueda]);
+-
+-  const alternar = React.useCallback((clave: string) => {
+-    setAbiertos((actuales) => {
+-      const siguientes = new Set(actuales);
+-      if (siguientes.has(clave)) siguientes.delete(clave);
+-      else siguientes.add(clave);
+-      return siguientes;
+-    });
+-  }, []);
+-
+-  return (
+-    <div className="space-y-3">
+-      <div className="flex flex-wrap items-center gap-2">
+-        <Input
+-          className="max-w-xs"
+-          placeholder="Buscar cliente…"
+-          value={busqueda}
+-          onChange={(e) => setBusqueda(e.target.value)}
+-        />
+-        <Button
+-          type="button"
+-          size="sm"
+-          variant="outline"
+-          onClick={() => setAbiertos(new Set(clavesExpandibles(filtrado)))}
+-        >
+-          Expandir todo
+-        </Button>
+-        <Button type="button" size="sm" variant="outline" onClick={() => setAbiertos(new Set())}>
+-          Contraer todo
+-        </Button>
+-        {relacionadas.isFetching && (
+-          <span className="text-sm text-muted-foreground">Buscando actividades relacionadas…</span>
+-        )}
+-        {relacionadas.isError && (
+-          <span className="text-sm text-destructive">
+-            No se pudieron traer las actividades relacionadas que no entraron por los filtros.
+-          </span>
+-        )}
+-      </div>
+-      <Table>
+-        <TableHeader>
+-          <TableRow>
+-            {COLUMNAS.map((columna) => (
+-              <TableHead key={columna} className="whitespace-nowrap">
+-                {columna}
+-              </TableHead>
+-            ))}
+-          </TableRow>
+-        </TableHeader>
+-        <TableBody>
+-          {filtrado.length ? (
+-            filtrado
+-              .slice(0, visibles)
+-              .map((nodo) => (
+-                <FilaActividad
+-                  key={nodo.clave}
+-                  nodo={nodo}
+-                  abiertos={abiertos}
+-                  alternar={alternar}
+-                />
+-              ))
+-          ) : (
+-            <TableRow>
+-              <TableCell colSpan={COLUMNAS.length} className="text-center text-muted-foreground">
+-                No hay registros con los filtros elegidos.
+-              </TableCell>
+-            </TableRow>
+-          )}
+-        </TableBody>
+-      </Table>
+-      <div className="flex items-center justify-between text-sm text-muted-foreground">
+-        <span>
+-          {Math.min(visibles, filtrado.length)} de {filtrado.length} actividades
+-        </span>
+-        {visibles < filtrado.length && (
+-          <Button
+-            type="button"
+-            size="sm"
+-            variant="outline"
+-            onClick={() => setVisibles((v) => v + RAICES_POR_PAGINA)}
+-          >
+-            Mostrar más
+-          </Button>
+-        )}
+-      </div>
+-    </div>
+-  );
+-}
+-
+-/** `Contenido` del histórico: interruptor "Agrupar por resultados" + tabla normal o agrupada. */
+-export function crearContenidoHistorico(consultarPorCodigos: ConsultarPorCodigos) {
+-  return function ContenidoHistorico(props: ContenidoReporteProps<Fila>) {
+-    const [agrupar, setAgrupar] = React.useState(false);
+-    return (
+-      <div className="space-y-3">
+-        <div className="flex items-center gap-2">
+-          <Switch id="historico-agrupar" checked={agrupar} onCheckedChange={setAgrupar} />
+-          <Label htmlFor="historico-agrupar" className={cn(agrupar && "font-semibold")}>
+-            Agrupar por resultados
+-          </Label>
+-        </div>
+-        {agrupar ? (
+-          <TablaAgrupada filas={props.filas} consultarPorCodigos={consultarPorCodigos} />
+-        ) : (
+-          <TablaReporte {...props} />
+-        )}
+-      </div>
+-    );
+-  };
+-}
+diff --git a/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts b/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
+index ac33bbb..de6e51b 100644
+--- a/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
++++ b/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
+@@ -8,8 +8,12 @@ import { type CeldaExcel, exportarExcel } from "@/shared/lib/excel";
+ import { asText } from "@/shared/lib/text";
+ import { zIdSafe } from "@/shared/lib/zod-scalars";
+ import { useAuthStore } from "@/shared/stores/auth-store";
+-import { crearContenidoHistorico } from "../../contenido/crm/historico-agrupado";
+-import type { ResultadoHistorico } from "../../lib/crm/historico-agrupado";
++import {
++  armarArbol,
++  buscarRelacionadas,
++  type ResultadoHistorico,
++  ramasPorResultados,
++} from "../../lib/crm/historico-agrupado";
+ import {
+   type DescargaReporte,
+   definirReporte,
+@@ -267,11 +271,17 @@ export const reporteVisitasHistorico = definirReporte<Fila>({
+   // Como en Reportes CRM: solo Excel (sin PDF).
+   descargas: { excel: (descarga) => excelActividades(true, descarga) },
+   agrupacion: { filas: ["asesor"], columna: "tipo" },
+-  // Tabla normal o agrupada por resultados (#360); las actividades relacionadas que no
+-  // entraron por los filtros se piden por código.
+-  Contenido: crearContenidoHistorico((codigos) =>
+-    consultar({ lista_cod_actividades: codigos.join(",") }),
+-  ),
++  // Resumen agrupado por resultados (#360): actividad → resultados → resultados de la
++  // actividad relacionada…; las relacionadas que no entraron por los filtros se piden por código.
++  recursivo: {
++    etiqueta: "Agrupar por resultados",
++    armar: async (filas) => {
++      const extras = await buscarRelacionadas(filas, (codigos) =>
++        consultar({ lista_cod_actividades: codigos.join(",") }),
++      );
++      return ramasPorResultados(armarArbol(filas, extras), filas);
++    },
++  },
+   columnas: [
+     { id: "codigo", label: "Código", valor: (f) => f.cod_actividad },
+     { id: "tipo", label: "Tipo", valor: (f) => f.nom_tipo, agrupable: true },
+diff --git a/src/features/reportes/lib/crm/historico-agrupado.ts b/src/features/reportes/lib/crm/historico-agrupado.ts
+index e9f0a51..e148d7c 100644
+--- a/src/features/reportes/lib/crm/historico-agrupado.ts
++++ b/src/features/reportes/lib/crm/historico-agrupado.ts
+@@ -1,3 +1,6 @@
++import { formatearFechaHora } from "@/shared/lib/date";
++import type { NodoRecursivo, RamaRecursiva } from "../definir-reporte";
++
+ /**
+  * Histórico de actividades agrupado por resultados (#360): árbol actividad → resultados →
+  * resultados de la actividad relacionada → …
+@@ -156,3 +159,89 @@ export function clavesExpandibles<TFila extends ActividadHistorico>(
+   }
+   return claves;
+ }
++
++/** Códigos por consulta (van en la URL). */
++const CODIGOS_POR_CONSULTA = 200;
++
++/**
++ * Actividades relacionadas que no entraron por los filtros, nivel por nivel (máximo
++ * `MAX_NIVELES`), pedidas por código en lotes.
++ */
++export async function buscarRelacionadas<TFila extends ActividadHistorico>(
++  filas: readonly TFila[],
++  consultarPorCodigos: (codigos: readonly string[]) => Promise<TFila[]>,
++): Promise<TFila[]> {
++  const conocidas = new Set(filas.map((f) => String(f.cod_actividad)));
++  const extras: TFila[] = [];
++  let pendientes = codigosFaltantes(filas, conocidas);
++  for (let nivel = 0; pendientes.length && nivel < MAX_NIVELES; nivel++) {
++    const lotes: string[][] = [];
++    for (let i = 0; i < pendientes.length; i += CODIGOS_POR_CONSULTA) {
++      lotes.push(pendientes.slice(i, i + CODIGOS_POR_CONSULTA));
++    }
++    const nuevas = (await Promise.all(lotes.map(consultarPorCodigos))).flat();
++    for (const codigo of pendientes) conocidas.add(codigo);
++    const vistas = new Set(extras.map((e) => String(e.cod_actividad)));
++    const agregadas = nuevas.filter((f) => !vistas.has(String(f.cod_actividad)));
++    extras.push(...agregadas);
++    pendientes = codigosFaltantes(agregadas, conocidas);
++  }
++  return extras;
++}
++
++/** Datos de la actividad que se muestran en el texto de la rama. */
++export interface ActividadEtiqueta extends ActividadHistorico {
++  nom_tipo: string;
++  nombre_cliente: string;
++  estado_desc: string;
++  fecha_programada: string;
++}
++
++const LARGO_DESCRIPCION = 60;
++
++const unir = (partes: readonly (string | undefined | null)[]) =>
++  partes.filter((p) => p?.trim()).join(" · ");
++
++function recortar(texto: string | undefined): string {
++  const limpio = (texto ?? "").replace(/\s+/g, " ").trim();
++  return limpio.length > LARGO_DESCRIPCION ? `${limpio.slice(0, LARGO_DESCRIPCION)}…` : limpio;
++}
++
++/**
++ * Árbol → ramas del Resumen agrupado. Raíz: `#123 · VISITA · CLIENTE · ESTADO`. Resultado con
++ * actividad: `LLAMADA → #124 · EN PROCESO · fecha` (la actividad relacionada en la misma
++ * línea). Resultado final: `TIPO (resultado final) · descripción`. Solo cuentan en las medidas
++ * las actividades que son filas del reporte.
++ */
++export function ramasPorResultados<TFila extends ActividadEtiqueta>(
++  arbol: readonly NodoActividad<TFila>[],
++  filasReporte: readonly TFila[],
++): RamaRecursiva<TFila>[] {
++  const delReporte = new Set<TFila>(filasReporte);
++  const convertir = (nodos: readonly NodoResultado<TFila>[]): NodoRecursivo<TFila>[] =>
++    nodos.map((nodo) => {
++      const { resultado, actividad } = nodo;
++      const tipo = resultado.NOM_TIPO?.trim() || "RESULTADO";
++      const label = actividad
++        ? unir([
++            `${tipo} → #${actividad.cod_actividad}`,
++            actividad.estado_desc,
++            actividad.fecha_programada ? formatearFechaHora(actividad.fecha_programada) : "",
++          ])
++        : codigoRelacionado(resultado)
++          ? unir([`${tipo} → #${codigoRelacionado(resultado)}`, recortar(resultado.DESCRIPCION)])
++          : unir([`${tipo} (resultado final)`, recortar(resultado.DESCRIPCION)]);
++      return {
++        id: nodo.clave,
++        label,
++        fila: actividad,
++        contar: actividad !== null && delReporte.has(actividad),
++        hijos: convertir(nodo.hijos),
++      };
++    });
++  return arbol.map(({ fila, hijos }) => ({
++    fila,
++    label: unir([`#${fila.cod_actividad}`, fila.nom_tipo, fila.nombre_cliente, fila.estado_desc]),
++    hijos: convertir(hijos),
++  }));
++}
+diff --git a/src/features/reportes/lib/definir-reporte.ts b/src/features/reportes/lib/definir-reporte.ts
+index 4553cd4..578497c 100644
+--- a/src/features/reportes/lib/definir-reporte.ts
++++ b/src/features/reportes/lib/definir-reporte.ts
+@@ -134,6 +134,24 @@ export interface DescargaReporte<TFila> {
+   params: ParamsReporte;
+ }
+ 
++/** Nodo de una rama recursiva del Resumen agrupado (ver `recursivo`). */
++export interface NodoRecursivo<TFila> {
++  id: string;
++  label: string;
++  /** Fila del nodo (sus medidas) o null si no tiene (ej. resultado final). */
++  fila: TFila | null;
++  /** Si la fila es del reporte y suma en las medidas (no las que no entraron por filtros). */
++  contar: boolean;
++  hijos: NodoRecursivo<TFila>[];
++}
++
++/** Rama recursiva: una fila raíz del reporte y su cadena debajo. */
++export interface RamaRecursiva<TFila> {
++  fila: TFila;
++  label: string;
++  hijos: NodoRecursivo<TFila>[];
++}
++
+ export interface DefinicionReporte<TFila> {
+   /**
+    * Une el reporte con la API de reportes disponibles: `NOMENCLATURA` del `TIPO`
+@@ -166,6 +184,16 @@ export interface DefinicionReporte<TFila> {
+    * defecto, sí.
+    */
+   agrupado?: boolean;
++  /**
++   * Agrupación recursiva opcional del Resumen agrupado (interruptor en "Personaliza tu
++   * reporte"): debajo de los niveles, una rama por fila raíz con su cadena (ej. actividad →
++   * resultados → resultados de la actividad relacionada…). Las filas que quedan dentro de una
++   * rama no son raíz. No cambia ninguna descarga.
++   */
++  recursivo?: {
++    etiqueta: string;
++    armar: (filas: readonly TFila[]) => Promise<RamaRecursiva<TFila>[]>;
++  };
+   /**
+    * Descargas del reporte (opcionales: sin esto no tiene ninguna; en CRM unos tienen Excel,
+    * otros PDF y otros ambos). `true` = el detalle con las columnas; una función = formato
+diff --git a/src/features/reportes/lib/resumen-agrupado.ts b/src/features/reportes/lib/resumen-agrupado.ts
+index c333a22..082f495 100644
+--- a/src/features/reportes/lib/resumen-agrupado.ts
++++ b/src/features/reportes/lib/resumen-agrupado.ts
+@@ -1,6 +1,6 @@
+ import type { ColumnaTabla, TreeNode } from "@/features/pricing/shared";
+ import type { CampoConfig } from "@/shared/components/tabla-double/niveles-builder";
+-import type { ColumnaReporte } from "./definir-reporte";
++import type { ColumnaReporte, NodoRecursivo, RamaRecursiva } from "./definir-reporte";
+ 
+ /**
+  * RESUMEN AGRUPADO (tabla dinámica genérica, igual que la de Reportes de pricing)
+@@ -17,6 +17,8 @@ export interface ConfiguracionResumen {
+   niveles: CampoConfig[];
+   /** Campo de columnas; "" = sin columnas (solo el total). */
+   columna: string;
++  /** Agrupación recursiva del reporte (`recursivo` de la definición) encendida. */
++  recursivo?: boolean | undefined;
+ }
+ 
+ const SIN_DATO = "SIN DATO";
+@@ -74,6 +76,8 @@ export function calcularResumen<TFila>(
+   filas: readonly TFila[],
+   columnas: readonly ColumnaReporte<TFila>[],
+   config: ConfiguracionResumen,
++  /** Ramas de la agrupación recursiva: cada fila dentro de una rama se agrupa con su raíz. */
++  ramas?: readonly RamaRecursiva<TFila>[],
+ ): Resumen {
+   const porId = new Map(columnas.map((c) => [c.id, c]));
+   const texto = (campo: string, fila: TFila) => {
+@@ -96,23 +100,76 @@ export function calcularResumen<TFila>(
+     }
+   };
+ 
+-  for (const fila of filas) {
+-    const valores = medidas.map((m) => m.valor(fila));
+-    const grupo = config.columna ? texto(config.columna, fila) : CLAVE_TOTAL;
+-    if (grupo !== CLAVE_TOTAL) valoresColumna.add(grupo);
++  // Recursivo: cada fila de una rama se agrupa por los niveles de su fila raíz.
++  const raizDe = new Map<TFila, TFila>();
++  const marcarRama = (raizRama: TFila, nodos: readonly NodoRecursivo<TFila>[]) => {
++    for (const n of nodos) {
++      if (n.contar && n.fila !== null) raizDe.set(n.fila, raizRama);
++      marcarRama(raizRama, n.hijos);
++    }
++  };
++  for (const rama of ramas ?? []) {
++    raizDe.set(rama.fila, rama.fila);
++    marcarRama(rama.fila, rama.hijos);
++  }
+ 
++  /** Nodo hoja (último nivel) de la fila; lo crea si no existe y suma en el camino. */
++  const hojaDe = (filaNiveles: TFila, grupo: string, valores: number[] | null) => {
+     let nodo = raiz;
+-    sumarEn(nodo, grupo, valores);
++    if (valores) sumarEn(nodo, grupo, valores);
+     for (const nivel of config.niveles) {
+-      const valor = texto(nivel.campo, fila);
++      const valor = texto(nivel.campo, filaNiveles);
+       let hijo = nodo.hijos.get(valor);
+       if (!hijo) {
+         hijo = nuevoNodo(`${nodo.id}|${nivel.campo}:${valor}`, valor);
+         nodo.hijos.set(valor, hijo);
+       }
+       nodo = hijo;
+-      sumarEn(nodo, grupo, valores);
++      if (valores) sumarEn(nodo, grupo, valores);
++    }
++    return nodo;
++  };
++  const grupoDe = (fila: TFila) => (config.columna ? texto(config.columna, fila) : CLAVE_TOTAL);
++
++  for (const fila of filas) {
++    const valores = medidas.map((m) => m.valor(fila));
++    const grupo = grupoDe(fila);
++    if (grupo !== CLAVE_TOTAL) valoresColumna.add(grupo);
++    hojaDe(raizDe.get(fila) ?? fila, grupo, valores);
++  }
++
++  // Ramas debajo de la hoja de su raíz; cada nodo con las medidas de su subárbol.
++  const nodoRama = (
++    padre: Nodo,
++    id: string,
++    label: string,
++    fila: TFila | null,
++    contar: boolean,
++    hijos: readonly NodoRecursivo<TFila>[],
++  ): Nodo => {
++    const nodo = nuevoNodo(`${padre.id}|r:${id}`, label);
++    padre.hijos.set(nodo.id, nodo);
++    for (const hijo of hijos) {
++      const nuevo = nodoRama(nodo, hijo.id, hijo.label, hijo.fila, hijo.contar, hijo.hijos);
++      for (const [clave, suma] of nuevo.sumas) {
++        const actual = nodo.sumas.get(clave) ?? medidas.map(() => 0);
++        nodo.sumas.set(
++          clave,
++          actual.map((v, i) => v + (suma[i] ?? 0)),
++        );
++      }
+     }
++    if (contar && fila !== null)
++      sumarEn(
++        nodo,
++        grupoDe(fila),
++        medidas.map((m) => m.valor(fila)),
++      );
++    return nodo;
++  };
++  for (const rama of ramas ?? []) {
++    const hoja = hojaDe(rama.fila, CLAVE_TOTAL, null);
++    nodoRama(hoja, rama.label, rama.label, rama.fila, true, rama.hijos);
+   }
+ 
+   const grupos = [...[...valoresColumna].sort(), CLAVE_TOTAL];

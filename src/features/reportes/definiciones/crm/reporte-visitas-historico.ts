@@ -8,8 +8,12 @@ import { type CeldaExcel, exportarExcel } from "@/shared/lib/excel";
 import { asText } from "@/shared/lib/text";
 import { zIdSafe } from "@/shared/lib/zod-scalars";
 import { useAuthStore } from "@/shared/stores/auth-store";
-import { crearContenidoHistorico } from "../../contenido/crm/historico-agrupado";
-import type { ResultadoHistorico } from "../../lib/crm/historico-agrupado";
+import {
+  armarArbol,
+  buscarRelacionadas,
+  type ResultadoHistorico,
+  ramasPorResultados,
+} from "../../lib/crm/historico-agrupado";
 import {
   type DescargaReporte,
   definirReporte,
@@ -267,11 +271,17 @@ export const reporteVisitasHistorico = definirReporte<Fila>({
   // Como en Reportes CRM: solo Excel (sin PDF).
   descargas: { excel: (descarga) => excelActividades(true, descarga) },
   agrupacion: { filas: ["asesor"], columna: "tipo" },
-  // Tabla normal o agrupada por resultados (#360); las actividades relacionadas que no
-  // entraron por los filtros se piden por código.
-  Contenido: crearContenidoHistorico((codigos) =>
-    consultar({ lista_cod_actividades: codigos.join(",") }),
-  ),
+  // Resumen agrupado por resultados (#360): actividad → resultados → resultados de la
+  // actividad relacionada…; las relacionadas que no entraron por los filtros se piden por código.
+  recursivo: {
+    etiqueta: "Agrupar por resultados",
+    armar: async (filas) => {
+      const extras = await buscarRelacionadas(filas, (codigos) =>
+        consultar({ lista_cod_actividades: codigos.join(",") }),
+      );
+      return ramasPorResultados(armarArbol(filas, extras), filas);
+    },
+  },
   columnas: [
     { id: "codigo", label: "Código", valor: (f) => f.cod_actividad },
     { id: "tipo", label: "Tipo", valor: (f) => f.nom_tipo, agrupable: true },
