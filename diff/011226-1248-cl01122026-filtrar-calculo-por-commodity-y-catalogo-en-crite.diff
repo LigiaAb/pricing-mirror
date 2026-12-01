@@ -1,0 +1,122 @@
+diff --git a/src/features/pricing/cotizacion/calculo/components/criterios-form.tsx b/src/features/pricing/cotizacion/calculo/components/criterios-form.tsx
+index d1a2ed2..4b9a1f3 100644
+--- a/src/features/pricing/cotizacion/calculo/components/criterios-form.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/criterios-form.tsx
+@@ -4,6 +4,7 @@ import { Calculator, Ruler } from "lucide-react";
+ import React from "react";
+ import {
+   CalculadoraMedidas,
++  ComboboxOpcion,
+   type DimensionCalculo,
+   type TotalesMedidas,
+ } from "@/features/pricing/shared";
+@@ -210,32 +211,27 @@ function CriterioInput({
+   if (tipo === 4) {
+     const opcionSeleccionada = buscarOpcionSeleccionada(value, options);
+ 
++    /*
++     * Select buscable (los catálogos como commodities son grandes).
++     * El formulario antiguo mantiene objetos de catálogo en valores
++     * (ej. cod_commodity = { value, label }): se devuelve la opción original.
++     */
++    const aCombo = (option: OpcionCriterio) => ({
++      value: String(option.value ?? ""),
++      label: option.label,
++      option,
++    });
++
+     return (
+-      <select
++      <ComboboxOpcion
++        label={criterio.descripcion}
+         disabled={lectura}
+-        className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+-        value={opcionSeleccionada ? String(opcionSeleccionada.value) : ""}
+-        onChange={(event) => {
+-          const option = options.find((item) => String(item.value) === event.target.value) ?? null;
+-
+-          /*
+-           * El formulario antiguo mantiene
+-           * objetos de catálogo en valores.
+-           *
+-           * Ejemplo explícito:
+-           * cod_commodity = { value, label }
+-           */
+-          onChange(option);
+-        }}
+-      >
+-        <option value="">Seleccione</option>
+-
+-        {options.map((option) => (
+-          <option key={String(option.value)} value={String(option.value)}>
+-            {option.label}
+-          </option>
+-        ))}
+-      </select>
++        value={opcionSeleccionada ? aCombo(opcionSeleccionada) : null}
++        onChange={(item) => onChange(item?.option ?? null)}
++        options={options.map(aCombo)}
++        placeholder="Seleccione"
++        searchPlaceholder={`Buscar ${criterio.descripcion.toLowerCase()}...`}
++      />
+     );
+   }
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx b/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
+index 3bdf1ac..3842bce 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
+@@ -22,6 +22,7 @@
+ 
+ import React from "react";
+ 
++import { commodities as catalogoCommodities } from "@/features/catalogos";
+ import {
+   type CatalogosPricing,
+   esNombre,
+@@ -175,6 +176,17 @@ function useConstruirCatalogosCotizacion() {
+   const codigosFletes = React.useMemo(() => obtenerCodigosFletes(base.rubros), [base.rubros]);
+   const codRubroIVA = React.useMemo(() => obtenerCodRubroIVA(base.rubros), [base.rubros]);
+ 
++  // Commodities activos (mismo catálogo que la pestaña Commodities de Tarifas).
++  const commoditiesFetch = catalogoCommodities.useLista({ cod_estado: COD_ESTADO_ACTIVO });
++  const criterios = React.useMemo<Record<string, OpcionCriterio[]>>(
++    () => ({
++      cod_commodity: (commoditiesFetch.data ?? [])
++        .filter((item) => Number(item.cod_estado) === COD_ESTADO_ACTIVO)
++        .map((item) => ({ value: item.cod_commodity, label: item.nombre })),
++    }),
++    [commoditiesFetch.data],
++  );
++
+   return React.useMemo(
+     () => ({
+       isLoading,
+@@ -186,10 +198,10 @@ function useConstruirCatalogosCotizacion() {
+       formulario,
+ 
+       /**
+-       * Opciones de los criterios dinámicos, por campo (cod_equipo, cod_commodity...).
+-       * TODO: conectar sus fuentes reales (hoy llega vacío, igual que antes).
++       * Opciones de los criterios dinámicos, por campo.
++       * Hoy: cod_commodity. TODO: conectar las demás fuentes (cod_equipo...).
+        */
+-      criterios: CRITERIOS_VACIOS,
++      criterios,
+ 
+       /** Rubros que se consideran flete. */
+       codigosFletes,
+@@ -197,11 +209,11 @@ function useConstruirCatalogosCotizacion() {
+       /** cod_rubro del IVA (buscado por nombre). */
+       codRubroIVA,
+     }),
+-    [isLoading, calculo, formulario, codigosFletes, codRubroIVA],
++    [isLoading, calculo, formulario, criterios, codigosFletes, codRubroIVA],
+   );
+ }
+ 
+-const CRITERIOS_VACIOS: Record<string, OpcionCriterio[]> = {};
++const COD_ESTADO_ACTIVO = 1;
+ 
+ export type CatalogosCotizacion = ReturnType<typeof useConstruirCatalogosCotizacion>;
+ 
