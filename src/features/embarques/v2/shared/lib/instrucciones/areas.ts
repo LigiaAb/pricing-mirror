@@ -70,18 +70,24 @@ const CLIENTE_EDITA_ENTIDAD: Quien = {
   origen: "maestro-entidades",
 };
 
-/** Shipper y Consignatario: mismos campos (`camposEntidad` de `campos-embarque.ts`). */
+/**
+ * Shipper y Consignatario: mismos campos (`camposEntidad` de `campos-embarque.ts`)
+ * y las mismas secciones que el formulario del cliente en el módulo actual
+ * (`buildEntidadPublicFields`: entidad, Dirección, Contacto e Identificación).
+ */
 function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposInstruccion[] {
   return [
+    { campos: camposDe(lista, ["entidad_id"], CLIENTE_EDITA_ENTIDAD) },
     {
+      titulo: "Datos de la entidad",
       campos: camposDe(
         lista,
-        ["entidad_id", "entidad_nombre", "entidad_pais", "entidad_industria", "entidad_nit"],
+        ["entidad_nombre", "entidad_pais", "direccion_recoleccion_ciudad", "entidad_industria"],
         CLIENTE_EDITA_ENTIDAD,
       ),
     },
     {
-      titulo: "Dirección de recolección",
+      titulo: "Dirección",
       campos: camposDe(
         lista,
         [
@@ -89,7 +95,6 @@ function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposIns
           "direccion_recoleccion_pais",
           "direccion_recoleccion_depto",
           "direccion_recoleccion_muni",
-          "direccion_recoleccion_ciudad",
         ],
         CLIENTE_EDITA_ENTIDAD,
         // En el módulo actual no se edita (viene del maestro).
@@ -110,6 +115,7 @@ function gruposEntidad(lista: readonly CampoEmbarque[]): readonly GrupoCamposIns
         CLIENTE_EDITA_ENTIDAD,
       ),
     },
+    { titulo: "Identificación", campos: camposDe(lista, ["entidad_nit"], CLIENTE_EDITA_ENTIDAD) },
   ];
 }
 
