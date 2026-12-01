@@ -1,5 +1,7 @@
 "use client";
 
+import { Save } from "lucide-react";
+import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils";
 import { editaCampo } from "../../lib/instrucciones/areas";
 import { VALORES_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
@@ -17,8 +19,9 @@ import { Pendiente, SoloConsulta } from "../utils";
  *
  * Dibuja los grupos de campos del área con `CampoPorTipo` (los mismos campos
  * que el resto de v2). Un campo que el actor no edita (`editaCampo`) sale
- * deshabilitado con «Solo consulta». Sin guardado: cada campo guarda su valor
- * solo en pantalla.
+ * deshabilitado con «Solo consulta». Cada área tiene su «Guardar», como cada
+ * sección del módulo actual (deshabilitado en la maqueta: cada campo guarda su
+ * valor solo en pantalla). Si el actor no edita ningún campo, no hay «Guardar».
  * ========================================================================== */
 
 /** Tipos que ocupan todo el ancho (como el `sm:col-span-2` de `CampoPorTipo`). */
@@ -46,6 +49,9 @@ export function FormularioArea({
     return <Pendiente texto="Los campos de esta área se agregan en el paso 5." />;
   }
   const valores = VALORES_MAQUETA[area.id] ?? {};
+  const editaAlguno = area.grupos.some((grupo) =>
+    grupo.campos.some((campo) => editaCampo(campo, actor)),
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -88,6 +94,14 @@ export function FormularioArea({
           </div>
         </fieldset>
       ))}
+      {editaAlguno ? (
+        <div className="flex justify-end">
+          <Button type="button" disabled>
+            <Save />
+            Guardar
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

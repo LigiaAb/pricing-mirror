@@ -1,0 +1,100 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index de87fcf..0507522 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -1,5 +1,7 @@
+ "use client";
+ 
++import { Save } from "lucide-react";
++import { Button } from "@/shared/components/ui/button";
+ import { cn } from "@/shared/lib/utils";
+ import { editaCampo } from "../../lib/instrucciones/areas";
+ import { VALORES_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
+@@ -17,8 +19,9 @@ import { Pendiente, SoloConsulta } from "../utils";
+  *
+  * Dibuja los grupos de campos del área con `CampoPorTipo` (los mismos campos
+  * que el resto de v2). Un campo que el actor no edita (`editaCampo`) sale
+- * deshabilitado con «Solo consulta». Sin guardado: cada campo guarda su valor
+- * solo en pantalla.
++ * deshabilitado con «Solo consulta». Cada área tiene su «Guardar», como cada
++ * sección del módulo actual (deshabilitado en la maqueta: cada campo guarda su
++ * valor solo en pantalla). Si el actor no edita ningún campo, no hay «Guardar».
+  * ========================================================================== */
+ 
+ /** Tipos que ocupan todo el ancho (como el `sm:col-span-2` de `CampoPorTipo`). */
+@@ -46,6 +49,9 @@ export function FormularioArea({
+     return <Pendiente texto="Los campos de esta área se agregan en el paso 5." />;
+   }
+   const valores = VALORES_MAQUETA[area.id] ?? {};
++  const editaAlguno = area.grupos.some((grupo) =>
++    grupo.campos.some((campo) => editaCampo(campo, actor)),
++  );
+ 
+   return (
+     <div className="flex flex-col gap-5">
+@@ -88,6 +94,14 @@ export function FormularioArea({
+           </div>
+         </fieldset>
+       ))}
++      {editaAlguno ? (
++        <div className="flex justify-end">
++          <Button type="button" disabled>
++            <Save />
++            Guardar
++          </Button>
++        </div>
++      ) : null}
+     </div>
+   );
+ }
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 2e6471a..96da229 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -1,9 +1,7 @@
+ "use client";
+ 
+-import { ChevronLeft, ChevronRight } from "lucide-react";
+ import type * as React from "react";
+ import { useState } from "react";
+-import { Button } from "@/shared/components/ui/button";
+ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
+ import { areasDe } from "../../lib/instrucciones/areas";
+ import { CARTA_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
+@@ -20,7 +18,8 @@ import { StepperMovil, TabsAreas } from "./stepper-instrucciones";
+  * (`areasDe(actor)`) y pasa sus botones de acción. Mismo diseño que las tabs
+  * del tracking (`TabsEmbarque`): tabs laterales en web y el área activa con
+  * `EncabezadoPaso`. El estado de la carta solo lo ve el operador. Los campos de
+- * cada área los dibuja `FormularioArea`.
++ * cada área y su «Guardar» los dibuja `FormularioArea`; para cambiar de área
++ * están las tabs (web) y las flechas del paso (celular).
+  * ========================================================================== */
+ 
+ export function VistaInstrucciones({
+@@ -66,26 +65,6 @@ export function VistaInstrucciones({
+                 <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
+               ) : null}
+               <FormularioArea area={area} actor={actor} />
+-              <div className="flex justify-between gap-2">
+-                <Button
+-                  type="button"
+-                  variant="outline"
+-                  disabled={activa === 0}
+-                  onClick={() => setActiva(activa - 1)}
+-                >
+-                  <ChevronLeft />
+-                  Anterior
+-                </Button>
+-                <Button
+-                  type="button"
+-                  variant="outline"
+-                  disabled={activa >= areas.length - 1}
+-                  onClick={() => setActiva(activa + 1)}
+-                >
+-                  Siguiente
+-                  <ChevronRight />
+-                </Button>
+-              </div>
+             </TabsContent>
+           ))}
+         </Tabs>

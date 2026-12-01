@@ -1,9 +1,7 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import type * as React from "react";
 import { useState } from "react";
-import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
 import { areasDe } from "../../lib/instrucciones/areas";
 import { CARTA_MAQUETA } from "../../lib/instrucciones/datos-maqueta";
@@ -20,7 +18,8 @@ import { StepperMovil, TabsAreas } from "./stepper-instrucciones";
  * (`areasDe(actor)`) y pasa sus botones de acción. Mismo diseño que las tabs
  * del tracking (`TabsEmbarque`): tabs laterales en web y el área activa con
  * `EncabezadoPaso`. El estado de la carta solo lo ve el operador. Los campos de
- * cada área los dibuja `FormularioArea`.
+ * cada área y su «Guardar» los dibuja `FormularioArea`; para cambiar de área
+ * están las tabs (web) y las flechas del paso (celular).
  * ========================================================================== */
 
 export function VistaInstrucciones({
@@ -66,26 +65,6 @@ export function VistaInstrucciones({
                 <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
               ) : null}
               <FormularioArea area={area} actor={actor} />
-              <div className="flex justify-between gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={activa === 0}
-                  onClick={() => setActiva(activa - 1)}
-                >
-                  <ChevronLeft />
-                  Anterior
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={activa >= areas.length - 1}
-                  onClick={() => setActiva(activa + 1)}
-                >
-                  Siguiente
-                  <ChevronRight />
-                </Button>
-              </div>
             </TabsContent>
           ))}
         </Tabs>
