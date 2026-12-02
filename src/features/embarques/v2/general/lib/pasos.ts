@@ -91,7 +91,7 @@ export function puedeEditarInformacion(perfil: PerfilEmbarque): boolean {
 /**
  * Paso del tracking de una tab: el último paso de sus actividades
  * (null = la tab no depende de un paso, p. ej. Información o Archivos).
- * Cancelación (OPS 4.4) es una excepción y no se marca como completada.
+ * Cancelación (OPS 13.1) es una excepción y no se marca como completada.
  */
 export function pasoDeTab(operacion: DefinicionOperacion, paso: PasoEmbarque): number | null {
   if (paso.grupo !== "flujo") return null;

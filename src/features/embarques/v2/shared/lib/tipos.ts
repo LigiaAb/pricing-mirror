@@ -13,7 +13,7 @@ export type PerfilEmbarque = "operaciones" | "bodegas" | "combex";
 export type EstadoPaso = "completado" | "actual" | "pendiente";
 
 /** Áreas que ejecutan actividades del tracking (columna "Responsable" del Excel). */
-export type ResponsableTracking = "OPS" | "Bodega" | "CBX";
+export type ResponsableTracking = "OPS" | "Bodega" | "CBX" | "Jefe" | "Sistema";
 
 /** Paso del tracking general (solo visual). */
 export type PasoTracking = {

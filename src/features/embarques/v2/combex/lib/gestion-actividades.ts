@@ -2,7 +2,7 @@
  * FORMULARIOS DE COMBEX (CBX) (SOLO MAQUETA)
  *
  * Cómo se trabaja en pantalla cada actividad de CBX de `ACTIVIDADES_TRACKING`
- * (hoja "Detalle original" del Excel): tipo de interacción, campos propios,
+ * (hoja "Flujo" de "flujo-aereo-expo-nuevo.xlsx"): tipo de interacción, campos propios,
  * texto del botón, referencia contra la que se compara y de qué actividades
  * depende. Los campos `base` del tipo se agregan después de los propios
  * (ver `shared/lib/gestion-actividades.ts`).
@@ -15,41 +15,74 @@ import type { DefinicionesGestion } from "../../shared/lib/gestion-actividades";
 
 export const GESTION_COMBEX: DefinicionesGestion = {
   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
-  "CBX E1": {
+  "CBX 5.5": {
     interaccion: "incidencia",
     accion: "Solicitar saldo",
     campos: [{ label: "Monto", tipo: "numero", requerido: true }],
   },
 
-  /* ---------- Paso 4 · Recepción en COMBEX y documentación final ---------- */
-  "CBX 8.1": { interaccion: "confirmacion", accion: "Confirmar entrega en terminal" },
-  "CBX 8.2": {
+  /* ---------- Paso 4 · Recepción en COMBEX y documentación final · Recepción en COMBEX ---------- */
+  "CBX 7.1": {
+    interaccion: "confirmacion",
+    accion: "Confirmar entrega en terminal",
+    campos: [{ label: "Código de barras de las etiquetas", requerido: true }],
+  },
+  "CBX 7.2": {
     interaccion: "dato-especial",
-    accion: "Registrar peso oficial",
+    accion: "Registrar repeso",
     compara: "Peso de bodega",
-    requiere: ["CBX 8.1"],
+    requiere: ["CBX 7.1"],
     campos: [
       { label: "Peso oficial (kg)", tipo: "numero", requerido: true },
       { label: "Volumen (m³)", tipo: "numero" },
     ],
   },
-  "CBX 8.3": {
+  "CBX 7.3": {
     interaccion: "formulario",
     accion: "Registrar pago de boleta",
-    requiere: ["CBX 8.2"],
+    requiere: ["CBX 7.2"],
     campos: [
       { label: "No. de boleta", requerido: true },
       { label: "Monto", tipo: "numero" },
       { label: "Comprobante", tipo: "archivo", requerido: true },
     ],
   },
-  "CBX 8.4": { interaccion: "evidencia" },
-  "CBX 8.5": {
+  "CBX 7.4": { interaccion: "evidencia" },
+  "CBX 7.5": {
     interaccion: "notificacion",
     accion: "Informar al cliente",
-    requiere: ["CBX 8.2", "CBX 8.4"],
+    requiere: ["CBX 7.2", "CBX 7.4"],
   },
-  "CBX 10.1": {
+  "CBX 7.6": {
+    interaccion: "documento",
+    accion: "Imprimir manifiesto y etiquetas",
+    requiere: ["CBX 7.1"],
+  },
+  "CBX 7.7": {
+    interaccion: "documento",
+    accion: "Subir documentos",
+    campos: [
+      { label: "NRM", tipo: "archivo", requerido: true },
+      { label: "Largo", tipo: "numero", requerido: true },
+      { label: "Alto", tipo: "numero", requerido: true },
+      { label: "Ancho", tipo: "numero", requerido: true },
+      { label: "DUCA", tipo: "archivo", requerido: true },
+      { label: "Documentos de cierre", tipo: "archivo" },
+    ],
+  },
+  "CBX 7.8": {
+    interaccion: "formulario",
+    accion: "Registrar selectivo",
+    requiere: ["CBX 7.2"],
+    campos: [
+      { label: "Selectivo", tipo: "seleccion", requerido: true, opciones: ["Verde", "Rojo"] },
+      { label: "Boleta de pago", tipo: "archivo", requerido: true },
+      { label: "Boletas de repeso", tipo: "archivo", requerido: true },
+    ],
+  },
+
+  /* ---------- Paso 4 · Recepción en COMBEX y documentación final · Guía final y documentación ---------- */
+  "CBX 9.6": {
     interaccion: "documento",
     accion: "Adjuntar hojas de seguridad",
     campos: [
@@ -57,28 +90,27 @@ export const GESTION_COMBEX: DefinicionesGestion = {
       { label: "Vigencia", tipo: "fecha" },
     ],
   },
-  "CBX 10.2": {
+  "CBX 9.7": {
     interaccion: "documento",
     accion: "Imprimir guías",
-    requiere: ["OPS 9.3"],
+    requiere: ["OPS 9.2"],
     campos: [{ label: "Copias", tipo: "numero" }],
   },
-  "CBX 10.3": { interaccion: "documento", accion: "Imprimir manifiestos", requiere: ["OPS 9.3"] },
-  "CBX 10.4": {
+  "CBX 9.8": { interaccion: "documento", accion: "Imprimir manifiestos", requiere: ["OPS 9.2"] },
+  "CBX 9.9": {
     interaccion: "documento",
     accion: "Imprimir ND de destino",
     campos: [{ label: "Destinatario" }, { label: "Monto", tipo: "numero" }],
   },
-  "CBX 10.5": {
+  "CBX 9.10": {
     interaccion: "documento",
     accion: "Imprimir NC de profit",
-    requiere: ["OPS 9.2"],
+    requiere: ["OPS 8.1"],
     campos: [{ label: "Monto", tipo: "numero" }],
   },
 
-  /* ---------- Paso 5 · Despacho, salida aérea y complementaria ---------- */
-  "CBX 11.1": { interaccion: "notificacion", accion: "Notificar carga a despachar" },
-  "CBX 12.1": {
+  /* ---------- Paso 5 · Despacho, salida aérea y complementaria · Despacho y salida ---------- */
+  "CBX 10.1": {
     interaccion: "confirmacion",
     accion: "Confirmar salida",
     compara: "Reserva confirmada",
@@ -92,34 +124,35 @@ export const GESTION_COMBEX: DefinicionesGestion = {
       },
     ],
   },
-  "CBX 12.2": {
+  "CBX 10.2": {
     interaccion: "notificacion",
-    accion: "Solicitar complementaria",
-    requiere: ["CBX 12.1"],
+    accion: "Enviar aviso de salida",
+    requiere: ["CBX 10.1"],
+    campos: [
+      {
+        label: "Tipo de embarque",
+        tipo: "seleccion",
+        requerido: true,
+        opciones: ["Directo: al cliente", "Consolidado: al cliente y destino, sin la master"],
+      },
+    ],
   },
-  "CBX 12.3": {
-    interaccion: "notificacion",
-    accion: "Enviar aviso al cliente",
-    requiere: ["CBX 12.1"],
+  "CBX 10.3": {
+    interaccion: "formulario",
+    accion: "Registrar cambio de vuelo",
+    requiere: ["CBX 10.1"],
+    campos: [
+      { key: "rutas.flightNumber", label: "Nro. Vuelo", requerido: true },
+      { label: "ETD", tipo: "fecha-hora", requerido: true },
+      { label: "ETA", tipo: "fecha-hora", requerido: true },
+    ],
   },
-  "CBX 12.4": {
-    interaccion: "notificacion",
-    accion: "Enviar aviso a destino",
-    requiere: ["CBX 12.1"],
-  },
-  "CBX 13.1": { interaccion: "seguimiento", requiere: ["CBX 12.2"] },
-  "CBX 13.2": {
-    interaccion: "notificacion",
-    accion: "Notificar conclusión",
-    requiere: ["CBX 13.1"],
-    campos: [{ label: "Documento final", tipo: "archivo", requerido: true }],
-  },
-  "CBX E2": {
+  "CBX 10.5": {
     interaccion: "incidencia",
     accion: "Informar no salida",
     campos: [{ key: "fechas.fecha_nueva_salida", label: "Nueva fecha", tipo: "fecha" }],
   },
-  "CBX E3": {
+  "CBX 10.6": {
     interaccion: "incidencia",
     accion: "Informar incidencia",
     campos: [
@@ -131,14 +164,37 @@ export const GESTION_COMBEX: DefinicionesGestion = {
       },
     ],
   },
-  "CBX E4": {
+  "CBX 10.7": {
     interaccion: "seguimiento",
-    requiere: ["OPS E2"],
+    requiere: ["OPS 9.5"],
     campos: [{ label: "Confirmación de recepción en destino", tipo: "fecha" }],
   },
 
+  /* ---------- Paso 5 · Despacho, salida aérea y complementaria · Complementaria ---------- */
+  "CBX 11.1": {
+    interaccion: "formulario",
+    accion: "Solicitar saldo",
+    campos: [{ label: "Monto", tipo: "numero", requerido: true }],
+  },
+  "CBX 11.2": {
+    interaccion: "notificacion",
+    accion: "Solicitar complementaria",
+    requiere: ["CBX 10.1"],
+    campos: [
+      { label: "No. de documento", requerido: true },
+      { label: "DUCA complementaria escaneada", tipo: "archivo" },
+    ],
+  },
+  "CBX 11.4": { interaccion: "seguimiento", requiere: ["CBX 11.2"] },
+  "CBX 11.5": {
+    interaccion: "notificacion",
+    accion: "Notificar conclusión",
+    requiere: ["CBX 11.4"],
+    campos: [{ label: "Documento final", tipo: "archivo", requerido: true }],
+  },
+
   /* ---------- Paso 6 · Arribo y cierre ---------- */
-  "CBX 14.1": {
+  "CBX 12.1": {
     interaccion: "confirmacion",
     accion: "Confirmar arribo",
     campos: [
@@ -149,5 +205,10 @@ export const GESTION_COMBEX: DefinicionesGestion = {
         requerido: true,
       },
     ],
+  },
+  "CBX 12.2": {
+    interaccion: "notificacion",
+    accion: "Enviar aviso de llegada",
+    requiere: ["CBX 12.1"],
   },
 };
