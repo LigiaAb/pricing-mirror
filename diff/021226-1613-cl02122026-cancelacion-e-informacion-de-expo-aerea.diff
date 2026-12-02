@@ -1,0 +1,329 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 991b257..f780917 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -38,8 +38,18 @@ las operaciones) y pueden estar a medias mientras llega el análisis.
+ 
+ `DefinicionOperacion`: `clave` (`"<transporte>-<expo|impo>"`), `nombre`, `pasos` (tracking general, ids 1..n),
+ `actividades` (ids únicos **dentro de la operación**), `tabs` (cada una con su `icono`), `responsables` (por área:
+-`perfil` y `gestion`), `formularios` (propios por id de actividad) e `informacion` (`rutas`, `fechas`, `producto`
+-e `iconoRutas`).
++`perfil` y `gestion`), `formularios` (propios por id de actividad) e `informacion` (`rutas`, `fechas`, `producto`,
++`iconoRutas`, `guias` = nombre de las guías en la cabecera, aéreo HAWB / MAWB, y `confirmaReserva` = actividad
++que confirma la reserva, aéreo OPS 2.3).
++
++Reglas de pantalla de la revisión (#334, `reservaConfirmada` en `lib/pasos.ts`):
++
++- Cabecera (`resumen-embarque.tsx`): HAWB y MAWB vacías hasta que se asignan; ETD y ETA vacías hasta confirmar
++  la reserva.
++- Información: Rutas y Fechas vacías hasta confirmar la reserva. En Detalles, Pago y Servicio vienen de la
++  cotización (solo lectura) y la fila «Carga» es tipo / clasificación («GENERAL/GENERAL»). La card
++  «Documentos de exportación» (factura y packing list) sale solo si se cotizó ese servicio; los carga y revisa OPS.
++- `actividadesDelPaso` cuenta solo las actividades de tabs del flujo: Cancelación no es de un paso.
+ 
+ - `VistaGeneral` obtiene la operación con `operacionDeEmbarque(seleccionado)` y la entrega con
+   `OperacionContext`. Si el embarque es de una operación sin definir, muestra un aviso en lugar del resumen y las
+diff --git a/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx b/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
+index 6b7cb88..6a2649f 100644
+--- a/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
++++ b/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
+@@ -5,6 +5,7 @@ import {
+   Building2,
+   CalendarDays,
+   ClipboardList,
++  FileCheck2,
+   type LucideIcon,
+   Mail,
+   Package,
+@@ -25,6 +26,7 @@ import {
+ } from "../../../shared/lib/campos-embarque";
+ import type { EmbarqueMaqueta, ValoresEmbarque } from "../../../shared/lib/tipos";
+ import { informacionMaqueta } from "../../lib/datos-maqueta";
++import { reservaConfirmada } from "../../lib/pasos";
+ 
+ /**
+  * Detalle completo del embarque (el resumen breve está siempre visible arriba).
+@@ -42,6 +44,7 @@ export function PasoInformacion({
+   editable?: boolean | undefined;
+ }) {
+   const info = informacionMaqueta(embarque);
++  const conReserva = reservaConfirmada(useOperacion(), embarque.pasoActual);
+ 
+   return (
+     <div className="space-y-4">
+@@ -66,8 +69,9 @@ export function PasoInformacion({
+         <CardNotificacion valores={info.notificacion} />
+         <CardFacturacion valores={info.facturacion} />
+         <CardDetalles valores={info.detalles} />
+-        <CardRutas rutas={info.rutas} />
+-        <CardFechas valores={info.fechas} />
++        <CardRutas rutas={conReserva ? info.rutas : []} conReserva={conReserva} />
++        <CardFechas valores={conReserva ? info.fechas : {}} />
++        {embarque.documentosExportacion ? <CardDocumentosExportacion /> : null}
+         <CardProducto cargas={info.cargas} className="md:col-span-full" />
+       </div>
+     </div>
+@@ -172,12 +176,21 @@ function CardDetalles({ valores }: { valores: ValoresEmbarque }) {
+   return (
+     <CardInfo titulo="Detalles" icono={ClipboardList}>
+       <Datos>
+-        <Fila label="Pago / Incoterm">
+-          {unir([texto(valores, "tipoPago"), texto(valores, "incoterm")]) ?? VACIO}
++        {/* Pago y servicio vienen de la cotización (solo lectura). */}
++        <Fila label="Pago">
++          {texto(valores, "tipoPago") ?? VACIO}
++          <Secundario texto="De la cotización" />
+         </Fila>
+-        <Fila label="Servicio">{texto(valores, "servicio") ?? VACIO}</Fila>
++        <Fila label="Servicio">
++          {texto(valores, "servicio") ?? VACIO}
++          <Secundario texto="De la cotización" />
++        </Fila>
++        <Fila label={etiqueta(CAMPOS_DETALLES, "incoterm")}>
++          {texto(valores, "incoterm") ?? VACIO}
++        </Fila>
++        {/* Tipo / clasificación de carga, ej. "GENERAL/GENERAL". */}
+         <Fila label="Carga">
+-          {unir([texto(valores, "tipoCarga"), texto(valores, "clasificacionCarga")]) ?? VACIO}
++          {unir([texto(valores, "tipoCarga"), texto(valores, "clasificacionCarga")], "/") ?? VACIO}
+         </Fila>
+         {/* La CTS pide documentos CROPA solo con el gasto cod_rubro 127. */}
+         {documentos.length > 0 ? (
+@@ -197,12 +210,20 @@ function CardDetalles({ valores }: { valores: ValoresEmbarque }) {
+ }
+ 
+ /** Cada tramo: origen → destino, aerolínea y vuelo. */
+-function CardRutas({ rutas }: { rutas: readonly ValoresEmbarque[] }) {
++function CardRutas({
++  rutas,
++  conReserva,
++}: {
++  rutas: readonly ValoresEmbarque[];
++  conReserva: boolean;
++}) {
+   const { rutas: camposRuta, iconoRutas } = useOperacion().informacion;
+   return (
+     <CardInfo titulo="Rutas" icono={iconoRutas} meta={cantidad(rutas.length, "tramo", "tramos")}>
+       {rutas.length === 0 ? (
+-        <SinDatos texto="Sin rutas registradas." />
++        <SinDatos
++          texto={conReserva ? "Sin rutas registradas." : "Se muestra al confirmar la reserva."}
++        />
+       ) : (
+         <ul className="divide-y">
+           {rutas.map((ruta, indice) => (
+@@ -248,6 +269,22 @@ function CardFechas({ valores }: { valores: ValoresEmbarque }) {
+   );
+ }
+ 
++/**
++ * Factura y packing list: solo si se cotizó el servicio de documentos de
++ * exportación; los carga y revisa Operaciones (maqueta: sin archivos).
++ */
++function CardDocumentosExportacion() {
++  return (
++    <CardInfo titulo="Documentos de exportación" icono={FileCheck2}>
++      <Datos>
++        <Fila label="Factura">Sin archivo</Fila>
++        <Fila label="Packing list">Sin archivo</Fila>
++      </Datos>
++      <Secundario texto="Se cotizó el servicio: los carga y revisa Operaciones." />
++    </CardInfo>
++  );
++}
++
+ /**
+  * Cada carga en una fila (descripción, bultos, peso, medidas, CW, embalaje,
+  * valor, país, partida y régimen) y totales; "CW total" como en la CTS.
+diff --git a/src/features/embarques/v2/general/components/resumen-embarque.tsx b/src/features/embarques/v2/general/components/resumen-embarque.tsx
+index 6397c39..01cf077 100644
+--- a/src/features/embarques/v2/general/components/resumen-embarque.tsx
++++ b/src/features/embarques/v2/general/components/resumen-embarque.tsx
+@@ -2,8 +2,10 @@
+ 
+ import { ListChecks, Route } from "lucide-react";
+ import { Button } from "@/shared/components/ui/button";
++import { useOperacion } from "../../shared/components/operacion-context";
+ import { Dato, SeccionEmbarque } from "../../shared/components/utils";
+ import type { EmbarqueMaqueta } from "../../shared/lib/tipos";
++import { reservaConfirmada } from "../lib/pasos";
+ import { TrackingGeneral } from "./tracking-general";
+ 
+ /**
+@@ -19,6 +21,10 @@ export function ResumenEmbarque({
+   onVerTracking: () => void;
+   onVerActividades: () => void;
+ }) {
++  const operacion = useOperacion();
++  const { guias } = operacion.informacion;
++  // ETD y ETA, vacías hasta confirmar la reserva; las guías, hasta que se asignan.
++  const conReserva = reservaConfirmada(operacion, embarque.pasoActual);
+   return (
+     <section className="space-y-4">
+       {/* Franja del seleccionado (igual que "Cotización" en Gestión de Cotizaciones) */}
+@@ -52,8 +58,10 @@ export function ResumenEmbarque({
+           <Dato label="Origen" valor={embarque.origen} />
+           <Dato label="Destino" valor={embarque.destino} />
+           <Dato label="Carrier" valor={embarque.carrier} />
+-          <Dato label="ETD" valor={embarque.etd} />
+-          <Dato label="ETA" valor={embarque.eta} />
++          <Dato label={guias.house} valor={embarque.hawb ?? "—"} />
++          <Dato label={guias.master} valor={embarque.mawb ?? "—"} />
++          <Dato label="ETD" valor={conReserva ? embarque.etd : "—"} />
++          <Dato label="ETA" valor={conReserva ? embarque.eta : "—"} />
+         </div>
+ 
+         <div className="border-t px-4">
+diff --git a/src/features/embarques/v2/general/lib/datos-maqueta.ts b/src/features/embarques/v2/general/lib/datos-maqueta.ts
+index 4697094..62dac4e 100644
+--- a/src/features/embarques/v2/general/lib/datos-maqueta.ts
++++ b/src/features/embarques/v2/general/lib/datos-maqueta.ts
+@@ -30,6 +30,9 @@ export const EMBARQUES_MAQUETA: EmbarqueMaqueta[] = [
+     carrier: "AVIANCA CARGO",
+     etd: "02-11-2026",
+     eta: "03-11-2026",
++    hawb: "CRP-000101",
++    mawb: "202-12345675",
++    documentosExportacion: true,
+     estado: "EN PROCESO",
+     pasoActual: 3,
+   },
+@@ -49,6 +52,8 @@ export const EMBARQUES_MAQUETA: EmbarqueMaqueta[] = [
+     carrier: "IBERIA CARGO",
+     etd: "14-11-2026",
+     eta: "15-11-2026",
++    hawb: "CRP-000102",
++    mawb: "045-98765432",
+     estado: "EN PROCESO",
+     pasoActual: 5,
+   },
+@@ -68,6 +73,7 @@ export const EMBARQUES_MAQUETA: EmbarqueMaqueta[] = [
+     carrier: "AEROMÉXICO CARGO",
+     etd: "16-11-2026",
+     eta: "17-11-2026",
++    hawb: "CRP-000103",
+     estado: "NUEVO",
+     pasoActual: 1,
+   },
+@@ -87,6 +93,7 @@ export const EMBARQUES_MAQUETA: EmbarqueMaqueta[] = [
+     carrier: "COPA CARGO",
+     etd: "20-10-2026",
+     eta: "21-10-2026",
++    hawb: "CRP-000104",
+     estado: "CERRADO",
+     pasoActual: 6,
+   },
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index 2aab7db..2d0c1fd 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -358,5 +358,7 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     fechas: CAMPOS_FECHAS,
+     producto: CAMPOS_PRODUCTO,
+     iconoRutas: Plane,
++    guias: { house: "HAWB", master: "MAWB" },
++    confirmaReserva: "OPS 2.3",
+   },
+ };
+diff --git a/src/features/embarques/v2/general/lib/pasos.ts b/src/features/embarques/v2/general/lib/pasos.ts
+index 2f32232..5e2d975 100644
+--- a/src/features/embarques/v2/general/lib/pasos.ts
++++ b/src/features/embarques/v2/general/lib/pasos.ts
+@@ -88,6 +88,17 @@ export function puedeEditarInformacion(perfil: PerfilEmbarque): boolean {
+   return perfil === "operaciones";
+ }
+ 
++/**
++ * La reserva ya está confirmada (maqueta: la actividad que la confirma es de un
++ * paso anterior al actual). Antes, Ruta, Fechas, ETD y ETA se muestran vacías.
++ */
++export function reservaConfirmada(operacion: DefinicionOperacion, pasoActual: number): boolean {
++  const actividad = operacion.actividades.find(
++    (item) => item.id === operacion.informacion.confirmaReserva,
++  );
++  return actividad != null && actividad.paso < pasoActual;
++}
++
+ /**
+  * Paso del tracking de una tab: el último paso de sus actividades
+  * (null = la tab no depende de un paso, p. ej. Información o Archivos).
+diff --git a/src/features/embarques/v2/shared/lib/campos-embarque.ts b/src/features/embarques/v2/shared/lib/campos-embarque.ts
+index be76704..9422d67 100644
+--- a/src/features/embarques/v2/shared/lib/campos-embarque.ts
++++ b/src/features/embarques/v2/shared/lib/campos-embarque.ts
+@@ -95,10 +95,17 @@ export const CAMPOS_FACTURACION: readonly CampoEmbarque[] = [
+ 
+ /** Detalles: `buildDetalleFields`. */
+ export const CAMPOS_DETALLES: readonly CampoEmbarque[] = [
+-  { key: "tipoPago", label: "Tipo de pago", tipo: "catalogo", requerido: true },
++  // Pago y servicio vienen de la cotización: solo lectura.
++  { key: "tipoPago", label: "Tipo de pago", tipo: "catalogo", requerido: true, soloLectura: true },
+   { key: "tipoCarga", label: "Tipo de carga", tipo: "catalogo", requerido: true },
+   { key: "incoterm", label: "Incoterm", tipo: "catalogo" },
+-  { key: "servicio", label: "Tipo de servicio", tipo: "catalogo", requerido: true },
++  {
++    key: "servicio",
++    label: "Tipo de servicio",
++    tipo: "catalogo",
++    requerido: true,
++    soloLectura: true,
++  },
+   { key: "clasificacionCarga", label: "Clasificación de carga", tipo: "catalogo" },
+   // PELIGROSIDAD_OPTIONS (V / C); en el módulo actual va sin etiqueta.
+   {
+diff --git a/src/features/embarques/v2/shared/lib/operacion.ts b/src/features/embarques/v2/shared/lib/operacion.ts
+index dfa7f25..1e19173 100644
+--- a/src/features/embarques/v2/shared/lib/operacion.ts
++++ b/src/features/embarques/v2/shared/lib/operacion.ts
+@@ -97,6 +97,10 @@ export type DefinicionOperacion = {
+     producto: readonly CampoEmbarque[];
+     /** Icono de la card Rutas (ej. avión, barco, camión). */
+     iconoRutas: LucideIcon;
++    /** Nombre de las guías en la cabecera (aéreo: HAWB / MAWB). */
++    guias: { house: string; master: string };
++    /** Actividad que confirma la reserva: antes, Ruta, Fechas, ETD y ETA van vacías. */
++    confirmaReserva: string;
+   };
+ };
+ 
+@@ -116,7 +120,13 @@ export function actividadesDelPaso(
+   operacion: DefinicionOperacion,
+   paso: number,
+ ): ActividadTracking[] {
+-  return operacion.actividades.filter((actividad) => actividad.paso === paso);
++  // Solo las del flujo: las de tabs separadas (ej. Cancelación) no son de un paso.
++  const delFlujo = new Set(
++    operacion.tabs.filter((tab) => tab.grupo === "flujo").flatMap((tab) => tab.actividades),
++  );
++  return operacion.actividades.filter(
++    (actividad) => actividad.paso === paso && delFlujo.has(actividad.id),
++  );
+ }
+ 
+ /** Paso del tracking por id. */
+@@ -257,6 +267,9 @@ export function validarOperacion(operacion: DefinicionOperacion): string[] {
+   for (const id of Object.keys(operacion.formularios ?? {})) {
+     if (!idsActividades.has(id)) error(`hay un formulario propio para "${id}", que no existe`);
+   }
++  if (!idsActividades.has(operacion.informacion.confirmaReserva)) {
++    error(`la reserva la confirma "${operacion.informacion.confirmaReserva}", que no existe`);
++  }
+   for (const campo of operacion.informacion.fechas) {
+     if (campo.actividad && !idsActividades.has(campo.actividad)) {
+       error(`la fecha "${campo.key}" la registra "${campo.actividad}", que no existe`);
+diff --git a/src/features/embarques/v2/shared/lib/tipos.ts b/src/features/embarques/v2/shared/lib/tipos.ts
+index 7b4bbed..f90dbfc 100644
+--- a/src/features/embarques/v2/shared/lib/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/tipos.ts
+@@ -54,6 +54,11 @@ export type EmbarqueMaqueta = CoordinacionTracking & {
+   carrier: string;
+   etd: string;
+   eta: string;
++  /** Guía house y master (vacías hasta que se asignan). */
++  hawb?: string;
++  mawb?: string;
++  /** Se cotizó el servicio de documentos de exportación (factura y packing list). */
++  documentosExportacion?: boolean;
+   estado: string;
+   /** Paso del tracking en el que va (1..6). */
+   pasoActual: number;

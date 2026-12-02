@@ -5,6 +5,7 @@ import {
   Building2,
   CalendarDays,
   ClipboardList,
+  FileCheck2,
   type LucideIcon,
   Mail,
   Package,
@@ -25,6 +26,7 @@ import {
 } from "../../../shared/lib/campos-embarque";
 import type { EmbarqueMaqueta, ValoresEmbarque } from "../../../shared/lib/tipos";
 import { informacionMaqueta } from "../../lib/datos-maqueta";
+import { reservaConfirmada } from "../../lib/pasos";
 
 /**
  * Detalle completo del embarque (el resumen breve está siempre visible arriba).
@@ -42,6 +44,7 @@ export function PasoInformacion({
   editable?: boolean | undefined;
 }) {
   const info = informacionMaqueta(embarque);
+  const conReserva = reservaConfirmada(useOperacion(), embarque.pasoActual);
 
   return (
     <div className="space-y-4">
@@ -66,8 +69,9 @@ export function PasoInformacion({
         <CardNotificacion valores={info.notificacion} />
         <CardFacturacion valores={info.facturacion} />
         <CardDetalles valores={info.detalles} />
-        <CardRutas rutas={info.rutas} />
-        <CardFechas valores={info.fechas} />
+        <CardRutas rutas={conReserva ? info.rutas : []} conReserva={conReserva} />
+        <CardFechas valores={conReserva ? info.fechas : {}} />
+        {embarque.documentosExportacion ? <CardDocumentosExportacion /> : null}
         <CardProducto cargas={info.cargas} className="md:col-span-full" />
       </div>
     </div>
@@ -172,12 +176,21 @@ function CardDetalles({ valores }: { valores: ValoresEmbarque }) {
   return (
     <CardInfo titulo="Detalles" icono={ClipboardList}>
       <Datos>
-        <Fila label="Pago / Incoterm">
-          {unir([texto(valores, "tipoPago"), texto(valores, "incoterm")]) ?? VACIO}
+        {/* Pago y servicio vienen de la cotización (solo lectura). */}
+        <Fila label="Pago">
+          {texto(valores, "tipoPago") ?? VACIO}
+          <Secundario texto="De la cotización" />
         </Fila>
-        <Fila label="Servicio">{texto(valores, "servicio") ?? VACIO}</Fila>
+        <Fila label="Servicio">
+          {texto(valores, "servicio") ?? VACIO}
+          <Secundario texto="De la cotización" />
+        </Fila>
+        <Fila label={etiqueta(CAMPOS_DETALLES, "incoterm")}>
+          {texto(valores, "incoterm") ?? VACIO}
+        </Fila>
+        {/* Tipo / clasificación de carga, ej. "GENERAL/GENERAL". */}
         <Fila label="Carga">
-          {unir([texto(valores, "tipoCarga"), texto(valores, "clasificacionCarga")]) ?? VACIO}
+          {unir([texto(valores, "tipoCarga"), texto(valores, "clasificacionCarga")], "/") ?? VACIO}
         </Fila>
         {/* La CTS pide documentos CROPA solo con el gasto cod_rubro 127. */}
         {documentos.length > 0 ? (
@@ -197,12 +210,20 @@ function CardDetalles({ valores }: { valores: ValoresEmbarque }) {
 }
 
 /** Cada tramo: origen → destino, aerolínea y vuelo. */
-function CardRutas({ rutas }: { rutas: readonly ValoresEmbarque[] }) {
+function CardRutas({
+  rutas,
+  conReserva,
+}: {
+  rutas: readonly ValoresEmbarque[];
+  conReserva: boolean;
+}) {
   const { rutas: camposRuta, iconoRutas } = useOperacion().informacion;
   return (
     <CardInfo titulo="Rutas" icono={iconoRutas} meta={cantidad(rutas.length, "tramo", "tramos")}>
       {rutas.length === 0 ? (
-        <SinDatos texto="Sin rutas registradas." />
+        <SinDatos
+          texto={conReserva ? "Sin rutas registradas." : "Se muestra al confirmar la reserva."}
+        />
       ) : (
         <ul className="divide-y">
           {rutas.map((ruta, indice) => (
@@ -244,6 +265,22 @@ function CardFechas({ valores }: { valores: ValoresEmbarque }) {
             </Fila>
           ))}
       </Datos>
+    </CardInfo>
+  );
+}
+
+/**
+ * Factura y packing list: solo si se cotizó el servicio de documentos de
+ * exportación; los carga y revisa Operaciones (maqueta: sin archivos).
+ */
+function CardDocumentosExportacion() {
+  return (
+    <CardInfo titulo="Documentos de exportación" icono={FileCheck2}>
+      <Datos>
+        <Fila label="Factura">Sin archivo</Fila>
+        <Fila label="Packing list">Sin archivo</Fila>
+      </Datos>
+      <Secundario texto="Se cotizó el servicio: los carga y revisa Operaciones." />
     </CardInfo>
   );
 }

@@ -97,6 +97,10 @@ export type DefinicionOperacion = {
     producto: readonly CampoEmbarque[];
     /** Icono de la card Rutas (ej. avión, barco, camión). */
     iconoRutas: LucideIcon;
+    /** Nombre de las guías en la cabecera (aéreo: HAWB / MAWB). */
+    guias: { house: string; master: string };
+    /** Actividad que confirma la reserva: antes, Ruta, Fechas, ETD y ETA van vacías. */
+    confirmaReserva: string;
   };
 };
 
@@ -116,7 +120,13 @@ export function actividadesDelPaso(
   operacion: DefinicionOperacion,
   paso: number,
 ): ActividadTracking[] {
-  return operacion.actividades.filter((actividad) => actividad.paso === paso);
+  // Solo las del flujo: las de tabs separadas (ej. Cancelación) no son de un paso.
+  const delFlujo = new Set(
+    operacion.tabs.filter((tab) => tab.grupo === "flujo").flatMap((tab) => tab.actividades),
+  );
+  return operacion.actividades.filter(
+    (actividad) => actividad.paso === paso && delFlujo.has(actividad.id),
+  );
 }
 
 /** Paso del tracking por id. */
@@ -256,6 +266,9 @@ export function validarOperacion(operacion: DefinicionOperacion): string[] {
   // Formularios propios y fechas de Información: actividades existentes.
   for (const id of Object.keys(operacion.formularios ?? {})) {
     if (!idsActividades.has(id)) error(`hay un formulario propio para "${id}", que no existe`);
+  }
+  if (!idsActividades.has(operacion.informacion.confirmaReserva)) {
+    error(`la reserva la confirma "${operacion.informacion.confirmaReserva}", que no existe`);
   }
   for (const campo of operacion.informacion.fechas) {
     if (campo.actividad && !idsActividades.has(campo.actividad)) {

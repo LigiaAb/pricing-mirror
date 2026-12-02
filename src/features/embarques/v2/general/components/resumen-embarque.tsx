@@ -2,8 +2,10 @@
 
 import { ListChecks, Route } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
+import { useOperacion } from "../../shared/components/operacion-context";
 import { Dato, SeccionEmbarque } from "../../shared/components/utils";
 import type { EmbarqueMaqueta } from "../../shared/lib/tipos";
+import { reservaConfirmada } from "../lib/pasos";
 import { TrackingGeneral } from "./tracking-general";
 
 /**
@@ -19,6 +21,10 @@ export function ResumenEmbarque({
   onVerTracking: () => void;
   onVerActividades: () => void;
 }) {
+  const operacion = useOperacion();
+  const { guias } = operacion.informacion;
+  // ETD y ETA, vacías hasta confirmar la reserva; las guías, hasta que se asignan.
+  const conReserva = reservaConfirmada(operacion, embarque.pasoActual);
   return (
     <section className="space-y-4">
       {/* Franja del seleccionado (igual que "Cotización" en Gestión de Cotizaciones) */}
@@ -52,8 +58,10 @@ export function ResumenEmbarque({
           <Dato label="Origen" valor={embarque.origen} />
           <Dato label="Destino" valor={embarque.destino} />
           <Dato label="Carrier" valor={embarque.carrier} />
-          <Dato label="ETD" valor={embarque.etd} />
-          <Dato label="ETA" valor={embarque.eta} />
+          <Dato label={guias.house} valor={embarque.hawb ?? "—"} />
+          <Dato label={guias.master} valor={embarque.mawb ?? "—"} />
+          <Dato label="ETD" valor={conReserva ? embarque.etd : "—"} />
+          <Dato label="ETA" valor={conReserva ? embarque.eta : "—"} />
         </div>
 
         <div className="border-t px-4">
