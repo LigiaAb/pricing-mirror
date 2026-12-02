@@ -358,5 +358,7 @@ export const AEREO_EXPO: DefinicionOperacion = {
     fechas: CAMPOS_FECHAS,
     producto: CAMPOS_PRODUCTO,
     iconoRutas: Plane,
+    guias: { house: "HAWB", master: "MAWB" },
+    confirmaReserva: "OPS 2.3",
   },
 };

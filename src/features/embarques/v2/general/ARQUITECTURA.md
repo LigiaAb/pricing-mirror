@@ -38,8 +38,18 @@ las operaciones) y pueden estar a medias mientras llega el análisis.
 
 `DefinicionOperacion`: `clave` (`"<transporte>-<expo|impo>"`), `nombre`, `pasos` (tracking general, ids 1..n),
 `actividades` (ids únicos **dentro de la operación**), `tabs` (cada una con su `icono`), `responsables` (por área:
-`perfil` y `gestion`), `formularios` (propios por id de actividad) e `informacion` (`rutas`, `fechas`, `producto`
-e `iconoRutas`).
+`perfil` y `gestion`), `formularios` (propios por id de actividad) e `informacion` (`rutas`, `fechas`, `producto`,
+`iconoRutas`, `guias` = nombre de las guías en la cabecera, aéreo HAWB / MAWB, y `confirmaReserva` = actividad
+que confirma la reserva, aéreo OPS 2.3).
+
+Reglas de pantalla de la revisión (#334, `reservaConfirmada` en `lib/pasos.ts`):
+
+- Cabecera (`resumen-embarque.tsx`): HAWB y MAWB vacías hasta que se asignan; ETD y ETA vacías hasta confirmar
+  la reserva.
+- Información: Rutas y Fechas vacías hasta confirmar la reserva. En Detalles, Pago y Servicio vienen de la
+  cotización (solo lectura) y la fila «Carga» es tipo / clasificación («GENERAL/GENERAL»). La card
+  «Documentos de exportación» (factura y packing list) sale solo si se cotizó ese servicio; los carga y revisa OPS.
+- `actividadesDelPaso` cuenta solo las actividades de tabs del flujo: Cancelación no es de un paso.
 
 - `VistaGeneral` obtiene la operación con `operacionDeEmbarque(seleccionado)` y la entrega con
   `OperacionContext`. Si el embarque es de una operación sin definir, muestra un aviso en lugar del resumen y las

@@ -54,6 +54,11 @@ export type EmbarqueMaqueta = CoordinacionTracking & {
   carrier: string;
   etd: string;
   eta: string;
+  /** Guía house y master (vacías hasta que se asignan). */
+  hawb?: string;
+  mawb?: string;
+  /** Se cotizó el servicio de documentos de exportación (factura y packing list). */
+  documentosExportacion?: boolean;
   estado: string;
   /** Paso del tracking en el que va (1..6). */
   pasoActual: number;

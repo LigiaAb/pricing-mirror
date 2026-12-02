@@ -89,6 +89,17 @@ export function puedeEditarInformacion(perfil: PerfilEmbarque): boolean {
 }
 
 /**
+ * La reserva ya está confirmada (maqueta: la actividad que la confirma es de un
+ * paso anterior al actual). Antes, Ruta, Fechas, ETD y ETA se muestran vacías.
+ */
+export function reservaConfirmada(operacion: DefinicionOperacion, pasoActual: number): boolean {
+  const actividad = operacion.actividades.find(
+    (item) => item.id === operacion.informacion.confirmaReserva,
+  );
+  return actividad != null && actividad.paso < pasoActual;
+}
+
+/**
  * Paso del tracking de una tab: el último paso de sus actividades
  * (null = la tab no depende de un paso, p. ej. Información o Archivos).
  * Cancelación (OPS 13.1) es una excepción y no se marca como completada.

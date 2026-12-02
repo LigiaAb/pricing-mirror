@@ -95,10 +95,17 @@ export const CAMPOS_FACTURACION: readonly CampoEmbarque[] = [
 
 /** Detalles: `buildDetalleFields`. */
 export const CAMPOS_DETALLES: readonly CampoEmbarque[] = [
-  { key: "tipoPago", label: "Tipo de pago", tipo: "catalogo", requerido: true },
+  // Pago y servicio vienen de la cotización: solo lectura.
+  { key: "tipoPago", label: "Tipo de pago", tipo: "catalogo", requerido: true, soloLectura: true },
   { key: "tipoCarga", label: "Tipo de carga", tipo: "catalogo", requerido: true },
   { key: "incoterm", label: "Incoterm", tipo: "catalogo" },
-  { key: "servicio", label: "Tipo de servicio", tipo: "catalogo", requerido: true },
+  {
+    key: "servicio",
+    label: "Tipo de servicio",
+    tipo: "catalogo",
+    requerido: true,
+    soloLectura: true,
+  },
   { key: "clasificacionCarga", label: "Clasificación de carga", tipo: "catalogo" },
   // PELIGROSIDAD_OPTIONS (V / C); en el módulo actual va sin etiqueta.
   {
