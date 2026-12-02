@@ -203,6 +203,36 @@ Resumen:
     `ComboboxOpcion` (`@/features/pricing/shared`).
   - Helpers en `lib/tarifa-helpers.ts`.
 
+## Diseño web moderno (plugin `modern-web-guidance`)
+
+Antes de crear o cambiar UI (HTML/CSS/JS del cliente) en las carpetas del espejo, consultar el skill
+`modern-web-guidance:modern-web-guidance` (plugin instalado) y aplicar estos estándares.
+
+**Prioridad**: lo que ya resuelve `@/shared/components/ui` (código real, Radix + Tailwind) se usa tal cual:
+`Dialog`/`AlertDialog`/`Sheet`, `Popover`, `Tooltip`, `DropdownMenu`, `Accordion`, `Tabs`, `Combobox` y los toasts
+de mutaciones (ADR-0005). No reemplazarlos por nativos ni agregar librerías. Lo nativo de abajo aplica en lo que esos
+componentes no cubren y en los estilos propios del módulo.
+
+1. **Componentes y patrones nativos (sin librerías extra)**
+   - Modales: `<dialog>` con `showModal()` y `::backdrop`.
+   - Menús, tooltips y avisos: Popover API (`popover="auto"` / `popover="manual"`).
+   - Posicionamiento flotante: CSS Anchor Positioning (`anchor-name`, `position-anchor`), sin calcular coordenadas en JS.
+   - Acordeones exclusivos: `<details name="...">` y `<summary>`.
+2. **Layout, encapsulamiento y responsividad**
+   - Estilos aislados (`@scope` o clases de Tailwind locales al componente) para no filtrar estilos al diseño global.
+   - CSS Grid, Subgrid y Flexbox, con propiedades lógicas (`margin-inline`, `padding-block`, `inset`).
+   - Responsividad por componente con Container Queries (`@container`), no solo `@media` del viewport.
+   - Tipografía y espaciado fluido con `clamp()` y variables CSS; selectores modernos (`:has()`, CSS Nesting nativo).
+3. **Animaciones y transiciones**
+   - View Transitions API para cambios de estado o navegación.
+   - `@starting-style` y `transition-behavior: allow-discrete` para animar entrada/salida de `<dialog>`,
+     `[popover]` y elementos con `display: none`.
+4. **Formularios y microinteracciones**
+   - Validación nativa con `:user-valid` / `:user-invalid` (no marcar errores antes de que el usuario interactúe);
+     en formularios con `react-hook-form` + zod, la validación sigue siendo la del formulario (`docs/FORMULARIOS.md`).
+   - `accent-color` en controles nativos; HTML semántico (`<button type="button">`, `<nav>`, `<article>`), con
+     contraste suficiente y navegación por teclado.
+
 ## Trampas conocidas
 
 - **Fechas + React Query**: datos con `Date` (ej. métodos usa `z.coerce.date()`) rompen el structural sharing; cada
