@@ -6,12 +6,16 @@
  * «Historial de cambios» de la entidad (`entidad-compare-panel.tsx`, valor del
  * maestro contra el del cliente). Se maqueta con datos de ejemplo.
  *
- * Qué ve cada actor (`bitacoraDe`): el operador, todos los cambios; el cliente,
- * solo los suyos y solo de las áreas que ve.
+ * Solo la ve el operador (`VE_BITACORA`); el cliente no tiene bitácora. Se
+ * registra todo: cada acción (guardar, agregar, editar, eliminar, subir,
+ * completar) con todos los campos que cambiaron, de los dos actores.
  * ========================================================================== */
 
 import { areasDe } from "./areas";
 import type { ActorInstrucciones, IdAreaInstruccion } from "./tipos";
+
+/** Actores que ven la bitácora (validado en #336: el cliente no). */
+export const VE_BITACORA: readonly ActorInstrucciones[] = ["operador"];
 
 export type AccionBitacora = "guardo" | "agrego" | "edito" | "elimino" | "subio" | "completo";
 
@@ -124,7 +128,7 @@ export const BITACORA_MAQUETA: readonly EntradaBitacora[] = [
   },
 ];
 
-/** Entradas que ve el actor (de la más reciente a la más antigua), de un área o de todas. */
+/** Entradas de la bitácora (de la más reciente a la más antigua), de un área o de todas. */
 export function bitacoraDe({
   actor,
   area,
@@ -142,7 +146,6 @@ export function bitacoraDe({
   return entradas
     .filter(
       (entrada) =>
-        (actor === "operador" || entrada.actor === "cliente") &&
         (entrada.area == null || visibles.has(entrada.area)) &&
         (area == null || entrada.area === area) &&
         (de == null || entrada.actor === de),

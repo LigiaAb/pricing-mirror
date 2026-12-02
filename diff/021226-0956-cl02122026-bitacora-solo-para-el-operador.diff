@@ -1,0 +1,170 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/bitacora-sheet.tsx b/src/features/embarques/v2/shared/components/instrucciones/bitacora-sheet.tsx
+index 7d2f973..84bb7fb 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/bitacora-sheet.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/bitacora-sheet.tsx
+@@ -29,8 +29,7 @@ import type { ActorInstrucciones, IdAreaInstruccion } from "../../lib/instruccio
+  * de la más reciente a la más antigua, cada cambio con quién (cliente u
+  * operador y su nombre), qué (acción, área y campos: antes → después) y
+  * cuándo. Filtro por área (todas o una; al abrirla desde un área viene
+- * filtrada) y, solo el operador, por quién hizo el cambio. El cliente solo ve
+- * sus cambios (`bitacoraDe`).
++ * filtrada) y por quién hizo el cambio. Solo la ve el operador (`VE_BITACORA`).
+  * ========================================================================== */
+ 
+ const fechaHora = new Intl.DateTimeFormat("es-GT", { dateStyle: "medium", timeStyle: "short" });
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index e8740e9..743acc8 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -8,7 +8,7 @@ import { Button } from "@/shared/components/ui/button";
+ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
+ import { TooltipProvider } from "@/shared/components/ui/tooltip";
+ import { areasDe } from "../../lib/instrucciones/areas";
+-import { bitacoraDe } from "../../lib/instrucciones/bitacora";
++import { bitacoraDe, VE_BITACORA } from "../../lib/instrucciones/bitacora";
+ import {
+   CARTA_MAQUETA,
+   DOCUMENTOS_MAQUETA,
+@@ -51,7 +51,8 @@ import { TablaFilasArea } from "./tabla-filas-area";
+  * = datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`). Documentos lo dibuja
+  * `DocumentosArea` (los de CROPA, según lo marcado en Detalles); Seguimiento,
+  * `AreaRegistro` (formulario e historial, `REGISTROS_MAQUETA`). La bitácora
+- * (`BitacoraSheet`) se abre desde el encabezado (toda la carta) o desde cada área.
++ * (`BitacoraSheet`, solo el operador) se abre desde el encabezado (toda la carta)
++ * o desde cada área.
+  * ========================================================================== */
+ 
+ type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
+@@ -71,6 +72,7 @@ export function VistaInstrucciones({
+ }) {
+   const areas = areasDe(actor);
+   const [activa, setActiva] = useState(0);
++  const conBitacora = VE_BITACORA.includes(actor);
+   const [bitacoraAbierta, setBitacoraAbierta] = useState(false);
+   const [filtroBitacora, setFiltroBitacora] = useState<FiltroBitacora>({ area: null, de: null });
+   /** Abre la bitácora de un área, o de toda la carta (`null`). */
+@@ -145,10 +147,12 @@ export function VistaInstrucciones({
+           mostrarEstado={actor === "operador"}
+           acciones={
+             <>
+-              <Button type="button" variant="outline" onClick={() => abrirBitacora(null)}>
+-                <History />
+-                Bitácora
+-              </Button>
++              {conBitacora ? (
++                <Button type="button" variant="outline" onClick={() => abrirBitacora(null)}>
++                  <History />
++                  Bitácora
++                </Button>
++              ) : null}
+               {acciones}
+             </>
+           }
+@@ -179,15 +183,17 @@ export function VistaInstrucciones({
+                   titulo={area.titulo}
+                   descripcion={area.ayuda}
+                   acciones={
+-                    <Button
+-                      type="button"
+-                      variant="ghost"
+-                      size="sm"
+-                      onClick={() => abrirBitacora(area.id)}
+-                    >
+-                      <History />
+-                      Bitácora ({bitacoraDe({ actor, area: area.id }).length})
+-                    </Button>
++                    conBitacora ? (
++                      <Button
++                        type="button"
++                        variant="ghost"
++                        size="sm"
++                        onClick={() => abrirBitacora(area.id)}
++                      >
++                        <History />
++                        Bitácora ({bitacoraDe({ actor, area: area.id }).length})
++                      </Button>
++                    ) : null
+                   }
+                 />
+                 {area.aplica ? (
+@@ -226,14 +232,16 @@ export function VistaInstrucciones({
+           </Tabs>
+         </section>
+       </div>
+-      <BitacoraSheet
+-        actor={actor}
+-        subtitulo={`File ${CARTA_MAQUETA.codFile} · ${CARTA_MAQUETA.cliente}`}
+-        abierta={bitacoraAbierta}
+-        onAbierta={setBitacoraAbierta}
+-        filtro={filtroBitacora}
+-        onFiltro={setFiltroBitacora}
+-      />
++      {conBitacora ? (
++        <BitacoraSheet
++          actor={actor}
++          subtitulo={`File ${CARTA_MAQUETA.codFile} · ${CARTA_MAQUETA.cliente}`}
++          abierta={bitacoraAbierta}
++          onAbierta={setBitacoraAbierta}
++          filtro={filtroBitacora}
++          onFiltro={setFiltroBitacora}
++        />
++      ) : null}
+     </TooltipProvider>
+   );
+ }
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 99db45c..89ad835 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -24,8 +24,8 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Estado de cada área (`estadoArea`, `mensajeEstado`): completa, sin guardar, faltan campos o aún es Pre-Cliente, con lo que falta para el tooltip | `shared/lib/instrucciones/estado.ts`                           |
+ | CW de una carga (`calcularCw`, misma regla que `computeCW` del módulo actual)                                                                    | `shared/lib/instrucciones/producto.ts`                         |
+ | Documentos de la carta (`DOCUMENTOS_CARTA`), qué ve cada actor (`documentosDe`) y su marca (`estadoDocumentos`)                                   | `shared/lib/instrucciones/documentos.ts`                       |
+-| Bitácora de cambios: entradas de ejemplo, quién ve qué (`bitacoraDe`: el cliente solo los suyos)                                                 | `shared/lib/instrucciones/bitacora.ts`                         |
+-| Bitácora: Sheet con filtro por área y, el operador, por quién; se abre desde el encabezado o desde cada área (`BitacoraSheet`)                   | `shared/components/instrucciones/bitacora-sheet.tsx`           |
++| Bitácora de cambios: entradas de ejemplo, solo el operador (`VE_BITACORA`, `bitacoraDe`)                                                 | `shared/lib/instrucciones/bitacora.ts`                         |
++| Bitácora: Sheet con filtro por área y, el operador, por quién; se abre desde el encabezado o desde cada área, solo el operador (`BitacoraSheet`)                   | `shared/components/instrucciones/bitacora-sheet.tsx`           |
+ | Área de registro (Seguimiento): formulario «Registrar Seguimiento», avisos e historial (`AreaRegistro`)                                          | `shared/components/instrucciones/area-registro.tsx`            |
+ | Área de Documentos: tarjetas del cliente o secciones Subidos / Obligatorios / CROPA del operador (`DocumentosArea`)                              | `shared/components/instrucciones/documentos-area.tsx`          |
+ | Área de filas (Producto): tabla con Editar/Eliminar (con confirmación) o Ver, marca por fila, CW total y diálogo de una fila (`TablaFilasArea`)  | `shared/components/instrucciones/tabla-filas-area.tsx`         |
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts b/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
+index 0b0e8ee..8cda127 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
+@@ -6,13 +6,17 @@
+  * «Historial de cambios» de la entidad (`entidad-compare-panel.tsx`, valor del
+  * maestro contra el del cliente). Se maqueta con datos de ejemplo.
+  *
+- * Qué ve cada actor (`bitacoraDe`): el operador, todos los cambios; el cliente,
+- * solo los suyos y solo de las áreas que ve.
++ * Solo la ve el operador (`VE_BITACORA`); el cliente no tiene bitácora. Se
++ * registra todo: cada acción (guardar, agregar, editar, eliminar, subir,
++ * completar) con todos los campos que cambiaron, de los dos actores.
+  * ========================================================================== */
+ 
+ import { areasDe } from "./areas";
+ import type { ActorInstrucciones, IdAreaInstruccion } from "./tipos";
+ 
++/** Actores que ven la bitácora (validado en #336: el cliente no). */
++export const VE_BITACORA: readonly ActorInstrucciones[] = ["operador"];
++
+ export type AccionBitacora = "guardo" | "agrego" | "edito" | "elimino" | "subio" | "completo";
+ 
+ /** Texto de cada acción (va antes del nombre del área: «Guardó Shipper»). */
+@@ -124,7 +128,7 @@ export const BITACORA_MAQUETA: readonly EntradaBitacora[] = [
+   },
+ ];
+ 
+-/** Entradas que ve el actor (de la más reciente a la más antigua), de un área o de todas. */
++/** Entradas de la bitácora (de la más reciente a la más antigua), de un área o de todas. */
+ export function bitacoraDe({
+   actor,
+   area,
+@@ -142,7 +146,6 @@ export function bitacoraDe({
+   return entradas
+     .filter(
+       (entrada) =>
+-        (actor === "operador" || entrada.actor === "cliente") &&
+         (entrada.area == null || visibles.has(entrada.area)) &&
+         (area == null || entrada.area === area) &&
+         (de == null || entrada.actor === de),

@@ -29,8 +29,7 @@ import type { ActorInstrucciones, IdAreaInstruccion } from "../../lib/instruccio
  * de la más reciente a la más antigua, cada cambio con quién (cliente u
  * operador y su nombre), qué (acción, área y campos: antes → después) y
  * cuándo. Filtro por área (todas o una; al abrirla desde un área viene
- * filtrada) y, solo el operador, por quién hizo el cambio. El cliente solo ve
- * sus cambios (`bitacoraDe`).
+ * filtrada) y por quién hizo el cambio. Solo la ve el operador (`VE_BITACORA`).
  * ========================================================================== */
 
 const fechaHora = new Intl.DateTimeFormat("es-GT", { dateStyle: "medium", timeStyle: "short" });
