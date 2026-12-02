@@ -1,0 +1,484 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/bitacora-sheet.tsx b/src/features/embarques/v2/shared/components/instrucciones/bitacora-sheet.tsx
+new file mode 100644
+index 0000000..7d2f973
+--- /dev/null
++++ b/src/features/embarques/v2/shared/components/instrucciones/bitacora-sheet.tsx
+@@ -0,0 +1,202 @@
++"use client";
++
++import { ArrowRight, Headset, History, User } from "lucide-react";
++import { Badge } from "@/shared/components/ui/badge";
++import {
++  Select,
++  SelectContent,
++  SelectItem,
++  SelectTrigger,
++  SelectValue,
++} from "@/shared/components/ui/select";
++import {
++  Sheet,
++  SheetContent,
++  SheetDescription,
++  SheetHeader,
++  SheetTitle,
++} from "@/shared/components/ui/sheet";
++import { Tabs, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
++import { cn } from "@/shared/lib/utils";
++import { areasDe } from "../../lib/instrucciones/areas";
++import { ACCIONES_BITACORA, bitacoraDe } from "../../lib/instrucciones/bitacora";
++import type { ActorInstrucciones, IdAreaInstruccion } from "../../lib/instrucciones/tipos";
++
++/* ==========================================================================
++ * BITÁCORA DE CAMBIOS (MAQUETA)
++ *
++ * Sheet lateral, como el de actividades de v2/general (`detalle-actividades-sheet.tsx`):
++ * de la más reciente a la más antigua, cada cambio con quién (cliente u
++ * operador y su nombre), qué (acción, área y campos: antes → después) y
++ * cuándo. Filtro por área (todas o una; al abrirla desde un área viene
++ * filtrada) y, solo el operador, por quién hizo el cambio. El cliente solo ve
++ * sus cambios (`bitacoraDe`).
++ * ========================================================================== */
++
++const fechaHora = new Intl.DateTimeFormat("es-GT", { dateStyle: "medium", timeStyle: "short" });
++
++/** «Todas las áreas» en el Select (Radix no acepta `value=""`). */
++const TODAS = "todas";
++
++export type FiltroBitacora = {
++  area: IdAreaInstruccion | null;
++  de: ActorInstrucciones | null;
++};
++
++export function BitacoraSheet({
++  actor,
++  subtitulo,
++  abierta,
++  onAbierta,
++  filtro,
++  onFiltro,
++}: {
++  actor: ActorInstrucciones;
++  /** Bajo el título (ej. el Cod File y el cliente). */
++  subtitulo: string;
++  abierta: boolean;
++  onAbierta: (abierta: boolean) => void;
++  filtro: FiltroBitacora;
++  onFiltro: (filtro: FiltroBitacora) => void;
++}) {
++  const areas = areasDe(actor);
++  const titulos = new Map(areas.map((area) => [area.id, area.titulo]));
++  const entradas = bitacoraDe({
++    actor,
++    area: filtro.area ?? undefined,
++    de: filtro.de ?? undefined,
++  });
++
++  return (
++    <Sheet open={abierta} onOpenChange={onAbierta}>
++      <SheetContent
++        side="right"
++        className="w-full overflow-y-auto border-l bg-card p-0 sm:max-w-xl"
++      >
++        <SheetHeader className="border-b bg-muted/40 px-4 py-5 pr-12 sm:px-6 sm:pr-14">
++          <div className="flex items-start gap-3">
++            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
++              <History className="size-5" aria-hidden="true" />
++            </div>
++            <div className="space-y-1">
++              <SheetTitle>Bitácora de cambios</SheetTitle>
++              <SheetDescription>{subtitulo}</SheetDescription>
++            </div>
++          </div>
++        </SheetHeader>
++
++        <div className="flex flex-col gap-4 p-4 sm:p-6">
++          <div className="flex flex-wrap items-center gap-2">
++            <Select
++              value={filtro.area ?? TODAS}
++              onValueChange={(valor) =>
++                onFiltro({
++                  ...filtro,
++                  area: valor === TODAS ? null : (valor as IdAreaInstruccion),
++                })
++              }
++            >
++              <SelectTrigger className="w-48" aria-label="Área">
++                <SelectValue />
++              </SelectTrigger>
++              <SelectContent>
++                <SelectItem value={TODAS}>Todas las áreas</SelectItem>
++                {areas.map((area) => (
++                  <SelectItem key={area.id} value={area.id}>
++                    {area.titulo}
++                  </SelectItem>
++                ))}
++              </SelectContent>
++            </Select>
++            {actor === "operador" ? (
++              <Tabs
++                value={filtro.de ?? TODAS}
++                onValueChange={(valor) =>
++                  onFiltro({
++                    ...filtro,
++                    de: valor === TODAS ? null : (valor as ActorInstrucciones),
++                  })
++                }
++              >
++                <TabsList>
++                  <TabsTrigger value={TODAS}>Todos</TabsTrigger>
++                  <TabsTrigger value="cliente">Cliente</TabsTrigger>
++                  <TabsTrigger value="operador">Operador</TabsTrigger>
++                </TabsList>
++              </Tabs>
++            ) : null}
++          </div>
++
++          {entradas.length === 0 ? (
++            <p className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
++              Sin cambios registrados.
++            </p>
++          ) : (
++            <ol className="flex flex-col gap-3">
++              {entradas.map((entrada) => {
++                const Icono = entrada.actor === "cliente" ? User : Headset;
++                return (
++                  <li key={entrada.id} className="flex gap-3">
++                    <span
++                      className={cn(
++                        "flex size-8 shrink-0 items-center justify-center rounded-full",
++                        entrada.actor === "cliente"
++                          ? "bg-primary/10 text-primary"
++                          : "bg-muted text-muted-foreground",
++                      )}
++                    >
++                      <Icono className="size-4" aria-hidden="true" />
++                    </span>
++                    <article className="min-w-0 flex-1 rounded-lg border p-3">
++                      <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
++                        <div className="flex min-w-0 flex-wrap items-center gap-2">
++                          <span className="text-sm font-semibold">{entrada.usuario}</span>
++                          <Badge variant={entrada.actor === "cliente" ? "default" : "secondary"}>
++                            {entrada.actor === "cliente" ? "Cliente" : "Operador"}
++                          </Badge>
++                        </div>
++                        <time
++                          dateTime={entrada.fecha}
++                          className="text-xs text-muted-foreground tabular-nums"
++                        >
++                          {fechaHora.format(new Date(entrada.fecha))}
++                        </time>
++                      </header>
++                      <p className="mt-1 text-sm">
++                        {ACCIONES_BITACORA[entrada.accion]}{" "}
++                        <strong>{entrada.area ? titulos.get(entrada.area) : "la carta"}</strong>
++                      </p>
++                      {entrada.cambios.length > 0 ? (
++                        <dl className="mt-2 flex flex-col gap-1 border-t pt-2 text-xs">
++                          {entrada.cambios.map((cambio) => (
++                            <div key={cambio.campo} className="flex flex-wrap items-center gap-1">
++                              <dt className="font-medium text-muted-foreground">{cambio.campo}:</dt>
++                              <dd className="flex flex-wrap items-center gap-1">
++                                {cambio.antes ? (
++                                  <>
++                                    <span className="text-muted-foreground line-through">
++                                      {cambio.antes}
++                                    </span>
++                                    <ArrowRight
++                                      className="size-3 text-muted-foreground"
++                                      aria-label="cambió a"
++                                    />
++                                  </>
++                                ) : null}
++                                <span className="font-medium">{cambio.despues}</span>
++                              </dd>
++                            </div>
++                          ))}
++                        </dl>
++                      ) : null}
++                    </article>
++                  </li>
++                );
++              })}
++            </ol>
++          )}
++        </div>
++      </SheetContent>
++    </Sheet>
++  );
++}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index d30ea21..e8740e9 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -1,11 +1,14 @@
+ "use client";
+ 
++import { History } from "lucide-react";
+ import type * as React from "react";
+ import { useState } from "react";
+ import { BannerInformativo } from "@/shared/components/banner-informativo";
++import { Button } from "@/shared/components/ui/button";
+ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
+ import { TooltipProvider } from "@/shared/components/ui/tooltip";
+ import { areasDe } from "../../lib/instrucciones/areas";
++import { bitacoraDe } from "../../lib/instrucciones/bitacora";
+ import {
+   CARTA_MAQUETA,
+   DOCUMENTOS_MAQUETA,
+@@ -24,6 +27,7 @@ import type {
+ import { SEPARADOR_CASILLAS } from "../campos";
+ import { EncabezadoPaso } from "../utils";
+ import { AreaRegistro } from "./area-registro";
++import { BitacoraSheet, type FiltroBitacora } from "./bitacora-sheet";
+ import { DocumentosArea } from "./documentos-area";
+ import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
+ import { FormularioArea } from "./formulario-area";
+@@ -46,7 +50,8 @@ import { TablaFilasArea } from "./tabla-filas-area";
+  * campos o aún es Pre-Cliente), como el stepper del módulo actual. Lo guardado
+  * = datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`). Documentos lo dibuja
+  * `DocumentosArea` (los de CROPA, según lo marcado en Detalles); Seguimiento,
+- * `AreaRegistro` (formulario e historial, `REGISTROS_MAQUETA`).
++ * `AreaRegistro` (formulario e historial, `REGISTROS_MAQUETA`). La bitácora
++ * (`BitacoraSheet`) se abre desde el encabezado (toda la carta) o desde cada área.
+  * ========================================================================== */
+ 
+ type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
+@@ -66,6 +71,13 @@ export function VistaInstrucciones({
+ }) {
+   const areas = areasDe(actor);
+   const [activa, setActiva] = useState(0);
++  const [bitacoraAbierta, setBitacoraAbierta] = useState(false);
++  const [filtroBitacora, setFiltroBitacora] = useState<FiltroBitacora>({ area: null, de: null });
++  /** Abre la bitácora de un área, o de toda la carta (`null`). */
++  const abrirBitacora = (area: IdAreaInstruccion | null) => {
++    setFiltroBitacora({ area, de: null });
++    setBitacoraAbierta(true);
++  };
+   const [valores, setValores] = useState<PorArea<ValoresArea>>(() => ({ ...VALORES_MAQUETA }));
+   const [nuevos, setNuevos] = useState<PorArea<readonly string[]>>({});
+   const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({ ...FILAS_MAQUETA }));
+@@ -131,7 +143,15 @@ export function VistaInstrucciones({
+         <EncabezadoInstrucciones
+           carta={CARTA_MAQUETA}
+           mostrarEstado={actor === "operador"}
+-          acciones={acciones}
++          acciones={
++            <>
++              <Button type="button" variant="outline" onClick={() => abrirBitacora(null)}>
++                <History />
++                Bitácora
++              </Button>
++              {acciones}
++            </>
++          }
+         />
+         <section className="rounded-lg border bg-card p-2 shadow-sm">
+           <Tabs
+@@ -155,7 +175,21 @@ export function VistaInstrucciones({
+                 value={area.id}
+                 className="mt-0 flex min-w-0 grow flex-col gap-3 p-2 md:p-4"
+               >
+-                <EncabezadoPaso titulo={area.titulo} descripcion={area.ayuda} />
++                <EncabezadoPaso
++                  titulo={area.titulo}
++                  descripcion={area.ayuda}
++                  acciones={
++                    <Button
++                      type="button"
++                      variant="ghost"
++                      size="sm"
++                      onClick={() => abrirBitacora(area.id)}
++                    >
++                      <History />
++                      Bitácora ({bitacoraDe({ actor, area: area.id }).length})
++                    </Button>
++                  }
++                />
+                 {area.aplica ? (
+                   <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
+                 ) : null}
+@@ -192,6 +226,14 @@ export function VistaInstrucciones({
+           </Tabs>
+         </section>
+       </div>
++      <BitacoraSheet
++        actor={actor}
++        subtitulo={`File ${CARTA_MAQUETA.codFile} · ${CARTA_MAQUETA.cliente}`}
++        abierta={bitacoraAbierta}
++        onAbierta={setBitacoraAbierta}
++        filtro={filtroBitacora}
++        onFiltro={setFiltroBitacora}
++      />
+     </TooltipProvider>
+   );
+ }
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 4ad0aaa..99db45c 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -24,6 +24,8 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Estado de cada área (`estadoArea`, `mensajeEstado`): completa, sin guardar, faltan campos o aún es Pre-Cliente, con lo que falta para el tooltip | `shared/lib/instrucciones/estado.ts`                           |
+ | CW de una carga (`calcularCw`, misma regla que `computeCW` del módulo actual)                                                                    | `shared/lib/instrucciones/producto.ts`                         |
+ | Documentos de la carta (`DOCUMENTOS_CARTA`), qué ve cada actor (`documentosDe`) y su marca (`estadoDocumentos`)                                   | `shared/lib/instrucciones/documentos.ts`                       |
++| Bitácora de cambios: entradas de ejemplo, quién ve qué (`bitacoraDe`: el cliente solo los suyos)                                                 | `shared/lib/instrucciones/bitacora.ts`                         |
++| Bitácora: Sheet con filtro por área y, el operador, por quién; se abre desde el encabezado o desde cada área (`BitacoraSheet`)                   | `shared/components/instrucciones/bitacora-sheet.tsx`           |
+ | Área de registro (Seguimiento): formulario «Registrar Seguimiento», avisos e historial (`AreaRegistro`)                                          | `shared/components/instrucciones/area-registro.tsx`            |
+ | Área de Documentos: tarjetas del cliente o secciones Subidos / Obligatorios / CROPA del operador (`DocumentosArea`)                              | `shared/components/instrucciones/documentos-area.tsx`          |
+ | Área de filas (Producto): tabla con Editar/Eliminar (con confirmación) o Ver, marca por fila, CW total y diálogo de una fila (`TablaFilasArea`)  | `shared/components/instrucciones/tabla-filas-area.tsx`         |
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts b/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
+new file mode 100644
+index 0000000..0b0e8ee
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
+@@ -0,0 +1,151 @@
++/* ==========================================================================
++ * BITÁCORA DE CAMBIOS DE LA CARTA (MAQUETA)
++ *
++ * Quién (cliente u operador), qué (área, acción y campos: antes → después) y
++ * cuándo. El módulo actual no tiene una bitácora: lo más cercano es el panel
++ * «Historial de cambios» de la entidad (`entidad-compare-panel.tsx`, valor del
++ * maestro contra el del cliente). Se maqueta con datos de ejemplo.
++ *
++ * Qué ve cada actor (`bitacoraDe`): el operador, todos los cambios; el cliente,
++ * solo los suyos y solo de las áreas que ve.
++ * ========================================================================== */
++
++import { areasDe } from "./areas";
++import type { ActorInstrucciones, IdAreaInstruccion } from "./tipos";
++
++export type AccionBitacora = "guardo" | "agrego" | "edito" | "elimino" | "subio" | "completo";
++
++/** Texto de cada acción (va antes del nombre del área: «Guardó Shipper»). */
++export const ACCIONES_BITACORA: Record<AccionBitacora, string> = {
++  guardo: "Guardó",
++  agrego: "Agregó en",
++  edito: "Editó en",
++  elimino: "Eliminó en",
++  subio: "Subió en",
++  completo: "Completó",
++};
++
++export type CambioCampo = { campo: string; antes: string; despues: string };
++
++export type EntradaBitacora = {
++  id: string;
++  /** ISO. */
++  fecha: string;
++  actor: ActorInstrucciones;
++  usuario: string;
++  /** Área del cambio; sin área = la carta (ej. «Completó la carta»). */
++  area?: IdAreaInstruccion;
++  accion: AccionBitacora;
++  cambios: readonly CambioCampo[];
++};
++
++export const BITACORA_MAQUETA: readonly EntradaBitacora[] = [
++  {
++    id: "1",
++    fecha: "2026-11-27T15:10:00.000Z",
++    actor: "operador",
++    usuario: "Ana Pérez",
++    area: "rutas",
++    accion: "agrego",
++    cambios: [{ campo: "Tramo", antes: "", despues: "GUA → SAL (AV 625)" }],
++  },
++  {
++    id: "2",
++    fecha: "2026-11-27T15:12:00.000Z",
++    actor: "operador",
++    usuario: "Ana Pérez",
++    area: "rutas",
++    accion: "agrego",
++    cambios: [{ campo: "Tramo", antes: "", despues: "SAL → MIA (AV 580)" }],
++  },
++  {
++    id: "3",
++    fecha: "2026-11-28T14:05:00.000Z",
++    actor: "cliente",
++    usuario: "María López",
++    area: "shipper",
++    accion: "guardo",
++    cambios: [
++      { campo: "Dirección de Recolección", antes: "", despues: "Km 52 carretera a Puerto Quetzal" },
++      { campo: "Teléfono contacto", antes: "+502 5555 0100", despues: "+502 5555 0101" },
++    ],
++  },
++  {
++    id: "4",
++    fecha: "2026-11-28T14:20:00.000Z",
++    actor: "cliente",
++    usuario: "María López",
++    area: "producto",
++    accion: "agrego",
++    cambios: [{ campo: "Producto", antes: "", despues: "Muestras de café tostado (2 cajas)" }],
++  },
++  {
++    id: "5",
++    fecha: "2026-11-28T14:31:00.000Z",
++    actor: "cliente",
++    usuario: "María López",
++    area: "documentos",
++    accion: "subio",
++    cambios: [{ campo: "Hoja de Seguridad", antes: "", despues: "msds-cafe.pdf" }],
++  },
++  {
++    id: "6",
++    fecha: "2026-11-28T15:00:00.000Z",
++    actor: "operador",
++    usuario: "Ana Pérez",
++    area: "seguimiento",
++    accion: "agrego",
++    cambios: [{ campo: "Seguimiento", antes: "", despues: "Llamada para confirmar datos" }],
++  },
++  {
++    id: "7",
++    fecha: "2026-11-30T16:40:00.000Z",
++    actor: "operador",
++    usuario: "Ana Pérez",
++    area: "rutas",
++    accion: "edito",
++    cambios: [{ campo: "Nro. Vuelo (tramo 2)", antes: "AV 582", despues: "AV 580" }],
++  },
++  {
++    id: "8",
++    fecha: "2026-12-01T13:15:00.000Z",
++    actor: "cliente",
++    usuario: "María López",
++    area: "detalles",
++    accion: "guardo",
++    cambios: [
++      {
++        campo: "Tipo de servicio",
++        antes: "Aeropuerto a aeropuerto",
++        despues: "Puerta a aeropuerto",
++      },
++      { campo: "Clasificación de carga", antes: "General", despues: "Peligrosa" },
++    ],
++  },
++];
++
++/** Entradas que ve el actor (de la más reciente a la más antigua), de un área o de todas. */
++export function bitacoraDe({
++  actor,
++  area,
++  de,
++  entradas = BITACORA_MAQUETA,
++}: {
++  actor: ActorInstrucciones;
++  /** Solo las de esta área. */
++  area?: IdAreaInstruccion | undefined;
++  /** Solo las de este actor (filtro del operador). */
++  de?: ActorInstrucciones | undefined;
++  entradas?: readonly EntradaBitacora[];
++}): EntradaBitacora[] {
++  const visibles = new Set(areasDe(actor).map((a) => a.id));
++  return entradas
++    .filter(
++      (entrada) =>
++        (actor === "operador" || entrada.actor === "cliente") &&
++        (entrada.area == null || visibles.has(entrada.area)) &&
++        (area == null || entrada.area === area) &&
++        (de == null || entrada.actor === de),
++    )
++    .sort((a, b) => b.fecha.localeCompare(a.fecha));
++}

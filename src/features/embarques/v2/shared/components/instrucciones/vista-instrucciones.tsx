@@ -1,11 +1,14 @@
 "use client";
 
+import { History } from "lucide-react";
 import type * as React from "react";
 import { useState } from "react";
 import { BannerInformativo } from "@/shared/components/banner-informativo";
+import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
 import { TooltipProvider } from "@/shared/components/ui/tooltip";
 import { areasDe } from "../../lib/instrucciones/areas";
+import { bitacoraDe } from "../../lib/instrucciones/bitacora";
 import {
   CARTA_MAQUETA,
   DOCUMENTOS_MAQUETA,
@@ -24,6 +27,7 @@ import type {
 import { SEPARADOR_CASILLAS } from "../campos";
 import { EncabezadoPaso } from "../utils";
 import { AreaRegistro } from "./area-registro";
+import { BitacoraSheet, type FiltroBitacora } from "./bitacora-sheet";
 import { DocumentosArea } from "./documentos-area";
 import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
 import { FormularioArea } from "./formulario-area";
@@ -46,7 +50,8 @@ import { TablaFilasArea } from "./tabla-filas-area";
  * campos o aún es Pre-Cliente), como el stepper del módulo actual. Lo guardado
  * = datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`). Documentos lo dibuja
  * `DocumentosArea` (los de CROPA, según lo marcado en Detalles); Seguimiento,
- * `AreaRegistro` (formulario e historial, `REGISTROS_MAQUETA`).
+ * `AreaRegistro` (formulario e historial, `REGISTROS_MAQUETA`). La bitácora
+ * (`BitacoraSheet`) se abre desde el encabezado (toda la carta) o desde cada área.
  * ========================================================================== */
 
 type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
@@ -66,6 +71,13 @@ export function VistaInstrucciones({
 }) {
   const areas = areasDe(actor);
   const [activa, setActiva] = useState(0);
+  const [bitacoraAbierta, setBitacoraAbierta] = useState(false);
+  const [filtroBitacora, setFiltroBitacora] = useState<FiltroBitacora>({ area: null, de: null });
+  /** Abre la bitácora de un área, o de toda la carta (`null`). */
+  const abrirBitacora = (area: IdAreaInstruccion | null) => {
+    setFiltroBitacora({ area, de: null });
+    setBitacoraAbierta(true);
+  };
   const [valores, setValores] = useState<PorArea<ValoresArea>>(() => ({ ...VALORES_MAQUETA }));
   const [nuevos, setNuevos] = useState<PorArea<readonly string[]>>({});
   const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({ ...FILAS_MAQUETA }));
@@ -131,7 +143,15 @@ export function VistaInstrucciones({
         <EncabezadoInstrucciones
           carta={CARTA_MAQUETA}
           mostrarEstado={actor === "operador"}
-          acciones={acciones}
+          acciones={
+            <>
+              <Button type="button" variant="outline" onClick={() => abrirBitacora(null)}>
+                <History />
+                Bitácora
+              </Button>
+              {acciones}
+            </>
+          }
         />
         <section className="rounded-lg border bg-card p-2 shadow-sm">
           <Tabs
@@ -155,7 +175,21 @@ export function VistaInstrucciones({
                 value={area.id}
                 className="mt-0 flex min-w-0 grow flex-col gap-3 p-2 md:p-4"
               >
-                <EncabezadoPaso titulo={area.titulo} descripcion={area.ayuda} />
+                <EncabezadoPaso
+                  titulo={area.titulo}
+                  descripcion={area.ayuda}
+                  acciones={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => abrirBitacora(area.id)}
+                    >
+                      <History />
+                      Bitácora ({bitacoraDe({ actor, area: area.id }).length})
+                    </Button>
+                  }
+                />
                 {area.aplica ? (
                   <p className="text-xs text-muted-foreground">Aplica: {area.aplica}</p>
                 ) : null}
@@ -192,6 +226,14 @@ export function VistaInstrucciones({
           </Tabs>
         </section>
       </div>
+      <BitacoraSheet
+        actor={actor}
+        subtitulo={`File ${CARTA_MAQUETA.codFile} · ${CARTA_MAQUETA.cliente}`}
+        abierta={bitacoraAbierta}
+        onAbierta={setBitacoraAbierta}
+        filtro={filtroBitacora}
+        onFiltro={setFiltroBitacora}
+      />
     </TooltipProvider>
   );
 }
