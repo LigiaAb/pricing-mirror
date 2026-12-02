@@ -176,7 +176,7 @@ export const CAMPOS_FECHAS: readonly CampoEmbarque[] = [
     label: "Fecha de Recolección",
     tipo: "fecha",
     requerido: true,
-    actividad: "Bodega 5.2",
+    actividad: "OPS 5.1",
     mostrarSiempre: true,
   },
   {

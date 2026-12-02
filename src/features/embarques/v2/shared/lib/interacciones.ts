@@ -19,6 +19,7 @@ export type TipoInteraccion =
   | "dato-especial"
   | "confirmacion"
   | "notificacion"
+  | "aviso"
   | "orden-compra"
   | "documento"
   | "evidencia"
@@ -92,6 +93,11 @@ export const INTERACCIONES: Record<TipoInteraccion, DefinicionInteraccion> = {
       { label: "Fecha y hora de envío", tipo: "fecha-hora" },
       { label: "Adjuntos", tipo: "archivo" },
     ],
+  },
+  /** Mensaje automático del sistema: no se captura nada; solo se consulta. */
+  aviso: {
+    accion: "Ver mensaje",
+    base: [],
   },
   /** OC relacionada con el embarque. */
   "orden-compra": {

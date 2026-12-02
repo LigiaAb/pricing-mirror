@@ -26,20 +26,8 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
   "Bodega 5.2": {
     interaccion: "formulario",
     accion: "Programar recolección",
+    requiere: ["OPS 5.1"],
     campos: [
-      {
-        key: "shipper.direccion_recoleccion",
-        label: "Dirección de Recolección",
-        tipo: "area",
-        requerido: true,
-      },
-      { key: "shipper.entidad_contacto_nombre", label: "Nombre Contacto" },
-      {
-        key: "fechas.fecha_recoleccion",
-        label: "Fecha de Recolección",
-        tipo: "fecha-hora",
-        requerido: true,
-      },
       { label: "Proveedor de transporte", tipo: "catalogo" },
       { label: "Unidad / placa" },
       { label: "Piloto" },
@@ -60,6 +48,7 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
   "Bodega 5.5": {
     interaccion: "confirmacion",
     accion: "Recibir y validar",
+    requiere: ["OPS 5.1"],
     campos: [
       { label: "Piezas recibidas", tipo: "numero", requerido: true },
       {
@@ -74,9 +63,10 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
     interaccion: "dato-especial",
     accion: "Registrar repeso y medidas",
     compara: "Peso y medidas declarados",
+    requiere: ["Bodega 5.5"],
     campos: PESO_MEDIDAS,
   },
-  "Bodega 5.7": { interaccion: "evidencia" },
+  "Bodega 5.7": { interaccion: "evidencia", requiere: ["Bodega 5.5"] },
   "Bodega 5.8": {
     interaccion: "documento",
     accion: "Subir documentos",
@@ -91,7 +81,11 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
     accion: "Cerrar recepción",
     requiere: ["Bodega 5.6", "Bodega 5.7", "Bodega 5.8"],
   },
-  "Bodega 5.11": { interaccion: "orden-compra", accion: "Generar OC interna" },
+  "Bodega 5.11": {
+    interaccion: "orden-compra",
+    accion: "Generar OC interna",
+    requiere: ["Bodega 5.2"],
+  },
   "Bodega 5.13": {
     interaccion: "confirmacion",
     accion: "Confirmar empaque",
@@ -155,34 +149,35 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
   },
   "Bodega 6.3": {
     interaccion: "documento",
-    accion: "Imprimir manifiesto",
-    pendiente: "Manifiesto con los datos del piloto y un QR con todas las guías relacionadas.",
-  },
-  "Bodega 6.4": {
-    interaccion: "documento",
     accion: "Imprimir etiquetas",
     campos: [{ label: "Cantidad de etiquetas", tipo: "numero" }],
   },
+  "Bodega 6.4": {
+    interaccion: "documento",
+    accion: "Imprimir manifiesto",
+    requiere: ["Bodega 6.2"],
+    pendiente: "Manifiesto con los datos del piloto y un QR con todas las guías relacionadas.",
+  },
   "Bodega 6.5": {
-    interaccion: "confirmacion",
-    accion: "Descargar inventario",
-    compara: "Piezas en inventario",
-    requiere: ["Bodega 6.6"],
-    campos: [{ label: "Piezas despachadas", tipo: "numero", requerido: true }],
+    interaccion: "documento",
+    accion: "Generar pase de salida",
+    requiere: ["OPS 6.1"],
+    campos: [{ label: "No. de pase" }],
   },
   "Bodega 6.6": {
     interaccion: "confirmacion",
     accion: "Confirmar despacho",
-    requiere: ["Bodega 6.7"],
+    requiere: ["Bodega 6.5"],
     campos: [
       { label: "Transportista" },
       { label: "Firma o evidencia de recepción", tipo: "archivo", requerido: true },
     ],
   },
   "Bodega 6.7": {
-    interaccion: "documento",
-    accion: "Generar pase de salida",
-    requiere: ["OPS 6.1"],
-    campos: [{ label: "No. de pase" }],
+    interaccion: "confirmacion",
+    accion: "Descargar inventario",
+    compara: "Piezas en inventario",
+    requiere: ["Bodega 6.6"],
+    campos: [{ label: "Piezas despachadas", tipo: "numero", requerido: true }],
   },
 };
