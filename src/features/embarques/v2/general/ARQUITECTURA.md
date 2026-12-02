@@ -156,7 +156,7 @@ tracking (`1 · Reserva`, `2 · Documentación`…); la tab muestra check si su 
 
 ### Tipos de interacción (`shared/lib/interacciones.ts`)
 
-Cada actividad se trabaja con uno de 9 tipos; todos se ven con la misma tarjeta. **Son de uso interno: el
+Cada actividad se trabaja con uno de 10 tipos; todos se ven con la misma tarjeta. **Son de uso interno: el
 nombre del tipo no se muestra al usuario** (solo define icono, campos base y botón). En pantalla no usar
 términos técnicos: el usuario ve la actividad, sus campos y el botón con la acción.
 
@@ -166,6 +166,7 @@ términos técnicos: el usuario ve la actividad, sus campos y el botón con la a
 | Dato especial   | Peso, medidas, correlativo vs. referencia | — (los de la actividad + comparación)           |
 | Confirmación    | Verificar y dejar constancia              | Fecha y hora, Confirmado por                    |
 | Correo          | Aviso a cliente, destino o proveedor      | Destinatarios, Asunto, Fecha de envío, Adjuntos |
+| Aviso           | Mensaje automático del sistema            | — (solo consulta)                               |
 | Orden de compra | OC del embarque                           | Proveedor, No. OC, Monto, Moneda                |
 | Documento       | Generar, emitir o imprimir                | Fecha                                           |
 | Evidencia       | Fotografías                               | Fotografías                                     |

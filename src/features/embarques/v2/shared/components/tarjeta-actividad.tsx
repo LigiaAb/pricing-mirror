@@ -3,6 +3,7 @@
 import {
   Activity,
   BadgeCheck,
+  BellRing,
   Camera,
   ClipboardPen,
   FileText,
@@ -63,6 +64,7 @@ export const ICONO_INTERACCION: Record<TipoInteraccion, LucideIcon> = {
   "dato-especial": Scale,
   confirmacion: BadgeCheck,
   notificacion: Mail,
+  aviso: BellRing,
   "orden-compra": ShoppingCart,
   documento: FileText,
   evidencia: Camera,

@@ -100,12 +100,26 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     interaccion: "notificacion",
     accion: "Enviar preaviso",
     requiere: ["OPS 1.3"],
-    campos: [{ label: "Agente en destino", tipo: "catalogo", requerido: true }],
+    campos: [
+      { label: "Agente en destino", tipo: "catalogo", requerido: true },
+      {
+        label: "Formato",
+        tipo: "seleccion",
+        requerido: true,
+        opciones: ["Consolidado", "Directo"],
+      },
+    ],
   },
   "OPS 4.1": {
     interaccion: "formulario",
     accion: "Solicitar depósito",
     campos: [
+      {
+        label: "Asociado a",
+        tipo: "seleccion",
+        requerido: true,
+        opciones: ["File", "HAWB", "MAWB"],
+      },
       { label: "Monto", tipo: "numero", requerido: true },
       { label: "Moneda", tipo: "catalogo" },
       { label: "Saldo disponible", tipo: "numero" },
@@ -122,10 +136,8 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     ],
   },
   "OPS 4.3": {
-    interaccion: "notificacion",
-    accion: "Enviar pre-DUCA al cliente",
+    interaccion: "aviso",
     requiere: ["OPS 4.2"],
-    campos: [{ label: "Pre-DUCA", tipo: "archivo", requerido: true }],
   },
   "OPS 4.4": {
     interaccion: "seguimiento",
@@ -153,15 +165,15 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
         tipo: "casillas",
         opciones: ["Fianza", "Temperatura controlada"],
       },
-      { label: "Piloto" },
+      { label: "Piloto que entrega (cliente)" },
       { label: "Licencia" },
       { label: "Placa" },
       { label: "Va directo a COMBEX", tipo: "seleccion", opciones: ["Sí", "No"] },
     ],
   },
   "OPS 5.3": {
-    interaccion: "notificacion",
-    accion: "Enviar confirmación",
+    interaccion: "aviso",
+    accion: "Ver correo",
     requiere: ["Bodega 5.2"],
   },
   "OPS 5.12": {
@@ -324,9 +336,7 @@ export const GESTION_JEFE: DefinicionesGestion = {
 /** Avisos automáticos del sistema que ve Operaciones. */
 export const GESTION_SISTEMA: DefinicionesGestion = {
   "Sistema 5.9": {
-    interaccion: "notificacion",
-    accion: "Ver aviso",
+    interaccion: "aviso",
     requiere: ["Bodega 5.5"],
-    pendiente: "Automático: lo envía el sistema al registrar el ingreso o el fin del empaque.",
   },
 };
