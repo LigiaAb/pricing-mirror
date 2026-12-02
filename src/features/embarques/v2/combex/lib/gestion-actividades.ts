@@ -15,7 +15,7 @@ import type { DefinicionesGestion } from "../../shared/lib/gestion-actividades";
 
 export const GESTION_COMBEX: DefinicionesGestion = {
   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
-  "CBX 5.5": {
+  "CBX 4.5": {
     interaccion: "incidencia",
     accion: "Solicitar saldo",
     campos: [{ label: "Monto", tipo: "numero", requerido: true }],

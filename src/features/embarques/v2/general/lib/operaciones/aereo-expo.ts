@@ -58,9 +58,8 @@ const PASOS: readonly PasoTracking[] = [
     id: 1,
     corto: "Reserva",
     titulo: "Coordinación y reserva",
-    alcance:
-      "Asignación de HAWB/MAWB, reserva y recepción en bodega (recolección, empaque, repeso y medidas).",
-    responsables: ["OPS", "Bodega"],
+    alcance: "Asignación de HAWB/MAWB, draft, reserva y confirmación al cliente.",
+    responsables: ["OPS"],
   },
   {
     id: 2,
@@ -74,7 +73,7 @@ const PASOS: readonly PasoTracking[] = [
     corto: "Bodega",
     titulo: "Liberación y despacho de bodega",
     alcance:
-      "Salida en sistema (HAWB + DUCA), etiquetas, manifiesto con QR, pase de salida, entrega e inventario.",
+      "Recepción en bodega (orden de trabajo, recolección, repeso, medidas y empaque) y salida: HAWB + DUCA, etiquetas, manifiesto con QR, pase de salida, entrega e inventario.",
     responsables: ["OPS", "Bodega"],
   },
   {
@@ -133,35 +132,6 @@ const TABS: readonly PasoEmbarque[] = [
     actividades: ["OPS 2.1", "OPS 2.2", "OPS 2.3", "OPS 2.4"],
     grupo: "flujo",
   },
-  {
-    value: "recepcion-bodega",
-    label: "Recepción en bodega",
-    detalle: "Recolección, recepción y empaque",
-    descripcion:
-      "Orden de trabajo, recolección, recepción, repeso y medidas, fotografías, documentos y empaque.",
-    icono: Warehouse,
-    actividades: [
-      "OPS 3.1",
-      "Bodega 3.2",
-      "OPS 3.3",
-      "Bodega 3.4",
-      "Bodega 3.5",
-      "Bodega 3.6",
-      "Bodega 3.7",
-      "Bodega 3.8",
-      "Sistema 3.9",
-      "Bodega 3.10",
-      "Bodega 3.11",
-      "OPS 3.12",
-      "Bodega 3.13",
-      "Bodega 3.14",
-      "Bodega 3.15",
-      "Bodega 3.16",
-      "Bodega 3.17",
-      "Bodega 3.18",
-    ],
-    grupo: "flujo",
-  },
   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
   {
     value: "draft",
@@ -169,7 +139,7 @@ const TABS: readonly PasoEmbarque[] = [
     detalle: "Preaviso al destino",
     descripcion: "Preaviso de carga al destino (formato consolidado o directo).",
     icono: FileText,
-    actividades: ["OPS 4.1"],
+    actividades: ["OPS 3.1"],
     grupo: "flujo",
   },
   {
@@ -178,10 +148,39 @@ const TABS: readonly PasoEmbarque[] = [
     detalle: "Caja chica, aduana y DUCA",
     descripcion: "Depósito de caja chica, servicio de aduana, pre-DUCA y seguimiento de la DUCA.",
     icono: Landmark,
-    actividades: ["OPS 5.1", "OPS 5.2", "OPS 5.3", "OPS 5.4", "CBX 5.5"],
+    actividades: ["OPS 4.1", "OPS 4.2", "OPS 4.3", "OPS 4.4", "CBX 4.5"],
     grupo: "flujo",
   },
-  /* ---------- Paso 3 · Liberación y despacho de bodega ---------- */
+  /* ---------- Paso 3 · Recepción, liberación y despacho de bodega ---------- */
+  {
+    value: "recepcion-bodega",
+    label: "Recepción en bodega",
+    detalle: "Recolección, recepción y empaque",
+    descripcion:
+      "Orden de trabajo, recolección, recepción, repeso y medidas, fotografías, documentos y empaque.",
+    icono: Warehouse,
+    actividades: [
+      "OPS 5.1",
+      "Bodega 5.2",
+      "OPS 5.3",
+      "Bodega 5.4",
+      "Bodega 5.5",
+      "Bodega 5.6",
+      "Bodega 5.7",
+      "Bodega 5.8",
+      "Sistema 5.9",
+      "Bodega 5.10",
+      "Bodega 5.11",
+      "OPS 5.12",
+      "Bodega 5.13",
+      "Bodega 5.14",
+      "Bodega 5.15",
+      "Bodega 5.16",
+      "Bodega 5.17",
+      "Bodega 5.18",
+    ],
+    grupo: "flujo",
+  },
   {
     value: "despacho-bodega",
     label: "Liberación y despacho",

@@ -95,8 +95,47 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     requiere: ["OPS 2.3"],
   },
 
-  /* ---------- Paso 1 · Coordinación y reserva · Recepción en bodega ---------- */
+  /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
   "OPS 3.1": {
+    interaccion: "notificacion",
+    accion: "Enviar preaviso",
+    requiere: ["OPS 1.3"],
+    campos: [{ label: "Agente en destino", tipo: "catalogo", requerido: true }],
+  },
+  "OPS 4.1": {
+    interaccion: "formulario",
+    accion: "Solicitar depósito",
+    campos: [
+      { label: "Monto", tipo: "numero", requerido: true },
+      { label: "Moneda", tipo: "catalogo" },
+      { label: "Saldo disponible", tipo: "numero" },
+      { label: "Comprobante", tipo: "archivo" },
+    ],
+  },
+  "OPS 4.2": {
+    interaccion: "notificacion",
+    accion: "Solicitar servicio de aduana",
+    requiere: ["OPS 4.1"],
+    campos: [
+      { label: "Agencia de aduana", tipo: "catalogo", requerido: true },
+      { label: "Factura, packing list y otros documentos", tipo: "archivo" },
+    ],
+  },
+  "OPS 4.3": {
+    interaccion: "notificacion",
+    accion: "Enviar pre-DUCA al cliente",
+    requiere: ["OPS 4.2"],
+    campos: [{ label: "Pre-DUCA", tipo: "archivo", requerido: true }],
+  },
+  "OPS 4.4": {
+    interaccion: "seguimiento",
+    compara: "Guía (HAWB / MAWB)",
+    requiere: ["OPS 4.3"],
+    campos: [{ label: "No. DUCA" }, { label: "DUCA", tipo: "archivo" }],
+  },
+
+  /* ---------- Paso 3 · Recepción en bodega ---------- */
+  "OPS 5.1": {
     interaccion: "formulario",
     accion: "Enviar orden de trabajo",
     requiere: ["OPS 2.3"],
@@ -120,12 +159,12 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
       { label: "Va directo a COMBEX", tipo: "seleccion", opciones: ["Sí", "No"] },
     ],
   },
-  "OPS 3.3": {
+  "OPS 5.3": {
     interaccion: "notificacion",
     accion: "Enviar confirmación",
-    requiere: ["Bodega 3.2"],
+    requiere: ["Bodega 5.2"],
   },
-  "OPS 3.12": {
+  "OPS 5.12": {
     interaccion: "formulario",
     accion: "Solicitar empaque",
     campos: [
@@ -145,50 +184,11 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     ],
   },
 
-  /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
-  "OPS 4.1": {
-    interaccion: "notificacion",
-    accion: "Enviar preaviso",
-    requiere: ["OPS 1.3"],
-    campos: [{ label: "Agente en destino", tipo: "catalogo", requerido: true }],
-  },
-  "OPS 5.1": {
-    interaccion: "formulario",
-    accion: "Solicitar depósito",
-    campos: [
-      { label: "Monto", tipo: "numero", requerido: true },
-      { label: "Moneda", tipo: "catalogo" },
-      { label: "Saldo disponible", tipo: "numero" },
-      { label: "Comprobante", tipo: "archivo" },
-    ],
-  },
-  "OPS 5.2": {
-    interaccion: "notificacion",
-    accion: "Solicitar servicio de aduana",
-    requiere: ["OPS 5.1"],
-    campos: [
-      { label: "Agencia de aduana", tipo: "catalogo", requerido: true },
-      { label: "Factura, packing list y otros documentos", tipo: "archivo" },
-    ],
-  },
-  "OPS 5.3": {
-    interaccion: "notificacion",
-    accion: "Enviar pre-DUCA al cliente",
-    requiere: ["OPS 5.2"],
-    campos: [{ label: "Pre-DUCA", tipo: "archivo", requerido: true }],
-  },
-  "OPS 5.4": {
-    interaccion: "seguimiento",
-    compara: "Guía (HAWB / MAWB)",
-    requiere: ["OPS 5.3"],
-    campos: [{ label: "No. DUCA" }, { label: "DUCA", tipo: "archivo" }],
-  },
-
-  /* ---------- Paso 3 · Liberación y despacho de bodega ---------- */
+  /* ---------- Paso 3 · Liberación y despacho ---------- */
   "OPS 6.1": {
     interaccion: "confirmacion",
     accion: "Liberar en sistema",
-    requiere: ["OPS 5.4"],
+    requiere: ["OPS 4.4"],
     campos: [
       { label: "No. DUCA autorizada", requerido: true },
       { label: "DUCA escaneada", tipo: "archivo", requerido: true },
@@ -323,10 +323,10 @@ export const GESTION_JEFE: DefinicionesGestion = {
 
 /** Avisos automáticos del sistema que ve Operaciones. */
 export const GESTION_SISTEMA: DefinicionesGestion = {
-  "Sistema 3.9": {
+  "Sistema 5.9": {
     interaccion: "notificacion",
     accion: "Ver aviso",
-    requiere: ["Bodega 3.5"],
+    requiere: ["Bodega 5.5"],
     pendiente: "Automático: lo envía el sistema al registrar el ingreso o el fin del empaque.",
   },
 };

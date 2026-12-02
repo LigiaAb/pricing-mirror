@@ -22,8 +22,8 @@ const PESO_MEDIDAS: readonly CampoGestion[] = [
 ];
 
 export const GESTION_BODEGAS: DefinicionesGestion = {
-  /* ---------- Paso 1 · Coordinación y reserva · Recepción en bodega ---------- */
-  "Bodega 3.2": {
+  /* ---------- Paso 3 · Recepción en bodega ---------- */
+  "Bodega 5.2": {
     interaccion: "formulario",
     accion: "Programar recolección",
     campos: [
@@ -46,10 +46,10 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
       { label: "Licencia" },
     ],
   },
-  "Bodega 3.4": {
+  "Bodega 5.4": {
     interaccion: "formulario",
     accion: "Registrar cambio",
-    requiere: ["Bodega 3.2"],
+    requiere: ["Bodega 5.2"],
     campos: [
       { label: "Nuevo piloto", requerido: true },
       { label: "Licencia" },
@@ -57,7 +57,7 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
       { label: "Motivo del cambio", tipo: "area" },
     ],
   },
-  "Bodega 3.5": {
+  "Bodega 5.5": {
     interaccion: "confirmacion",
     accion: "Recibir y validar",
     campos: [
@@ -70,32 +70,32 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
       },
     ],
   },
-  "Bodega 3.6": {
+  "Bodega 5.6": {
     interaccion: "dato-especial",
     accion: "Registrar repeso y medidas",
     compara: "Peso y medidas declarados",
     campos: PESO_MEDIDAS,
   },
-  "Bodega 3.7": { interaccion: "evidencia" },
-  "Bodega 3.8": {
+  "Bodega 5.7": { interaccion: "evidencia" },
+  "Bodega 5.8": {
     interaccion: "documento",
     accion: "Subir documentos",
-    requiere: ["Bodega 3.6"],
+    requiere: ["Bodega 5.6"],
     campos: [
       { label: "NRM", tipo: "archivo", requerido: true },
       { label: "Boletas de peso", tipo: "archivo", requerido: true },
     ],
   },
-  "Bodega 3.10": {
+  "Bodega 5.10": {
     interaccion: "confirmacion",
     accion: "Cerrar recepción",
-    requiere: ["Bodega 3.6", "Bodega 3.7", "Bodega 3.8"],
+    requiere: ["Bodega 5.6", "Bodega 5.7", "Bodega 5.8"],
   },
-  "Bodega 3.11": { interaccion: "orden-compra", accion: "Generar OC interna" },
-  "Bodega 3.13": {
+  "Bodega 5.11": { interaccion: "orden-compra", accion: "Generar OC interna" },
+  "Bodega 5.13": {
     interaccion: "confirmacion",
     accion: "Confirmar empaque",
-    requiere: ["OPS 3.12"],
+    requiere: ["OPS 5.12"],
     campos: [
       {
         label: "Resultado de la revisión",
@@ -105,24 +105,24 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
       },
     ],
   },
-  "Bodega 3.14": {
+  "Bodega 5.14": {
     interaccion: "dato-especial",
     accion: "Actualizar e informar a OPS",
     compara: "Peso y medidas antes del empaque",
-    requiere: ["Bodega 3.13"],
+    requiere: ["Bodega 5.13"],
     campos: PESO_MEDIDAS,
   },
-  "Bodega 3.15": {
+  "Bodega 5.15": {
     interaccion: "formulario",
     accion: "Solicitar material",
     pendiente: "En pausa: espera SAP. Se deja el espacio.",
   },
-  "Bodega 3.16": {
+  "Bodega 5.16": {
     interaccion: "orden-compra",
     accion: "Generar OC de empaque",
-    requiere: ["OPS 3.12"],
+    requiere: ["OPS 5.12"],
   },
-  "Bodega 3.17": {
+  "Bodega 5.17": {
     interaccion: "incidencia",
     accion: "Detener despacho e informar a OPS",
     campos: [
@@ -134,7 +134,7 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
       },
     ],
   },
-  "Bodega 3.18": {
+  "Bodega 5.18": {
     interaccion: "incidencia",
     accion: "Escalar caso",
     campos: [
@@ -142,7 +142,7 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
     ],
   },
 
-  /* ---------- Paso 3 · Liberación y despacho de bodega ---------- */
+  /* ---------- Paso 3 · Liberación y despacho ---------- */
   "Bodega 6.2": {
     interaccion: "formulario",
     accion: "Asignar unidad",
