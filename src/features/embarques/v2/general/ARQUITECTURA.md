@@ -117,7 +117,7 @@ nombre corto, nombre consolidado, alcance (tooltip) y áreas responsables (OPS, 
 
 1. **Reserva** — Coordinación y reserva (OPS, Bodega)
 2. **Documentación** — Documentación y gestión aduanera (OPS, CBX)
-3. **Bodega** — Liberación y despacho de bodega (OPS, Bodega)
+3. **Bodega** — Recepción, liberación y despacho de bodega (OPS, Bodega)
 4. **COMBEX** — Recepción en COMBEX y documentación final (OPS, CBX)
 5. **Salida** — Despacho, salida aérea y complementaria (OPS, CBX)
 6. **Cierre** — Arribo y cierre de la operación (OPS, CBX)
