@@ -1,0 +1,478 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index 05f406e..2cde2ff 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -20,8 +20,9 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+ | `VistaInstruccionesOperador`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»                                                             | `components/vista-instrucciones-operador.tsx` |
+ | Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar) | `components/tabla-gastos.tsx`                 |
+-| Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar»; lápiz «Editar Ruta» que actualiza la tabla                                                                                  | `components/tabla-rutas.tsx`                  |
+-| Datos de ejemplo de Gastos y Rutas                                                                                                                                   | `lib/datos-maqueta.ts`                        |
++| Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar»; lápiz «Editar Ruta» que actualiza la tabla                                               | `components/tabla-rutas.tsx`                  |
++| Gastos guardados → Due Agent / Due Carrier (por `COD_ENTIDAD_DUE_AGENT` de `pricing/shared`), nombres de catálogos y TOTAL por moneda, como el módulo actual (#373)  | `lib/gastos.ts`                               |
++| Datos de ejemplo de Gastos (forma de los gastos guardados y sus catálogos) y Rutas                                                                                   | `lib/datos-maqueta.ts`                        |
+ 
+ Gastos y Rutas se pasan a `VistaInstrucciones` con `contenido` (en lugar de los campos del área). Seguimiento
+ usa los campos de `areas.ts` (descripción, contacto y fecha; los llena el operador) con su «Guardar».
+diff --git a/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx b/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
+index ae3e6da..183127c 100644
+--- a/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
++++ b/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
+@@ -12,7 +12,8 @@ import {
+   TableRow,
+ } from "@/shared/components/ui/table";
+ import { SoloConsulta } from "../../shared/components/utils";
+-import { DUE_AGENT_MAQUETA, DUE_CARRIER_MAQUETA, type GastoMaqueta } from "../lib/datos-maqueta";
++import { CATALOGOS_GASTOS_MAQUETA, GASTOS_MAQUETA } from "../lib/datos-maqueta";
++import { type FilaGasto, type SeccionGastos, seccionesDeGastos } from "../lib/gastos";
+ 
+ /* ==========================================================================
+  * GASTOS DEL EMBARQUE (MAQUETA, SOLO OPERADOR)
+@@ -24,6 +25,7 @@ import { DUE_AGENT_MAQUETA, DUE_CARRIER_MAQUETA, type GastoMaqueta } from "../li
+  * Rubro, Tipo (de pago), Costo, Venta y Detalle, con el TOTAL de costo y venta
+  * por moneda, y «Recargar datos» (deshabilitado en la maqueta). Solo consulta:
+  * sin «Añadir» servicio, como en la carta (`mostrarAgregarServicio={false}`).
++ * Los gastos guardados se separan y suman en `lib/gastos.ts` (#373).
+  * ========================================================================== */
+ 
+ const numero = new Intl.NumberFormat("es-GT", {
+@@ -32,7 +34,7 @@ const numero = new Intl.NumberFormat("es-GT", {
+ });
+ 
+ /** Columna Detalle de Cotizaciones (`Detalles` de calculo/components/utils.tsx). */
+-function Detalles({ detalles }: { detalles: GastoMaqueta["detalles"] }) {
++function Detalles({ detalles }: { detalles: FilaGasto["detalles"] }) {
+   if (detalles.length === 0) return <span className="text-muted-foreground">—</span>;
+   return (
+     <div className="space-y-1 text-xs">
+@@ -48,22 +50,11 @@ function Detalles({ detalles }: { detalles: GastoMaqueta["detalles"] }) {
+ 
+ function SeccionDue({
+   titulo,
+-  entidad,
+-  gastos,
++  seccion: { entidad, filas: gastos, totales },
+ }: {
+   titulo: string;
+-  entidad: string;
+-  gastos: readonly GastoMaqueta[];
++  seccion: SeccionGastos;
+ }) {
+-  const totales = new Map<string, { costo: number; venta: number }>();
+-  for (const gasto of gastos) {
+-    const total = totales.get(gasto.simbolo) ?? { costo: 0, venta: 0 };
+-    totales.set(gasto.simbolo, {
+-      costo: total.costo + gasto.costo,
+-      venta: total.venta + gasto.venta,
+-    });
+-  }
+-
+   return (
+     <section className="flex flex-row overflow-hidden rounded-lg border">
+       <div className="flex w-12 shrink-0 items-center justify-center bg-primary text-primary-foreground">
+@@ -105,7 +96,7 @@ function SeccionDue({
+               </TableHeader>
+               <TableBody>
+                 {gastos.map((gasto) => (
+-                  <TableRow key={gasto.codServicio}>
++                  <TableRow key={gasto.key}>
+                     <TableCell>
+                       <div className="flex flex-col">
+                         <span className="text-sm font-medium text-primary">{gasto.servicio}</span>
+@@ -130,8 +121,8 @@ function SeccionDue({
+                 ))}
+               </TableBody>
+               <TableFooter>
+-                {[...totales].map(([simbolo, total]) => (
+-                  <TableRow key={simbolo}>
++                {totales.map(({ codMoneda, simbolo, ...total }) => (
++                  <TableRow key={codMoneda}>
+                     <TableCell colSpan={2} className="font-semibold text-primary">
+                       TOTAL
+                     </TableCell>
+@@ -154,19 +145,12 @@ function SeccionDue({
+ }
+ 
+ export function TablaGastos() {
++  const { dueAgent, dueCarrier } = seccionesDeGastos(GASTOS_MAQUETA, CATALOGOS_GASTOS_MAQUETA);
+   return (
+     <div className="flex flex-col gap-4">
+       <SoloConsulta className="self-start" />
+-      <SeccionDue
+-        titulo="Due Agent"
+-        entidad={DUE_AGENT_MAQUETA.entidad}
+-        gastos={DUE_AGENT_MAQUETA.gastos}
+-      />
+-      <SeccionDue
+-        titulo="Due Carrier"
+-        entidad={DUE_CARRIER_MAQUETA.entidad}
+-        gastos={DUE_CARRIER_MAQUETA.gastos}
+-      />
++      <SeccionDue titulo="Due Agent" seccion={dueAgent} />
++      <SeccionDue titulo="Due Carrier" seccion={dueCarrier} />
+     </div>
+   );
+ }
+diff --git a/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts b/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts
+index 3c9ae9f..2adbf86 100644
+--- a/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts
++++ b/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts
+@@ -1,87 +1,121 @@
+ /* ==========================================================================
+  * DATOS DE EJEMPLO DE LAS ÁREAS DEL OPERADOR (MAQUETA)
+  *
+- * Gastos: mismo formato que Due Agent y Due Carrier de Cotizaciones en lectura
+- * (pricing/cotizacion/calculo/components/due-agent.tsx y due-carrier.tsx).
++ * Gastos: forma de los gastos guardados de la coordinación y sus catálogos;
++ * `lib/gastos.ts` los separa en Due Agent y Due Carrier como el módulo actual.
+  * Rutas: claves de `CAMPOS_RUTA` (v2/shared/lib/campos-embarque.ts).
+  * ========================================================================== */
+ 
+-/** Un servicio de Due Agent o Due Carrier, como lo muestra Cotizaciones en lectura. */
++/**
++ * Gasto guardado de la coordinación, con los campos que usa el módulo actual
++ * (`listar-coordinacion-gastos` en `hooks/use-gastos-coordinacion.ts`).
++ * `detalles` son los del método (`json_calculo`). Sin `costoRubro`/`ventaRubro`
++ * calculados aquí: llegan guardados (rubros manuales fijos por ahora, #373).
++ */
+ export type GastoMaqueta = {
++  embGastoId: number;
++  gruporubroNombre: string;
+   codServicio: number;
+-  siglas: string;
+-  servicio: string;
+-  /** Tipo de pago (columna Tipo del módulo actual, `tipo_pago_label`). */
+-  tipoPago: "Prepaid" | "Collect";
+-  simbolo: string;
+-  costo: number;
+-  venta: number;
+-  /** Detalles del método de la tarifa (`tipo_desc: descripción`). */
++  entidadId: number;
++  codTipoPago: number;
++  codMonedaCosto: number;
++  codMonedaVenta: number;
++  costoRubro: number;
++  ventaRubro: number;
+   detalles: readonly { tipo: string; descripcion: string }[];
+ };
+ 
+-export const DUE_AGENT_MAQUETA = {
+-  entidad: "CROPA, S.A.",
+-  gastos: [
+-    {
+-      codServicio: 101,
+-      siglas: "FLT",
+-      servicio: "Flete aéreo",
+-      tipoPago: "Prepaid",
+-      simbolo: "$",
+-      costo: 1150,
+-      venta: 1480,
+-      detalles: [{ tipo: "Método", descripcion: "Por kilo (CW 320 kg)" }],
+-    },
+-    {
+-      codServicio: 112,
+-      siglas: "REC",
+-      servicio: "Recolección",
+-      tipoPago: "Prepaid",
+-      simbolo: "$",
+-      costo: 80,
+-      venta: 120,
+-      detalles: [{ tipo: "Método", descripcion: "Fijo" }],
+-    },
+-    {
+-      codServicio: 127,
+-      siglas: "DOC",
+-      servicio: "Documentos de exportación",
+-      tipoPago: "Prepaid",
+-      simbolo: "$",
+-      costo: 25,
+-      venta: 40,
+-      detalles: [],
+-    },
+-  ] satisfies readonly GastoMaqueta[],
++/** Catálogos que el módulo actual usa para dar nombre a cada gasto. */
++export type CatalogosGastosMaqueta = {
++  monedas: readonly { cod_moneda: number; simbolo_moneda: string }[];
++  servicios: readonly { cod_servicio: number; nombre: string; siglas: string }[];
++  tiposPago: readonly { value: number; label: string }[];
++  entidades: readonly { entidad_id: number; entidad_nombre: string }[];
+ };
+ 
+-export const DUE_CARRIER_MAQUETA = {
+-  entidad: "Avianca",
+-  gastos: [
+-    {
+-      codServicio: 205,
+-      siglas: "FSC",
+-      servicio: "Fuel surcharge",
+-      tipoPago: "Prepaid",
+-      simbolo: "$",
+-      costo: 210,
+-      venta: 210,
+-      detalles: [{ tipo: "Método", descripcion: "Por kilo" }],
+-    },
+-    {
+-      codServicio: 206,
+-      siglas: "SCC",
+-      servicio: "Security fee",
+-      tipoPago: "Collect",
+-      simbolo: "$",
+-      costo: 45,
+-      venta: 45,
+-      detalles: [],
+-    },
+-  ] satisfies readonly GastoMaqueta[],
++export const CATALOGOS_GASTOS_MAQUETA: CatalogosGastosMaqueta = {
++  monedas: [{ cod_moneda: 1, simbolo_moneda: "$" }],
++  servicios: [
++    { cod_servicio: 101, nombre: "Flete aéreo", siglas: "FLT" },
++    { cod_servicio: 112, nombre: "Recolección", siglas: "REC" },
++    { cod_servicio: 127, nombre: "Documentos de exportación", siglas: "DOC" },
++    { cod_servicio: 205, nombre: "Fuel surcharge", siglas: "FSC" },
++    { cod_servicio: 206, nombre: "Security fee", siglas: "SCC" },
++  ],
++  tiposPago: [
++    { value: 127, label: "Collect" },
++    { value: 128, label: "Prepaid" },
++  ],
++  entidades: [
++    { entidad_id: 13624, entidad_nombre: "CROPA, S.A." },
++    { entidad_id: 5010, entidad_nombre: "Avianca" },
++  ],
+ };
+ 
++/** Gastos de la última versión de la coordinación (Due Agent y Due Carrier juntos). */
++export const GASTOS_MAQUETA: readonly GastoMaqueta[] = [
++  {
++    embGastoId: 1,
++    gruporubroNombre: "FLETE",
++    codServicio: 101,
++    entidadId: 13624,
++    codTipoPago: 128,
++    codMonedaCosto: 1,
++    codMonedaVenta: 1,
++    costoRubro: 1150,
++    ventaRubro: 1480,
++    detalles: [{ tipo: "Método", descripcion: "Por kilo (CW 320 kg)" }],
++  },
++  {
++    embGastoId: 2,
++    gruporubroNombre: "RECOLECCION",
++    codServicio: 112,
++    entidadId: 13624,
++    codTipoPago: 128,
++    codMonedaCosto: 1,
++    codMonedaVenta: 1,
++    costoRubro: 80,
++    ventaRubro: 120,
++    detalles: [{ tipo: "Método", descripcion: "Fijo" }],
++  },
++  {
++    embGastoId: 3,
++    gruporubroNombre: "DOCUMENTOS",
++    codServicio: 127,
++    entidadId: 13624,
++    codTipoPago: 128,
++    codMonedaCosto: 1,
++    codMonedaVenta: 1,
++    costoRubro: 25,
++    ventaRubro: 40,
++    detalles: [],
++  },
++  {
++    embGastoId: 4,
++    gruporubroNombre: "FUEL",
++    codServicio: 205,
++    entidadId: 5010,
++    codTipoPago: 128,
++    codMonedaCosto: 1,
++    codMonedaVenta: 1,
++    costoRubro: 210,
++    ventaRubro: 210,
++    detalles: [{ tipo: "Método", descripcion: "Por kilo" }],
++  },
++  {
++    embGastoId: 5,
++    gruporubroNombre: "SECURITY",
++    codServicio: 206,
++    entidadId: 5010,
++    codTipoPago: 127,
++    codMonedaCosto: 1,
++    codMonedaVenta: 1,
++    costoRubro: 45,
++    ventaRubro: 45,
++    detalles: [],
++  },
++];
++
+ export const RUTAS_MAQUETA: readonly Record<string, string>[] = [
+   {
+     codEntidadProv: "Avianca",
+diff --git a/src/features/embarques/v2/instrucciones/lib/gastos.ts b/src/features/embarques/v2/instrucciones/lib/gastos.ts
+new file mode 100644
+index 0000000..69c4202
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/lib/gastos.ts
+@@ -0,0 +1,107 @@
++/* ==========================================================================
++ * GASTOS DE LA COORDINACIÓN → TABLAS DUE AGENT Y DUE CARRIER
++ *
++ * Mismo criterio que el módulo actual (`hooks/use-gastos-coordinacion.ts`,
++ * `mapGastoToDueItem` en `lib/gastos-due.ts` y los totales de `TablaDue`):
++ *
++ * - Due Agent: gastos de la entidad `COD_ENTIDAD_DUE_AGENT` (pricing/shared);
++ *   Due Carrier: los demás, con los nombres de sus entidades unidos con " / ".
++ * - Nombres de servicio, tipo de pago y moneda salen de los catálogos; si no
++ *   están, se muestra el código.
++ * - Costo y venta se muestran con la moneda de venta, y el TOTAL se suma por
++ *   moneda de venta.
++ *
++ * Solo transforma datos: hoy recibe la maqueta y después la respuesta de la API.
++ * ========================================================================== */
++
++import { COD_ENTIDAD_DUE_AGENT } from "@/features/pricing/shared";
++import type { CatalogosGastosMaqueta, GastoMaqueta } from "./datos-maqueta";
++
++export type FilaGasto = {
++  key: string;
++  codServicio: number;
++  servicio: string;
++  siglas: string;
++  tipoPago: string;
++  codMoneda: number;
++  simbolo: string;
++  costo: number;
++  venta: number;
++  detalles: GastoMaqueta["detalles"];
++};
++
++export type TotalGasto = { codMoneda: number; simbolo: string; costo: number; venta: number };
++
++export type SeccionGastos = {
++  entidad: string;
++  filas: FilaGasto[];
++  totales: TotalGasto[];
++};
++
++function filaDeGasto(gasto: GastoMaqueta, catalogos: CatalogosGastosMaqueta): FilaGasto {
++  const servicio = catalogos.servicios.find((s) => s.cod_servicio === gasto.codServicio);
++  const tipoPago = catalogos.tiposPago.find((t) => t.value === gasto.codTipoPago);
++  const moneda = catalogos.monedas.find((m) => m.cod_moneda === gasto.codMonedaVenta);
++  return {
++    key: String(gasto.embGastoId),
++    codServicio: gasto.codServicio,
++    servicio: servicio?.nombre ?? String(gasto.codServicio),
++    siglas: servicio?.siglas ?? "",
++    tipoPago: tipoPago?.label ?? String(gasto.codTipoPago),
++    codMoneda: gasto.codMonedaVenta,
++    simbolo: moneda?.simbolo_moneda ?? String(gasto.codMonedaVenta),
++    costo: gasto.costoRubro,
++    venta: gasto.ventaRubro,
++    detalles: gasto.detalles,
++  };
++}
++
++function totalesPorMoneda(filas: readonly FilaGasto[]): TotalGasto[] {
++  const totales = new Map<number, TotalGasto>();
++  for (const fila of filas) {
++    const total = totales.get(fila.codMoneda) ?? {
++      codMoneda: fila.codMoneda,
++      simbolo: fila.simbolo,
++      costo: 0,
++      venta: 0,
++    };
++    totales.set(fila.codMoneda, {
++      ...total,
++      costo: total.costo + fila.costo,
++      venta: total.venta + fila.venta,
++    });
++  }
++  return [...totales.values()];
++}
++
++function nombreEntidad(entidadId: number, catalogos: CatalogosGastosMaqueta) {
++  return (
++    catalogos.entidades.find((e) => e.entidad_id === entidadId)?.entidad_nombre ?? String(entidadId)
++  );
++}
++
++function seccion(entidad: string, filas: FilaGasto[]): SeccionGastos {
++  return { entidad, filas, totales: totalesPorMoneda(filas) };
++}
++
++/** Separa los gastos guardados en Due Agent y Due Carrier, listos para la tabla. */
++export function seccionesDeGastos(
++  gastos: readonly GastoMaqueta[],
++  catalogos: CatalogosGastosMaqueta,
++): { dueAgent: SeccionGastos; dueCarrier: SeccionGastos } {
++  const esDueAgent = (gasto: GastoMaqueta) => gasto.entidadId === COD_ENTIDAD_DUE_AGENT;
++  const agent = gastos.filter(esDueAgent);
++  const carrier = gastos.filter((gasto) => !esDueAgent(gasto));
++  const nombresCarrier = [...new Set(carrier.map((g) => nombreEntidad(g.entidadId, catalogos)))];
++
++  return {
++    dueAgent: seccion(
++      nombreEntidad(COD_ENTIDAD_DUE_AGENT, catalogos),
++      agent.map((g) => filaDeGasto(g, catalogos)),
++    ),
++    dueCarrier: seccion(
++      nombresCarrier.join(" / ") || "Carrier",
++      carrier.map((g) => filaDeGasto(g, catalogos)),
++    ),
++  };
++}
+diff --git a/src/features/pricing/cotizacion/calculo/lib/constantes.ts b/src/features/pricing/cotizacion/calculo/lib/constantes.ts
+index 1114f29..5e5747d 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/constantes.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/constantes.ts
+@@ -57,8 +57,8 @@ export const COD_TIPO_SERVICIO_ESTACION = 81;
+ /** cod_criterio que solo se muestra cuando el servicio es express. */
+ export const COD_CRITERIO_EXPRESS = 13;
+ 
+-/** Entidad (proveedor) con la que se consultan las tarifas de Due Agent. */
+-export const COD_ENTIDAD_DUE_AGENT = 13624;
++/** Entidad (proveedor) con la que se consultan las tarifas de Due Agent: vive en pricing/shared. */
++export { COD_ENTIDAD_DUE_AGENT } from "@/features/pricing/shared";
+ 
+ /** Estado de cabecera que el sistema anterior ocultaba en el listado. */
+ export const COD_ESTADO_OCULTO_LEGADO = 67;
+diff --git a/src/features/pricing/shared/ARQUITECTURA.md b/src/features/pricing/shared/ARQUITECTURA.md
+index 420dfaf..8ed7a50 100644
+--- a/src/features/pricing/shared/ARQUITECTURA.md
++++ b/src/features/pricing/shared/ARQUITECTURA.md
+@@ -15,6 +15,7 @@ shared/
+ │  ├─ use-catalogos-pricing.ts ← carga y normaliza los catálogos generales ({ value, label } + camel/snake)
+ │  └─ use-permisos-pricing.ts  ← PERMISOS: usePermisosPricing(OPCION_PERMISOS.<pantalla>) (ver abajo)
+ ├─ lib/
++│  ├─ constantes.ts      ← códigos de negocio compartidos: COD_ENTIDAD_DUE_AGENT (Cotizaciones lo reexporta)
+ │  ├─ formatos.ts        ← conAmbosFormatos
+ │  ├─ nombres.ts         ← normalizarNombre / esNombre: decisiones por nombre de catálogo (NOMBRE_TRANSPORTE...)
+ │  └─ vigencia-metodo.ts ← getEstadoMetodo (vencida / próxima a vencer)
+diff --git a/src/features/pricing/shared/index.ts b/src/features/pricing/shared/index.ts
+index 0fcb9bb..695a39c 100644
+--- a/src/features/pricing/shared/index.ts
++++ b/src/features/pricing/shared/index.ts
+@@ -167,6 +167,7 @@ export {
+   sinEsquema,
+   ventaNoMenorQueCosto,
+ } from "./lib/campos-metodo";
++export { COD_ENTIDAD_DUE_AGENT } from "./lib/constantes";
+ export { type ConAmbosFormatos, conAmbosFormatos } from "./lib/formatos";
+ export {
+   type FilaRango,
+diff --git a/src/features/pricing/shared/lib/constantes.ts b/src/features/pricing/shared/lib/constantes.ts
+new file mode 100644
+index 0000000..214348e
+--- /dev/null
++++ b/src/features/pricing/shared/lib/constantes.ts
+@@ -0,0 +1,10 @@
++/* ==========================================================================
++ * CÓDIGOS DE NEGOCIO DE PRICING (COMPARTIDOS)
++ *
++ * Valores fijos de la base de datos que usan Cotizaciones y otros módulos
++ * (ej. los gastos de Embarques v2). Cotizaciones los reexporta desde
++ * cotizacion/calculo/lib/constantes.ts.
++ * ========================================================================== */
++
++/** Entidad (proveedor) con la que se consultan las tarifas de Due Agent. */
++export const COD_ENTIDAD_DUE_AGENT = 13624;

@@ -12,7 +12,8 @@ import {
   TableRow,
 } from "@/shared/components/ui/table";
 import { SoloConsulta } from "../../shared/components/utils";
-import { DUE_AGENT_MAQUETA, DUE_CARRIER_MAQUETA, type GastoMaqueta } from "../lib/datos-maqueta";
+import { CATALOGOS_GASTOS_MAQUETA, GASTOS_MAQUETA } from "../lib/datos-maqueta";
+import { type FilaGasto, type SeccionGastos, seccionesDeGastos } from "../lib/gastos";
 
 /* ==========================================================================
  * GASTOS DEL EMBARQUE (MAQUETA, SOLO OPERADOR)
@@ -24,6 +25,7 @@ import { DUE_AGENT_MAQUETA, DUE_CARRIER_MAQUETA, type GastoMaqueta } from "../li
  * Rubro, Tipo (de pago), Costo, Venta y Detalle, con el TOTAL de costo y venta
  * por moneda, y «Recargar datos» (deshabilitado en la maqueta). Solo consulta:
  * sin «Añadir» servicio, como en la carta (`mostrarAgregarServicio={false}`).
+ * Los gastos guardados se separan y suman en `lib/gastos.ts` (#373).
  * ========================================================================== */
 
 const numero = new Intl.NumberFormat("es-GT", {
@@ -32,7 +34,7 @@ const numero = new Intl.NumberFormat("es-GT", {
 });
 
 /** Columna Detalle de Cotizaciones (`Detalles` de calculo/components/utils.tsx). */
-function Detalles({ detalles }: { detalles: GastoMaqueta["detalles"] }) {
+function Detalles({ detalles }: { detalles: FilaGasto["detalles"] }) {
   if (detalles.length === 0) return <span className="text-muted-foreground">—</span>;
   return (
     <div className="space-y-1 text-xs">
@@ -48,22 +50,11 @@ function Detalles({ detalles }: { detalles: GastoMaqueta["detalles"] }) {
 
 function SeccionDue({
   titulo,
-  entidad,
-  gastos,
+  seccion: { entidad, filas: gastos, totales },
 }: {
   titulo: string;
-  entidad: string;
-  gastos: readonly GastoMaqueta[];
+  seccion: SeccionGastos;
 }) {
-  const totales = new Map<string, { costo: number; venta: number }>();
-  for (const gasto of gastos) {
-    const total = totales.get(gasto.simbolo) ?? { costo: 0, venta: 0 };
-    totales.set(gasto.simbolo, {
-      costo: total.costo + gasto.costo,
-      venta: total.venta + gasto.venta,
-    });
-  }
-
   return (
     <section className="flex flex-row overflow-hidden rounded-lg border">
       <div className="flex w-12 shrink-0 items-center justify-center bg-primary text-primary-foreground">
@@ -105,7 +96,7 @@ function SeccionDue({
               </TableHeader>
               <TableBody>
                 {gastos.map((gasto) => (
-                  <TableRow key={gasto.codServicio}>
+                  <TableRow key={gasto.key}>
                     <TableCell>
                       <div className="flex flex-col">
                         <span className="text-sm font-medium text-primary">{gasto.servicio}</span>
@@ -130,8 +121,8 @@ function SeccionDue({
                 ))}
               </TableBody>
               <TableFooter>
-                {[...totales].map(([simbolo, total]) => (
-                  <TableRow key={simbolo}>
+                {totales.map(({ codMoneda, simbolo, ...total }) => (
+                  <TableRow key={codMoneda}>
                     <TableCell colSpan={2} className="font-semibold text-primary">
                       TOTAL
                     </TableCell>
@@ -154,19 +145,12 @@ function SeccionDue({
 }
 
 export function TablaGastos() {
+  const { dueAgent, dueCarrier } = seccionesDeGastos(GASTOS_MAQUETA, CATALOGOS_GASTOS_MAQUETA);
   return (
     <div className="flex flex-col gap-4">
       <SoloConsulta className="self-start" />
-      <SeccionDue
-        titulo="Due Agent"
-        entidad={DUE_AGENT_MAQUETA.entidad}
-        gastos={DUE_AGENT_MAQUETA.gastos}
-      />
-      <SeccionDue
-        titulo="Due Carrier"
-        entidad={DUE_CARRIER_MAQUETA.entidad}
-        gastos={DUE_CARRIER_MAQUETA.gastos}
-      />
+      <SeccionDue titulo="Due Agent" seccion={dueAgent} />
+      <SeccionDue titulo="Due Carrier" seccion={dueCarrier} />
     </div>
   );
 }

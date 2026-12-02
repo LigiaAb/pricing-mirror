@@ -15,6 +15,7 @@ shared/
 │  ├─ use-catalogos-pricing.ts ← carga y normaliza los catálogos generales ({ value, label } + camel/snake)
 │  └─ use-permisos-pricing.ts  ← PERMISOS: usePermisosPricing(OPCION_PERMISOS.<pantalla>) (ver abajo)
 ├─ lib/
+│  ├─ constantes.ts      ← códigos de negocio compartidos: COD_ENTIDAD_DUE_AGENT (Cotizaciones lo reexporta)
 │  ├─ formatos.ts        ← conAmbosFormatos
 │  ├─ nombres.ts         ← normalizarNombre / esNombre: decisiones por nombre de catálogo (NOMBRE_TRANSPORTE...)
 │  └─ vigencia-metodo.ts ← getEstadoMetodo (vencida / próxima a vencer)
