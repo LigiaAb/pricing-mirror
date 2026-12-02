@@ -1,0 +1,26 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index f780917..8e0b09e 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -117,7 +117,7 @@ nombre corto, nombre consolidado, alcance (tooltip) y áreas responsables (OPS,
+ 
+ 1. **Reserva** — Coordinación y reserva (OPS, Bodega)
+ 2. **Documentación** — Documentación y gestión aduanera (OPS, CBX)
+-3. **Bodega** — Liberación y despacho de bodega (OPS, Bodega)
++3. **Bodega** — Recepción, liberación y despacho de bodega (OPS, Bodega)
+ 4. **COMBEX** — Recepción en COMBEX y documentación final (OPS, CBX)
+ 5. **Salida** — Despacho, salida aérea y complementaria (OPS, CBX)
+ 6. **Cierre** — Arribo y cierre de la operación (OPS, CBX)
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index 2d0c1fd..fccbdcf 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -71,7 +71,7 @@ const PASOS: readonly PasoTracking[] = [
+   {
+     id: 3,
+     corto: "Bodega",
+-    titulo: "Liberación y despacho de bodega",
++    titulo: "Recepción, liberación y despacho de bodega",
+     alcance:
+       "Recepción en bodega (orden de trabajo, recolección, repeso, medidas y empaque) y salida: HAWB + DUCA, etiquetas, manifiesto con QR, pase de salida, entrega e inventario.",
+     responsables: ["OPS", "Bodega"],

@@ -71,7 +71,7 @@ const PASOS: readonly PasoTracking[] = [
   {
     id: 3,
     corto: "Bodega",
-    titulo: "Liberación y despacho de bodega",
+    titulo: "Recepción, liberación y despacho de bodega",
     alcance:
       "Recepción en bodega (orden de trabajo, recolección, repeso, medidas y empaque) y salida: HAWB + DUCA, etiquetas, manifiesto con QR, pase de salida, entrega e inventario.",
     responsables: ["OPS", "Bodega"],
