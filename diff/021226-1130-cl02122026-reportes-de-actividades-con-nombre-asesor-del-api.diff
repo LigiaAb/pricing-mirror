@@ -1,0 +1,243 @@
+diff --git a/src/features/reportes-crm/api/actividades-reporte.ts b/src/features/reportes-crm/api/actividades-reporte.ts
+index b330439..c9bee7e 100644
+--- a/src/features/reportes-crm/api/actividades-reporte.ts
++++ b/src/features/reportes-crm/api/actividades-reporte.ts
+@@ -22,6 +22,7 @@ export const actividadReporteSchema = z.looseObject({
+   cod_estado: zIdSafe.optional(),
+   estado_desc: texto,
+   cod_asesor: zIdSafe.optional(),
++  nombre_asesor: texto,
+   cod_creador: zIdSafe.optional(),
+   cod_cliente: zIdSafe.nullable().optional(),
+   nombre_cliente: texto,
+diff --git a/src/features/reportes-crm/components/reporte-visitas.tsx b/src/features/reportes-crm/components/reporte-visitas.tsx
+index c250a5f..3fbe3bf 100644
+--- a/src/features/reportes-crm/components/reporte-visitas.tsx
++++ b/src/features/reportes-crm/components/reporte-visitas.tsx
+@@ -3,7 +3,6 @@
+ import { format, parseISO } from "date-fns";
+ import { FileSpreadsheet, FileText } from "lucide-react";
+ import { useMemo } from "react";
+-import type { EmpleadoUsuario } from "@/features/catalogos";
+ import { DataTable } from "@/shared/components/data-table/data-table";
+ import { Button } from "@/shared/components/ui/button";
+ import { formatearFechaHora } from "@/shared/lib/date";
+@@ -18,14 +17,10 @@ import {
+ } from "../lib/pdf-calendario-actividades";
+ 
+ /** Reporte 2 (planificación): columnas del legacy `tabla_actividades_reporte`. */
+-function columnasActividades(asesores: Map<string, string>): ColumnDef<ActividadReporte>[] {
++function columnasActividades(): ColumnDef<ActividadReporte>[] {
+   return [
+     { accessorKey: "nom_tipo", header: "Tipo" },
+-    {
+-      id: "asesor",
+-      header: "Asesor",
+-      accessorFn: (actividad) => asesores.get(String(actividad.cod_asesor ?? "")) ?? "",
+-    },
++    { accessorKey: "nombre_asesor", header: "Asesor" },
+     { accessorKey: "nombre_cliente", header: "Cliente" },
+     {
+       accessorKey: "fecha_creada",
+@@ -42,15 +37,11 @@ function columnasActividades(asesores: Map<string, string>): ColumnDef<Actividad
+ }
+ 
+ /** Reporte 1 (histórico): columnas del legacy `tabla_actividades_reporte_2`, con el resultado desglosado. */
+-function columnasHistorico(asesores: Map<string, string>): ColumnDef<ActividadReporte>[] {
++function columnasHistorico(): ColumnDef<ActividadReporte>[] {
+   return [
+     { accessorKey: "cod_actividad", header: "Código" },
+     { accessorKey: "nom_tipo", header: "Tipo" },
+-    {
+-      id: "asesor",
+-      header: "Asesor",
+-      accessorFn: (actividad) => asesores.get(String(actividad.cod_asesor ?? "")) ?? "",
+-    },
++    { accessorKey: "nombre_asesor", header: "Asesor" },
+     { accessorKey: "nombre_cliente", header: "Cliente" },
+     { accessorKey: "estado_desc", header: "Estado" },
+     {
+@@ -100,7 +91,6 @@ export function ReporteActividades({
+   agente,
+   inicio,
+   fin,
+-  empleados,
+   empresa,
+   centroCosto,
+   estado,
+@@ -117,14 +107,11 @@ export function ReporteActividades({
+   centroCosto: string;
+   estado: string;
+   tipos: string[];
+-  empleados: EmpleadoUsuario[];
+ }>) {
+-  const columnas = useMemo(() => {
+-    const asesores = new Map(
+-      empleados.map((empleado) => [String(empleado.codUsuario), empleado.nombreCompleto]),
+-    );
+-    return historico ? columnasHistorico(asesores) : columnasActividades(asesores);
+-  }, [historico, empleados]);
++  const columnas = useMemo(
++    () => (historico ? columnasHistorico() : columnasActividades()),
++    [historico],
++  );
+   const exportar = async () => {
+     // Copia: `filas` puede ser el arreglo de la caché de React Query.
+     const ordenadas = [...filas].sort((a, b) => Number(a.cod_actividad) - Number(b.cod_actividad));
+@@ -142,7 +129,7 @@ export function ReporteActividades({
+     if (fin) encabezados["Fecha fin:"] = format(parseISO(fin), "dd/MM/yyyy");
+     if (tipos.length) encabezados["Tipo de actividad:"] = tipos.join(", ");
+ 
+-    const datosExcel = filasExcelActividades(ordenadas, historico, empleados);
++    const datosExcel = filasExcelActividades(ordenadas, historico);
+ 
+     await exportarExcel({
+       nombreArchivo: `${nombreReporte} - ERPWEB - ${format(new Date(), "yyyy_MM_dd_HH_mm_ss")}.xlsx`,
+diff --git a/src/features/reportes-crm/components/reportes-crm-client.tsx b/src/features/reportes-crm/components/reportes-crm-client.tsx
+index d05fbca..4aaabd7 100644
+--- a/src/features/reportes-crm/components/reportes-crm-client.tsx
++++ b/src/features/reportes-crm/components/reportes-crm-client.tsx
+@@ -524,7 +524,6 @@ export function ReportesCrmClient() {
+               agente={agente}
+               inicio={inicio}
+               fin={fin}
+-              empleados={catalogoEmpleados.data ?? []}
+               empresa={
+                 (catalogoEmpresas.data ?? [])?.find(
+                   (i) => String(i.cod_empresa) === String(empresaId),
+@@ -552,7 +551,6 @@ export function ReportesCrmClient() {
+               agente={agente}
+               inicio={inicio}
+               fin={fin}
+-              empleados={catalogoEmpleados.data ?? []}
+               empresa={
+                 (catalogoEmpresas.data ?? [])?.find(
+                   (i) => String(i.cod_empresa) === String(empresaId),
+diff --git a/src/features/reportes-crm/lib/actividades-excel.ts b/src/features/reportes-crm/lib/actividades-excel.ts
+index 15f17fa..2004868 100644
+--- a/src/features/reportes-crm/lib/actividades-excel.ts
++++ b/src/features/reportes-crm/lib/actividades-excel.ts
+@@ -1,5 +1,4 @@
+ import { format } from "date-fns";
+-import type { EmpleadoUsuario } from "@/features/catalogos";
+ import type { CeldaExcel } from "@/shared/lib/excel";
+ import type { ActividadReporte } from "../api/actividades-reporte";
+ 
+@@ -42,19 +41,14 @@ const columnas: columnas[] = [
+ export const COLUMNAS_VISITAS = columnas.map((i) => i.label);
+ export const COLUMNAS_HISTORICO = columnas_historico.map((i) => i.label);
+ 
+-const formatearCelda = (
+-  actividad: ActividadReporte,
+-  empleados: EmpleadoUsuario[],
+-): ActividadReporte => {
++const formatearCelda = (actividad: ActividadReporte): ActividadReporte => {
+   const actividad_base = actividad;
+ 
+-  const empleado = empleados?.find((empleado) => empleado.codUsuario === actividad_base.cod_asesor);
+-
+   const resultado = JSON.parse(actividad_base.resultado || "[]")[0] || {};
+ 
+   const dato = {
+     ...actividad_base,
+-    asesor: empleado?.nombreCompleto ?? actividad_base.asesor ?? null,
++    asesor: actividad_base.nombre_asesor || null,
+     fecha_creada_locale: actividad_base.fecha_creada
+       ? format(new Date(actividad_base.fecha_creada), "dd/MM/yyyy")
+       : null,
+@@ -80,7 +74,6 @@ const DIAS_LIMITE_EN_PROCESO = 7;
+ export function filasExcelActividades(
+   actividades: ActividadReporte[],
+   historico: boolean,
+-  empleados: EmpleadoUsuario[],
+ ): { columnas: string[]; filas: CeldaExcel[][] } {
+   const normalizarValor = (valor: unknown): string | number | boolean | Date | null => {
+     if (valor === null || valor === undefined) return null;
+@@ -97,9 +90,7 @@ export function filasExcelActividades(
+     return String(valor);
+   };
+ 
+-  const actividadesFormateadas = actividades.map((actividad) =>
+-    formatearCelda(actividad, empleados),
+-  );
++  const actividadesFormateadas = actividades.map((actividad) => formatearCelda(actividad));
+ 
+   const definiciones = historico ? columnas_historico : columnas;
+ 
+diff --git a/src/features/reportes/definiciones/crm/reporte-actividades.ts b/src/features/reportes/definiciones/crm/reporte-actividades.ts
+index ffda634..2f40420 100644
+--- a/src/features/reportes/definiciones/crm/reporte-actividades.ts
++++ b/src/features/reportes/definiciones/crm/reporte-actividades.ts
+@@ -1,4 +1,3 @@
+-import { empleadosUsuarios } from "@/features/catalogos";
+ import {
+   type ActividadReporte,
+   actividadReporteSchema,
+@@ -37,15 +36,11 @@ async function consultar(params: ParamsReporte): Promise<Fila[]> {
+     ...(params.fecha_inicio ? { fecha_inicio: params.fecha_inicio } : {}),
+     ...(params.fecha_fin ? { fecha_fin: params.fecha_fin } : {}),
+   };
+-  const [actividades, empleados] = await Promise.all([
+-    http
+-      .get<unknown>("/api/appweb/lista-actividades-filtrable", { params: consulta })
+-      .then((r) => parseEnvelope(r, actividadReporteSchema, "lista-actividades-filtrable")),
+-    empleadosUsuarios.fetchLista({}),
+-  ]);
+-  // Como la tabla de CRM: nombre del asesor por código de usuario.
+-  const asesores = new Map(empleados.map((e) => [String(e.codUsuario), e.nombreCompleto]));
+-  return actividades.map((a) => ({ ...a, asesor: asesores.get(String(a.cod_asesor ?? "")) ?? "" }));
++  const actividades = await http
++    .get<unknown>("/api/appweb/lista-actividades-filtrable", { params: consulta })
++    .then((r) => parseEnvelope(r, actividadReporteSchema, "lista-actividades-filtrable"));
++  // El API trae el nombre del asesor (`nombre_asesor`).
++  return actividades.map((a) => ({ ...a, asesor: a.nombre_asesor }));
+ }
+ 
+ /** Usuario de la sesión, que encabeza cada página del calendario (como en CRM). */
+diff --git a/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts b/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
+index de6e51b..ffe65c9 100644
+--- a/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
++++ b/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
+@@ -1,6 +1,5 @@
+ import { format, parseISO } from "date-fns";
+ import { z } from "zod";
+-import { empleadosUsuarios } from "@/features/catalogos";
+ import { http } from "@/shared/api/client";
+ import { parseEnvelope } from "@/shared/api/envelope";
+ import { formatearFechaHora } from "@/shared/lib/date";
+@@ -43,6 +42,7 @@ const actividadSchema = z.looseObject({
+   nom_tipo: texto,
+   estado_desc: texto,
+   cod_asesor: zIdSafe.optional(),
++  nombre_asesor: texto,
+   nombre_cliente: texto,
+   objetivo_actividad_desc: texto,
+   resultado: texto,
+@@ -107,23 +107,14 @@ export async function consultar(params: ParamsReporte): Promise<Fila[]> {
+       fecha_fin,
+     }).filter(([, v]) => v),
+   );
+-  const [actividades, empleados] = await Promise.all([
+-    http
+-      .get<unknown>("/api/appweb/lista-actividades-filtrable", { params: consulta })
+-      .then((r) => parseEnvelope(r, actividadSchema, "lista-actividades-filtrable")),
+-    empleadosUsuarios.fetchLista({}),
+-  ]);
+-  // Nombre del asesor: primer registro de cada usuario en el catálogo de empleados.
+-  const asesores = new Map<string, string>();
+-  for (const e of empleados) {
+-    const clave = String(e.codUsuario);
+-    if (!asesores.has(clave)) asesores.set(clave, e.nombreCompleto);
+-  }
++  const actividades = await http
++    .get<unknown>("/api/appweb/lista-actividades-filtrable", { params: consulta })
++    .then((r) => parseEnvelope(r, actividadSchema, "lista-actividades-filtrable"));
+   return actividades
+     .sort((a, b) => Number(a.cod_actividad) - Number(b.cod_actividad))
+     .map((a) => ({
+       ...a,
+-      asesor: asesores.get(String(a.cod_asesor ?? "")) ?? "",
++      asesor: a.nombre_asesor,
+       res: primerResultado(a.resultado),
+       resultados: todosLosResultados(a.resultado),
+     }));
