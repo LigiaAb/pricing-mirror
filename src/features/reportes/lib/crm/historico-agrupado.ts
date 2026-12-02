@@ -1,5 +1,8 @@
+import type { ColumnaTabla, TreeNode } from "@/features/pricing/shared";
+import type { CampoConfig } from "@/shared/components/tabla-double/niveles-builder";
 import { formatearFechaHora } from "@/shared/lib/date";
-import type { NodoRecursivo, RamaRecursiva } from "../definir-reporte";
+import type { ColumnaReporte, NodoRecursivo, RamaRecursiva } from "../definir-reporte";
+import type { Resumen } from "../resumen-agrupado";
 
 /**
  * Histórico de actividades agrupado por resultados (#360): árbol actividad → resultados →
@@ -190,42 +193,6 @@ export async function buscarRelacionadas<TFila extends ActividadHistorico>(
   return extras;
 }
 
-/** Fila de la tabla "Actividades heredadas": una actividad o un resultado final, con su nivel. */
-export interface FilaHeredada<TFila extends ActividadHistorico> {
-  /** Ruta del nodo (única, sirve de `key`). */
-  clave: string;
-  /** 0 = actividad raíz; 1 = resultado de la raíz; 2 = resultado de esa relacionada… */
-  nivel: number;
-  /** Actividad de la fila; null = resultado final (o relacionada que no se encontró). */
-  actividad: TFila | null;
-  /** Resultado de la actividad de arriba que generó la fila; null en la raíz. */
-  resultado: ResultadoHistorico | null;
-}
-
-/**
- * Árbol del histórico en filas planas (en orden, con su nivel) para la tabla "Actividades
- * heredadas". Las `extras` (relacionadas que no entraron por los filtros) se muestran sin sus
- * resultados: no se expanden, y una fila del reporte que solo colgaba de una extra queda como raíz.
- */
-export function filasHeredadas<TFila extends ActividadHistorico>(
-  filas: readonly TFila[],
-  extras: readonly TFila[] = [],
-): FilaHeredada<TFila>[] {
-  const sinResultados = extras.map((extra) => ({ ...extra, resultados: [] }));
-  const salida: FilaHeredada<TFila>[] = [];
-  const recorrer = (nodos: readonly NodoResultado<TFila>[]) => {
-    for (const { clave, nivel, actividad, resultado, hijos } of nodos) {
-      salida.push({ clave, nivel, actividad, resultado });
-      recorrer(hijos);
-    }
-  };
-  for (const raiz of armarArbol(filas, sinResultados)) {
-    salida.push({ clave: raiz.clave, nivel: 0, actividad: raiz.fila, resultado: null });
-    recorrer(raiz.hijos);
-  }
-  return salida;
-}
-
 /** Datos de la actividad que se muestran en el texto de la rama. */
 export interface ActividadEtiqueta extends ActividadHistorico {
   nom_tipo: string;
@@ -281,4 +248,134 @@ export function ramasPorResultados<TFila extends ActividadEtiqueta>(
     label: unir([`#${fila.cod_actividad}`, fila.nom_tipo, fila.nombre_cliente, fila.estado_desc]),
     hijos: convertir(hijos),
   }));
+}
+
+// ── Actividades heredadas (#379): el formato del Resumen agrupado, con información ──
+
+/** Lo que la tabla "Actividades heredadas" muestra de cada actividad. */
+export interface ActividadHeredada extends ActividadEtiqueta {
+  asesor: string;
+  fecha_creada: string;
+  objetivo_actividad_desc: string;
+}
+
+const fecha = (valor: string | undefined | null) => (valor ? formatearFechaHora(valor) : "");
+
+/** Columnas de información (texto) de "Actividades heredadas": las del detalle del reporte. */
+const COLUMNAS_HEREDADAS: {
+  key: string;
+  label: string;
+  actividad?: (a: ActividadHeredada) => string;
+  resultado?: (r: ResultadoHistorico) => string;
+}[] = [
+  { key: "tipo", label: "Tipo", actividad: (a) => a.nom_tipo },
+  { key: "asesor", label: "Asesor", actividad: (a) => a.asesor },
+  { key: "cliente", label: "Cliente", actividad: (a) => a.nombre_cliente },
+  { key: "estado", label: "Estado", actividad: (a) => a.estado_desc },
+  { key: "programacion", label: "Fecha de programación", actividad: (a) => fecha(a.fecha_creada) },
+  { key: "ejecucion", label: "Fecha de ejecución", actividad: (a) => fecha(a.fecha_programada) },
+  { key: "objetivo", label: "Objetivo", actividad: (a) => a.objetivo_actividad_desc },
+  { key: "resultado", label: "Tipo de resultado", resultado: (r) => r.NOM_TIPO ?? "" },
+  { key: "comentarios", label: "Comentarios", resultado: (r) => r.DESCRIPCION ?? "" },
+  {
+    key: "reprogramacion",
+    label: "Fecha de reprogramación",
+    resultado: (r) => fecha(r.FECHA_PROGRAMADA),
+  },
+];
+
+const SIN_DATO = "SIN DATO";
+
+/**
+ * "Actividades heredadas" en el formato del Resumen agrupado (`TablaDouble`): TOTAL GENERAL →
+ * niveles de "Personaliza tu reporte" → cada actividad del reporte → sus resultados con la
+ * actividad que generaron → … En lugar de cantidades, las columnas son la información de la
+ * actividad (y del resultado que la generó). Las `extras` (relacionadas que no entraron por los
+ * filtros) van sin sus resultados (no se expanden); una fila del reporte que solo colgaba de una
+ * de ellas queda como actividad raíz.
+ */
+export function resumenHeredado<TFila extends ActividadHeredada>(
+  filas: readonly TFila[],
+  extras: readonly TFila[],
+  niveles: readonly CampoConfig[],
+  columnas: readonly ColumnaReporte<TFila>[],
+): Resumen {
+  const columnasTabla: ColumnaTabla[] = COLUMNAS_HEREDADAS.map(({ key, label }) => ({
+    key,
+    label,
+    texto: true,
+    excluirTotal: true,
+  }));
+  if (!filas.length) return { data: [], columnas: columnasTabla };
+
+  const porId = new Map(columnas.map((c) => [c.id, c]));
+  const textoNivel = (campo: string, fila: TFila) => {
+    const valor = porId.get(campo)?.valor(fila);
+    const limpio = valor == null ? "" : String(valor).trim();
+    return limpio || SIN_DATO;
+  };
+  const valores = (actividad: TFila | null, resultado: ResultadoHistorico | null) =>
+    Object.fromEntries(
+      COLUMNAS_HEREDADAS.map((c) => [
+        c.key,
+        (actividad && c.actividad?.(actividad)) || (resultado && c.resultado?.(resultado)) || "",
+      ]),
+    );
+  const nodoResultado = (nodo: NodoResultado<TFila>, idPadre: string): TreeNode => {
+    const { resultado, actividad } = nodo;
+    const tipo = resultado.NOM_TIPO?.trim() || "RESULTADO";
+    const codigo = actividad ? String(actividad.cod_actividad) : codigoRelacionado(resultado);
+    const id = `${idPadre}/${nodo.clave}`;
+    return {
+      id,
+      label: codigo ? `${tipo} → #${codigo}` : `${tipo} (resultado final)`,
+      values: valores(actividad, resultado),
+      children: nodo.hijos.map((hijo) => nodoResultado(hijo, id)),
+    };
+  };
+
+  type Grupo = { id: string; label: string; hijos: Map<string, Grupo>; actividades: TreeNode[] };
+  const nuevoGrupo = (id: string, label: string): Grupo => ({
+    id,
+    label,
+    hijos: new Map(),
+    actividades: [],
+  });
+  const raiz = nuevoGrupo("total", "TOTAL GENERAL");
+
+  const sinResultados = extras.map((extra) => ({ ...extra, resultados: [] }));
+  const arbol = [...armarArbol(filas, sinResultados)].sort(
+    (a, b) => Number(a.fila.cod_actividad) - Number(b.fila.cod_actividad),
+  );
+  for (const { clave, fila, hijos } of arbol) {
+    let grupo = raiz;
+    for (const nivel of niveles) {
+      const valor = textoNivel(nivel.campo, fila);
+      let hijo = grupo.hijos.get(valor);
+      if (!hijo) {
+        hijo = nuevoGrupo(`${grupo.id}|${nivel.campo}:${valor}`, valor);
+        grupo.hijos.set(valor, hijo);
+      }
+      grupo = hijo;
+    }
+    const id = `${grupo.id}|a:${clave}`;
+    grupo.actividades.push({
+      id,
+      label: `#${fila.cod_actividad}`,
+      values: valores(fila, null),
+      children: hijos.map((hijo) => nodoResultado(hijo, id)),
+    });
+  }
+
+  const vacios = valores(null, null);
+  const aTreeNode = (grupo: Grupo): TreeNode => ({
+    id: grupo.id,
+    label: grupo.label,
+    values: vacios,
+    children: [
+      ...[...grupo.hijos.values()].sort((a, b) => a.label.localeCompare(b.label)).map(aTreeNode),
+      ...grupo.actividades,
+    ],
+  });
+  return { data: [aTreeNode(raiz)], columnas: columnasTabla };
 }

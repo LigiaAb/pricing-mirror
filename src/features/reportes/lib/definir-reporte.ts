@@ -1,3 +1,4 @@
+import type { CampoConfig } from "@/shared/components/tabla-double/niveles-builder";
 import type { ComboboxOption } from "@/shared/components/ui/combobox";
 
 /**
@@ -137,6 +138,9 @@ export interface DescargaReporte<TFila> {
 /** Lo que recibe una sección extra del reporte (`secciones` de la definición). */
 export interface SeccionReporteProps<TFila> {
   filas: readonly TFila[];
+  columnas: readonly ColumnaReporte<TFila>[];
+  /** Niveles de "Personaliza tu reporte" (los mismos del Resumen agrupado). */
+  niveles: readonly CampoConfig[];
   params: ParamsReporte;
   /** Filtros de la última consulta con nombre (los del encabezado de las descargas). */
   encabezado: Record<string, string>;
