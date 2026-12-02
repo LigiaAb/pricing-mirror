@@ -57,8 +57,8 @@ export const COD_TIPO_SERVICIO_ESTACION = 81;
 /** cod_criterio que solo se muestra cuando el servicio es express. */
 export const COD_CRITERIO_EXPRESS = 13;
 
-/** Entidad (proveedor) con la que se consultan las tarifas de Due Agent. */
-export const COD_ENTIDAD_DUE_AGENT = 13624;
+/** Entidad (proveedor) con la que se consultan las tarifas de Due Agent: vive en pricing/shared. */
+export { COD_ENTIDAD_DUE_AGENT } from "@/features/pricing/shared";
 
 /** Estado de cabecera que el sistema anterior ocultaba en el listado. */
 export const COD_ESTADO_OCULTO_LEGADO = 67;

@@ -167,6 +167,7 @@ export {
   sinEsquema,
   ventaNoMenorQueCosto,
 } from "./lib/campos-metodo";
+export { COD_ENTIDAD_DUE_AGENT } from "./lib/constantes";
 export { type ConAmbosFormatos, conAmbosFormatos } from "./lib/formatos";
 export {
   type FilaRango,

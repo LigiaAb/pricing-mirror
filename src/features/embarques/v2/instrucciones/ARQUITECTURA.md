@@ -20,8 +20,9 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | `VistaInstruccionesOperador`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»                                                             | `components/vista-instrucciones-operador.tsx` |
 | Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar) | `components/tabla-gastos.tsx`                 |
-| Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar»; lápiz «Editar Ruta» que actualiza la tabla                                                                                  | `components/tabla-rutas.tsx`                  |
-| Datos de ejemplo de Gastos y Rutas                                                                                                                                   | `lib/datos-maqueta.ts`                        |
+| Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar»; lápiz «Editar Ruta» que actualiza la tabla                                               | `components/tabla-rutas.tsx`                  |
+| Gastos guardados → Due Agent / Due Carrier (por `COD_ENTIDAD_DUE_AGENT` de `pricing/shared`), nombres de catálogos y TOTAL por moneda, como el módulo actual (#373)  | `lib/gastos.ts`                               |
+| Datos de ejemplo de Gastos (forma de los gastos guardados y sus catálogos) y Rutas                                                                                   | `lib/datos-maqueta.ts`                        |
 
 Gastos y Rutas se pasan a `VistaInstrucciones` con `contenido` (en lugar de los campos del área). Seguimiento
 usa los campos de `areas.ts` (descripción, contacto y fecha; los llena el operador) con su «Guardar».
