@@ -1,4 +1,5 @@
 import { format, parseISO } from "date-fns";
+import { createElement } from "react";
 import { z } from "zod";
 import { http } from "@/shared/api/client";
 import { parseEnvelope } from "@/shared/api/envelope";
@@ -7,6 +8,7 @@ import { type CeldaExcel, exportarExcel } from "@/shared/lib/excel";
 import { asText } from "@/shared/lib/text";
 import { zIdSafe } from "@/shared/lib/zod-scalars";
 import { useAuthStore } from "@/shared/stores/auth-store";
+import { ActividadesHeredadas } from "../../contenido/crm/actividades-heredadas";
 import {
   armarArbol,
   buscarRelacionadas,
@@ -246,6 +248,10 @@ export async function excelActividades(
   });
 }
 
+/** Actividades relacionadas por código (las que no entraron por los filtros). */
+const consultarPorCodigos = (codigos: readonly string[]) =>
+  consultar({ lista_cod_actividades: codigos.join(",") });
+
 export const reporteVisitasHistorico = definirReporte<Fila>({
   nomenclatura: "CRM-RVH-01",
   descripcion: "Actividades del CRM con su resultado",
@@ -267,12 +273,20 @@ export const reporteVisitasHistorico = definirReporte<Fila>({
   recursivo: {
     etiqueta: "Agrupar por resultados",
     armar: async (filas) => {
-      const extras = await buscarRelacionadas(filas, (codigos) =>
-        consultar({ lista_cod_actividades: codigos.join(",") }),
-      );
+      const extras = await buscarRelacionadas(filas, consultarPorCodigos);
       return ramasPorResultados(armarArbol(filas, extras), filas);
     },
   },
+  // Siempre (#379): el histórico con los resultados en cascada, con su propio Excel.
+  secciones: [
+    {
+      id: "actividades-heredadas",
+      titulo: "Actividades heredadas",
+      subtitulo: "Cada actividad con sus resultados y las actividades que generaron",
+      Contenido: (props) =>
+        createElement(ActividadesHeredadas<Fila>, { ...props, consultarPorCodigos }),
+    },
+  ],
   columnas: [
     { id: "codigo", label: "Código", valor: (f) => f.cod_actividad },
     { id: "tipo", label: "Tipo", valor: (f) => f.nom_tipo, agrupable: true },

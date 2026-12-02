@@ -165,16 +165,17 @@ const CODIGOS_POR_CONSULTA = 200;
 
 /**
  * Actividades relacionadas que no entraron por los filtros, nivel por nivel (máximo
- * `MAX_NIVELES`), pedidas por código en lotes.
+ * `niveles`, por defecto `MAX_NIVELES`), pedidas por código en lotes.
  */
 export async function buscarRelacionadas<TFila extends ActividadHistorico>(
   filas: readonly TFila[],
   consultarPorCodigos: (codigos: readonly string[]) => Promise<TFila[]>,
+  niveles = MAX_NIVELES,
 ): Promise<TFila[]> {
   const conocidas = new Set(filas.map((f) => String(f.cod_actividad)));
   const extras: TFila[] = [];
   let pendientes = codigosFaltantes(filas, conocidas);
-  for (let nivel = 0; pendientes.length && nivel < MAX_NIVELES; nivel++) {
+  for (let nivel = 0; pendientes.length && nivel < niveles; nivel++) {
     const lotes: string[][] = [];
     for (let i = 0; i < pendientes.length; i += CODIGOS_POR_CONSULTA) {
       lotes.push(pendientes.slice(i, i + CODIGOS_POR_CONSULTA));
@@ -187,6 +188,42 @@ export async function buscarRelacionadas<TFila extends ActividadHistorico>(
     pendientes = codigosFaltantes(agregadas, conocidas);
   }
   return extras;
+}
+
+/** Fila de la tabla "Actividades heredadas": una actividad o un resultado final, con su nivel. */
+export interface FilaHeredada<TFila extends ActividadHistorico> {
+  /** Ruta del nodo (única, sirve de `key`). */
+  clave: string;
+  /** 0 = actividad raíz; 1 = resultado de la raíz; 2 = resultado de esa relacionada… */
+  nivel: number;
+  /** Actividad de la fila; null = resultado final (o relacionada que no se encontró). */
+  actividad: TFila | null;
+  /** Resultado de la actividad de arriba que generó la fila; null en la raíz. */
+  resultado: ResultadoHistorico | null;
+}
+
+/**
+ * Árbol del histórico en filas planas (en orden, con su nivel) para la tabla "Actividades
+ * heredadas". Las `extras` (relacionadas que no entraron por los filtros) se muestran sin sus
+ * resultados: no se expanden, y una fila del reporte que solo colgaba de una extra queda como raíz.
+ */
+export function filasHeredadas<TFila extends ActividadHistorico>(
+  filas: readonly TFila[],
+  extras: readonly TFila[] = [],
+): FilaHeredada<TFila>[] {
+  const sinResultados = extras.map((extra) => ({ ...extra, resultados: [] }));
+  const salida: FilaHeredada<TFila>[] = [];
+  const recorrer = (nodos: readonly NodoResultado<TFila>[]) => {
+    for (const { clave, nivel, actividad, resultado, hijos } of nodos) {
+      salida.push({ clave, nivel, actividad, resultado });
+      recorrer(hijos);
+    }
+  };
+  for (const raiz of armarArbol(filas, sinResultados)) {
+    salida.push({ clave: raiz.clave, nivel: 0, actividad: raiz.fila, resultado: null });
+    recorrer(raiz.hijos);
+  }
+  return salida;
 }
 
 /** Datos de la actividad que se muestran en el texto de la rama. */

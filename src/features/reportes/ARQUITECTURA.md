@@ -17,7 +17,8 @@ reportes/
     crm/
       index.ts                REPORTES_CRM (1 línea por reporte, en orden de correlativo)
       reporte-visitas-historico.ts  CRM-RVH-01 Reporte de visitas — histórico; plantilla;
-                              `recursivo` "Agrupar por resultados" en el Resumen agrupado
+                              `recursivo` "Agrupar por resultados" en el Resumen agrupado;
+                              sección "Actividades heredadas" (`secciones`, #379)
       reporte-visitas.ts      CRM-RV-02 Reporte de visitas (planificación): reusa la consulta y
                               el Excel del histórico
       reporte-actividades.ts  CRM-A-03 Actividades (calendario PDF, del usuario de la sesión;
@@ -49,7 +50,8 @@ reportes/
   contenido/                  UNA CARPETA POR MÓDULO: componentes de las vistas propias
                               (`Contenido`) de sus reportes (ej. pricing/hit-rate.tsx,
                               pricing/realizacion-de-precio.tsx: copias de las vistas de
-                              pricing/reportes)
+                              pricing/reportes; crm/actividades-heredadas.tsx: sección del
+                              histórico con resultados en cascada y su propio Excel)
   lib/
     definir-reporte.ts        contrato (DefinicionReporte, ColumnaReporte, FiltroReporte)
     filtros.ts                atajos: filtroUsuario, filtroCliente (busca en el servidor),
@@ -59,7 +61,8 @@ reportes/
     exportar.ts               Excel agrupado (resumen) y PDF/Excel genéricos del reporte (detalle)
     crm/historico-agrupado.ts árbol del histórico agrupado por resultados (armarArbol: actividad →
                               resultados → resultados de la actividad relacionada, recursivo;
-                              ramasPorResultados → ramas de `recursivo`)
+                              ramasPorResultados → ramas de `recursivo`; filasHeredadas →
+                              filas con nivel de "Actividades heredadas")
     excel-reporte.ts          COPIA del generador de Excel de Reportes de pricing (Excel agrupado
                               y Excel del reporte, `excel: true`; `colorFondoCelda` rellena celdas)
   components/
@@ -109,6 +112,10 @@ configurado. Si está en el registro pero la API no lo devuelve, no se muestra (
   dibujado con `TablaDouble` (árbol con TOTAL GENERAL, como pricing). Medidas: cantidad, la
   suma de cada columna `sumable` y cada columna `calculada` (con las sumas del grupo, ej. HR %),
   por cada valor de la columna de desglose y en total.
+- **Secciones extra** (`secciones` de la definición, opcional): cada una en su panel entre el
+  Resumen agrupado y el Reporte, siempre tras consultar; reciben las filas, los filtros con
+  nombre y `version` (cambia en cada consulta, para sus propias consultas). Ej. "Actividades
+  heredadas" del histórico de CRM, con su botón Excel.
 - **Reporte**: `Contenido` de la definición o una `DataTable` con las columnas.
 - **Descargas**: son dos cosas distintas, con los filtros de la última consulta en el encabezado.
   - **Excel agrupado** (siempre): el Resumen agrupado con el **mismo generador que Reportes de

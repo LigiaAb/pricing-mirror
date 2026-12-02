@@ -1,0 +1,468 @@
+diff --git a/src/features/reportes/ARQUITECTURA.md b/src/features/reportes/ARQUITECTURA.md
+index 8c38908..11cc0e2 100644
+--- a/src/features/reportes/ARQUITECTURA.md
++++ b/src/features/reportes/ARQUITECTURA.md
+@@ -17,7 +17,8 @@ reportes/
+     crm/
+       index.ts                REPORTES_CRM (1 línea por reporte, en orden de correlativo)
+       reporte-visitas-historico.ts  CRM-RVH-01 Reporte de visitas — histórico; plantilla;
+-                              `recursivo` "Agrupar por resultados" en el Resumen agrupado
++                              `recursivo` "Agrupar por resultados" en el Resumen agrupado;
++                              sección "Actividades heredadas" (`secciones`, #379)
+       reporte-visitas.ts      CRM-RV-02 Reporte de visitas (planificación): reusa la consulta y
+                               el Excel del histórico
+       reporte-actividades.ts  CRM-A-03 Actividades (calendario PDF, del usuario de la sesión;
+@@ -49,7 +50,8 @@ reportes/
+   contenido/                  UNA CARPETA POR MÓDULO: componentes de las vistas propias
+                               (`Contenido`) de sus reportes (ej. pricing/hit-rate.tsx,
+                               pricing/realizacion-de-precio.tsx: copias de las vistas de
+-                              pricing/reportes)
++                              pricing/reportes; crm/actividades-heredadas.tsx: sección del
++                              histórico con resultados en cascada y su propio Excel)
+   lib/
+     definir-reporte.ts        contrato (DefinicionReporte, ColumnaReporte, FiltroReporte)
+     filtros.ts                atajos: filtroUsuario, filtroCliente (busca en el servidor),
+@@ -59,7 +61,8 @@ reportes/
+     exportar.ts               Excel agrupado (resumen) y PDF/Excel genéricos del reporte (detalle)
+     crm/historico-agrupado.ts árbol del histórico agrupado por resultados (armarArbol: actividad →
+                               resultados → resultados de la actividad relacionada, recursivo;
+-                              ramasPorResultados → ramas de `recursivo`)
++                              ramasPorResultados → ramas de `recursivo`; filasHeredadas →
++                              filas con nivel de "Actividades heredadas")
+     excel-reporte.ts          COPIA del generador de Excel de Reportes de pricing (Excel agrupado
+                               y Excel del reporte, `excel: true`; `colorFondoCelda` rellena celdas)
+   components/
+@@ -109,6 +112,10 @@ configurado. Si está en el registro pero la API no lo devuelve, no se muestra (
+   dibujado con `TablaDouble` (árbol con TOTAL GENERAL, como pricing). Medidas: cantidad, la
+   suma de cada columna `sumable` y cada columna `calculada` (con las sumas del grupo, ej. HR %),
+   por cada valor de la columna de desglose y en total.
++- **Secciones extra** (`secciones` de la definición, opcional): cada una en su panel entre el
++  Resumen agrupado y el Reporte, siempre tras consultar; reciben las filas, los filtros con
++  nombre y `version` (cambia en cada consulta, para sus propias consultas). Ej. "Actividades
++  heredadas" del histórico de CRM, con su botón Excel.
+ - **Reporte**: `Contenido` de la definición o una `DataTable` con las columnas.
+ - **Descargas**: son dos cosas distintas, con los filtros de la última consulta en el encabezado.
+   - **Excel agrupado** (siempre): el Resumen agrupado con el **mismo generador que Reportes de
+diff --git a/src/features/reportes/components/pantalla-reporte.tsx b/src/features/reportes/components/pantalla-reporte.tsx
+index 36bcc7f..7c292d4 100644
+--- a/src/features/reportes/components/pantalla-reporte.tsx
++++ b/src/features/reportes/components/pantalla-reporte.tsx
+@@ -613,6 +613,32 @@ export function PantallaReporte({
+         </Panel>
+       ) : null}
+ 
++      {/* ── Secciones extra del reporte (`secciones`) ── */}
++      {(definicion.secciones ?? []).map(
++        ({ id, titulo: tituloSeccion, subtitulo, Contenido: Seccion }) => (
++          <Panel key={id}>
++            <EncabezadoPanel icono={<Table2 />} titulo={tituloSeccion} subtitulo={subtitulo} />
++            <div className="p-4">
++              {consultada === null ? (
++                <MensajeVacio>Pulse «Consultar» para cargar el reporte.</MensajeVacio>
++              ) : consulta.isError ? (
++                <MensajeVacio>No se pudo consultar el reporte.</MensajeVacio>
++              ) : consulta.isLoading ? (
++                <MensajeVacio>Cargando…</MensajeVacio>
++              ) : (
++                <Seccion
++                  filas={filas}
++                  params={consultada.params}
++                  encabezado={consultada.encabezado}
++                  titulo={titulo}
++                  version={consulta.dataUpdatedAt}
++                />
++              )}
++            </div>
++          </Panel>
++        ),
++      )}
++
+       {/* ── Reporte ── */}
+       <Panel>
+         <EncabezadoPanel icono={<Table2 />} titulo="Reporte" subtitulo={definicion.descripcion} />
+diff --git a/src/features/reportes/contenido/crm/actividades-heredadas.tsx b/src/features/reportes/contenido/crm/actividades-heredadas.tsx
+new file mode 100644
+index 0000000..5c97b53
+--- /dev/null
++++ b/src/features/reportes/contenido/crm/actividades-heredadas.tsx
+@@ -0,0 +1,220 @@
++"use client";
++
++import { useQuery } from "@tanstack/react-query";
++import { format } from "date-fns";
++import { CornerDownRight, FileSpreadsheet, Loader2 } from "lucide-react";
++import React from "react";
++import { CACHE_DYNAMIC } from "@/shared/api/cache";
++import { Button } from "@/shared/components/ui/button";
++import {
++  Table,
++  TableBody,
++  TableCell,
++  TableHead,
++  TableHeader,
++  TableRow,
++} from "@/shared/components/ui/table";
++import { formatearFechaHora } from "@/shared/lib/date";
++import { type CeldaExcel, exportarExcel } from "@/shared/lib/excel";
++import { cn } from "@/shared/lib/utils";
++import { MensajeVacio } from "../../components/panel";
++import {
++  type ActividadEtiqueta,
++  buscarRelacionadas,
++  codigoRelacionado,
++  type FilaHeredada,
++  filasHeredadas,
++} from "../../lib/crm/historico-agrupado";
++import type { SeccionReporteProps } from "../../lib/definir-reporte";
++
++/**
++ * ACTIVIDADES HEREDADAS (sección del Reporte de visitas — histórico, #379)
++ *
++ * El histórico con sus resultados en cascada: cada actividad del reporte y, debajo, cada
++ * resultado con la actividad relacionada que generó (y sus resultados…). Las relacionadas que
++ * no entraron por los filtros se piden por código (un nivel) y se muestran sin sus resultados.
++ * Tiene su propio Excel.
++ */
++
++/** Lo que la tabla muestra de cada actividad. */
++export interface ActividadHeredada extends ActividadEtiqueta {
++  asesor: string;
++  fecha_creada: string;
++  objetivo_actividad_desc: string;
++}
++
++type Fila<TFila extends ActividadHeredada> = FilaHeredada<TFila>;
++
++const fecha = (valor: string | undefined | null) => (valor ? formatearFechaHora(valor) : "");
++
++/** Columnas de la tabla y del Excel (mismo orden). */
++function columnas<TFila extends ActividadHeredada>(): {
++  label: string;
++  valor: (f: Fila<TFila>) => string;
++}[] {
++  return [
++    {
++      label: "Código",
++      valor: ({ actividad, resultado }) => {
++        if (actividad) return `#${actividad.cod_actividad}`;
++        const codigo = resultado ? codigoRelacionado(resultado) : null;
++        return codigo ? `#${codigo}` : "Resultado final";
++      },
++    },
++    { label: "Tipo", valor: (f) => f.actividad?.nom_tipo ?? "" },
++    { label: "Asesor", valor: (f) => f.actividad?.asesor ?? "" },
++    { label: "Cliente", valor: (f) => f.actividad?.nombre_cliente ?? "" },
++    { label: "Estado", valor: (f) => f.actividad?.estado_desc ?? "" },
++    { label: "Fecha de programación", valor: (f) => fecha(f.actividad?.fecha_creada) },
++    { label: "Fecha de ejecución", valor: (f) => fecha(f.actividad?.fecha_programada) },
++    { label: "Objetivo", valor: (f) => f.actividad?.objetivo_actividad_desc ?? "" },
++    { label: "Tipo de resultado", valor: (f) => f.resultado?.NOM_TIPO ?? "" },
++    { label: "Comentarios", valor: (f) => f.resultado?.DESCRIPCION ?? "" },
++    { label: "Fecha de reprogramación", valor: (f) => fecha(f.resultado?.FECHA_PROGRAMADA) },
++  ];
++}
++
++/** Sangría de la primera columna por nivel (clases fijas para Tailwind). */
++const SANGRIA = ["ps-2", "ps-6", "ps-10", "ps-14", "ps-18", "ps-22", "ps-26", "ps-30"] as const;
++const sangria = (nivel: number) => SANGRIA[Math.min(nivel, SANGRIA.length - 1)];
++
++async function descargarExcel<TFila extends ActividadHeredada>(
++  filas: readonly Fila<TFila>[],
++  encabezado: Record<string, string>,
++) {
++  const definiciones = columnas<TFila>();
++  await exportarExcel({
++    nombreArchivo: `Actividades heredadas - ERPWEB - ${format(new Date(), "yyyy_MM_dd_HH_mm_ss")}.xlsx`,
++    titulo: "Actividades heredadas",
++    encabezado: { "Generado el": new Date().toLocaleString(), ...encabezado },
++    hojas: [
++      {
++        nombre: "Actividades heredadas",
++        mostrarCuadricula: true,
++        columnaInicio: 2,
++        filaInicio: 1,
++        columnas: definiciones.map((c) => c.label.toUpperCase()),
++        filas: filas.map((f) =>
++          definiciones.map(({ valor }, indice): CeldaExcel => {
++            const dato = valor(f) || null;
++            if (indice > 0) return dato;
++            // Código: sangría por nivel y la actividad raíz en negrita.
++            return {
++              dato,
++              alignFormat: { indent: f.nivel },
++              ...(f.nivel === 0 ? { textFormat: { bold: true } } : {}),
++            };
++          }),
++        ),
++      },
++    ],
++  });
++}
++
++export function ActividadesHeredadas<TFila extends ActividadHeredada>({
++  filas,
++  encabezado,
++  version,
++  consultarPorCodigos,
++}: Readonly<
++  SeccionReporteProps<TFila> & {
++    /** Consulta del reporte por códigos (las relacionadas que no entraron por los filtros). */
++    consultarPorCodigos: (codigos: readonly string[]) => Promise<TFila[]>;
++  }
++>) {
++  // Un nivel: las relacionadas de fuera de los filtros no se expanden.
++  const relacionadas = useQuery({
++    ...CACHE_DYNAMIC,
++    queryKey: ["reportes", "actividades-heredadas", version] as const,
++    queryFn: () => buscarRelacionadas(filas, consultarPorCodigos, 1),
++    enabled: filas.length > 0,
++  });
++  const extras = relacionadas.data;
++  const tabla = React.useMemo(() => filasHeredadas(filas, extras), [filas, extras]);
++  const definiciones = React.useMemo(() => columnas<TFila>(), []);
++  const [generando, setGenerando] = React.useState(false);
++  const [error, setError] = React.useState<string | null>(null);
++
++  const exportar = async () => {
++    setGenerando(true);
++    setError(null);
++    try {
++      await descargarExcel(tabla, encabezado);
++    } catch (e) {
++      setError(e instanceof Error ? e.message : "No se pudo generar el Excel.");
++    } finally {
++      setGenerando(false);
++    }
++  };
++
++  if (!filas.length) return <MensajeVacio>No hay registros con los filtros elegidos.</MensajeVacio>;
++  if (relacionadas.isLoading)
++    return <MensajeVacio>Buscando actividades relacionadas…</MensajeVacio>;
++
++  return (
++    <div className="space-y-3">
++      <div className="flex flex-wrap items-center justify-end gap-2">
++        {relacionadas.isError ? (
++          <p role="alert" className="me-auto text-sm text-destructive">
++            No se pudieron traer las actividades relacionadas: {relacionadas.error.message}
++          </p>
++        ) : null}
++        {error ? (
++          <p role="alert" className="text-sm text-destructive">
++            {error}
++          </p>
++        ) : null}
++        <Button
++          type="button"
++          size="sm"
++          className="gap-1.5 bg-green-600 text-white hover:bg-green-700"
++          disabled={generando}
++          onClick={exportar}
++        >
++          {generando ? (
++            <Loader2 className="size-4 animate-spin" />
++          ) : (
++            <FileSpreadsheet className="size-4" />
++          )}
++          {generando ? "Generando Excel..." : "Excel"}
++        </Button>
++      </div>
++      <div className="max-h-150 overflow-auto rounded-md border border-border">
++        <Table>
++          <TableHeader className="sticky top-0 z-10 bg-muted">
++            <TableRow>
++              {definiciones.map((c) => (
++                <TableHead key={c.label} className="whitespace-nowrap">
++                  {c.label}
++                </TableHead>
++              ))}
++            </TableRow>
++          </TableHeader>
++          <TableBody>
++            {tabla.map((fila) => (
++              <TableRow
++                key={fila.clave}
++                className={cn(fila.nivel === 0 && "bg-muted/50 font-medium")}
++              >
++                {definiciones.map(({ label, valor }, indice) => (
++                  <TableCell
++                    key={label}
++                    className={cn(indice === 0 && ["whitespace-nowrap", sangria(fila.nivel)])}
++                  >
++                    {indice === 0 && fila.nivel > 0 ? (
++                      <CornerDownRight
++                        aria-hidden="true"
++                        className="me-1 inline size-3.5 text-muted-foreground"
++                      />
++                    ) : null}
++                    {valor(fila)}
++                  </TableCell>
++                ))}
++              </TableRow>
++            ))}
++          </TableBody>
++        </Table>
++      </div>
++    </div>
++  );
++}
+diff --git a/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts b/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
+index ffe65c9..860de92 100644
+--- a/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
++++ b/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
+@@ -1,4 +1,5 @@
+ import { format, parseISO } from "date-fns";
++import { createElement } from "react";
+ import { z } from "zod";
+ import { http } from "@/shared/api/client";
+ import { parseEnvelope } from "@/shared/api/envelope";
+@@ -7,6 +8,7 @@ import { type CeldaExcel, exportarExcel } from "@/shared/lib/excel";
+ import { asText } from "@/shared/lib/text";
+ import { zIdSafe } from "@/shared/lib/zod-scalars";
+ import { useAuthStore } from "@/shared/stores/auth-store";
++import { ActividadesHeredadas } from "../../contenido/crm/actividades-heredadas";
+ import {
+   armarArbol,
+   buscarRelacionadas,
+@@ -246,6 +248,10 @@ export async function excelActividades(
+   });
+ }
+ 
++/** Actividades relacionadas por código (las que no entraron por los filtros). */
++const consultarPorCodigos = (codigos: readonly string[]) =>
++  consultar({ lista_cod_actividades: codigos.join(",") });
++
+ export const reporteVisitasHistorico = definirReporte<Fila>({
+   nomenclatura: "CRM-RVH-01",
+   descripcion: "Actividades del CRM con su resultado",
+@@ -267,12 +273,20 @@ export const reporteVisitasHistorico = definirReporte<Fila>({
+   recursivo: {
+     etiqueta: "Agrupar por resultados",
+     armar: async (filas) => {
+-      const extras = await buscarRelacionadas(filas, (codigos) =>
+-        consultar({ lista_cod_actividades: codigos.join(",") }),
+-      );
++      const extras = await buscarRelacionadas(filas, consultarPorCodigos);
+       return ramasPorResultados(armarArbol(filas, extras), filas);
+     },
+   },
++  // Siempre (#379): el histórico con los resultados en cascada, con su propio Excel.
++  secciones: [
++    {
++      id: "actividades-heredadas",
++      titulo: "Actividades heredadas",
++      subtitulo: "Cada actividad con sus resultados y las actividades que generaron",
++      Contenido: (props) =>
++        createElement(ActividadesHeredadas<Fila>, { ...props, consultarPorCodigos }),
++    },
++  ],
+   columnas: [
+     { id: "codigo", label: "Código", valor: (f) => f.cod_actividad },
+     { id: "tipo", label: "Tipo", valor: (f) => f.nom_tipo, agrupable: true },
+diff --git a/src/features/reportes/lib/crm/historico-agrupado.ts b/src/features/reportes/lib/crm/historico-agrupado.ts
+index e148d7c..ae65f3c 100644
+--- a/src/features/reportes/lib/crm/historico-agrupado.ts
++++ b/src/features/reportes/lib/crm/historico-agrupado.ts
+@@ -165,16 +165,17 @@ const CODIGOS_POR_CONSULTA = 200;
+ 
+ /**
+  * Actividades relacionadas que no entraron por los filtros, nivel por nivel (máximo
+- * `MAX_NIVELES`), pedidas por código en lotes.
++ * `niveles`, por defecto `MAX_NIVELES`), pedidas por código en lotes.
+  */
+ export async function buscarRelacionadas<TFila extends ActividadHistorico>(
+   filas: readonly TFila[],
+   consultarPorCodigos: (codigos: readonly string[]) => Promise<TFila[]>,
++  niveles = MAX_NIVELES,
+ ): Promise<TFila[]> {
+   const conocidas = new Set(filas.map((f) => String(f.cod_actividad)));
+   const extras: TFila[] = [];
+   let pendientes = codigosFaltantes(filas, conocidas);
+-  for (let nivel = 0; pendientes.length && nivel < MAX_NIVELES; nivel++) {
++  for (let nivel = 0; pendientes.length && nivel < niveles; nivel++) {
+     const lotes: string[][] = [];
+     for (let i = 0; i < pendientes.length; i += CODIGOS_POR_CONSULTA) {
+       lotes.push(pendientes.slice(i, i + CODIGOS_POR_CONSULTA));
+@@ -189,6 +190,42 @@ export async function buscarRelacionadas<TFila extends ActividadHistorico>(
+   return extras;
+ }
+ 
++/** Fila de la tabla "Actividades heredadas": una actividad o un resultado final, con su nivel. */
++export interface FilaHeredada<TFila extends ActividadHistorico> {
++  /** Ruta del nodo (única, sirve de `key`). */
++  clave: string;
++  /** 0 = actividad raíz; 1 = resultado de la raíz; 2 = resultado de esa relacionada… */
++  nivel: number;
++  /** Actividad de la fila; null = resultado final (o relacionada que no se encontró). */
++  actividad: TFila | null;
++  /** Resultado de la actividad de arriba que generó la fila; null en la raíz. */
++  resultado: ResultadoHistorico | null;
++}
++
++/**
++ * Árbol del histórico en filas planas (en orden, con su nivel) para la tabla "Actividades
++ * heredadas". Las `extras` (relacionadas que no entraron por los filtros) se muestran sin sus
++ * resultados: no se expanden, y una fila del reporte que solo colgaba de una extra queda como raíz.
++ */
++export function filasHeredadas<TFila extends ActividadHistorico>(
++  filas: readonly TFila[],
++  extras: readonly TFila[] = [],
++): FilaHeredada<TFila>[] {
++  const sinResultados = extras.map((extra) => ({ ...extra, resultados: [] }));
++  const salida: FilaHeredada<TFila>[] = [];
++  const recorrer = (nodos: readonly NodoResultado<TFila>[]) => {
++    for (const { clave, nivel, actividad, resultado, hijos } of nodos) {
++      salida.push({ clave, nivel, actividad, resultado });
++      recorrer(hijos);
++    }
++  };
++  for (const raiz of armarArbol(filas, sinResultados)) {
++    salida.push({ clave: raiz.clave, nivel: 0, actividad: raiz.fila, resultado: null });
++    recorrer(raiz.hijos);
++  }
++  return salida;
++}
++
+ /** Datos de la actividad que se muestran en el texto de la rama. */
+ export interface ActividadEtiqueta extends ActividadHistorico {
+   nom_tipo: string;
+diff --git a/src/features/reportes/lib/definir-reporte.ts b/src/features/reportes/lib/definir-reporte.ts
+index 578497c..975d696 100644
+--- a/src/features/reportes/lib/definir-reporte.ts
++++ b/src/features/reportes/lib/definir-reporte.ts
+@@ -134,6 +134,18 @@ export interface DescargaReporte<TFila> {
+   params: ParamsReporte;
+ }
+ 
++/** Lo que recibe una sección extra del reporte (`secciones` de la definición). */
++export interface SeccionReporteProps<TFila> {
++  filas: readonly TFila[];
++  params: ParamsReporte;
++  /** Filtros de la última consulta con nombre (los del encabezado de las descargas). */
++  encabezado: Record<string, string>;
++  /** Nombre del reporte (`TIPO_DESCRIPCION`). */
++  titulo: string;
++  /** Cambia con cada consulta (`dataUpdatedAt`): clave para las consultas propias de la sección. */
++  version: number;
++}
++
+ /** Nodo de una rama recursiva del Resumen agrupado (ver `recursivo`). */
+ export interface NodoRecursivo<TFila> {
+   id: string;
+@@ -210,6 +222,16 @@ export interface DefinicionReporte<TFila> {
+    * con las columnas.
+    */
+   Contenido?: (props: ContenidoReporteProps<TFila>) => React.ReactNode;
++  /**
++   * Secciones extra, cada una en su panel entre el "Resumen agrupado" y el "Reporte" (ej.
++   * "Actividades heredadas" del histórico de CRM). Se muestran siempre tras consultar.
++   */
++  secciones?: readonly {
++    id: string;
++    titulo: string;
++    subtitulo?: string;
++    Contenido: (props: SeccionReporteProps<TFila>) => React.ReactNode;
++  }[];
+ }
+ 
+ /** Reporte con el tipo de fila borrado, para guardarlo en el registro. */

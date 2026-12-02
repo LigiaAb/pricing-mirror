@@ -134,6 +134,18 @@ export interface DescargaReporte<TFila> {
   params: ParamsReporte;
 }
 
+/** Lo que recibe una sección extra del reporte (`secciones` de la definición). */
+export interface SeccionReporteProps<TFila> {
+  filas: readonly TFila[];
+  params: ParamsReporte;
+  /** Filtros de la última consulta con nombre (los del encabezado de las descargas). */
+  encabezado: Record<string, string>;
+  /** Nombre del reporte (`TIPO_DESCRIPCION`). */
+  titulo: string;
+  /** Cambia con cada consulta (`dataUpdatedAt`): clave para las consultas propias de la sección. */
+  version: number;
+}
+
 /** Nodo de una rama recursiva del Resumen agrupado (ver `recursivo`). */
 export interface NodoRecursivo<TFila> {
   id: string;
@@ -210,6 +222,16 @@ export interface DefinicionReporte<TFila> {
    * con las columnas.
    */
   Contenido?: (props: ContenidoReporteProps<TFila>) => React.ReactNode;
+  /**
+   * Secciones extra, cada una en su panel entre el "Resumen agrupado" y el "Reporte" (ej.
+   * "Actividades heredadas" del histórico de CRM). Se muestran siempre tras consultar.
+   */
+  secciones?: readonly {
+    id: string;
+    titulo: string;
+    subtitulo?: string;
+    Contenido: (props: SeccionReporteProps<TFila>) => React.ReactNode;
+  }[];
 }
 
 /** Reporte con el tipo de fila borrado, para guardarlo en el registro. */
