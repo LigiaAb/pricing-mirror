@@ -41,11 +41,8 @@ export function tablaResumen(resumen: Resumen, niveles: readonly CampoConfig[]):
     for (const nodo of nodos) {
       const esRaiz = ruta.length === 0 && nodo.id === "total";
       const rutaNodo = esRaiz ? [] : [...ruta, nodo.label];
-      // Ramas más hondas que los niveles (ej. resultados en cascada): en la última columna, con →.
-      const columnaNodo = Math.min(Math.max(0, rutaNodo.length - 1), columnasNivel.length - 1);
-      const extra = Math.max(0, rutaNodo.length - columnasNivel.length);
-      const etiqueta = `${"→ ".repeat(extra)}${nodo.label}`;
-      const celdasNivel = columnasNivel.map((_, i) => (i === columnaNodo ? etiqueta : null));
+      const columnaNodo = Math.max(0, rutaNodo.length - 1);
+      const celdasNivel = columnasNivel.map((_, i) => (i === columnaNodo ? nodo.label : null));
       filas.push({
         celdas: [
           ...celdasNivel,
