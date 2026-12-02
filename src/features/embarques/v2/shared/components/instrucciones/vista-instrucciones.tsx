@@ -8,7 +8,7 @@ import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
 import { TooltipProvider } from "@/shared/components/ui/tooltip";
 import { areasDe } from "../../lib/instrucciones/areas";
-import { bitacoraDe } from "../../lib/instrucciones/bitacora";
+import { bitacoraDe, VE_BITACORA } from "../../lib/instrucciones/bitacora";
 import {
   CARTA_MAQUETA,
   DOCUMENTOS_MAQUETA,
@@ -51,7 +51,8 @@ import { TablaFilasArea } from "./tabla-filas-area";
  * = datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`). Documentos lo dibuja
  * `DocumentosArea` (los de CROPA, según lo marcado en Detalles); Seguimiento,
  * `AreaRegistro` (formulario e historial, `REGISTROS_MAQUETA`). La bitácora
- * (`BitacoraSheet`) se abre desde el encabezado (toda la carta) o desde cada área.
+ * (`BitacoraSheet`, solo el operador) se abre desde el encabezado (toda la carta)
+ * o desde cada área.
  * ========================================================================== */
 
 type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
@@ -71,6 +72,7 @@ export function VistaInstrucciones({
 }) {
   const areas = areasDe(actor);
   const [activa, setActiva] = useState(0);
+  const conBitacora = VE_BITACORA.includes(actor);
   const [bitacoraAbierta, setBitacoraAbierta] = useState(false);
   const [filtroBitacora, setFiltroBitacora] = useState<FiltroBitacora>({ area: null, de: null });
   /** Abre la bitácora de un área, o de toda la carta (`null`). */
@@ -145,10 +147,12 @@ export function VistaInstrucciones({
           mostrarEstado={actor === "operador"}
           acciones={
             <>
-              <Button type="button" variant="outline" onClick={() => abrirBitacora(null)}>
-                <History />
-                Bitácora
-              </Button>
+              {conBitacora ? (
+                <Button type="button" variant="outline" onClick={() => abrirBitacora(null)}>
+                  <History />
+                  Bitácora
+                </Button>
+              ) : null}
               {acciones}
             </>
           }
@@ -179,15 +183,17 @@ export function VistaInstrucciones({
                   titulo={area.titulo}
                   descripcion={area.ayuda}
                   acciones={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => abrirBitacora(area.id)}
-                    >
-                      <History />
-                      Bitácora ({bitacoraDe({ actor, area: area.id }).length})
-                    </Button>
+                    conBitacora ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => abrirBitacora(area.id)}
+                      >
+                        <History />
+                        Bitácora ({bitacoraDe({ actor, area: area.id }).length})
+                      </Button>
+                    ) : null
                   }
                 />
                 {area.aplica ? (
@@ -226,14 +232,16 @@ export function VistaInstrucciones({
           </Tabs>
         </section>
       </div>
-      <BitacoraSheet
-        actor={actor}
-        subtitulo={`File ${CARTA_MAQUETA.codFile} · ${CARTA_MAQUETA.cliente}`}
-        abierta={bitacoraAbierta}
-        onAbierta={setBitacoraAbierta}
-        filtro={filtroBitacora}
-        onFiltro={setFiltroBitacora}
-      />
+      {conBitacora ? (
+        <BitacoraSheet
+          actor={actor}
+          subtitulo={`File ${CARTA_MAQUETA.codFile} · ${CARTA_MAQUETA.cliente}`}
+          abierta={bitacoraAbierta}
+          onAbierta={setBitacoraAbierta}
+          filtro={filtroBitacora}
+          onFiltro={setFiltroBitacora}
+        />
+      ) : null}
     </TooltipProvider>
   );
 }
