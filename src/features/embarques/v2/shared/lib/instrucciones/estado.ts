@@ -91,6 +91,7 @@ export function estadoArea({
   filasGuardadas,
   preCliente = false,
   condiciones = [],
+  registros = 0,
 }: {
   area: AreaInstruccion;
   valores: ValoresArea;
@@ -104,9 +105,13 @@ export function estadoArea({
   preCliente?: boolean | undefined;
   /** Condiciones que cumple la carta (`CampoInstruccion.condicion`). */
   condiciones?: readonly CondicionInstruccion[] | undefined;
+  /** Área de registro (`area.registro`): registros en el historial. */
+  registros?: number | undefined;
 }): ResultadoEstado | null {
   const campos = area.grupos.flatMap((grupo) => grupo.campos);
   if (campos.length === 0) return null;
+  // Como el módulo actual: con al menos un registro, el área está completa.
+  if (area.registro && registros > 0) return { estado: "completa", faltan: [] };
 
   let faltan: string[];
   let cambio: boolean;

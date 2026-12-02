@@ -1,0 +1,402 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/area-registro.tsx b/src/features/embarques/v2/shared/components/instrucciones/area-registro.tsx
+new file mode 100644
+index 0000000..7ade512
+--- /dev/null
++++ b/src/features/embarques/v2/shared/components/instrucciones/area-registro.tsx
+@@ -0,0 +1,148 @@
++"use client";
++
++import { Eye, Save } from "lucide-react";
++import { BannerInformativo } from "@/shared/components/banner-informativo";
++import { Button } from "@/shared/components/ui/button";
++import {
++  Table,
++  TableBody,
++  TableCell,
++  TableHead,
++  TableHeader,
++  TableRow,
++} from "@/shared/components/ui/table";
++import type { RegistroHistorial } from "../../lib/instrucciones/datos-maqueta";
++import { faltantes, type ValoresArea } from "../../lib/instrucciones/estado";
++import type { ActorInstrucciones, AreaInstruccion } from "../../lib/instrucciones/tipos";
++import { FormularioArea } from "./formulario-area";
++
++/* ==========================================================================
++ * ÁREA DE REGISTRO (MAQUETA)
++ *
++ * Seguimiento, como `secciones/seguimiento.tsx` del módulo actual: a la
++ * izquierda el formulario «Registrar Seguimiento» (`FormularioArea` con los
++ * campos del área, sin su «Guardar») y a la derecha el «Historial»
++ * (`TablaActividadesCTS`: Estado, Fecha programada y «Ver actividad»).
++ * Mientras no hay registros, aviso ámbar «Faltan completar campos» o azul
++ * «Pendiente de guardar». «Guardar» (con todos los obligatorios) agrega el
++ * registro al historial en pantalla y vacía el formulario; «Ver actividad»
++ * está deshabilitado en la maqueta.
++ * ========================================================================== */
++
++const fecha = new Intl.DateTimeFormat("es-GT", { dateStyle: "short", timeStyle: "short" });
++
++export function AreaRegistro({
++  area,
++  actor,
++  valores,
++  onValores,
++  registros,
++  onRegistros,
++}: {
++  area: AreaInstruccion;
++  actor: ActorInstrucciones;
++  valores: ValoresArea;
++  onValores: (valores: ValoresArea) => void;
++  registros: readonly RegistroHistorial[];
++  onRegistros: (registros: readonly RegistroHistorial[]) => void;
++}) {
++  const campos = area.grupos.flatMap((grupo) => grupo.campos);
++  const completo = faltantes(campos, valores).length === 0;
++  const singular = area.registro?.singular ?? "registro";
++
++  const registrar = () => {
++    onRegistros([
++      ...registros,
++      { estado: "Programada", fecha: valores.fecha || new Date().toISOString() },
++    ]);
++    onValores({});
++  };
++
++  return (
++    <div className="flex flex-col gap-4 md:flex-row">
++      <div className="flex min-w-0 flex-1 flex-col gap-3">
++        <BannerInformativo
++          ocultar={registros.length > 0}
++          severidad={completo ? "info" : "warning"}
++          titulo={completo ? "Pendiente de guardar" : "Faltan completar campos"}
++          mensaje={
++            completo
++              ? `El ${singular} está completo, pero aún no se ha guardado.`
++              : `Complete todos los campos para registrar el ${singular}.`
++          }
++        />
++        <h3 className="text-sm font-semibold">{area.registro?.titulo}</h3>
++        <FormularioArea
++          // Al registrar se vacía el formulario: los campos se vuelven a montar.
++          key={registros.length}
++          area={area}
++          actor={actor}
++          valores={valores}
++          guardados={{}}
++          nuevos={[]}
++          onValores={onValores}
++          onNuevos={() => undefined}
++          conGuardar={false}
++        />
++        <div className="flex justify-end">
++          <Button type="button" disabled={!completo} onClick={registrar}>
++            <Save />
++            Guardar
++          </Button>
++        </div>
++      </div>
++
++      <section
++        aria-label="Historial de actividades"
++        className="flex min-w-0 flex-1 flex-col gap-2 rounded-md border bg-card p-2"
++      >
++        <h3 className="text-sm font-medium">Historial</h3>
++        <div className="overflow-x-auto rounded-md border">
++          <Table>
++            <TableHeader>
++              <TableRow>
++                <TableHead>Estado</TableHead>
++                <TableHead>Fecha programada</TableHead>
++                <TableHead className="w-px">
++                  <span className="sr-only">Acciones</span>
++                </TableHead>
++              </TableRow>
++            </TableHeader>
++            <TableBody>
++              {registros.length === 0 ? (
++                <TableRow>
++                  <TableCell colSpan={3} className="text-center text-muted-foreground">
++                    No hay actividades registradas para este embarque.
++                  </TableCell>
++                </TableRow>
++              ) : (
++                registros.map((registro, indice) => (
++                  // Los registros no tienen id en la maqueta; la posición es su identidad.
++                  // biome-ignore lint/suspicious/noArrayIndexKey: registros sin id propio.
++                  <TableRow key={indice}>
++                    <TableCell>{registro.estado}</TableCell>
++                    <TableCell className="tabular-nums">
++                      {fecha.format(new Date(registro.fecha))}
++                    </TableCell>
++                    <TableCell>
++                      <Button
++                        type="button"
++                        variant="ghost"
++                        size="icon"
++                        aria-label="Ver actividad"
++                        title="Ver actividad"
++                        disabled
++                      >
++                        <Eye className="size-3.5" />
++                      </Button>
++                    </TableCell>
++                  </TableRow>
++                ))
++              )}
++            </TableBody>
++          </Table>
++        </div>
++      </section>
++    </div>
++  );
++}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index 0353240..7a8f01f 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { Copy, Plus, RefreshCw, Save, X } from "lucide-react";
++import { Copy, Pencil, Plus, RefreshCw, Save, X } from "lucide-react";
+ import { useState } from "react";
+ import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Button } from "@/shared/components/ui/button";
+@@ -46,7 +46,8 @@ import { Pendiente, SoloConsulta } from "../utils";
+  * Avisos arriba del área, como `detalles-publica.tsx`: azul «Aún no se ha
+  * guardado» (`area.avisoSinGuardar`) mientras faltan campos o hay cambios, y
+  * ámbar (`campo.avisoVacio`) mientras ese campo está vacío, para quien lo edita.
+- * Un campo con `condicion` que la carta no cumple no se muestra; uno con
++ * `campo.botones`: botones deshabilitados junto al campo (Seguimiento: «Editar»
++ * y «Nuevo» contacto). Un campo con `condicion` que la carta no cumple no se muestra; uno con
+  * `hastaCompletar` sale en «Solo consulta» si la carta está Completada.
+  * ========================================================================== */
+ 
+@@ -250,6 +251,16 @@ export function FormularioArea({
+                         Agregar
+                       </Button>
+                     ) : null}
++                    {permiso
++                      ? campo.botones?.map((boton) =>
++                          boton.conValor && !valores[campo.key] ? null : (
++                            <Button key={boton.etiqueta} type="button" variant="outline" disabled>
++                              {boton.icono === "nuevo" ? <Plus /> : <Pencil />}
++                              {boton.etiqueta}
++                            </Button>
++                          ),
++                        )
++                      : null}
+                   </div>
+                   {(permiso || !editaAlguno) && campo.aplica == null ? null : (
+                     <div className="flex flex-wrap items-center gap-2">
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 54d3fbe..d30ea21 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -10,6 +10,8 @@ import {
+   CARTA_MAQUETA,
+   DOCUMENTOS_MAQUETA,
+   FILAS_MAQUETA,
++  REGISTROS_MAQUETA,
++  type RegistroHistorial,
+   VALORES_MAQUETA,
+ } from "../../lib/instrucciones/datos-maqueta";
+ import { estadoDocumentos } from "../../lib/instrucciones/documentos";
+@@ -21,6 +23,7 @@ import type {
+ } from "../../lib/instrucciones/tipos";
+ import { SEPARADOR_CASILLAS } from "../campos";
+ import { EncabezadoPaso } from "../utils";
++import { AreaRegistro } from "./area-registro";
+ import { DocumentosArea } from "./documentos-area";
+ import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
+ import { FormularioArea } from "./formulario-area";
+@@ -42,7 +45,8 @@ import { TablaFilasArea } from "./tabla-filas-area";
+  * y dan el estado de cada tab (`estadoArea`: completa, sin guardar, faltan
+  * campos o aún es Pre-Cliente), como el stepper del módulo actual. Lo guardado
+  * = datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`). Documentos lo dibuja
+- * `DocumentosArea` (los de CROPA, según lo marcado en Detalles).
++ * `DocumentosArea` (los de CROPA, según lo marcado en Detalles); Seguimiento,
++ * `AreaRegistro` (formulario e historial, `REGISTROS_MAQUETA`).
+  * ========================================================================== */
+ 
+ type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
+@@ -65,6 +69,9 @@ export function VistaInstrucciones({
+   const [valores, setValores] = useState<PorArea<ValoresArea>>(() => ({ ...VALORES_MAQUETA }));
+   const [nuevos, setNuevos] = useState<PorArea<readonly string[]>>({});
+   const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({ ...FILAS_MAQUETA }));
++  const [registros, setRegistros] = useState<PorArea<readonly RegistroHistorial[]>>(() => ({
++    ...REGISTROS_MAQUETA,
++  }));
+ 
+   // Como el módulo actual: solo Facturación (`avisoPreCliente`), en la vista del operador.
+   const esPreCliente = (area: AreaInstruccion) =>
+@@ -81,6 +88,15 @@ export function VistaInstrucciones({
+           .split(SEPARADOR_CASILLAS)
+           .filter(Boolean)}
+       />
++    ) : area.registro ? (
++      <AreaRegistro
++        area={area}
++        actor={actor}
++        valores={valores[area.id] ?? {}}
++        onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
++        registros={registros[area.id] ?? []}
++        onRegistros={(r) => setRegistros((previos) => ({ ...previos, [area.id]: r }))}
++      />
+     ) : (
+       contenido[area.id]
+     );
+@@ -98,6 +114,7 @@ export function VistaInstrucciones({
+             filasGuardadas: FILAS_MAQUETA[area.id],
+             preCliente: esPreCliente(area),
+             condiciones: CARTA_MAQUETA.condiciones,
++            registros: registros[area.id]?.length,
+           })
+         : null,
+     ]),
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 7cc4ab0..4ad0aaa 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -24,6 +24,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Estado de cada área (`estadoArea`, `mensajeEstado`): completa, sin guardar, faltan campos o aún es Pre-Cliente, con lo que falta para el tooltip | `shared/lib/instrucciones/estado.ts`                           |
+ | CW de una carga (`calcularCw`, misma regla que `computeCW` del módulo actual)                                                                    | `shared/lib/instrucciones/producto.ts`                         |
+ | Documentos de la carta (`DOCUMENTOS_CARTA`), qué ve cada actor (`documentosDe`) y su marca (`estadoDocumentos`)                                   | `shared/lib/instrucciones/documentos.ts`                       |
++| Área de registro (Seguimiento): formulario «Registrar Seguimiento», avisos e historial (`AreaRegistro`)                                          | `shared/components/instrucciones/area-registro.tsx`            |
+ | Área de Documentos: tarjetas del cliente o secciones Subidos / Obligatorios / CROPA del operador (`DocumentosArea`)                              | `shared/components/instrucciones/documentos-area.tsx`          |
+ | Área de filas (Producto): tabla con Editar/Eliminar (con confirmación) o Ver, marca por fila, CW total y diálogo de una fila (`TablaFilasArea`)  | `shared/components/instrucciones/tabla-filas-area.tsx`         |
+ 
+@@ -53,6 +54,7 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ - `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
+   (Detalles y Fechas: el cliente);
+ - `documentos`: área de documentos (tarjetas para subir PDF) en lugar de campos;
++- `registro`: área de registro (Seguimiento): formulario de un registro nuevo e historial (`AreaRegistro`);
+ - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
+   `columnas` las que salen en la tabla.
+ 
+@@ -72,6 +74,7 @@ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de
+ | `condicion`     | Condición de la carta (`CARTA_MAQUETA.condiciones`): si no se cumple, el campo no va    |
+ | `avisoVacio`    | Aviso ámbar arriba del área mientras el campo está vacío, para quien lo edita           |
+ | `hastaCompletar` | Actores que lo editan solo mientras la carta no está Completada (Fechas: el operador) |
++| `botones`       | Botones deshabilitados junto al campo (Seguimiento: «Editar» y «Nuevo» contacto)        |
+ 
+ Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
+ `areasDe(actor)` y `editaCampo(campo, actor)`.
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index 0600588..55a4016 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -394,6 +394,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     icono: Activity,
+     ayuda: "Registra el seguimiento del embarque: descripción, contacto y fecha.",
+     soloOperador: true,
++    registro: { titulo: "Registrar Seguimiento", singular: "seguimiento" },
+     grupos: [
+       {
+         // `SeguimientoSection` del módulo actual (registra una actividad del embarque).
+@@ -408,9 +409,15 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+           {
+             key: "contacto",
+             label: "Contacto",
+-            tipo: "catalogo",
++            // Select de los contactos del cliente (de ejemplo; al conectar, los de su entidad).
++            tipo: "seleccion",
++            opciones: ["María López", "Carlos Méndez"],
+             ...SOLO_OPERADOR,
+-            obligatorio: false,
++            obligatorio: true,
++            botones: [
++              { etiqueta: "Editar", icono: "editar", conValor: true },
++              { etiqueta: "Nuevo", icono: "nuevo" },
++            ],
+           },
+           { key: "fecha", label: "Fecha", tipo: "fecha", ...SOLO_OPERADOR, obligatorio: true },
+         ],
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+index b536bf5..2f62efd 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+@@ -50,6 +50,17 @@ export const DOCUMENTOS_MAQUETA: DocumentosSubidos = {
+   factura_electronica: { descripcion: "" },
+ };
+ 
++/** Registro del historial de un área de registro (Seguimiento: estado y fecha programada de la actividad). */
++export type RegistroHistorial = { estado: string; fecha: string };
++
++/** Historial de ejemplo de las áreas de registro (Seguimiento: 2 actividades, como `TablaActividadesCTS`). */
++export const REGISTROS_MAQUETA: Partial<Record<IdAreaInstruccion, readonly RegistroHistorial[]>> = {
++  seguimiento: [
++    { estado: "Realizada", fecha: "2026-11-28T15:00:00.000Z" },
++    { estado: "Programada", fecha: "2026-12-03T15:00:00.000Z" },
++  ],
++};
++
+ /**
+  * Filas de ejemplo de las áreas de filas (Producto: una por carga, claves de
+  * `CAMPOS_PRODUCTO`). La segunda carga no tiene partida arancelaria (incompleta).
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/estado.ts b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+index dfe3223..f0c0b3c 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+@@ -91,6 +91,7 @@ export function estadoArea({
+   filasGuardadas,
+   preCliente = false,
+   condiciones = [],
++  registros = 0,
+ }: {
+   area: AreaInstruccion;
+   valores: ValoresArea;
+@@ -104,9 +105,13 @@ export function estadoArea({
+   preCliente?: boolean | undefined;
+   /** Condiciones que cumple la carta (`CampoInstruccion.condicion`). */
+   condiciones?: readonly CondicionInstruccion[] | undefined;
++  /** Área de registro (`area.registro`): registros en el historial. */
++  registros?: number | undefined;
+ }): ResultadoEstado | null {
+   const campos = area.grupos.flatMap((grupo) => grupo.campos);
+   if (campos.length === 0) return null;
++  // Como el módulo actual: con al menos un registro, el área está completa.
++  if (area.registro && registros > 0) return { estado: "completa", faltan: [] };
+ 
+   let faltan: string[];
+   let cambio: boolean;
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index 0a500d9..4a7f330 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -60,6 +60,8 @@ export type CampoInstruccion = Omit<
+   agregar?: readonly ActorInstrucciones[];
+   /** Actores que lo editan solo mientras la carta no está Completada (Fechas: el operador). */
+   hastaCompletar?: readonly ActorInstrucciones[];
++  /** Botones junto al campo, deshabilitados en la maqueta (Seguimiento: «Editar» y «Nuevo» contacto). */
++  botones?: readonly BotonCampo[];
+   /**
+    * Condición de la carta: si la carta no la cumple, el campo no se muestra ni
+    * se exige; si la cumple, se muestra y, si es obligatorio, se exige.
+@@ -116,6 +118,12 @@ export type FilasArea = {
+   columnas: readonly string[];
+ };
+ 
++/** Botón junto a un campo; `conValor`: solo cuando el campo tiene valor. */
++export type BotonCampo = { etiqueta: string; icono: "nuevo" | "editar"; conValor?: boolean };
++
++/** Área de registro: título del formulario y nombre de un registro en singular. */
++export type RegistroDeArea = { titulo: string; singular: string };
++
+ /** Un área = un paso del stepper y su card. */
+ export type AreaInstruccion = {
+   id: IdAreaInstruccion;
+@@ -133,6 +141,11 @@ export type AreaInstruccion = {
+   filas?: FilasArea;
+   /** Área de documentos (tarjetas para subir PDF, `DocumentosArea`) en lugar de campos. */
+   documentos?: boolean;
++  /**
++   * Área de registro (Seguimiento): los campos son los de un registro nuevo;
++   * «Guardar» lo agrega al historial y vacía el formulario (`AreaRegistro`).
++   */
++  registro?: RegistroDeArea;
+   /** Actores que ven el botón «Recargar» del área (vuelve a leer el maestro). */
+   recargar?: readonly ActorInstrucciones[];
+   /**

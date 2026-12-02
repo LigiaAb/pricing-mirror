@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Plus, RefreshCw, Save, X } from "lucide-react";
+import { Copy, Pencil, Plus, RefreshCw, Save, X } from "lucide-react";
 import { useState } from "react";
 import { BannerInformativo } from "@/shared/components/banner-informativo";
 import { Button } from "@/shared/components/ui/button";
@@ -46,7 +46,8 @@ import { Pendiente, SoloConsulta } from "../utils";
  * Avisos arriba del área, como `detalles-publica.tsx`: azul «Aún no se ha
  * guardado» (`area.avisoSinGuardar`) mientras faltan campos o hay cambios, y
  * ámbar (`campo.avisoVacio`) mientras ese campo está vacío, para quien lo edita.
- * Un campo con `condicion` que la carta no cumple no se muestra; uno con
+ * `campo.botones`: botones deshabilitados junto al campo (Seguimiento: «Editar»
+ * y «Nuevo» contacto). Un campo con `condicion` que la carta no cumple no se muestra; uno con
  * `hastaCompletar` sale en «Solo consulta» si la carta está Completada.
  * ========================================================================== */
 
@@ -250,6 +251,16 @@ export function FormularioArea({
                         Agregar
                       </Button>
                     ) : null}
+                    {permiso
+                      ? campo.botones?.map((boton) =>
+                          boton.conValor && !valores[campo.key] ? null : (
+                            <Button key={boton.etiqueta} type="button" variant="outline" disabled>
+                              {boton.icono === "nuevo" ? <Plus /> : <Pencil />}
+                              {boton.etiqueta}
+                            </Button>
+                          ),
+                        )
+                      : null}
                   </div>
                   {(permiso || !editaAlguno) && campo.aplica == null ? null : (
                     <div className="flex flex-wrap items-center gap-2">

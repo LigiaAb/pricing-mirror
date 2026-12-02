@@ -10,6 +10,8 @@ import {
   CARTA_MAQUETA,
   DOCUMENTOS_MAQUETA,
   FILAS_MAQUETA,
+  REGISTROS_MAQUETA,
+  type RegistroHistorial,
   VALORES_MAQUETA,
 } from "../../lib/instrucciones/datos-maqueta";
 import { estadoDocumentos } from "../../lib/instrucciones/documentos";
@@ -21,6 +23,7 @@ import type {
 } from "../../lib/instrucciones/tipos";
 import { SEPARADOR_CASILLAS } from "../campos";
 import { EncabezadoPaso } from "../utils";
+import { AreaRegistro } from "./area-registro";
 import { DocumentosArea } from "./documentos-area";
 import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
 import { FormularioArea } from "./formulario-area";
@@ -42,7 +45,8 @@ import { TablaFilasArea } from "./tabla-filas-area";
  * y dan el estado de cada tab (`estadoArea`: completa, sin guardar, faltan
  * campos o aún es Pre-Cliente), como el stepper del módulo actual. Lo guardado
  * = datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`). Documentos lo dibuja
- * `DocumentosArea` (los de CROPA, según lo marcado en Detalles).
+ * `DocumentosArea` (los de CROPA, según lo marcado en Detalles); Seguimiento,
+ * `AreaRegistro` (formulario e historial, `REGISTROS_MAQUETA`).
  * ========================================================================== */
 
 type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
@@ -65,6 +69,9 @@ export function VistaInstrucciones({
   const [valores, setValores] = useState<PorArea<ValoresArea>>(() => ({ ...VALORES_MAQUETA }));
   const [nuevos, setNuevos] = useState<PorArea<readonly string[]>>({});
   const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({ ...FILAS_MAQUETA }));
+  const [registros, setRegistros] = useState<PorArea<readonly RegistroHistorial[]>>(() => ({
+    ...REGISTROS_MAQUETA,
+  }));
 
   // Como el módulo actual: solo Facturación (`avisoPreCliente`), en la vista del operador.
   const esPreCliente = (area: AreaInstruccion) =>
@@ -80,6 +87,15 @@ export function VistaInstrucciones({
         cropaElegidos={(valores.detalles?.documentosCropa ?? "")
           .split(SEPARADOR_CASILLAS)
           .filter(Boolean)}
+      />
+    ) : area.registro ? (
+      <AreaRegistro
+        area={area}
+        actor={actor}
+        valores={valores[area.id] ?? {}}
+        onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
+        registros={registros[area.id] ?? []}
+        onRegistros={(r) => setRegistros((previos) => ({ ...previos, [area.id]: r }))}
       />
     ) : (
       contenido[area.id]
@@ -98,6 +114,7 @@ export function VistaInstrucciones({
             filasGuardadas: FILAS_MAQUETA[area.id],
             preCliente: esPreCliente(area),
             condiciones: CARTA_MAQUETA.condiciones,
+            registros: registros[area.id]?.length,
           })
         : null,
     ]),

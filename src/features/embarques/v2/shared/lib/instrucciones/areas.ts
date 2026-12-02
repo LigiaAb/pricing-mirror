@@ -394,6 +394,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     icono: Activity,
     ayuda: "Registra el seguimiento del embarque: descripción, contacto y fecha.",
     soloOperador: true,
+    registro: { titulo: "Registrar Seguimiento", singular: "seguimiento" },
     grupos: [
       {
         // `SeguimientoSection` del módulo actual (registra una actividad del embarque).
@@ -408,9 +409,15 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
           {
             key: "contacto",
             label: "Contacto",
-            tipo: "catalogo",
+            // Select de los contactos del cliente (de ejemplo; al conectar, los de su entidad).
+            tipo: "seleccion",
+            opciones: ["María López", "Carlos Méndez"],
             ...SOLO_OPERADOR,
-            obligatorio: false,
+            obligatorio: true,
+            botones: [
+              { etiqueta: "Editar", icono: "editar", conValor: true },
+              { etiqueta: "Nuevo", icono: "nuevo" },
+            ],
           },
           { key: "fecha", label: "Fecha", tipo: "fecha", ...SOLO_OPERADOR, obligatorio: true },
         ],
