@@ -3,8 +3,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { FileSpreadsheet, Loader2 } from "lucide-react";
 import React from "react";
-import { TablaDouble } from "@/features/pricing/shared";
+import { TablaDouble, type TreeNode } from "@/features/pricing/shared";
 import { CACHE_DYNAMIC } from "@/shared/api/cache";
+import type { CampoConfig } from "@/shared/components/tabla-double/niveles-builder";
 import { Button } from "@/shared/components/ui/button";
 import { useExcelJS } from "@/shared/hooks/use-dynamic-libraries";
 import { MensajeVacio } from "../../components/panel";
@@ -27,6 +28,29 @@ import { descargarExcelAgrupado, tablaResumen } from "../../lib/exportar";
  */
 
 const NOMBRE = "Actividades heredadas";
+
+/** Niveles del árbol debajo de `nodos` (contando los propios). */
+const hondura = (nodos: readonly TreeNode[]): number =>
+  nodos.length ? 1 + Math.max(...nodos.map((n) => hondura(n.children ?? []))) : 0;
+
+/**
+ * Columnas de nivel del Excel, como el Excel agrupado (una columna por nivel, sin sangrías):
+ * los niveles de "Personaliza tu reporte", la actividad y una por cada nivel de resultados.
+ */
+export function nivelesExcel(
+  data: readonly TreeNode[],
+  niveles: readonly CampoConfig[],
+): CampoConfig[] {
+  // TOTAL GENERAL va en la primera columna (no ocupa una propia).
+  const cascada = Math.max(1, hondura(data) - 1 - niveles.length);
+  return [
+    ...niveles,
+    ...Array.from({ length: cascada }, (_, i) => ({
+      campo: `cascada-${i}`,
+      etiqueta: i === 0 ? "Actividad" : `Resultado ${i}`,
+    })),
+  ];
+}
 
 export function ActividadesHeredadas<TFila extends ActividadHeredada>({
   filas,
@@ -67,7 +91,7 @@ export function ActividadesHeredadas<TFila extends ActividadHeredada>({
         titulo,
         nombre: NOMBRE,
         encabezado,
-        resumen: tablaResumen(resumen, [...niveles, { campo: "actividad", etiqueta: "Actividad" }]),
+        resumen: tablaResumen(resumen, nivelesExcel(resumen.data, niveles)),
         cargarExcel: loadExcelJS,
         fechaInicio: params.fecha_inicio,
         fechaFin: params.fecha_fin,
