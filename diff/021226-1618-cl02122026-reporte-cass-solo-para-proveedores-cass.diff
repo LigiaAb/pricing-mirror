@@ -1,0 +1,32 @@
+diff --git a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+index acf481a..4adae4e 100644
+--- a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+@@ -289,6 +289,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+   "OPS 12.4": {
+     interaccion: "documento",
+     accion: "Generar reporte CASS",
++    requiere: ["OPS 8.1"],
+   },
+   "OPS 12.5": {
+     interaccion: "confirmacion",
+diff --git a/src/features/embarques/v2/shared/lib/actividades-tracking.ts b/src/features/embarques/v2/shared/lib/actividades-tracking.ts
+index 48fb6ad..25c9b22 100644
+--- a/src/features/embarques/v2/shared/lib/actividades-tracking.ts
++++ b/src/features/embarques/v2/shared/lib/actividades-tracking.ts
+@@ -1038,11 +1038,12 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+     responsable: "OPS",
+     codigo: "12.4",
+     proceso: "Pago a línea aérea",
+-    entrada: "OC de pago a la línea aérea",
++    entrada: "Tarifa confirmada",
+     actividad: "Reporte CASS",
+     resultado: "Reporte CASS",
+-    tipo: "Principal",
+-    control: "Justo después de la OC de pago a la línea aérea",
++    tipo: "Condicional",
++    control: "Proveedor CASS: no lleva OC de pago a la línea aérea",
++    reglas: "Solo proveedores CASS (bandera en el proveedor).",
+   },
+   {
+     id: "OPS 12.5",

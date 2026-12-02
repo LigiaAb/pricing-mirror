@@ -289,6 +289,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
   "OPS 12.4": {
     interaccion: "documento",
     accion: "Generar reporte CASS",
+    requiere: ["OPS 8.1"],
   },
   "OPS 12.5": {
     interaccion: "confirmacion",
