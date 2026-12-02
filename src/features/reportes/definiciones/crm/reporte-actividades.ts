@@ -1,4 +1,3 @@
-import { empleadosUsuarios } from "@/features/catalogos";
 import {
   type ActividadReporte,
   actividadReporteSchema,
@@ -37,15 +36,11 @@ async function consultar(params: ParamsReporte): Promise<Fila[]> {
     ...(params.fecha_inicio ? { fecha_inicio: params.fecha_inicio } : {}),
     ...(params.fecha_fin ? { fecha_fin: params.fecha_fin } : {}),
   };
-  const [actividades, empleados] = await Promise.all([
-    http
-      .get<unknown>("/api/appweb/lista-actividades-filtrable", { params: consulta })
-      .then((r) => parseEnvelope(r, actividadReporteSchema, "lista-actividades-filtrable")),
-    empleadosUsuarios.fetchLista({}),
-  ]);
-  // Como la tabla de CRM: nombre del asesor por código de usuario.
-  const asesores = new Map(empleados.map((e) => [String(e.codUsuario), e.nombreCompleto]));
-  return actividades.map((a) => ({ ...a, asesor: asesores.get(String(a.cod_asesor ?? "")) ?? "" }));
+  const actividades = await http
+    .get<unknown>("/api/appweb/lista-actividades-filtrable", { params: consulta })
+    .then((r) => parseEnvelope(r, actividadReporteSchema, "lista-actividades-filtrable"));
+  // El API trae el nombre del asesor (`nombre_asesor`).
+  return actividades.map((a) => ({ ...a, asesor: a.nombre_asesor }));
 }
 
 /** Usuario de la sesión, que encabeza cada página del calendario (como en CRM). */

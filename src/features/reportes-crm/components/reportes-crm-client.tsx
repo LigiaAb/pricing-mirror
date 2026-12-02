@@ -524,7 +524,6 @@ export function ReportesCrmClient() {
               agente={agente}
               inicio={inicio}
               fin={fin}
-              empleados={catalogoEmpleados.data ?? []}
               empresa={
                 (catalogoEmpresas.data ?? [])?.find(
                   (i) => String(i.cod_empresa) === String(empresaId),
@@ -552,7 +551,6 @@ export function ReportesCrmClient() {
               agente={agente}
               inicio={inicio}
               fin={fin}
-              empleados={catalogoEmpleados.data ?? []}
               empresa={
                 (catalogoEmpresas.data ?? [])?.find(
                   (i) => String(i.cod_empresa) === String(empresaId),

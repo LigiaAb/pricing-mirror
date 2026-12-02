@@ -1,5 +1,4 @@
 import { format } from "date-fns";
-import type { EmpleadoUsuario } from "@/features/catalogos";
 import type { CeldaExcel } from "@/shared/lib/excel";
 import type { ActividadReporte } from "../api/actividades-reporte";
 
@@ -42,19 +41,14 @@ const columnas: columnas[] = [
 export const COLUMNAS_VISITAS = columnas.map((i) => i.label);
 export const COLUMNAS_HISTORICO = columnas_historico.map((i) => i.label);
 
-const formatearCelda = (
-  actividad: ActividadReporte,
-  empleados: EmpleadoUsuario[],
-): ActividadReporte => {
+const formatearCelda = (actividad: ActividadReporte): ActividadReporte => {
   const actividad_base = actividad;
-
-  const empleado = empleados?.find((empleado) => empleado.codUsuario === actividad_base.cod_asesor);
 
   const resultado = JSON.parse(actividad_base.resultado || "[]")[0] || {};
 
   const dato = {
     ...actividad_base,
-    asesor: empleado?.nombreCompleto ?? actividad_base.asesor ?? null,
+    asesor: actividad_base.nombre_asesor || null,
     fecha_creada_locale: actividad_base.fecha_creada
       ? format(new Date(actividad_base.fecha_creada), "dd/MM/yyyy")
       : null,
@@ -80,7 +74,6 @@ const DIAS_LIMITE_EN_PROCESO = 7;
 export function filasExcelActividades(
   actividades: ActividadReporte[],
   historico: boolean,
-  empleados: EmpleadoUsuario[],
 ): { columnas: string[]; filas: CeldaExcel[][] } {
   const normalizarValor = (valor: unknown): string | number | boolean | Date | null => {
     if (valor === null || valor === undefined) return null;
@@ -97,9 +90,7 @@ export function filasExcelActividades(
     return String(valor);
   };
 
-  const actividadesFormateadas = actividades.map((actividad) =>
-    formatearCelda(actividad, empleados),
-  );
+  const actividadesFormateadas = actividades.map((actividad) => formatearCelda(actividad));
 
   const definiciones = historico ? columnas_historico : columnas;
 

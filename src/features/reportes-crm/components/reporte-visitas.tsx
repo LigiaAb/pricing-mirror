@@ -3,7 +3,6 @@
 import { format, parseISO } from "date-fns";
 import { FileSpreadsheet, FileText } from "lucide-react";
 import { useMemo } from "react";
-import type { EmpleadoUsuario } from "@/features/catalogos";
 import { DataTable } from "@/shared/components/data-table/data-table";
 import { Button } from "@/shared/components/ui/button";
 import { formatearFechaHora } from "@/shared/lib/date";
@@ -18,14 +17,10 @@ import {
 } from "../lib/pdf-calendario-actividades";
 
 /** Reporte 2 (planificación): columnas del legacy `tabla_actividades_reporte`. */
-function columnasActividades(asesores: Map<string, string>): ColumnDef<ActividadReporte>[] {
+function columnasActividades(): ColumnDef<ActividadReporte>[] {
   return [
     { accessorKey: "nom_tipo", header: "Tipo" },
-    {
-      id: "asesor",
-      header: "Asesor",
-      accessorFn: (actividad) => asesores.get(String(actividad.cod_asesor ?? "")) ?? "",
-    },
+    { accessorKey: "nombre_asesor", header: "Asesor" },
     { accessorKey: "nombre_cliente", header: "Cliente" },
     {
       accessorKey: "fecha_creada",
@@ -42,15 +37,11 @@ function columnasActividades(asesores: Map<string, string>): ColumnDef<Actividad
 }
 
 /** Reporte 1 (histórico): columnas del legacy `tabla_actividades_reporte_2`, con el resultado desglosado. */
-function columnasHistorico(asesores: Map<string, string>): ColumnDef<ActividadReporte>[] {
+function columnasHistorico(): ColumnDef<ActividadReporte>[] {
   return [
     { accessorKey: "cod_actividad", header: "Código" },
     { accessorKey: "nom_tipo", header: "Tipo" },
-    {
-      id: "asesor",
-      header: "Asesor",
-      accessorFn: (actividad) => asesores.get(String(actividad.cod_asesor ?? "")) ?? "",
-    },
+    { accessorKey: "nombre_asesor", header: "Asesor" },
     { accessorKey: "nombre_cliente", header: "Cliente" },
     { accessorKey: "estado_desc", header: "Estado" },
     {
@@ -100,7 +91,6 @@ export function ReporteActividades({
   agente,
   inicio,
   fin,
-  empleados,
   empresa,
   centroCosto,
   estado,
@@ -117,14 +107,11 @@ export function ReporteActividades({
   centroCosto: string;
   estado: string;
   tipos: string[];
-  empleados: EmpleadoUsuario[];
 }>) {
-  const columnas = useMemo(() => {
-    const asesores = new Map(
-      empleados.map((empleado) => [String(empleado.codUsuario), empleado.nombreCompleto]),
-    );
-    return historico ? columnasHistorico(asesores) : columnasActividades(asesores);
-  }, [historico, empleados]);
+  const columnas = useMemo(
+    () => (historico ? columnasHistorico() : columnasActividades()),
+    [historico],
+  );
   const exportar = async () => {
     // Copia: `filas` puede ser el arreglo de la caché de React Query.
     const ordenadas = [...filas].sort((a, b) => Number(a.cod_actividad) - Number(b.cod_actividad));
@@ -142,7 +129,7 @@ export function ReporteActividades({
     if (fin) encabezados["Fecha fin:"] = format(parseISO(fin), "dd/MM/yyyy");
     if (tipos.length) encabezados["Tipo de actividad:"] = tipos.join(", ");
 
-    const datosExcel = filasExcelActividades(ordenadas, historico, empleados);
+    const datosExcel = filasExcelActividades(ordenadas, historico);
 
     await exportarExcel({
       nombreArchivo: `${nombreReporte} - ERPWEB - ${format(new Date(), "yyyy_MM_dd_HH_mm_ss")}.xlsx`,

@@ -22,6 +22,7 @@ export const actividadReporteSchema = z.looseObject({
   cod_estado: zIdSafe.optional(),
   estado_desc: texto,
   cod_asesor: zIdSafe.optional(),
+  nombre_asesor: texto,
   cod_creador: zIdSafe.optional(),
   cod_cliente: zIdSafe.nullable().optional(),
   nombre_cliente: texto,

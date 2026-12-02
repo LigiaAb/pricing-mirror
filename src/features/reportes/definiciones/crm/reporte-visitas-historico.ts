@@ -1,6 +1,5 @@
 import { format, parseISO } from "date-fns";
 import { z } from "zod";
-import { empleadosUsuarios } from "@/features/catalogos";
 import { http } from "@/shared/api/client";
 import { parseEnvelope } from "@/shared/api/envelope";
 import { formatearFechaHora } from "@/shared/lib/date";
@@ -43,6 +42,7 @@ const actividadSchema = z.looseObject({
   nom_tipo: texto,
   estado_desc: texto,
   cod_asesor: zIdSafe.optional(),
+  nombre_asesor: texto,
   nombre_cliente: texto,
   objetivo_actividad_desc: texto,
   resultado: texto,
@@ -107,23 +107,14 @@ export async function consultar(params: ParamsReporte): Promise<Fila[]> {
       fecha_fin,
     }).filter(([, v]) => v),
   );
-  const [actividades, empleados] = await Promise.all([
-    http
-      .get<unknown>("/api/appweb/lista-actividades-filtrable", { params: consulta })
-      .then((r) => parseEnvelope(r, actividadSchema, "lista-actividades-filtrable")),
-    empleadosUsuarios.fetchLista({}),
-  ]);
-  // Nombre del asesor: primer registro de cada usuario en el catálogo de empleados.
-  const asesores = new Map<string, string>();
-  for (const e of empleados) {
-    const clave = String(e.codUsuario);
-    if (!asesores.has(clave)) asesores.set(clave, e.nombreCompleto);
-  }
+  const actividades = await http
+    .get<unknown>("/api/appweb/lista-actividades-filtrable", { params: consulta })
+    .then((r) => parseEnvelope(r, actividadSchema, "lista-actividades-filtrable"));
   return actividades
     .sort((a, b) => Number(a.cod_actividad) - Number(b.cod_actividad))
     .map((a) => ({
       ...a,
-      asesor: asesores.get(String(a.cod_asesor ?? "")) ?? "",
+      asesor: a.nombre_asesor,
       res: primerResultado(a.resultado),
       resultados: todosLosResultados(a.resultado),
     }));
