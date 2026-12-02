@@ -779,6 +779,13 @@ const filtrarPorLista = (consulta, columna, valor) => {
     else if(lista.length > 1) consulta.whereIn(columna, lista)
 }
 
+/** Nombre del empleado de cada usuario (uno por usuario: USUARIO_EMPLEADO_PUESTO puede tener varios). */
+const nombreUsuario = (alias) => azureSqlClient({ UEP: "USUARIO_EMPLEADO_PUESTO" })
+    .join({ EMP: "EMPLEADO" }, "EMP.EMPLEADO_ID", "UEP.EMPLEADO_ID")
+    .select("UEP.USUARIO_ID", azureSqlClient.raw("MAX(CONCAT(EMP.EMPLEADO_NOMBRES, ' ', EMP.EMPLEADO_APELLIDOS)) AS NOMBRE"))
+    .groupBy("UEP.USUARIO_ID")
+    .as(alias)
+
 module.exports.getdatos_actividad_filtrable = async (campos = {}) => {
     const estructuraConsulta =  azureSqlClient({"AC": "ACTIVIDAD"})
     .leftJoin({ CL: "ENTIDAD" }, function () {
@@ -793,6 +800,14 @@ module.exports.getdatos_actividad_filtrable = async (campos = {}) => {
     .leftJoin({ TO: "TIPO" }, function () {
         this.on( 'TO.TIPO_ID', '=', 'AC.OBJETIVO_TIPO_ID');
     })
+    .leftJoin({ EM: "EMPRESA" }, function () {
+        this.on( 'EM.EMPRESA_ID', '=', 'AC.EMPRESA_ID');
+    })
+    .leftJoin({ CC: "CENTRO_COSTO" }, function () {
+        this.on( 'CC.CENCOS_ID', '=', 'AC.CENCOS_ID');
+    })
+    .leftJoin(nombreUsuario('ASE'), 'ASE.USUARIO_ID', 'AC.USUARIO_ID')
+    .leftJoin(nombreUsuario('CRE'), 'CRE.USUARIO_ID', 'AC.USUARIO_CREADOR_ID')
 
     // Usuario (asesor, creador o cod_usuario + tipo_usuario)
     filtrarPorUsuario(estructuraConsulta, campos)
@@ -858,10 +873,13 @@ module.exports.getdatos_actividad_filtrable = async (campos = {}) => {
         "AC.ACTIVIDAD_FECHA_PROGRAMACION AS FECHA_PROGRAMADA",
 
         "AC.EMPRESA_ID AS COD_EMP",
+        "EM.EMPRESA_NOMBRE AS NOMBRE_EMP",
         "AC.CENCOS_ID AS COD_CC",
+        "CC.CENCOD_NOMBRE AS NOMBRE_CC",
         "AC.ESTADO_ID AS COD_ESTADO",
         "ES.ESTADO_DESCRIPCION AS ESTADO_DESC",
         "AC.USUARIO_ID AS COD_ASESOR",
+        "ASE.NOMBRE AS NOMBRE_ASESOR",
 
         "AC.ENTIDAD_ID AS COD_CLIENTE",
         "CL.ENTIDAD_NOMBRE AS NOMBRE_CLIENTE",
@@ -871,6 +889,7 @@ module.exports.getdatos_actividad_filtrable = async (campos = {}) => {
         "AC.OBJETIVO_TIPO_ID AS COD_OBJETIVO_ACTIVIDAD",
         "TO.TIPO_DESCRIPCION AS OBJETIVO_ACTIVIDAD_DESC",
         "AC.USUARIO_CREADOR_ID AS COD_CREADOR",
+        "CRE.NOMBRE AS NOMBRE_CREADOR",
 
         azureSqlClient.raw(`
             (
