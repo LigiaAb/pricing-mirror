@@ -129,23 +129,15 @@ export const GESTION_COMBEX: DefinicionesGestion = {
     interaccion: "notificacion",
     accion: "Enviar aviso de salida",
     requiere: ["CBX 10.1"],
-    campos: [
-      {
-        label: "Tipo de embarque",
-        tipo: "seleccion",
-        requerido: true,
-        opciones: ["Directo: al cliente", "Consolidado: al cliente y destino, sin la master"],
-      },
-    ],
   },
   "CBX 10.3": {
     interaccion: "formulario",
     accion: "Registrar cambio de vuelo",
-    requiere: ["CBX 10.1"],
+    requiere: ["OPS 2.3"],
     campos: [
       { key: "rutas.flightNumber", label: "Nro. Vuelo", requerido: true },
-      { label: "ETD", tipo: "fecha-hora", requerido: true },
-      { label: "ETA", tipo: "fecha-hora", requerido: true },
+      { key: "fechas.fecha_salida", label: "ETD", tipo: "fecha", requerido: true },
+      { key: "fechas.fecha_llegada", label: "ETA", tipo: "fecha", requerido: true },
     ],
   },
   "CBX 10.5": {
@@ -191,7 +183,7 @@ export const GESTION_COMBEX: DefinicionesGestion = {
     interaccion: "notificacion",
     accion: "Notificar conclusión",
     requiere: ["CBX 11.4"],
-    campos: [{ label: "Documento final", tipo: "archivo", requerido: true }],
+    campos: [{ label: "DUCA complementaria", tipo: "archivo", requerido: true }],
   },
 
   /* ---------- Paso 6 · Arribo y cierre ---------- */

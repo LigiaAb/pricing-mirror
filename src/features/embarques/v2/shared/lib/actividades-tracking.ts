@@ -6,8 +6,8 @@
  * (pestaña 5 → 5.1, 5.2...). `original` = código del Excel anterior
  * ("Tracking 6 pasos"); vacío si la actividad es nueva.
  *
- * `id` = responsable + código (los códigos se repiten entre áreas: OPS 0.1,
- * Bodega 0.1, CBX E1...). Las tabs se relacionan con estas actividades por id.
+ * `id` = responsable + código (los códigos se numeran por pestaña y cada área
+ * lleva los suyos: OPS 5.1, Bodega 5.2, Sistema 5.9...). Las tabs se relacionan con estas actividades por id.
  * El id es único dentro de la operación (`general/lib/operaciones/aereo-expo.ts`); otra
  * operación tiene su propia lista y sus propios ids.
  * ========================================================================== */
@@ -851,7 +851,7 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
     actividad: "Enviar aviso de salida",
     resultado: "Cliente (y destino) informados",
     tipo: "Principal",
-    control: "Adjuntar copia de documentos · Registrar fecha del correo · Adjuntar documentación",
+    control: "Adjuntar documentos · Registrar fecha del correo",
     reglas: "Con documentos. Directa → cliente. Consolidada → cliente y destino, sin la master.",
     mensaje: 9,
     original: "CBX 11.1, CBX 12.3, CBX 12.4",
@@ -931,7 +931,7 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
     actividad: "Solicitar saldo de caja chica virtual para la complementaria",
     resultado: "Saldo solicitado",
     tipo: "Principal",
-    control: "Mismo proceso que el saldo de la simplificada (CBX E1)",
+    control: "Mismo proceso que el saldo de la simplificada (CBX 4.5)",
     mensaje: 6,
   },
   {
@@ -1027,7 +1027,7 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
     entrada: "Tarifa confirmada",
     actividad: "Generar OC para pago a la línea aérea",
     resultado: "Pago autorizado",
-    tipo: "Principal",
+    tipo: "Condicional",
     control: "Validar tarifa negociada",
     reglas: "Solo proveedores NO CASS (bandera en el proveedor). Junto a la OC del cierre.",
     original: "OPS 3.3",

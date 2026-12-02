@@ -284,12 +284,11 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     interaccion: "orden-compra",
     accion: "Generar OC de pago aéreo",
     compara: "Tarifa negociada",
-    requiere: ["OPS 2.3"],
+    requiere: ["OPS 8.1"],
   },
   "OPS 12.4": {
     interaccion: "documento",
     accion: "Generar reporte CASS",
-    requiere: ["OPS 12.3"],
   },
   "OPS 12.5": {
     interaccion: "confirmacion",

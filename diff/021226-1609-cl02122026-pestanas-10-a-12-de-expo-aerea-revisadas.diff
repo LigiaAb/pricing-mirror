@@ -1,0 +1,100 @@
+diff --git a/src/features/embarques/v2/combex/lib/gestion-actividades.ts b/src/features/embarques/v2/combex/lib/gestion-actividades.ts
+index f32dd24..bbe9ed7 100644
+--- a/src/features/embarques/v2/combex/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/combex/lib/gestion-actividades.ts
+@@ -129,23 +129,15 @@ export const GESTION_COMBEX: DefinicionesGestion = {
+     interaccion: "notificacion",
+     accion: "Enviar aviso de salida",
+     requiere: ["CBX 10.1"],
+-    campos: [
+-      {
+-        label: "Tipo de embarque",
+-        tipo: "seleccion",
+-        requerido: true,
+-        opciones: ["Directo: al cliente", "Consolidado: al cliente y destino, sin la master"],
+-      },
+-    ],
+   },
+   "CBX 10.3": {
+     interaccion: "formulario",
+     accion: "Registrar cambio de vuelo",
+-    requiere: ["CBX 10.1"],
++    requiere: ["OPS 2.3"],
+     campos: [
+       { key: "rutas.flightNumber", label: "Nro. Vuelo", requerido: true },
+-      { label: "ETD", tipo: "fecha-hora", requerido: true },
+-      { label: "ETA", tipo: "fecha-hora", requerido: true },
++      { key: "fechas.fecha_salida", label: "ETD", tipo: "fecha", requerido: true },
++      { key: "fechas.fecha_llegada", label: "ETA", tipo: "fecha", requerido: true },
+     ],
+   },
+   "CBX 10.5": {
+@@ -191,7 +183,7 @@ export const GESTION_COMBEX: DefinicionesGestion = {
+     interaccion: "notificacion",
+     accion: "Notificar conclusión",
+     requiere: ["CBX 11.4"],
+-    campos: [{ label: "Documento final", tipo: "archivo", requerido: true }],
++    campos: [{ label: "DUCA complementaria", tipo: "archivo", requerido: true }],
+   },
+ 
+   /* ---------- Paso 6 · Arribo y cierre ---------- */
+diff --git a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+index 65be609..acf481a 100644
+--- a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+@@ -284,12 +284,11 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+     interaccion: "orden-compra",
+     accion: "Generar OC de pago aéreo",
+     compara: "Tarifa negociada",
+-    requiere: ["OPS 2.3"],
++    requiere: ["OPS 8.1"],
+   },
+   "OPS 12.4": {
+     interaccion: "documento",
+     accion: "Generar reporte CASS",
+-    requiere: ["OPS 12.3"],
+   },
+   "OPS 12.5": {
+     interaccion: "confirmacion",
+diff --git a/src/features/embarques/v2/shared/lib/actividades-tracking.ts b/src/features/embarques/v2/shared/lib/actividades-tracking.ts
+index b683b52..48fb6ad 100644
+--- a/src/features/embarques/v2/shared/lib/actividades-tracking.ts
++++ b/src/features/embarques/v2/shared/lib/actividades-tracking.ts
+@@ -6,8 +6,8 @@
+  * (pestaña 5 → 5.1, 5.2...). `original` = código del Excel anterior
+  * ("Tracking 6 pasos"); vacío si la actividad es nueva.
+  *
+- * `id` = responsable + código (los códigos se repiten entre áreas: OPS 0.1,
+- * Bodega 0.1, CBX E1...). Las tabs se relacionan con estas actividades por id.
++ * `id` = responsable + código (los códigos se numeran por pestaña y cada área
++ * lleva los suyos: OPS 5.1, Bodega 5.2, Sistema 5.9...). Las tabs se relacionan con estas actividades por id.
+  * El id es único dentro de la operación (`general/lib/operaciones/aereo-expo.ts`); otra
+  * operación tiene su propia lista y sus propios ids.
+  * ========================================================================== */
+@@ -851,7 +851,7 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+     actividad: "Enviar aviso de salida",
+     resultado: "Cliente (y destino) informados",
+     tipo: "Principal",
+-    control: "Adjuntar copia de documentos · Registrar fecha del correo · Adjuntar documentación",
++    control: "Adjuntar documentos · Registrar fecha del correo",
+     reglas: "Con documentos. Directa → cliente. Consolidada → cliente y destino, sin la master.",
+     mensaje: 9,
+     original: "CBX 11.1, CBX 12.3, CBX 12.4",
+@@ -931,7 +931,7 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+     actividad: "Solicitar saldo de caja chica virtual para la complementaria",
+     resultado: "Saldo solicitado",
+     tipo: "Principal",
+-    control: "Mismo proceso que el saldo de la simplificada (CBX E1)",
++    control: "Mismo proceso que el saldo de la simplificada (CBX 4.5)",
+     mensaje: 6,
+   },
+   {
+@@ -1027,7 +1027,7 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+     entrada: "Tarifa confirmada",
+     actividad: "Generar OC para pago a la línea aérea",
+     resultado: "Pago autorizado",
+-    tipo: "Principal",
++    tipo: "Condicional",
+     control: "Validar tarifa negociada",
+     reglas: "Solo proveedores NO CASS (bandera en el proveedor). Junto a la OC del cierre.",
+     original: "OPS 3.3",
