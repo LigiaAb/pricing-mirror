@@ -41,14 +41,18 @@ export function tablaResumen(resumen: Resumen, niveles: readonly CampoConfig[]):
     for (const nodo of nodos) {
       const esRaiz = ruta.length === 0 && nodo.id === "total";
       const rutaNodo = esRaiz ? [] : [...ruta, nodo.label];
-      const columnaNodo = Math.max(0, rutaNodo.length - 1);
-      const celdasNivel = columnasNivel.map((_, i) => (i === columnaNodo ? nodo.label : null));
+      // Ramas más hondas que los niveles (ej. resultados en cascada): en la última columna, con →.
+      const columnaNodo = Math.min(Math.max(0, rutaNodo.length - 1), columnasNivel.length - 1);
+      const extra = Math.max(0, rutaNodo.length - columnasNivel.length);
+      const etiqueta = `${"→ ".repeat(extra)}${nodo.label}`;
+      const celdasNivel = columnasNivel.map((_, i) => (i === columnaNodo ? etiqueta : null));
       filas.push({
         celdas: [
           ...celdasNivel,
           ...resumen.columnas.map((c) => {
             const valor = nodo.values?.[c.key];
-            return valor === "" || valor == null ? null : Number(valor);
+            if (valor === "" || valor == null) return null;
+            return c.texto ? String(valor) : Number(valor);
           }),
         ],
         negrita: Boolean(nodo.children?.length) || esRaiz,
@@ -63,7 +67,9 @@ export function tablaResumen(resumen: Resumen, niveles: readonly CampoConfig[]):
     filas,
     formatos: [
       ...columnasNivel.map(() => undefined),
-      ...resumen.columnas.map((c) => (c.label.includes("%") ? '0.00"%"' : "#,##0")),
+      ...resumen.columnas.map((c) =>
+        c.texto ? undefined : c.label.includes("%") ? '0.00"%"' : "#,##0",
+      ),
     ],
   };
 }
@@ -96,13 +102,16 @@ export async function descargarExcelAgrupado(opciones: {
   /** Rango consultado (`yyyy-MM-dd`), para el nombre del archivo como en pricing. */
   fechaInicio?: string | undefined;
   fechaFin?: string | undefined;
+  /** Nombre de la tabla (hoja y archivo); por defecto "Resumen agrupado". */
+  nombre?: string | undefined;
 }): Promise<void> {
   if (opciones.resumen.filas.length === 0) throw new Error("No hay datos para exportar a Excel.");
+  const nombre = opciones.nombre ?? "Resumen agrupado";
   const { ExcelJS, saveAs } = await opciones.cargarExcel();
   const libro = new ExcelJS.Workbook();
   await agregarHojaReporte(libro, {
-    titulo: `${opciones.titulo} - Resumen agrupado`,
-    hoja: "Resumen agrupado",
+    titulo: `${opciones.titulo} - ${nombre}`,
+    hoja: nombre,
     header: opciones.encabezado,
     columnas: opciones.resumen.columnas,
     filas: opciones.resumen.filas,
@@ -115,7 +124,7 @@ export async function descargarExcelAgrupado(opciones: {
     new Blob([buffer], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     }),
-    `${opciones.titulo} - Resumen agrupado${rango ? `-${rango}` : ""}.xlsx`,
+    `${opciones.titulo} - ${nombre}${rango ? `-${rango}` : ""}.xlsx`,
   );
 }
 

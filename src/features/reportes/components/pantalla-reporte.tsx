@@ -628,6 +628,8 @@ export function PantallaReporte({
               ) : (
                 <Seccion
                   filas={filas}
+                  columnas={definicion.columnas}
+                  niveles={config.niveles}
                   params={consultada.params}
                   encabezado={consultada.encabezado}
                   titulo={titulo}
