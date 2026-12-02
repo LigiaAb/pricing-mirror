@@ -613,6 +613,32 @@ export function PantallaReporte({
         </Panel>
       ) : null}
 
+      {/* ── Secciones extra del reporte (`secciones`) ── */}
+      {(definicion.secciones ?? []).map(
+        ({ id, titulo: tituloSeccion, subtitulo, Contenido: Seccion }) => (
+          <Panel key={id}>
+            <EncabezadoPanel icono={<Table2 />} titulo={tituloSeccion} subtitulo={subtitulo} />
+            <div className="p-4">
+              {consultada === null ? (
+                <MensajeVacio>Pulse «Consultar» para cargar el reporte.</MensajeVacio>
+              ) : consulta.isError ? (
+                <MensajeVacio>No se pudo consultar el reporte.</MensajeVacio>
+              ) : consulta.isLoading ? (
+                <MensajeVacio>Cargando…</MensajeVacio>
+              ) : (
+                <Seccion
+                  filas={filas}
+                  params={consultada.params}
+                  encabezado={consultada.encabezado}
+                  titulo={titulo}
+                  version={consulta.dataUpdatedAt}
+                />
+              )}
+            </div>
+          </Panel>
+        ),
+      )}
+
       {/* ── Reporte ── */}
       <Panel>
         <EncabezadoPanel icono={<Table2 />} titulo="Reporte" subtitulo={definicion.descripcion} />
