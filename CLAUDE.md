@@ -203,35 +203,39 @@ Resumen:
     `ComboboxOpcion` (`@/features/pricing/shared`).
   - Helpers en `lib/tarifa-helpers.ts`.
 
-## Diseño web moderno (plugin `modern-web-guidance`)
+## Diseño UI (Next.js + Tailwind CSS v4 + shadcn/ui)
 
-Antes de crear o cambiar UI (HTML/CSS/JS del cliente) en las carpetas del espejo, consultar el skill
-`modern-web-guidance:modern-web-guidance` (plugin instalado) y aplicar estos estándares.
+Al diseñar o construir interfaces en las carpetas del espejo, seguir estos estándares. El skill
+`modern-web-guidance:modern-web-guidance` (plugin instalado) sirve de consulta para CSS/JS moderno, pero estas reglas
+mandan: no reemplazar componentes de shadcn/ui por APIs nativas.
 
-**Prioridad**: lo que ya resuelve `@/shared/components/ui` (código real, Radix + Tailwind) se usa tal cual:
-`Dialog`/`AlertDialog`/`Sheet`, `Popover`, `Tooltip`, `DropdownMenu`, `Accordion`, `Tabs`, `Combobox` y los toasts
-de mutaciones (ADR-0005). No reemplazarlos por nativos ni agregar librerías. Lo nativo de abajo aplica en lo que esos
-componentes no cubren y en los estilos propios del módulo.
-
-1. **Componentes y patrones nativos (sin librerías extra)**
-   - Modales: `<dialog>` con `showModal()` y `::backdrop`.
-   - Menús, tooltips y avisos: Popover API (`popover="auto"` / `popover="manual"`).
-   - Posicionamiento flotante: CSS Anchor Positioning (`anchor-name`, `position-anchor`), sin calcular coordenadas en JS.
-   - Acordeones exclusivos: `<details name="...">` y `<summary>`.
-2. **Layout, encapsulamiento y responsividad**
-   - Estilos aislados (`@scope` o clases de Tailwind locales al componente) para no filtrar estilos al diseño global.
-   - CSS Grid, Subgrid y Flexbox, con propiedades lógicas (`margin-inline`, `padding-block`, `inset`).
-   - Responsividad por componente con Container Queries (`@container`), no solo `@media` del viewport.
-   - Tipografía y espaciado fluido con `clamp()` y variables CSS; selectores modernos (`:has()`, CSS Nesting nativo).
-3. **Animaciones y transiciones**
-   - View Transitions API para cambios de estado o navegación.
-   - `@starting-style` y `transition-behavior: allow-discrete` para animar entrada/salida de `<dialog>`,
-     `[popover]` y elementos con `display: none`.
-4. **Formularios y microinteracciones**
-   - Validación nativa con `:user-valid` / `:user-invalid` (no marcar errores antes de que el usuario interactúe);
-     en formularios con `react-hook-form` + zod, la validación sigue siendo la del formulario (`docs/FORMULARIOS.md`).
-   - `accent-color` en controles nativos; HTML semántico (`<button type="button">`, `<nav>`, `<article>`), con
-     contraste suficiente y navegación por teclado.
+1. **Sistema de componentes (shadcn/ui, en `@/shared/components/ui`)**
+   - Priorizar siempre los componentes existentes (`Dialog`, `Sheet`, `Popover`, `DropdownMenu`, `Accordion`, `Tabs`,
+     `Select`, `Combobox`) antes de crear elementos desde cero.
+   - No reemplazarlos con APIs nativas (`<dialog>`, `popover` o `<details>`), para mantener consistencia visual, temas
+     y accesibilidad.
+   - Componer interfaces limpias combinando bloques de shadcn; `cn()` (`clsx` + `tailwind-merge`) para clases dinámicas.
+2. **Estilos y layout con Tailwind CSS v4**
+   - Sintaxis nativa de v4: no crear ni sugerir `tailwind.config.js`; tokens y variables de tema en CSS con `@theme`
+     o `@theme inline`.
+   - Solo utilidades de Tailwind y tokens semánticos del tema (`bg-background`, `text-foreground`, `bg-card`,
+     `text-muted-foreground`, `border-border`, `bg-primary`). Sin colores fijos (`#hex`, `rgb`), para respetar el
+     modo claro/oscuro.
+   - Utilidades actualizadas de v4: `shadow-xs`, `ring-3`, `outline-hidden`, `bg-linear-to-*` (no `bg-gradient-to-*`)
+     y valores dinámicos sin corchetes innecesarios (`w-17`, `grid-cols-15`).
+   - CSS Grid, Subgrid (`grid-cols-subgrid`), propiedades lógicas (`ms-*`, `me-*`, `ps-*`, `pe-*`) y Container Queries
+     nativas de v4 (`@container`, `@md:grid-cols-2`, sin plugins).
+   - Variantes modernas: `has-[...]` (`has-checked:bg-accent`), `not-[...]` y `starting:` (`@starting-style`, para
+     animar entradas sin JS).
+3. **Arquitectura Next.js (App Router)**
+   - Páginas y contenedores de layout como **Server Components** por defecto.
+   - `"use client"` solo en los componentes hoja más pequeños que necesiten interactividad, formularios o hooks.
+   - `next/image` (con `priority` en imágenes principales) y `next/link` para navegar.
+4. **Formularios y accesibilidad**
+   - Formularios con los componentes de shadcn/ui (`Field` / `Form`, `Label`, `Input`), validación accesible y
+     mensajes de error claros (ver `docs/FORMULARIOS.md`).
+   - HTML semántico (`<header>`, `<main>`, `<nav>`, `<section>`, `<article>`) y estados visibles `focus-visible:` y
+     `hover:` en todo elemento interactivo.
 
 ## Trampas conocidas
 
