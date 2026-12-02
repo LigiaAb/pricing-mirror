@@ -115,7 +115,7 @@ nombre corto, nombre consolidado, alcance (tooltip) y áreas responsables (OPS, 
 ### Actividades (qué paso original va en cada paso)
 
 `shared/lib/actividades-tracking.ts` (`ACTIVIDADES_TRACKING`) es la hoja _Flujo_ de `flujo-aereo-expo-nuevo.xlsx`:
-78 actividades con paso, responsable, código (numerado por pestaña: pestaña 3 → 3.1, 3.2…), proceso, entrada,
+78 actividades con paso, responsable, código (numerado por pestaña: pestaña 5 → 5.1, 5.2…), proceso, entrada,
 actividad, resultado, tipo (Principal/Opcional/Condicional/Excepción/Transversal), control, reglas, mensaje
 (número de la hoja _Mensajes_) y `original` (código del Excel anterior, _Tracking 6 pasos_; vacío si es nueva).
 La tarjeta muestra las reglas y el mensaje. Responsables: OPS, Bodega, CBX, **Jefe** (marcar exento) y
@@ -140,9 +140,9 @@ tracking (`1 · Reserva`, `2 · Documentación`…); la tab muestra check si su 
 | —    | Información                | —                                                     |
 | 1    | Asignación de guías        | OPS 1.1–1.3 (1.3 = draft), Jefe 1.4 (exento)          |
 | 1    | Reservas                   | OPS 2.1–2.4                                           |
-| 1    | Recepción en bodega        | OPS 3.1, 3.3, 3.12; Bodega 3.2, 3.4–3.18; Sistema 3.9 |
-| 2    | Draft y preaviso           | OPS 4.1                                               |
-| 2    | Gestión aduanera           | OPS 5.1–5.4, CBX 5.5                                  |
+| 2    | Draft y preaviso           | OPS 3.1                                               |
+| 2    | Gestión aduanera           | OPS 4.1–4.4, CBX 4.5                                  |
+| 3    | Recepción en bodega        | OPS 5.1, 5.3, 5.12; Bodega 5.2, 5.4–5.18; Sistema 5.9 |
 | 3    | Liberación y despacho      | OPS 6.1, Bodega 6.2–6.7                               |
 | 4    | Recepción en COMBEX        | CBX 7.1–7.8                                           |
 | 4    | Tarifas y cargos           | OPS 8.1                                               |
