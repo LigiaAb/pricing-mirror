@@ -102,8 +102,8 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 
 ## Tracking general (Exportación Aérea)
 
-Fuente: `Tracking-Expo-Aereo-6Pasos.xlsx` (hoja _Tracking 6 pasos_). Cada paso tiene nombre corto, nombre
-consolidado, alcance (tooltip) y áreas responsables (OPS, Bodega, CBX):
+Fuente: revisión del ERP Aéreo (#334), `flujo-aereo-expo-nuevo.xlsx` (hoja _Pasos generales_). Cada paso tiene
+nombre corto, nombre consolidado, alcance (tooltip) y áreas responsables (OPS, Bodega, CBX):
 
 1. **Reserva** — Coordinación y reserva (OPS, Bodega)
 2. **Documentación** — Documentación y gestión aduanera (OPS, CBX)
@@ -114,10 +114,13 @@ consolidado, alcance (tooltip) y áreas responsables (OPS, Bodega, CBX):
 
 ### Actividades (qué paso original va en cada paso)
 
-`shared/lib/actividades-tracking.ts` (`ACTIVIDADES_TRACKING`) es la hoja _Detalle original_: 69 actividades con
-paso nuevo, responsable, código original, proceso, entrada, actividad, resultado, tipo
-(Principal/Opcional/Condicional/Excepción/Transversal) y control. Cuadra con la hoja _Tracking 6 pasos_.
-El `id` es `"<responsable> <código>"` (ej. `"OPS 4.1"`, `"Bodega 0.1"`) porque los códigos se repiten entre
+`shared/lib/actividades-tracking.ts` (`ACTIVIDADES_TRACKING`) es la hoja _Flujo_ de `flujo-aereo-expo-nuevo.xlsx`:
+78 actividades con paso, responsable, código (numerado por pestaña: pestaña 3 → 3.1, 3.2…), proceso, entrada,
+actividad, resultado, tipo (Principal/Opcional/Condicional/Excepción/Transversal), control, reglas, mensaje
+(número de la hoja _Mensajes_) y `original` (código del Excel anterior, _Tracking 6 pasos_; vacío si es nueva).
+La tarjeta muestra las reglas y el mensaje. Responsables: OPS, Bodega, CBX, **Jefe** (marcar exento) y
+**Sistema** (avisos automáticos); Jefe y Sistema se trabajan en la pantalla de Operaciones.
+El `id` es `"<responsable> <código>"` (ej. `"OPS 3.1"`, `"Bodega 3.2"`) porque los códigos se repiten entre
 áreas. Se usa en:
 
 - el tracking general (cantidad de actividades por paso);
@@ -128,30 +131,28 @@ Los pasos son `pasos` de `AEREO_EXPO` (`lib/operaciones/aereo-expo.ts`); otra op
 
 ## Tabs: actividades generalizadas
 
-Las tabs cubren **las 69 actividades** de la hoja _Detalle original_, cada una en **exactamente una** tab
+Las tabs cubren **las 78 actividades** de la hoja _Flujo_ (13 pestañas de flujo + Cancelación), cada una en **exactamente una** tab
 (`tabs[].actividades` de la operación, en el orden en que se trabajan). En la lista lateral se agrupan por paso del
 tracking (`1 · Reserva`, `2 · Documentación`…); la tab muestra check si su paso ya pasó y un punto si es el actual.
 
-| Paso | Tab                   | Actividades                                    |
-| ---- | --------------------- | ---------------------------------------------- |
-| —    | Información           | —                                              |
-| 1    | Recolección y empaque | OPS 0.1–0.5, Bodega 0.1–0.5 (opcionales)       |
-| 1    | Asignación de guías   | OPS 1.1–1.3                                    |
-| 1    | Reservas              | OPS 2.1, 2.2, 3.1, 3.2                         |
-| 2    | Draft y preaviso      | OPS 4.1, 4.2, 4.3                              |
-| 2    | Gestión aduanera      | OPS 5.1–5.4, CBX E1                            |
-| 3    | Recepción en bodega   | Bodega 7.1–7.5, E1, E2                         |
-| 3    | Liberación y despacho | OPS 6.1, Bodega 7.6–7.9                        |
-| 4    | Recepción en COMBEX   | CBX 8.1–8.5                                    |
-| 4    | Guía final            | OPS 9.1, 9.3, 9.4, 9.5, E2                     |
-| 4    | Tarifas y cargos      | OPS 9.2                                        |
-| 4    | Documentación final   | CBX 10.1–10.5                                  |
-| 5    | Despacho y salida     | CBX 11.1, 12.1, 12.3, 12.4, E2, E3, E4; OPS E1 |
-| 5    | Complementaria        | CBX 12.2, 13.1, 13.2                           |
-| 6    | Arribo y cierre       | CBX 14.1; OPS 15, 16, 17                       |
-| —    | Archivos (extra)      | —                                              |
-| —    | Bitácora (extra)      | —                                              |
-| —    | Cancelación (extra)   | OPS 4.4                                        |
+| Paso | Tab                        | Actividades                                           |
+| ---- | -------------------------- | ----------------------------------------------------- |
+| —    | Información                | —                                                     |
+| 1    | Asignación de guías        | OPS 1.1–1.3 (1.3 = draft), Jefe 1.4 (exento)          |
+| 1    | Reservas                   | OPS 2.1–2.4                                           |
+| 1    | Recepción en bodega        | OPS 3.1, 3.3, 3.12; Bodega 3.2, 3.4–3.18; Sistema 3.9 |
+| 2    | Draft y preaviso           | OPS 4.1                                               |
+| 2    | Gestión aduanera           | OPS 5.1–5.4, CBX 5.5                                  |
+| 3    | Liberación y despacho      | OPS 6.1, Bodega 6.2–6.7                               |
+| 4    | Recepción en COMBEX        | CBX 7.1–7.8                                           |
+| 4    | Tarifas y cargos           | OPS 8.1                                               |
+| 4    | Guía final y documentación | OPS 9.1–9.5, CBX 9.6–9.10                             |
+| 5    | Despacho y salida          | CBX 10.1–10.3, 10.5–10.7; OPS 10.4                    |
+| 5    | Complementaria             | CBX 11.1, 11.2, 11.4, 11.5; OPS 11.3                  |
+| 6    | Arribo y cierre            | CBX 12.1, 12.2; OPS 12.3–12.7                         |
+| —    | Archivos (extra)           | —                                                     |
+| —    | Bitácora (extra)           | —                                                     |
+| —    | Cancelación (extra)        | OPS 13.1                                              |
 
 ### Tipos de interacción (`shared/lib/interacciones.ts`)
 
@@ -259,13 +260,13 @@ define (`formularios`, ej. OPS 1.1, 1.2 y 2.1 en Expo Aérea).
 
 `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
 perfil_), según el responsable de cada actividad y el `perfil` que la operación le da (`responsables`; en Expo
-Aérea: OPS → operaciones, Bodega → bodegas, CBX → combex):
+Aérea: OPS, Jefe y Sistema → operaciones, Bodega → bodegas, CBX → combex):
 
-| Perfil      | Tabs                                       | Actividades                                                                 | Información   |
-| ----------- | ------------------------------------------ | --------------------------------------------------------------------------- | ------------- |
-| Operaciones | Todas (incluye Archivos y Cancelación)     | Ve las 69; edita las 31 de OPS; las de Bodega y Combex en **solo consulta** | Edita         |
-| Bodegas     | Información, Archivos + tabs de Bodega (3) | Solo las 16 de Bodega                                                       | Solo consulta |
-| Combex      | Información, Archivos + tabs de CBX (6)    | Solo las 22 de CBX                                                          | Solo consulta |
+| Perfil      | Tabs                                       | Actividades                                                                                 | Información   |
+| ----------- | ------------------------------------------ | ------------------------------------------------------------------------------------------- | ------------- |
+| Operaciones | Todas (incluye Archivos y Cancelación)     | Ve las 78; edita las 32 de OPS, Jefe y Sistema; las de Bodega y Combex en **solo consulta** | Edita         |
+| Bodegas     | Información, Archivos + tabs de Bodega (2) | Solo las 20 de Bodega                                                                       | Solo consulta |
+| Combex      | Información, Archivos + tabs de CBX (6)    | Solo las 26 de CBX                                                                          | Solo consulta |
 
 - `perfilesDeTab`: qué perfiles ven la tab (`paraTodos` = Información y Archivos: Operaciones y los perfiles de
   las áreas de la operación; sin actividades y sin `paraTodos` = solo Operaciones).

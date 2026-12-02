@@ -1,0 +1,3064 @@
+diff --git a/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts b/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
+index 4132753..57da36d 100644
+--- a/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
+@@ -2,7 +2,7 @@
+  * FORMULARIOS DE BODEGAS (SOLO MAQUETA)
+  *
+  * Cómo se trabaja en pantalla cada actividad de Bodega de `ACTIVIDADES_TRACKING`
+- * (hoja "Detalle original" del Excel): tipo de interacción, campos propios,
++ * (hoja "Flujo" de "flujo-aereo-expo-nuevo.xlsx"): tipo de interacción, campos propios,
+  * texto del botón, referencia contra la que se compara y de qué actividades
+  * depende. Los campos `base` del tipo se agregan después de los propios
+  * (ver `shared/lib/gestion-actividades.ts`).
+@@ -22,28 +22,80 @@ const PESO_MEDIDAS: readonly CampoGestion[] = [
+ ];
+ 
+ export const GESTION_BODEGAS: DefinicionesGestion = {
+-  /* ---------- Paso 1 · Coordinación y reserva ---------- */
+-  "Bodega 0.1": {
++  /* ---------- Paso 1 · Coordinación y reserva · Recepción en bodega ---------- */
++  "Bodega 3.2": {
++    interaccion: "formulario",
++    accion: "Programar recolección",
++    campos: [
++      {
++        key: "shipper.direccion_recoleccion",
++        label: "Dirección de Recolección",
++        tipo: "area",
++        requerido: true,
++      },
++      { key: "shipper.entidad_contacto_nombre", label: "Nombre Contacto" },
++      {
++        key: "fechas.fecha_recoleccion",
++        label: "Fecha de Recolección",
++        tipo: "fecha-hora",
++        requerido: true,
++      },
++      { label: "Proveedor de transporte", tipo: "catalogo" },
++      { label: "Unidad / placa" },
++      { label: "Piloto" },
++      { label: "Licencia" },
++    ],
++  },
++  "Bodega 3.4": {
++    interaccion: "formulario",
++    accion: "Registrar cambio",
++    requiere: ["Bodega 3.2"],
++    campos: [
++      { label: "Nuevo piloto", requerido: true },
++      { label: "Licencia" },
++      { label: "Nueva unidad / placa", requerido: true },
++      { label: "Motivo del cambio", tipo: "area" },
++    ],
++  },
++  "Bodega 3.5": {
+     interaccion: "confirmacion",
+-    accion: "Confirmar recepción",
+-    campos: [{ label: "Piezas recibidas", tipo: "numero", requerido: true }],
++    accion: "Recibir y validar",
++    campos: [
++      { label: "Piezas recibidas", tipo: "numero", requerido: true },
++      {
++        label: "Estado físico",
++        tipo: "seleccion",
++        requerido: true,
++        opciones: ["Buen estado", "Con daños"],
++      },
++    ],
+   },
+-  "Bodega 0.2": {
++  "Bodega 3.6": {
+     interaccion: "dato-especial",
+-    accion: "Registrar repeso",
+-    compara: "Peso declarado",
+-    campos: [{ label: "Peso (kg)", tipo: "numero", requerido: true }],
++    accion: "Registrar repeso y medidas",
++    compara: "Peso y medidas declarados",
++    campos: PESO_MEDIDAS,
+   },
+-  "Bodega 0.3": {
+-    interaccion: "dato-especial",
+-    accion: "Registrar medidas",
+-    compara: "Dimensiones declaradas",
+-    campos: PESO_MEDIDAS.slice(1),
++  "Bodega 3.7": { interaccion: "evidencia" },
++  "Bodega 3.8": {
++    interaccion: "documento",
++    accion: "Subir documentos",
++    requiere: ["Bodega 3.6"],
++    campos: [
++      { label: "NRM", tipo: "archivo", requerido: true },
++      { label: "Boletas de peso", tipo: "archivo", requerido: true },
++    ],
+   },
+-  "Bodega 0.4": {
++  "Bodega 3.10": {
++    interaccion: "confirmacion",
++    accion: "Cerrar recepción",
++    requiere: ["Bodega 3.6", "Bodega 3.7", "Bodega 3.8"],
++  },
++  "Bodega 3.11": { interaccion: "orden-compra", accion: "Generar OC interna" },
++  "Bodega 3.13": {
+     interaccion: "confirmacion",
+     accion: "Confirmar empaque",
+-    requiere: ["OPS 0.4"],
++    requiere: ["OPS 3.12"],
+     campos: [
+       {
+         label: "Resultado de la revisión",
+@@ -53,42 +105,45 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
+       },
+     ],
+   },
+-  "Bodega 0.5": {
++  "Bodega 3.14": {
+     interaccion: "dato-especial",
+     accion: "Actualizar e informar a OPS",
+     compara: "Peso y medidas antes del empaque",
+-    requiere: ["Bodega 0.4"],
++    requiere: ["Bodega 3.13"],
+     campos: PESO_MEDIDAS,
+   },
+-
+-  /* ---------- Paso 3 · Liberación y despacho de bodega ---------- */
+-  "Bodega 7.1": {
+-    interaccion: "confirmacion",
+-    accion: "Validar recepción",
++  "Bodega 3.15": {
++    interaccion: "formulario",
++    accion: "Solicitar material",
++    pendiente: "En pausa: espera SAP. Se deja el espacio.",
++  },
++  "Bodega 3.16": {
++    interaccion: "orden-compra",
++    accion: "Generar OC de empaque",
++    requiere: ["OPS 3.12"],
++  },
++  "Bodega 3.17": {
++    interaccion: "incidencia",
++    accion: "Detener despacho e informar a OPS",
+     campos: [
+-      { label: "Piezas recibidas", tipo: "numero", requerido: true },
+       {
+-        label: "Estado físico",
++        label: "Diferencia en",
+         tipo: "seleccion",
+         requerido: true,
+-        opciones: ["Buen estado", "Con daños"],
++        opciones: ["Piezas", "Peso", "Medidas"],
+       },
+     ],
+   },
+-  "Bodega 7.2": {
+-    interaccion: "dato-especial",
+-    accion: "Registrar repeso y medidas",
+-    compara: "Peso y medidas del draft",
+-    campos: PESO_MEDIDAS,
+-  },
+-  "Bodega 7.3": {
+-    interaccion: "documento",
+-    accion: "Imprimir etiquetas",
+-    campos: [{ label: "Cantidad de etiquetas", tipo: "numero" }],
++  "Bodega 3.18": {
++    interaccion: "incidencia",
++    accion: "Escalar caso",
++    campos: [
++      { label: "Fotografías del daño", tipo: "archivo", requerido: true, acepta: "image/*" },
++    ],
+   },
+-  "Bodega 7.4": { interaccion: "documento", accion: "Imprimir manifiesto" },
+-  "Bodega 7.5": { interaccion: "evidencia" },
+-  "Bodega 7.6": {
++
++  /* ---------- Paso 3 · Liberación y despacho de bodega ---------- */
++  "Bodega 6.2": {
+     interaccion: "formulario",
+     accion: "Asignar unidad",
+     campos: [
+@@ -98,45 +153,36 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
+       { label: "Fecha y hora", tipo: "fecha-hora" },
+     ],
+   },
+-  "Bodega 7.7": {
++  "Bodega 6.3": {
+     interaccion: "documento",
+-    accion: "Generar pase de salida",
+-    requiere: ["OPS 6.1"],
+-    campos: [{ label: "No. de pase" }],
++    accion: "Imprimir manifiesto",
++    pendiente: "Manifiesto con los datos del piloto y un QR con todas las guías relacionadas.",
+   },
+-  "Bodega 7.8": {
+-    interaccion: "confirmacion",
+-    accion: "Confirmar despacho",
+-    requiere: ["Bodega 7.7"],
+-    campos: [
+-      { label: "Transportista" },
+-      { label: "Firma o evidencia de recepción", tipo: "archivo", requerido: true },
+-    ],
++  "Bodega 6.4": {
++    interaccion: "documento",
++    accion: "Imprimir etiquetas",
++    campos: [{ label: "Cantidad de etiquetas", tipo: "numero" }],
+   },
+-  "Bodega 7.9": {
++  "Bodega 6.5": {
+     interaccion: "confirmacion",
+     accion: "Descargar inventario",
+     compara: "Piezas en inventario",
+-    requiere: ["Bodega 7.8"],
++    requiere: ["Bodega 6.6"],
+     campos: [{ label: "Piezas despachadas", tipo: "numero", requerido: true }],
+   },
+-  "Bodega E1": {
+-    interaccion: "incidencia",
+-    accion: "Detener despacho e informar a OPS",
++  "Bodega 6.6": {
++    interaccion: "confirmacion",
++    accion: "Confirmar despacho",
++    requiere: ["Bodega 6.7"],
+     campos: [
+-      {
+-        label: "Diferencia en",
+-        tipo: "seleccion",
+-        requerido: true,
+-        opciones: ["Piezas", "Peso", "Medidas"],
+-      },
++      { label: "Transportista" },
++      { label: "Firma o evidencia de recepción", tipo: "archivo", requerido: true },
+     ],
+   },
+-  "Bodega E2": {
+-    interaccion: "incidencia",
+-    accion: "Escalar caso",
+-    campos: [
+-      { label: "Fotografías del daño", tipo: "archivo", requerido: true, acepta: "image/*" },
+-    ],
++  "Bodega 6.7": {
++    interaccion: "documento",
++    accion: "Generar pase de salida",
++    requiere: ["OPS 6.1"],
++    campos: [{ label: "No. de pase" }],
+   },
+ };
+diff --git a/src/features/embarques/v2/combex/lib/gestion-actividades.ts b/src/features/embarques/v2/combex/lib/gestion-actividades.ts
+index dcc7098..82082d6 100644
+--- a/src/features/embarques/v2/combex/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/combex/lib/gestion-actividades.ts
+@@ -2,7 +2,7 @@
+  * FORMULARIOS DE COMBEX (CBX) (SOLO MAQUETA)
+  *
+  * Cómo se trabaja en pantalla cada actividad de CBX de `ACTIVIDADES_TRACKING`
+- * (hoja "Detalle original" del Excel): tipo de interacción, campos propios,
++ * (hoja "Flujo" de "flujo-aereo-expo-nuevo.xlsx"): tipo de interacción, campos propios,
+  * texto del botón, referencia contra la que se compara y de qué actividades
+  * depende. Los campos `base` del tipo se agregan después de los propios
+  * (ver `shared/lib/gestion-actividades.ts`).
+@@ -15,41 +15,74 @@ import type { DefinicionesGestion } from "../../shared/lib/gestion-actividades";
+ 
+ export const GESTION_COMBEX: DefinicionesGestion = {
+   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
+-  "CBX E1": {
++  "CBX 5.5": {
+     interaccion: "incidencia",
+     accion: "Solicitar saldo",
+     campos: [{ label: "Monto", tipo: "numero", requerido: true }],
+   },
+ 
+-  /* ---------- Paso 4 · Recepción en COMBEX y documentación final ---------- */
+-  "CBX 8.1": { interaccion: "confirmacion", accion: "Confirmar entrega en terminal" },
+-  "CBX 8.2": {
++  /* ---------- Paso 4 · Recepción en COMBEX y documentación final · Recepción en COMBEX ---------- */
++  "CBX 7.1": {
++    interaccion: "confirmacion",
++    accion: "Confirmar entrega en terminal",
++    campos: [{ label: "Código de barras de las etiquetas", requerido: true }],
++  },
++  "CBX 7.2": {
+     interaccion: "dato-especial",
+-    accion: "Registrar peso oficial",
++    accion: "Registrar repeso",
+     compara: "Peso de bodega",
+-    requiere: ["CBX 8.1"],
++    requiere: ["CBX 7.1"],
+     campos: [
+       { label: "Peso oficial (kg)", tipo: "numero", requerido: true },
+       { label: "Volumen (m³)", tipo: "numero" },
+     ],
+   },
+-  "CBX 8.3": {
++  "CBX 7.3": {
+     interaccion: "formulario",
+     accion: "Registrar pago de boleta",
+-    requiere: ["CBX 8.2"],
++    requiere: ["CBX 7.2"],
+     campos: [
+       { label: "No. de boleta", requerido: true },
+       { label: "Monto", tipo: "numero" },
+       { label: "Comprobante", tipo: "archivo", requerido: true },
+     ],
+   },
+-  "CBX 8.4": { interaccion: "evidencia" },
+-  "CBX 8.5": {
++  "CBX 7.4": { interaccion: "evidencia" },
++  "CBX 7.5": {
+     interaccion: "notificacion",
+     accion: "Informar al cliente",
+-    requiere: ["CBX 8.2", "CBX 8.4"],
++    requiere: ["CBX 7.2", "CBX 7.4"],
+   },
+-  "CBX 10.1": {
++  "CBX 7.6": {
++    interaccion: "documento",
++    accion: "Imprimir manifiesto y etiquetas",
++    requiere: ["CBX 7.1"],
++  },
++  "CBX 7.7": {
++    interaccion: "documento",
++    accion: "Subir documentos",
++    campos: [
++      { label: "NRM", tipo: "archivo", requerido: true },
++      { label: "Largo", tipo: "numero", requerido: true },
++      { label: "Alto", tipo: "numero", requerido: true },
++      { label: "Ancho", tipo: "numero", requerido: true },
++      { label: "DUCA", tipo: "archivo", requerido: true },
++      { label: "Documentos de cierre", tipo: "archivo" },
++    ],
++  },
++  "CBX 7.8": {
++    interaccion: "formulario",
++    accion: "Registrar selectivo",
++    requiere: ["CBX 7.2"],
++    campos: [
++      { label: "Selectivo", tipo: "seleccion", requerido: true, opciones: ["Verde", "Rojo"] },
++      { label: "Boleta de pago", tipo: "archivo", requerido: true },
++      { label: "Boletas de repeso", tipo: "archivo", requerido: true },
++    ],
++  },
++
++  /* ---------- Paso 4 · Recepción en COMBEX y documentación final · Guía final y documentación ---------- */
++  "CBX 9.6": {
+     interaccion: "documento",
+     accion: "Adjuntar hojas de seguridad",
+     campos: [
+@@ -57,28 +90,27 @@ export const GESTION_COMBEX: DefinicionesGestion = {
+       { label: "Vigencia", tipo: "fecha" },
+     ],
+   },
+-  "CBX 10.2": {
++  "CBX 9.7": {
+     interaccion: "documento",
+     accion: "Imprimir guías",
+-    requiere: ["OPS 9.3"],
++    requiere: ["OPS 9.2"],
+     campos: [{ label: "Copias", tipo: "numero" }],
+   },
+-  "CBX 10.3": { interaccion: "documento", accion: "Imprimir manifiestos", requiere: ["OPS 9.3"] },
+-  "CBX 10.4": {
++  "CBX 9.8": { interaccion: "documento", accion: "Imprimir manifiestos", requiere: ["OPS 9.2"] },
++  "CBX 9.9": {
+     interaccion: "documento",
+     accion: "Imprimir ND de destino",
+     campos: [{ label: "Destinatario" }, { label: "Monto", tipo: "numero" }],
+   },
+-  "CBX 10.5": {
++  "CBX 9.10": {
+     interaccion: "documento",
+     accion: "Imprimir NC de profit",
+-    requiere: ["OPS 9.2"],
++    requiere: ["OPS 8.1"],
+     campos: [{ label: "Monto", tipo: "numero" }],
+   },
+ 
+-  /* ---------- Paso 5 · Despacho, salida aérea y complementaria ---------- */
+-  "CBX 11.1": { interaccion: "notificacion", accion: "Notificar carga a despachar" },
+-  "CBX 12.1": {
++  /* ---------- Paso 5 · Despacho, salida aérea y complementaria · Despacho y salida ---------- */
++  "CBX 10.1": {
+     interaccion: "confirmacion",
+     accion: "Confirmar salida",
+     compara: "Reserva confirmada",
+@@ -92,34 +124,35 @@ export const GESTION_COMBEX: DefinicionesGestion = {
+       },
+     ],
+   },
+-  "CBX 12.2": {
+-    interaccion: "notificacion",
+-    accion: "Solicitar complementaria",
+-    requiere: ["CBX 12.1"],
+-  },
+-  "CBX 12.3": {
+-    interaccion: "notificacion",
+-    accion: "Enviar aviso al cliente",
+-    requiere: ["CBX 12.1"],
+-  },
+-  "CBX 12.4": {
++  "CBX 10.2": {
+     interaccion: "notificacion",
+-    accion: "Enviar aviso a destino",
+-    requiere: ["CBX 12.1"],
++    accion: "Enviar aviso de salida",
++    requiere: ["CBX 10.1"],
++    campos: [
++      {
++        label: "Tipo de embarque",
++        tipo: "seleccion",
++        requerido: true,
++        opciones: ["Directo: al cliente", "Consolidado: al cliente y destino, sin la master"],
++      },
++    ],
+   },
+-  "CBX 13.1": { interaccion: "seguimiento", requiere: ["CBX 12.2"] },
+-  "CBX 13.2": {
+-    interaccion: "notificacion",
+-    accion: "Notificar conclusión",
+-    requiere: ["CBX 13.1"],
+-    campos: [{ label: "Documento final", tipo: "archivo", requerido: true }],
++  "CBX 10.3": {
++    interaccion: "formulario",
++    accion: "Registrar cambio de vuelo",
++    requiere: ["CBX 10.1"],
++    campos: [
++      { key: "rutas.flightNumber", label: "Nro. Vuelo", requerido: true },
++      { label: "ETD", tipo: "fecha-hora", requerido: true },
++      { label: "ETA", tipo: "fecha-hora", requerido: true },
++    ],
+   },
+-  "CBX E2": {
++  "CBX 10.5": {
+     interaccion: "incidencia",
+     accion: "Informar no salida",
+     campos: [{ key: "fechas.fecha_nueva_salida", label: "Nueva fecha", tipo: "fecha" }],
+   },
+-  "CBX E3": {
++  "CBX 10.6": {
+     interaccion: "incidencia",
+     accion: "Informar incidencia",
+     campos: [
+@@ -131,14 +164,37 @@ export const GESTION_COMBEX: DefinicionesGestion = {
+       },
+     ],
+   },
+-  "CBX E4": {
++  "CBX 10.7": {
+     interaccion: "seguimiento",
+-    requiere: ["OPS E2"],
++    requiere: ["OPS 9.5"],
+     campos: [{ label: "Confirmación de recepción en destino", tipo: "fecha" }],
+   },
+ 
++  /* ---------- Paso 5 · Despacho, salida aérea y complementaria · Complementaria ---------- */
++  "CBX 11.1": {
++    interaccion: "formulario",
++    accion: "Solicitar saldo",
++    campos: [{ label: "Monto", tipo: "numero", requerido: true }],
++  },
++  "CBX 11.2": {
++    interaccion: "notificacion",
++    accion: "Solicitar complementaria",
++    requiere: ["CBX 10.1"],
++    campos: [
++      { label: "No. de documento", requerido: true },
++      { label: "DUCA complementaria escaneada", tipo: "archivo" },
++    ],
++  },
++  "CBX 11.4": { interaccion: "seguimiento", requiere: ["CBX 11.2"] },
++  "CBX 11.5": {
++    interaccion: "notificacion",
++    accion: "Notificar conclusión",
++    requiere: ["CBX 11.4"],
++    campos: [{ label: "Documento final", tipo: "archivo", requerido: true }],
++  },
++
+   /* ---------- Paso 6 · Arribo y cierre ---------- */
+-  "CBX 14.1": {
++  "CBX 12.1": {
+     interaccion: "confirmacion",
+     accion: "Confirmar arribo",
+     campos: [
+@@ -150,4 +206,9 @@ export const GESTION_COMBEX: DefinicionesGestion = {
+       },
+     ],
+   },
++  "CBX 12.2": {
++    interaccion: "notificacion",
++    accion: "Enviar aviso de llegada",
++    requiere: ["CBX 12.1"],
++  },
+ };
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 9f54696..9da177b 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -102,8 +102,8 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+ 
+ ## Tracking general (Exportación Aérea)
+ 
+-Fuente: `Tracking-Expo-Aereo-6Pasos.xlsx` (hoja _Tracking 6 pasos_). Cada paso tiene nombre corto, nombre
+-consolidado, alcance (tooltip) y áreas responsables (OPS, Bodega, CBX):
++Fuente: revisión del ERP Aéreo (#334), `flujo-aereo-expo-nuevo.xlsx` (hoja _Pasos generales_). Cada paso tiene
++nombre corto, nombre consolidado, alcance (tooltip) y áreas responsables (OPS, Bodega, CBX):
+ 
+ 1. **Reserva** — Coordinación y reserva (OPS, Bodega)
+ 2. **Documentación** — Documentación y gestión aduanera (OPS, CBX)
+@@ -114,10 +114,13 @@ consolidado, alcance (tooltip) y áreas responsables (OPS, Bodega, CBX):
+ 
+ ### Actividades (qué paso original va en cada paso)
+ 
+-`shared/lib/actividades-tracking.ts` (`ACTIVIDADES_TRACKING`) es la hoja _Detalle original_: 69 actividades con
+-paso nuevo, responsable, código original, proceso, entrada, actividad, resultado, tipo
+-(Principal/Opcional/Condicional/Excepción/Transversal) y control. Cuadra con la hoja _Tracking 6 pasos_.
+-El `id` es `"<responsable> <código>"` (ej. `"OPS 4.1"`, `"Bodega 0.1"`) porque los códigos se repiten entre
++`shared/lib/actividades-tracking.ts` (`ACTIVIDADES_TRACKING`) es la hoja _Flujo_ de `flujo-aereo-expo-nuevo.xlsx`:
++78 actividades con paso, responsable, código (numerado por pestaña: pestaña 3 → 3.1, 3.2…), proceso, entrada,
++actividad, resultado, tipo (Principal/Opcional/Condicional/Excepción/Transversal), control, reglas, mensaje
++(número de la hoja _Mensajes_) y `original` (código del Excel anterior, _Tracking 6 pasos_; vacío si es nueva).
++La tarjeta muestra las reglas y el mensaje. Responsables: OPS, Bodega, CBX, **Jefe** (marcar exento) y
++**Sistema** (avisos automáticos); Jefe y Sistema se trabajan en la pantalla de Operaciones.
++El `id` es `"<responsable> <código>"` (ej. `"OPS 3.1"`, `"Bodega 3.2"`) porque los códigos se repiten entre
+ áreas. Se usa en:
+ 
+ - el tracking general (cantidad de actividades por paso);
+@@ -128,30 +131,28 @@ Los pasos son `pasos` de `AEREO_EXPO` (`lib/operaciones/aereo-expo.ts`); otra op
+ 
+ ## Tabs: actividades generalizadas
+ 
+-Las tabs cubren **las 69 actividades** de la hoja _Detalle original_, cada una en **exactamente una** tab
++Las tabs cubren **las 78 actividades** de la hoja _Flujo_ (13 pestañas de flujo + Cancelación), cada una en **exactamente una** tab
+ (`tabs[].actividades` de la operación, en el orden en que se trabajan). En la lista lateral se agrupan por paso del
+ tracking (`1 · Reserva`, `2 · Documentación`…); la tab muestra check si su paso ya pasó y un punto si es el actual.
+ 
+-| Paso | Tab                   | Actividades                                    |
+-| ---- | --------------------- | ---------------------------------------------- |
+-| —    | Información           | —                                              |
+-| 1    | Recolección y empaque | OPS 0.1–0.5, Bodega 0.1–0.5 (opcionales)       |
+-| 1    | Asignación de guías   | OPS 1.1–1.3                                    |
+-| 1    | Reservas              | OPS 2.1, 2.2, 3.1, 3.2                         |
+-| 2    | Draft y preaviso      | OPS 4.1, 4.2, 4.3                              |
+-| 2    | Gestión aduanera      | OPS 5.1–5.4, CBX E1                            |
+-| 3    | Recepción en bodega   | Bodega 7.1–7.5, E1, E2                         |
+-| 3    | Liberación y despacho | OPS 6.1, Bodega 7.6–7.9                        |
+-| 4    | Recepción en COMBEX   | CBX 8.1–8.5                                    |
+-| 4    | Guía final            | OPS 9.1, 9.3, 9.4, 9.5, E2                     |
+-| 4    | Tarifas y cargos      | OPS 9.2                                        |
+-| 4    | Documentación final   | CBX 10.1–10.5                                  |
+-| 5    | Despacho y salida     | CBX 11.1, 12.1, 12.3, 12.4, E2, E3, E4; OPS E1 |
+-| 5    | Complementaria        | CBX 12.2, 13.1, 13.2                           |
+-| 6    | Arribo y cierre       | CBX 14.1; OPS 15, 16, 17                       |
+-| —    | Archivos (extra)      | —                                              |
+-| —    | Bitácora (extra)      | —                                              |
+-| —    | Cancelación (extra)   | OPS 4.4                                        |
++| Paso | Tab                        | Actividades                                           |
++| ---- | -------------------------- | ----------------------------------------------------- |
++| —    | Información                | —                                                     |
++| 1    | Asignación de guías        | OPS 1.1–1.3 (1.3 = draft), Jefe 1.4 (exento)          |
++| 1    | Reservas                   | OPS 2.1–2.4                                           |
++| 1    | Recepción en bodega        | OPS 3.1, 3.3, 3.12; Bodega 3.2, 3.4–3.18; Sistema 3.9 |
++| 2    | Draft y preaviso           | OPS 4.1                                               |
++| 2    | Gestión aduanera           | OPS 5.1–5.4, CBX 5.5                                  |
++| 3    | Liberación y despacho      | OPS 6.1, Bodega 6.2–6.7                               |
++| 4    | Recepción en COMBEX        | CBX 7.1–7.8                                           |
++| 4    | Tarifas y cargos           | OPS 8.1                                               |
++| 4    | Guía final y documentación | OPS 9.1–9.5, CBX 9.6–9.10                             |
++| 5    | Despacho y salida          | CBX 10.1–10.3, 10.5–10.7; OPS 10.4                    |
++| 5    | Complementaria             | CBX 11.1, 11.2, 11.4, 11.5; OPS 11.3                  |
++| 6    | Arribo y cierre            | CBX 12.1, 12.2; OPS 12.3–12.7                         |
++| —    | Archivos (extra)           | —                                                     |
++| —    | Bitácora (extra)           | —                                                     |
++| —    | Cancelación (extra)        | OPS 13.1                                              |
+ 
+ ### Tipos de interacción (`shared/lib/interacciones.ts`)
+ 
+@@ -259,13 +260,13 @@ define (`formularios`, ej. OPS 1.1, 1.2 y 2.1 en Expo Aérea).
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+ perfil_), según el responsable de cada actividad y el `perfil` que la operación le da (`responsables`; en Expo
+-Aérea: OPS → operaciones, Bodega → bodegas, CBX → combex):
++Aérea: OPS, Jefe y Sistema → operaciones, Bodega → bodegas, CBX → combex):
+ 
+-| Perfil      | Tabs                                       | Actividades                                                                 | Información   |
+-| ----------- | ------------------------------------------ | --------------------------------------------------------------------------- | ------------- |
+-| Operaciones | Todas (incluye Archivos y Cancelación)     | Ve las 69; edita las 31 de OPS; las de Bodega y Combex en **solo consulta** | Edita         |
+-| Bodegas     | Información, Archivos + tabs de Bodega (3) | Solo las 16 de Bodega                                                       | Solo consulta |
+-| Combex      | Información, Archivos + tabs de CBX (6)    | Solo las 22 de CBX                                                          | Solo consulta |
++| Perfil      | Tabs                                       | Actividades                                                                                 | Información   |
++| ----------- | ------------------------------------------ | ------------------------------------------------------------------------------------------- | ------------- |
++| Operaciones | Todas (incluye Archivos y Cancelación)     | Ve las 78; edita las 32 de OPS, Jefe y Sistema; las de Bodega y Combex en **solo consulta** | Edita         |
++| Bodegas     | Información, Archivos + tabs de Bodega (2) | Solo las 20 de Bodega                                                                       | Solo consulta |
++| Combex      | Información, Archivos + tabs de CBX (6)    | Solo las 26 de CBX                                                                          | Solo consulta |
+ 
+ - `perfilesDeTab`: qué perfiles ven la tab (`paraTodos` = Información y Archivos: Operaciones y los perfiles de
+   las áreas de la operación; sin actividades y sin `paraTodos` = solo Operaciones).
+diff --git a/src/features/embarques/v2/general/lib/datos-maqueta.ts b/src/features/embarques/v2/general/lib/datos-maqueta.ts
+index 5b288ed..1c7598b 100644
+--- a/src/features/embarques/v2/general/lib/datos-maqueta.ts
++++ b/src/features/embarques/v2/general/lib/datos-maqueta.ts
+@@ -112,7 +112,7 @@ export const ARCHIVOS_MAQUETA: Record<number, ArchivoEmbarque[]> = {
+       nombre: "comprobante-aduana-000101.pdf",
+       tipo: "Comprobante",
+       origen: "actividad",
+-      actividad: "OPS 5.3",
++      actividad: "OPS 5.1",
+       paso: 2,
+       usuario: "jlopez",
+       fecha: "30-10-2026 16:40",
+@@ -122,8 +122,8 @@ export const ARCHIVOS_MAQUETA: Record<number, ArchivoEmbarque[]> = {
+       nombre: "carga-recibida-01.jpg",
+       tipo: "Fotografía",
+       origen: "actividad",
+-      actividad: "Bodega 7.5",
+-      paso: 3,
++      actividad: "Bodega 3.7",
++      paso: 1,
+       usuario: "mperez",
+       fecha: "01-11-2026 09:05",
+     },
+@@ -134,7 +134,7 @@ export const ARCHIVOS_MAQUETA: Record<number, ArchivoEmbarque[]> = {
+       nombre: "pesaje-terminal-000102.pdf",
+       tipo: "Comprobante",
+       origen: "actividad",
+-      actividad: "CBX 8.3",
++      actividad: "CBX 7.3",
+       paso: 4,
+       usuario: "rgarcia",
+       fecha: "12-11-2026 11:20",
+@@ -144,7 +144,7 @@ export const ARCHIVOS_MAQUETA: Record<number, ArchivoEmbarque[]> = {
+       nombre: "hojas-seguridad-000102.pdf",
+       tipo: "Hojas de seguridad",
+       origen: "actividad",
+-      actividad: "CBX 10.1",
++      actividad: "CBX 9.6",
+       paso: 4,
+       usuario: "rgarcia",
+       fecha: "12-11-2026 15:02",
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index 5aefda2..6ae2164 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -1,16 +1,18 @@
+ /* ==========================================================================
+  * OPERACIÓN · EXPORTACIÓN AÉREA
+  *
+- * Primera definición (ver `shared/lib/operacion.ts`). Fuente original:
+- * "Tracking-Expo-Aereo-6Pasos.xlsx"; desde aquí, esta definición es la fuente
+- * de verdad (pasos, actividades y responsables pueden cambiar sin Excel).
++ * Primera definición (ver `shared/lib/operacion.ts`). Fuente: revisión del
++ * ERP Aéreo (#334), "flujo-aereo-expo-nuevo.xlsx"; desde aquí, esta
++ * definición es la fuente de verdad (pasos, actividades y responsables pueden
++ * cambiar sin Excel).
+  *
+- * - pasos: los 6 pasos del tracking general (hoja "Tracking 6 pasos").
+- * - actividades: `ACTIVIDADES_TRACKING` (hoja "Detalle original", 69).
++ * - pasos: los 6 pasos del tracking general (hoja "Pasos generales").
++ * - actividades: `ACTIVIDADES_TRACKING` (hoja "Flujo", 78 en 13 pestañas).
+  * - tabs: cada tab agrupa actividades (en el orden en que se trabajan); de
+  *   ellas salen su paso (`pasoDeTab`) y qué perfiles la ven (`perfilesDeTab`).
+  *   Cada actividad está en exactamente una tab.
+- * - responsables: perfil y gestión de cada área (OPS, Bodega, CBX).
++ * - responsables: perfil y gestión de cada área (OPS, Bodega, CBX; Jefe y
++ *   Sistema se ven en Operaciones).
+  * - formularios: los propios de OPS (guías y solicitud de reserva).
+  *
+  * Agregar una tab = 1 entrada en `tabs` (con su icono). Se muestra con la tab
+@@ -21,7 +23,6 @@
+ import {
+   Ban,
+   ClipboardList,
+-  FileStack,
+   FileText,
+   FolderOpen,
+   History,
+@@ -35,14 +36,17 @@ import {
+   Send,
+   Ship,
+   Tags,
+-  Truck,
+   Warehouse,
+ } from "lucide-react";
+ import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
+ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
+ import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
+ import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
+-import { GESTION_OPERACIONES } from "../../../operaciones/lib/gestion-actividades";
++import {
++  GESTION_JEFE,
++  GESTION_OPERACIONES,
++  GESTION_SISTEMA,
++} from "../../../operaciones/lib/gestion-actividades";
+ import { ACTIVIDADES_TRACKING } from "../../../shared/lib/actividades-tracking";
+ import { CAMPOS_FECHAS, CAMPOS_PRODUCTO, CAMPOS_RUTA } from "../../../shared/lib/campos-embarque";
+ import type { DefinicionOperacion, PasoEmbarque } from "../../../shared/lib/operacion";
+@@ -55,28 +59,30 @@ const PASOS: readonly PasoTracking[] = [
+     corto: "Reserva",
+     titulo: "Coordinación y reserva",
+     alcance:
+-      "Recolección y empaque cuando apliquen; asignación de HAWB/MAWB; solicitud y confirmación de reserva.",
++      "Asignación de HAWB/MAWB, reserva y recepción en bodega (recolección, empaque, repeso y medidas).",
+     responsables: ["OPS", "Bodega"],
+   },
+   {
+     id: 2,
+     corto: "Documentación",
+     titulo: "Documentación y gestión aduanera",
+-    alcance: "Draft, preaviso, OC para autorizar pago aéreo; gestión aduanera, DEPREX y DUCA.",
++    alcance: "Preaviso a destino, caja chica, servicio de aduana, pre-DUCA y DUCA.",
+     responsables: ["OPS", "CBX"],
+   },
+   {
+     id: 3,
+     corto: "Bodega",
+     titulo: "Liberación y despacho de bodega",
+-    alcance: "Salida en sistema; preparación, pase de salida, despacho e inventario de bodega.",
++    alcance:
++      "Salida en sistema (HAWB + DUCA), etiquetas, manifiesto con QR, pase de salida, entrega e inventario.",
+     responsables: ["OPS", "Bodega"],
+   },
+   {
+     id: 4,
+     corto: "COMBEX",
+     titulo: "Recepción en COMBEX y documentación final",
+-    alcance: "Recepción y repeso oficial; boleta, guía definitiva, cargos y documentación final.",
++    alcance:
++      "Recepción y repeso en COMBEX, selectivo, tarifas y cargos, guía final y documentación.",
+     responsables: ["OPS", "CBX"],
+   },
+   {
+@@ -84,7 +90,7 @@ const PASOS: readonly PasoTracking[] = [
+     corto: "Salida",
+     titulo: "Despacho, salida aérea y complementaria",
+     alcance:
+-      "Confirmación de despacho; verificación de salida; avisos y seguimiento de complementaria.",
++      "Fecha de salida, aviso de salida único, cambio de vuelo, complementaria y su seguimiento.",
+     responsables: ["OPS", "CBX"],
+   },
+   {
+@@ -92,7 +98,7 @@ const PASOS: readonly PasoTracking[] = [
+     corto: "Cierre",
+     titulo: "Arribo y cierre de la operación",
+     alcance:
+-      "Confirmación de llegada; facturación, reportes y gestión de órdenes de compra según sus condiciones originales.",
++      "Llegada, aviso al cliente, OC de pago a la línea aérea (NO CASS), Reporte CASS, facturación y OC.",
+     responsables: ["OPS", "CBX"],
+   },
+ ];
+@@ -109,34 +115,13 @@ const TABS: readonly PasoEmbarque[] = [
+     paraTodos: true,
+   },
+   /* ---------- Paso 1 · Coordinación y reserva ---------- */
+-  {
+-    value: "recoleccion",
+-    label: "Recolección y empaque",
+-    detalle: "Cuando apliquen",
+-    descripcion:
+-      "Recolección de la carga, recepción en bodega y empaque. Solo si el servicio los incluye.",
+-    icono: Truck,
+-    actividades: [
+-      "OPS 0.1",
+-      "OPS 0.2",
+-      "OPS 0.3",
+-      "Bodega 0.1",
+-      "Bodega 0.2",
+-      "Bodega 0.3",
+-      "OPS 0.4",
+-      "OPS 0.5",
+-      "Bodega 0.4",
+-      "Bodega 0.5",
+-    ],
+-    grupo: "flujo",
+-  },
+   {
+     value: "guias",
+     label: "Asignación de guías",
+-    detalle: "HAWB / MAWB",
+-    descripcion: "Asignación de HAWB y registro de MAWB (sin duplicados ni saltos de correlativo).",
++    detalle: "HAWB, MAWB y draft",
++    descripcion: "Asignación de HAWB y MAWB por sistema, draft de la guía y files exentos.",
+     icono: Tags,
+-    actividades: ["OPS 1.1", "OPS 1.2", "OPS 1.3"],
++    actividades: ["OPS 1.1", "OPS 1.2", "OPS 1.3", "Jefe 1.4"],
+     grupo: "flujo",
+   },
+   {
+@@ -145,130 +130,172 @@ const TABS: readonly PasoEmbarque[] = [
+     detalle: "Solicitud y confirmación",
+     descripcion: "Solicitud de reserva a la línea aérea, validación y confirmación al cliente.",
+     icono: Ship,
+-    actividades: ["OPS 2.1", "OPS 2.2", "OPS 3.1", "OPS 3.2"],
++    actividades: ["OPS 2.1", "OPS 2.2", "OPS 2.3", "OPS 2.4"],
++    grupo: "flujo",
++  },
++  {
++    value: "recepcion-bodega",
++    label: "Recepción en bodega",
++    detalle: "Recolección, recepción y empaque",
++    descripcion:
++      "Orden de trabajo, recolección, recepción, repeso y medidas, fotografías, documentos y empaque.",
++    icono: Warehouse,
++    actividades: [
++      "OPS 3.1",
++      "Bodega 3.2",
++      "OPS 3.3",
++      "Bodega 3.4",
++      "Bodega 3.5",
++      "Bodega 3.6",
++      "Bodega 3.7",
++      "Bodega 3.8",
++      "Sistema 3.9",
++      "Bodega 3.10",
++      "Bodega 3.11",
++      "OPS 3.12",
++      "Bodega 3.13",
++      "Bodega 3.14",
++      "Bodega 3.15",
++      "Bodega 3.16",
++      "Bodega 3.17",
++      "Bodega 3.18",
++    ],
+     grupo: "flujo",
+   },
+   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
+   {
+     value: "draft",
+     label: "Draft y preaviso",
+-    detalle: "Borrador, preaviso y pago aéreo",
+-    descripcion:
+-      "Borrador de la guía, preaviso al destino y OC para autorizar el pago a la línea aérea.",
++    detalle: "Preaviso al destino",
++    descripcion: "Preaviso de carga al destino (formato consolidado o directo).",
+     icono: FileText,
+-    actividades: ["OPS 4.1", "OPS 4.2", "OPS 4.3"],
++    actividades: ["OPS 4.1"],
+     grupo: "flujo",
+   },
+   {
+     value: "aduana",
+     label: "Gestión aduanera",
+-    detalle: "Aduana, DEPREX y DUCA",
+-    descripcion: "Servicio aduanero, depósito DEPREX y seguimiento de la DUCA.",
++    detalle: "Caja chica, aduana y DUCA",
++    descripcion: "Depósito de caja chica, servicio de aduana, pre-DUCA y seguimiento de la DUCA.",
+     icono: Landmark,
+-    actividades: ["OPS 5.1", "OPS 5.2", "OPS 5.3", "OPS 5.4", "CBX E1"],
++    actividades: ["OPS 5.1", "OPS 5.2", "OPS 5.3", "OPS 5.4", "CBX 5.5"],
+     grupo: "flujo",
+   },
+   /* ---------- Paso 3 · Liberación y despacho de bodega ---------- */
+-  {
+-    value: "recepcion-bodega",
+-    label: "Recepción en bodega",
+-    detalle: "Ingreso, repeso y etiquetado",
+-    descripcion: "Ingreso de la carga, verificación física, etiquetas, manifiesto y fotografías.",
+-    icono: Warehouse,
+-    actividades: [
+-      "Bodega 7.1",
+-      "Bodega 7.2",
+-      "Bodega 7.3",
+-      "Bodega 7.4",
+-      "Bodega 7.5",
+-      "Bodega E1",
+-      "Bodega E2",
+-    ],
+-    grupo: "flujo",
+-  },
+   {
+     value: "despacho-bodega",
+     label: "Liberación y despacho",
+-    detalle: "Salida, pase y despacho",
+-    descripcion: "Salida en sistema, transporte, pase de salida, entrega e inventario.",
++    detalle: "Salida, etiquetas y manifiesto",
++    descripcion:
++      "Salida en sistema (HAWB + DUCA), unidad, manifiesto, etiquetas, inventario, entrega y pase de salida.",
+     icono: PackageCheck,
+-    actividades: ["OPS 6.1", "Bodega 7.6", "Bodega 7.7", "Bodega 7.8", "Bodega 7.9"],
++    actividades: [
++      "OPS 6.1",
++      "Bodega 6.2",
++      "Bodega 6.3",
++      "Bodega 6.4",
++      "Bodega 6.5",
++      "Bodega 6.6",
++      "Bodega 6.7",
++    ],
+     grupo: "flujo",
+   },
+   /* ---------- Paso 4 · Recepción en COMBEX y documentación final ---------- */
+   {
+     value: "combex",
+     label: "Recepción en COMBEX",
+-    detalle: "Repeso oficial y boleta",
+-    descripcion: "Entrega en terminal, peso oficial, boleta, fotografías y aviso al cliente.",
+-    icono: Scale,
+-    actividades: ["CBX 8.1", "CBX 8.2", "CBX 8.3", "CBX 8.4", "CBX 8.5"],
+-    grupo: "flujo",
+-  },
+-  {
+-    value: "guia-final",
+-    label: "Guía final",
+-    detalle: "Datos definitivos y emisión",
++    detalle: "Repeso, boleta y selectivo",
+     descripcion:
+-      "Datos finales con el peso oficial, emisión de la guía, aviso al cliente y seguro.",
+-    icono: Send,
+-    actividades: ["OPS 9.1", "OPS 9.3", "OPS 9.4", "OPS 9.5", "OPS E2"],
++      "Entrega en terminal, repeso, boleta, fotografías, aviso al cliente, documentos y selectivo.",
++    icono: Scale,
++    actividades: [
++      "CBX 7.1",
++      "CBX 7.2",
++      "CBX 7.3",
++      "CBX 7.4",
++      "CBX 7.5",
++      "CBX 7.6",
++      "CBX 7.7",
++      "CBX 7.8",
++    ],
+     grupo: "flujo",
+   },
+   {
+     value: "tarifas",
+     label: "Tarifas y cargos",
+     detalle: "Confirmación de cotización",
+-    descripcion: "Tarifas y gastos reales contra la cotización (con el peso oficial de COMBEX).",
++    descripcion: "Tarifas y gastos reales contra la cotización, antes de la guía final.",
+     icono: Receipt,
+-    actividades: ["OPS 9.2"],
++    actividades: ["OPS 8.1"],
+     grupo: "flujo",
+   },
+   {
+-    value: "documentacion-final",
+-    label: "Documentación final",
+-    detalle: "Impresión en COMBEX",
+-    descripcion: "Hojas de seguridad, guías, manifiestos y notas de débito / crédito.",
+-    icono: FileStack,
+-    actividades: ["CBX 10.1", "CBX 10.2", "CBX 10.3", "CBX 10.4", "CBX 10.5"],
++    value: "guia-final",
++    label: "Guía final y documentación",
++    detalle: "Guía final, impresión y ND / NC",
++    descripcion:
++      "Datos finales con el peso oficial, emisión y aviso de la guía, seguro y documentación final en COMBEX.",
++    icono: Send,
++    actividades: [
++      "OPS 9.1",
++      "OPS 9.2",
++      "OPS 9.3",
++      "OPS 9.4",
++      "OPS 9.5",
++      "CBX 9.6",
++      "CBX 9.7",
++      "CBX 9.8",
++      "CBX 9.9",
++      "CBX 9.10",
++    ],
+     grupo: "flujo",
+   },
+   /* ---------- Paso 5 · Despacho, salida aérea y complementaria ---------- */
+   {
+     value: "salida",
+     label: "Despacho y salida",
+-    detalle: "Vuelo y avisos de salida",
+-    descripcion: "Confirmación de despacho, verificación de salida y avisos al cliente y destino.",
++    detalle: "Salida, avisos y cambios de vuelo",
++    descripcion:
++      "Fecha de salida, aviso de salida al cliente y destino, cambio de vuelo y excepciones.",
+     icono: PlaneTakeoff,
+     actividades: [
+-      "CBX 11.1",
+-      "CBX 12.1",
+-      "CBX 12.3",
+-      "CBX 12.4",
+-      "OPS E1",
+-      "CBX E2",
+-      "CBX E3",
+-      "CBX E4",
++      "CBX 10.1",
++      "CBX 10.2",
++      "CBX 10.3",
++      "OPS 10.4",
++      "CBX 10.5",
++      "CBX 10.6",
++      "CBX 10.7",
+     ],
+     grupo: "flujo",
+   },
+   {
+     value: "complementaria",
+     label: "Complementaria",
+-    detalle: "Solicitud y seguimiento",
+-    descripcion: "Solicitud, seguimiento y cierre de la complementaria.",
++    detalle: "Saldo, solicitud y seguimiento",
++    descripcion:
++      "Saldo de caja chica, solicitud, OC a la agencia, seguimiento y cierre de la complementaria.",
+     icono: FileText,
+-    actividades: ["CBX 12.2", "CBX 13.1", "CBX 13.2"],
++    actividades: ["CBX 11.1", "CBX 11.2", "OPS 11.3", "CBX 11.4", "CBX 11.5"],
+     grupo: "flujo",
+   },
+   /* ---------- Paso 6 · Arribo y cierre ---------- */
+   {
+     value: "cierre",
+     label: "Arribo y cierre",
+-    detalle: "Llegada, facturación y reportes",
+-    descripcion: "Confirmación de llegada, facturación, estatus y órdenes de compra.",
++    detalle: "Llegada, CASS y facturación",
++    descripcion:
++      "Llegada y aviso al cliente, OC de pago a la línea aérea (NO CASS), Reporte CASS, facturación, estatus y OC.",
+     icono: PlaneLanding,
+-    actividades: ["CBX 14.1", "OPS 15", "OPS 16", "OPS 17"],
++    actividades: [
++      "CBX 12.1",
++      "CBX 12.2",
++      "OPS 12.3",
++      "OPS 12.4",
++      "OPS 12.5",
++      "OPS 12.6",
++      "OPS 12.7",
++    ],
+     grupo: "flujo",
+   },
+   /* ---------- Separadas ---------- */
+@@ -299,7 +326,7 @@ const TABS: readonly PasoEmbarque[] = [
+     detalle: "Opcional",
+     descripcion: "Anulación de OC o reserva. Opcional: detiene el flujo del embarque.",
+     icono: Ban,
+-    actividades: ["OPS 4.4"],
++    actividades: ["OPS 13.1"],
+     grupo: "extra",
+     destructiva: true,
+     aviso:
+@@ -317,6 +344,9 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     OPS: { perfil: "operaciones", gestion: GESTION_OPERACIONES },
+     Bodega: { perfil: "bodegas", gestion: GESTION_BODEGAS },
+     CBX: { perfil: "combex", gestion: GESTION_COMBEX },
++    // El jefe y los avisos automáticos se ven en la pantalla de Operaciones.
++    Jefe: { perfil: "operaciones", gestion: GESTION_JEFE },
++    Sistema: { perfil: "operaciones", gestion: GESTION_SISTEMA },
+   },
+   formularios: {
+     // Guías según el servicio; solicitud de reserva según la aerolínea.
+diff --git a/src/features/embarques/v2/general/lib/pasos.ts b/src/features/embarques/v2/general/lib/pasos.ts
+index 66bdc1b..2f32232 100644
+--- a/src/features/embarques/v2/general/lib/pasos.ts
++++ b/src/features/embarques/v2/general/lib/pasos.ts
+@@ -91,7 +91,7 @@ export function puedeEditarInformacion(perfil: PerfilEmbarque): boolean {
+ /**
+  * Paso del tracking de una tab: el último paso de sus actividades
+  * (null = la tab no depende de un paso, p. ej. Información o Archivos).
+- * Cancelación (OPS 4.4) es una excepción y no se marca como completada.
++ * Cancelación (OPS 13.1) es una excepción y no se marca como completada.
+  */
+ export function pasoDeTab(operacion: DefinicionOperacion, paso: PasoEmbarque): number | null {
+   if (paso.grupo !== "flujo") return null;
+diff --git a/src/features/embarques/v2/operaciones/components/asignacion-guias.tsx b/src/features/embarques/v2/operaciones/components/asignacion-guias.tsx
+index 34d4173..1a5d6b1 100644
+--- a/src/features/embarques/v2/operaciones/components/asignacion-guias.tsx
++++ b/src/features/embarques/v2/operaciones/components/asignacion-guias.tsx
+@@ -24,8 +24,8 @@ import {
+  * Reglas en `lib/guias.ts` (mismas del módulo actual):
+  *   OPS 1.1 → la HAWB la asigna el sistema: solo se consulta.
+  *   OPS 1.2 → según el servicio: consolidado elige de la lista de masters
+- *             disponibles (o crea una nueva); directo la asigna el sistema;
+- *             courier no lleva master.
++ *             abiertas para consolidar, solo de tipo consolidado (o crea una
++ *             nueva); directo la asigna el sistema; courier no lleva master.
+  * Servicio sin regla: formulario general de `lib/gestion-actividades.ts`.
+  * ========================================================================== */
+ 
+@@ -48,7 +48,7 @@ function MastersDisponibles() {
+     <section className="space-y-3">
+       <div className="flex flex-wrap items-center justify-between gap-2">
+         <p className="text-sm font-medium">
+-          Masters disponibles{" "}
++          Masters abiertas para consolidar{" "}
+           <span className="text-xs text-muted-foreground">({grupos.length})</span>
+         </p>
+         <InputGroup className="w-full sm:w-72">
+@@ -78,7 +78,10 @@ function MastersDisponibles() {
+           }
+         />
+       ) : (
+-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Masters disponibles">
++        <ul
++          className="grid grid-cols-1 gap-2 sm:grid-cols-2"
++          aria-label="Masters abiertas para consolidar"
++        >
+           {grupos.map((grupo) => {
+             const activa = grupo.masterGuia === seleccionada;
+             return (
+diff --git a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+index 0d109b1..dac11af 100644
+--- a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+@@ -2,7 +2,7 @@
+  * FORMULARIOS DE OPERACIONES (OPS) (SOLO MAQUETA)
+  *
+  * Cómo se trabaja en pantalla cada actividad de OPS de `ACTIVIDADES_TRACKING`
+- * (hoja "Detalle original" del Excel): tipo de interacción, campos propios,
++ * (hoja "Flujo" de "flujo-aereo-expo-nuevo.xlsx"): tipo de interacción, campos propios,
+  * texto del botón, referencia contra la que se compara y de qué actividades
+  * depende. Los campos `base` del tipo se agregan después de los propios
+  * (ver `shared/lib/gestion-actividades.ts`).
+@@ -14,50 +14,7 @@
+ import type { DefinicionesGestion } from "../../shared/lib/gestion-actividades";
+ 
+ export const GESTION_OPERACIONES: DefinicionesGestion = {
+-  /* ---------- Paso 1 · Coordinación y reserva ---------- */
+-  "OPS 0.1": {
+-    interaccion: "formulario",
+-    accion: "Programar recolección",
+-    campos: [
+-      {
+-        key: "shipper.direccion_recoleccion",
+-        label: "Dirección de Recolección",
+-        tipo: "area",
+-        requerido: true,
+-      },
+-      { key: "shipper.entidad_contacto_nombre", label: "Nombre Contacto" },
+-      {
+-        key: "fechas.fecha_recoleccion",
+-        label: "Fecha de Recolección",
+-        tipo: "fecha-hora",
+-        requerido: true,
+-      },
+-      { label: "Proveedor de transporte", tipo: "catalogo" },
+-      { label: "Unidad / placa" },
+-      { label: "Piloto" },
+-    ],
+-  },
+-  "OPS 0.2": { interaccion: "notificacion", accion: "Enviar confirmación", requiere: ["OPS 0.1"] },
+-  "OPS 0.3": { interaccion: "orden-compra", accion: "Generar OC interna" },
+-  "OPS 0.4": {
+-    interaccion: "formulario",
+-    accion: "Solicitar empaque",
+-    campos: [
+-      { label: "Proveedor de empaque", tipo: "catalogo", requerido: true },
+-      { label: "Tipo de empaque" },
+-      {
+-        label: "Autorización del cliente",
+-        tipo: "seleccion",
+-        requerido: true,
+-        opciones: ["Autorizado", "No autorizado"],
+-      },
+-    ],
+-  },
+-  "OPS 0.5": {
+-    interaccion: "orden-compra",
+-    accion: "Generar OC de empaque",
+-    requiere: ["OPS 0.4"],
+-  },
++  /* ---------- Paso 1 · Coordinación y reserva · Asignación de guías ---------- */
+   "OPS 1.1": {
+     interaccion: "formulario",
+     accion: "Asignar HAWB",
+@@ -76,12 +33,19 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+     ],
+   },
+   "OPS 1.3": {
+-    interaccion: "dato-especial",
+-    accion: "Ingresar correlativo",
+-    compara: "Último correlativo registrado",
+-    requiere: ["OPS 1.2"],
+-    campos: [{ label: "Correlativo MAWB", requerido: true }],
++    interaccion: "documento",
++    accion: "Generar draft",
++    campos: [
++      { key: "shipper.entidad_id", label: "Shipper", tipo: "catalogo" },
++      { key: "consignatario.entidad_id", label: "Consignatario", tipo: "catalogo" },
++      { key: "cargas.cantidad", label: "Cantidad (bultos)", tipo: "numero" },
++      { key: "cargas.pesoTotal", label: "Peso total (kg)", tipo: "numero" },
++      { key: "rutas.puertoIdDestino", label: "Aeropuerto Destino", tipo: "catalogo" },
++    ],
++    pendiente: "Vista previa del draft. Se genera después de la instrucción de embarque.",
+   },
++
++  /* ---------- Paso 1 · Coordinación y reserva · Reservas ---------- */
+   "OPS 2.1": {
+     interaccion: "formulario",
+     accion: "Preparar solicitud",
+@@ -113,7 +77,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+       { key: "cargas.descripcion", label: "Descripción", tipo: "area" },
+     ],
+   },
+-  "OPS 3.1": {
++  "OPS 2.3": {
+     interaccion: "confirmacion",
+     accion: "Validar reserva",
+     compara: "Solicitud de reserva",
+@@ -125,56 +89,70 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+       { label: "Condiciones", tipo: "area" },
+     ],
+   },
+-  "OPS 3.2": {
++  "OPS 2.4": {
+     interaccion: "notificacion",
+     accion: "Enviar confirmación al cliente",
+-    requiere: ["OPS 3.1"],
++    requiere: ["OPS 2.3"],
+   },
+ 
+-  /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
+-  "OPS 4.1": {
+-    interaccion: "documento",
+-    accion: "Generar draft",
++  /* ---------- Paso 1 · Coordinación y reserva · Recepción en bodega ---------- */
++  "OPS 3.1": {
++    interaccion: "formulario",
++    accion: "Enviar orden de trabajo",
++    requiere: ["OPS 2.3"],
+     campos: [
+-      { key: "shipper.entidad_id", label: "Shipper", tipo: "catalogo" },
+-      { key: "consignatario.entidad_id", label: "Consignatario", tipo: "catalogo" },
+-      { key: "cargas.cantidad", label: "Cantidad (bultos)", tipo: "numero" },
+-      { key: "cargas.pesoTotal", label: "Peso total (kg)", tipo: "numero" },
+-      { key: "rutas.puertoIdDestino", label: "Aeropuerto Destino", tipo: "catalogo" },
++      {
++        label: "Entrega de la carga",
++        tipo: "seleccion",
++        requerido: true,
++        opciones: ["Recolección", "Cliente entrega en bodega", "Cliente entrega en aeropuerto"],
++      },
++      { key: "shipper.direccion_recoleccion", label: "Dirección de Recolección", tipo: "area" },
++      { key: "fechas.fecha_recoleccion", label: "Fecha de Recolección", tipo: "fecha-hora" },
++      {
++        label: "Condición especial",
++        tipo: "casillas",
++        opciones: ["Fianza", "Temperatura controlada"],
++      },
++      { label: "Piloto" },
++      { label: "Licencia" },
++      { label: "Placa" },
++      { label: "Va directo a COMBEX", tipo: "seleccion", opciones: ["Sí", "No"] },
+     ],
+-    pendiente: "Vista previa del draft.",
+   },
+-  "OPS 4.2": {
++  "OPS 3.3": {
+     interaccion: "notificacion",
+-    accion: "Enviar preaviso",
+-    requiere: ["OPS 4.1"],
+-    campos: [{ label: "Agente en destino", tipo: "catalogo", requerido: true }],
++    accion: "Enviar confirmación",
++    requiere: ["Bodega 3.2"],
+   },
+-  "OPS 4.3": {
+-    interaccion: "orden-compra",
+-    accion: "Generar OC de pago aéreo",
+-    compara: "Tarifa negociada",
+-    requiere: ["OPS 3.1"],
+-  },
+-  "OPS 4.4": {
+-    interaccion: "incidencia",
+-    accion: "Solicitar anulación",
++  "OPS 3.12": {
++    interaccion: "formulario",
++    accion: "Solicitar empaque",
+     campos: [
+       {
+-        label: "Qué se anula",
++        label: "Quién empaca",
+         tipo: "seleccion",
+         requerido: true,
+-        opciones: ["OC", "Reserva", "OC y reserva"],
++        opciones: ["Bodega", "SGM (Swiss Global Movers)"],
++      },
++      { label: "Tipo de empaque" },
++      {
++        label: "Autorización del cliente",
++        tipo: "seleccion",
++        requerido: true,
++        opciones: ["Autorizado", "No autorizado"],
+       },
+     ],
+   },
+-  "OPS 5.1": {
++
++  /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
++  "OPS 4.1": {
+     interaccion: "notificacion",
+-    accion: "Solicitar servicio de aduana",
+-    campos: [{ label: "Agente aduanal", tipo: "catalogo", requerido: true }],
++    accion: "Enviar preaviso",
++    requiere: ["OPS 1.3"],
++    campos: [{ label: "Agente en destino", tipo: "catalogo", requerido: true }],
+   },
+-  "OPS 5.2": { interaccion: "orden-compra", accion: "Generar OC de aduana", requiere: ["OPS 5.1"] },
+-  "OPS 5.3": {
++  "OPS 5.1": {
+     interaccion: "formulario",
+     accion: "Solicitar depósito",
+     campos: [
+@@ -184,10 +162,26 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+       { label: "Comprobante", tipo: "archivo" },
+     ],
+   },
++  "OPS 5.2": {
++    interaccion: "notificacion",
++    accion: "Solicitar servicio de aduana",
++    requiere: ["OPS 5.1"],
++    campos: [
++      { label: "Agencia de aduana", tipo: "catalogo", requerido: true },
++      { label: "Factura, packing list y otros documentos", tipo: "archivo" },
++    ],
++  },
++  "OPS 5.3": {
++    interaccion: "notificacion",
++    accion: "Enviar pre-DUCA al cliente",
++    requiere: ["OPS 5.2"],
++    campos: [{ label: "Pre-DUCA", tipo: "archivo", requerido: true }],
++  },
+   "OPS 5.4": {
+     interaccion: "seguimiento",
+     compara: "Guía (HAWB / MAWB)",
+-    campos: [{ label: "No. DUCA" }],
++    requiere: ["OPS 5.3"],
++    campos: [{ label: "No. DUCA" }, { label: "DUCA", tipo: "archivo" }],
+   },
+ 
+   /* ---------- Paso 3 · Liberación y despacho de bodega ---------- */
+@@ -195,40 +189,50 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+     interaccion: "confirmacion",
+     accion: "Liberar en sistema",
+     requiere: ["OPS 5.4"],
+-    campos: [{ label: "No. DUCA autorizada", requerido: true }],
++    campos: [
++      { label: "No. DUCA autorizada", requerido: true },
++      { label: "DUCA escaneada", tipo: "archivo", requerido: true },
++    ],
+   },
+ 
+   /* ---------- Paso 4 · Recepción en COMBEX y documentación final ---------- */
++  "OPS 8.1": {
++    interaccion: "confirmacion",
++    accion: "Confirmar tarifas",
++    compara: "Cotización",
++    campos: [
++      { label: "Total costo", tipo: "numero" },
++      { label: "Total venta", tipo: "numero" },
++      { label: "Profit", tipo: "numero" },
++    ],
++    pendiente: "Tabla de rubros cotizados (costo / venta) y su confirmación.",
++  },
+   "OPS 9.1": {
+     interaccion: "dato-especial",
+     accion: "Actualizar datos finales",
+     compara: "Draft",
+-    requiere: ["CBX 8.2"],
++    requiere: ["CBX 7.2"],
+     campos: [
+       { label: "Peso oficial (kg)", tipo: "numero", requerido: true },
+       { label: "Peso cobrable (kg)", tipo: "numero" },
+       { key: "cargas.cantidad", label: "Cantidad (bultos)", tipo: "numero" },
++      { label: "Misceláneos", tipo: "numero" },
++      {
++        label: "Cargos de la línea aérea",
++        tipo: "seleccion",
++        opciones: ["Recálculo automático", "Recálculo manual"],
++      },
+     ],
+   },
+   "OPS 9.2": {
+-    interaccion: "confirmacion",
+-    accion: "Confirmar tarifas",
+-    compara: "Cotización",
+-    campos: [
+-      { label: "Total costo", tipo: "numero" },
+-      { label: "Total venta", tipo: "numero" },
+-      { label: "Profit", tipo: "numero" },
+-    ],
+-    pendiente: "Tabla de rubros cotizados (costo / venta) y su confirmación.",
+-  },
+-  "OPS 9.3": {
+     interaccion: "documento",
+     accion: "Emitir guía final",
+-    requiere: ["OPS 9.1", "OPS 9.2"],
++    requiere: ["OPS 9.1", "OPS 8.1"],
+     campos: [{ label: "No. de guía final" }],
++    pendiente: "PDF de MAWB y HAWB, y el proceso de descartes (lógica por definir).",
+   },
+-  "OPS 9.4": { interaccion: "notificacion", accion: "Notificar al cliente", requiere: ["OPS 9.3"] },
+-  "OPS 9.5": {
++  "OPS 9.3": { interaccion: "notificacion", accion: "Notificar al cliente", requiere: ["OPS 9.2"] },
++  "OPS 9.4": {
+     interaccion: "formulario",
+     accion: "Gestionar seguro",
+     campos: [
+@@ -238,7 +242,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+       { label: "No. de póliza" },
+     ],
+   },
+-  "OPS E2": {
++  "OPS 9.5": {
+     interaccion: "incidencia",
+     accion: "Solicitar CCA",
+     campos: [
+@@ -248,7 +252,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+   },
+ 
+   /* ---------- Paso 5 · Despacho, salida aérea y complementaria ---------- */
+-  "OPS E1": {
++  "OPS 10.4": {
+     interaccion: "incidencia",
+     accion: "Coordinar nueva reserva",
+     campos: [
+@@ -256,23 +260,73 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+       { label: "Nuevo booking" },
+     ],
+   },
++  "OPS 11.3": {
++    interaccion: "orden-compra",
++    accion: "Generar OC de aduana",
++    requiere: ["CBX 11.2"],
++  },
+ 
+   /* ---------- Paso 6 · Arribo y cierre ---------- */
+-  "OPS 15": {
++  "OPS 12.3": {
++    interaccion: "orden-compra",
++    accion: "Generar OC de pago aéreo",
++    compara: "Tarifa negociada",
++    requiere: ["OPS 2.3"],
++  },
++  "OPS 12.4": {
++    interaccion: "documento",
++    accion: "Generar reporte CASS",
++    requiere: ["OPS 12.3"],
++  },
++  "OPS 12.5": {
+     interaccion: "confirmacion",
+     accion: "Enviar a facturación",
+     campos: [
+       { label: "¿Cargos pendientes?", tipo: "seleccion", requerido: true, opciones: ["Sí", "No"] },
+     ],
+   },
+-  "OPS 16": {
++  "OPS 12.6": {
+     interaccion: "seguimiento",
+     accion: "Actualizar estatus",
+     campos: [{ label: "Fecha real del paso", tipo: "fecha" }],
+   },
+-  "OPS 17": {
++  "OPS 12.7": {
+     interaccion: "orden-compra",
+     accion: "Gestionar OC",
+     pendiente: "Listado de OC del embarque (recolección, empaque, pago aéreo, aduana).",
+   },
++
++  /* ---------- Cancelación ---------- */
++  "OPS 13.1": {
++    interaccion: "incidencia",
++    accion: "Solicitar anulación",
++    campos: [
++      {
++        label: "Qué se anula",
++        tipo: "seleccion",
++        requerido: true,
++        opciones: ["OC", "Reserva", "OC y reserva"],
++      },
++    ],
++  },
++};
++
++/** Jefe de Operaciones: lo trabaja en la pantalla de Operaciones. */
++export const GESTION_JEFE: DefinicionesGestion = {
++  "Jefe 1.4": {
++    interaccion: "confirmacion",
++    accion: "Marcar como exento",
++    requiere: ["OPS 1.1"],
++    campos: [{ label: "Motivo", tipo: "area", requerido: true }],
++  },
++};
++
++/** Avisos automáticos del sistema que ve Operaciones. */
++export const GESTION_SISTEMA: DefinicionesGestion = {
++  "Sistema 3.9": {
++    interaccion: "notificacion",
++    accion: "Ver aviso",
++    requiere: ["Bodega 3.5"],
++    pendiente: "Automático: lo envía el sistema al registrar el ingreso o el fin del empaque.",
++  },
+ };
+diff --git a/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx b/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx
+index 5839f55..94f10ca 100644
+--- a/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx
++++ b/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx
+@@ -36,7 +36,7 @@ import { Dato, Pendiente, SoloConsulta } from "./utils";
+ /* ==========================================================================
+  * TARJETA DE UNA ACTIVIDAD (SOLO MAQUETA)
+  *
+- * Misma estructura para las 69 actividades del Excel; cambia según el tipo
++ * Misma estructura para las 78 actividades del Excel; cambia según el tipo
+  * de interacción (`lib/interacciones.ts`) y los campos de la actividad
+  * (`<actor>/lib/gestion-actividades.ts`):
+  *
+@@ -213,6 +213,12 @@ export function TarjetaActividad({
+               <span className="font-medium text-foreground">Entrada:</span> {actividad.entrada}
+             </p>
+ 
++            {actividad.reglas ? (
++              <p className="text-xs text-muted-foreground">
++                <span className="font-medium text-foreground">Reglas:</span> {actividad.reglas}
++              </p>
++            ) : null}
++
+             {requiere.length > 0 ? (
+               <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                 <Link2 className="size-3.5" aria-hidden="true" />
+@@ -260,6 +266,7 @@ export function TarjetaActividad({
+                 Control: {actividad.control}
+               </p>
+               <p>Resultado: {actividad.resultado}</p>
++              {actividad.mensaje ? <p>Correo: mensaje {actividad.mensaje}</p> : null}
+             </div>
+             {editable ? (
+               <div className="flex flex-wrap items-center gap-2">
+diff --git a/src/features/embarques/v2/shared/lib/actividades-tracking.ts b/src/features/embarques/v2/shared/lib/actividades-tracking.ts
+index 78f1255..79f1f9c 100644
+--- a/src/features/embarques/v2/shared/lib/actividades-tracking.ts
++++ b/src/features/embarques/v2/shared/lib/actividades-tracking.ts
+@@ -1,9 +1,10 @@
+ /* ==========================================================================
+  * ACTIVIDADES DEL TRACKING · EXPORTACIÓN AÉREA
+  *
+- * Fuente: "Tracking-Expo-Aereo-6Pasos.xlsx", hoja "Detalle original":
+- * qué actividad original (por área y código) va en cada uno de los 6 pasos.
+- * 69 actividades; cuadra con la hoja "Tracking 6 pasos" (conteo y códigos).
++ * Fuente: "flujo-aereo-expo-nuevo.xlsx", hoja "Flujo" (revisión del ERP
++ * Aéreo, #334): 78 actividades en 13 pestañas, numeradas por pestaña
++ * (pestaña 3 → 3.1, 3.2...). `original` = código del Excel anterior
++ * ("Tracking 6 pasos"); vacío si la actividad es nueva.
+  *
+  * `id` = responsable + código (los códigos se repiten entre áreas: OPS 0.1,
+  * Bodega 0.1, CBX E1...). Las tabs se relacionan con estas actividades por id.
+@@ -26,69 +27,15 @@ export type ActividadTracking = {
+   resultado: string;
+   tipo: TipoActividad;
+   control: string;
++  /** Reglas de la revisión (columna "Reglas" del Excel). */
++  reglas?: string;
++  /** Número de mensaje de la hoja "Mensajes" (correo que envía). */
++  mensaje?: number;
++  /** Código en el Excel anterior; vacío si es nueva. */
++  original?: string;
+ };
+ 
+ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+-  {
+-    id: "OPS 0.1",
+-    paso: 1,
+-    responsable: "OPS",
+-    codigo: "0.1",
+-    proceso: "Recolección",
+-    entrada: "Solicitud del cliente, dirección, contacto y horario",
+-    actividad: "Coordinar unidad y piloto",
+-    resultado: "Recolección programada",
+-    tipo: "Opcional",
+-    control: "Confirmar disponibilidad y tiempo máximo de respuesta",
+-  },
+-  {
+-    id: "OPS 0.2",
+-    paso: 1,
+-    responsable: "OPS",
+-    codigo: "0.2",
+-    proceso: "Recolección",
+-    entrada: "Datos de unidad y piloto",
+-    actividad: "Enviar confirmación de recolección al cliente",
+-    resultado: "Cliente informado",
+-    tipo: "Opcional",
+-    control: "Guardar evidencia del correo",
+-  },
+-  {
+-    id: "OPS 0.3",
+-    paso: 1,
+-    responsable: "OPS",
+-    codigo: "0.3",
+-    proceso: "Recolección",
+-    entrada: "Cotización o tarifa de transporte",
+-    actividad: "Generar OC interna",
+-    resultado: "Servicio autorizado",
+-    tipo: "Opcional",
+-    control: "Relacionar OC con el embarque",
+-  },
+-  {
+-    id: "OPS 0.4",
+-    paso: 1,
+-    responsable: "OPS",
+-    codigo: "0.4",
+-    proceso: "Empaque",
+-    entrada: "Evaluación física de la carga",
+-    actividad: "Solicitar servicio de empaque",
+-    resultado: "Empaque coordinado",
+-    tipo: "Opcional",
+-    control: "Requerir autorización del cliente",
+-  },
+-  {
+-    id: "OPS 0.5",
+-    paso: 1,
+-    responsable: "OPS",
+-    codigo: "0.5",
+-    proceso: "Empaque",
+-    entrada: "Tarifa del proveedor",
+-    actividad: "Generar OC de empaque",
+-    resultado: "Costo autorizado",
+-    tipo: "Opcional",
+-    control: "Actualizar peso y dimensiones después del empaque",
+-  },
+   {
+     id: "OPS 1.1",
+     paso: 1,
+@@ -100,6 +47,8 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+     resultado: "Embarque identificado",
+     tipo: "Principal",
+     control: "Evitar duplicados",
++    reglas: "Siempre por sistema (correlativo).",
++    original: "OPS 1.1",
+   },
+   {
+     id: "OPS 1.2",
+@@ -112,18 +61,39 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+     resultado: "Guía maestra relacionada",
+     tipo: "Principal",
+     control: "Validar correlativo",
++    reglas:
++      "La 1.ª vez por sistema; después se asocian más HAWB. Solo se listan MAWB abiertas para consolidar, de tipo consolidado (nunca directas). Piezas, peso y medidas = suma de las HAWB.",
++    original: "OPS 1.2",
+   },
+   {
+     id: "OPS 1.3",
+     paso: 1,
+     responsable: "OPS",
+     codigo: "1.3",
+-    proceso: "Registro administrativo",
+-    entrada: "Número MAWB",
+-    actividad: "Ingresar correlativo MAWB",
+-    resultado: "Registro actualizado",
++    proceso: "Elaboración del draft",
++    entrada: "Datos completos del embarque",
++    actividad: "Generar draft de la guía",
++    resultado: "Draft preparado",
+     tipo: "Principal",
+-    control: "Controlar saltos de correlativo",
++    control: "Revisar remitente, consignatario, piezas, peso y destino",
++    reglas:
++      "Sin valores. Se genera después de la instrucción de embarque (viene de la vista de instrucciones del cliente). El sistema espera al operador; no controla el plazo de 2 h.",
++    mensaje: 4,
++    original: "OPS 4.1",
++  },
++  {
++    id: "Jefe 1.4",
++    paso: 1,
++    responsable: "Jefe",
++    codigo: "1.4",
++    proceso: "Exentos",
++    entrada: "File con trámite en destino",
++    actividad: "Marcar el file como exento",
++    resultado: "File exento: solo número de guía",
++    tipo: "Condicional",
++    control: "Solo el jefe puede marcarlo",
++    reglas:
++      "Guía para trámite en destino: solo genera el número de guía. La anulación de un exento no está en este flujo.",
+   },
+   {
+     id: "OPS 2.1",
+@@ -136,6 +106,10 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+     resultado: "Solicitud completa",
+     tipo: "Principal",
+     control: "Validar información obligatoria",
++    reglas:
++      "Formato de la aerolínea (Iberia, LAN, Delta) o genérico; suma de todas las HAWB de la MAWB.",
++    mensaje: 2,
++    original: "OPS 2.1",
+   },
+   {
+     id: "OPS 2.2",
+@@ -148,150 +122,304 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+     resultado: "Solicitud enviada",
+     tipo: "Principal",
+     control: "Registrar fecha y hora de envío",
++    reglas: "Correo automático desde la cuenta notificadora del transporte.",
++    original: "OPS 2.2",
+   },
+   {
+-    id: "OPS 3.1",
++    id: "OPS 2.3",
+     paso: 1,
+     responsable: "OPS",
+-    codigo: "3.1",
++    codigo: "2.3",
+     proceso: "Confirmación de reserva",
+     entrada: "Respuesta de la línea aérea",
+     actividad: "Verificar vuelo, fecha y condiciones",
+     resultado: "Reserva validada",
+     tipo: "Principal",
+     control: "Comparar con lo solicitado",
++    reglas: "Ingreso manual.",
++    original: "OPS 3.1",
+   },
+   {
+-    id: "OPS 3.2",
++    id: "OPS 2.4",
+     paso: 1,
+     responsable: "OPS",
+-    codigo: "3.2",
++    codigo: "2.4",
+     proceso: "Confirmación de reserva",
+     entrada: "Reserva validada",
+     actividad: "Enviar confirmación al cliente",
+     resultado: "Cliente informado",
+     tipo: "Principal",
+     control: "Utilizar formato establecido",
++    reglas: "Correo automático.",
++    mensaje: 3,
++    original: "OPS 3.2",
++  },
++  {
++    id: "OPS 3.1",
++    paso: 1,
++    responsable: "OPS",
++    codigo: "3.1",
++    proceso: "Recolección",
++    entrada: "Reserva confirmada y datos de recolección",
++    actividad: "Orden de trabajo a Bodega",
++    resultado: "Orden de trabajo enviada a Bodega",
++    tipo: "Opcional",
++    control: "Inicia la trazabilidad",
++    reglas:
++      "Fianza o temperatura controlada: el sistema avisa si se programa con menos de 24 h. Opción «cliente entrega en bodega / aeropuerto» con piloto, licencia y placa. Si va directo a COMBEX, también se avisa a COMBEX.",
++  },
++  {
++    id: "Bodega 3.2",
++    paso: 1,
++    responsable: "Bodega",
++    codigo: "3.2",
++    proceso: "Recolección",
++    entrada: "Solicitud del cliente, dirección, contacto y horario",
++    actividad: "Coordinar unidad y piloto",
++    resultado: "Recolección programada",
++    tipo: "Opcional",
++    control: "Confirmar disponibilidad y tiempo máximo de respuesta",
++    original: "OPS 0.1",
++  },
++  {
++    id: "OPS 3.3",
++    paso: 1,
++    responsable: "OPS",
++    codigo: "3.3",
++    proceso: "Recolección",
++    entrada: "Datos de unidad y piloto",
++    actividad: "Enviar confirmación de recolección al cliente",
++    resultado: "Cliente informado",
++    tipo: "Opcional",
++    control: "Guardar evidencia del correo",
++    reglas: "Correo automático con piloto, licencia y placa.",
++    mensaje: 1,
++    original: "OPS 0.2",
++  },
++  {
++    id: "Bodega 3.4",
++    paso: 1,
++    responsable: "Bodega",
++    codigo: "3.4",
++    proceso: "Recolección",
++    entrada: "Recolección programada",
++    actividad: "Registrar cambio de piloto o unidad",
++    resultado: "Cliente informado del cambio",
++    tipo: "Condicional",
++    control: "Aviso automático al cliente",
+   },
+   {
+-    id: "Bodega 0.1",
++    id: "Bodega 3.5",
+     paso: 1,
+     responsable: "Bodega",
+-    codigo: "0.1",
++    codigo: "3.5",
+     proceso: "Recepción de recolección",
+     entrada: "Carga recolectada y documentación",
+-    actividad: "Recibir físicamente la carga",
++    actividad: "Recibir y validar la carga",
+     resultado: "Carga bajo custodia",
+-    tipo: "Opcional",
+-    control: "Registrar fecha, hora y responsable",
++    tipo: "Principal",
++    control: "Registrar fecha, hora y responsable · Verificar piezas y estado físico",
++    reglas: "Para toda la carga, con o sin recolección.",
++    original: "Bodega 0.1, Bodega 7.1",
+   },
+   {
+-    id: "Bodega 0.2",
++    id: "Bodega 3.6",
+     paso: 1,
+     responsable: "Bodega",
+-    codigo: "0.2",
++    codigo: "3.6",
+     proceso: "Verificación inicial",
+     entrada: "Carga recibida",
+-    actividad: "Realizar repeso",
++    actividad: "Realizar repeso y tomar medidas",
+     resultado: "Peso inicial confirmado",
+-    tipo: "Opcional",
+-    control: "Comparar con peso declarado",
++    tipo: "Principal",
++    control: "Comparar con peso declarado · Registrar largo, ancho y alto · Registrar diferencias",
++    original: "Bodega 0.2, Bodega 0.3, Bodega 7.2",
+   },
+   {
+-    id: "Bodega 0.3",
++    id: "Bodega 3.7",
+     paso: 1,
+     responsable: "Bodega",
+-    codigo: "0.3",
+-    proceso: "Verificación inicial",
++    codigo: "3.7",
++    proceso: "Evidencia",
++    entrada: "Carga preparada",
++    actividad: "Tomar fotografías",
++    resultado: "Evidencia disponible",
++    tipo: "Principal",
++    control: "Fotografiar etiquetas y estado de la carga",
++    original: "Bodega 7.5",
++  },
++  {
++    id: "Bodega 3.8",
++    paso: 1,
++    responsable: "Bodega",
++    codigo: "3.8",
++    proceso: "Evidencia",
+     entrada: "Carga recibida",
+-    actividad: "Tomar medidas",
+-    resultado: "Dimensiones confirmadas",
++    actividad: "Subir NRM y boletas de peso",
++    resultado: "Documentos en el file",
++    tipo: "Principal",
++    control: "Obligatorios",
++    reglas: "El control de inventario no se sube aquí: viene de la pantalla anterior.",
++  },
++  {
++    id: "Sistema 3.9",
++    paso: 1,
++    responsable: "Sistema",
++    codigo: "3.9",
++    proceso: "Comunicación",
++    entrada: "Recepción o empaque registrado",
++    actividad: "Avisar al operador: carga ingresada a bodega / empaque terminado",
++    resultado: "Operador informado",
++    tipo: "Principal",
++    control: "Automático",
++  },
++  {
++    id: "Bodega 3.10",
++    paso: 1,
++    responsable: "Bodega",
++    codigo: "3.10",
++    proceso: "Cierre",
++    entrada: "Peso, medidas, fotografías, NRM y boletas",
++    actividad: "Cerrar la recepción",
++    resultado: "Recepción cerrada",
++    tipo: "Principal",
++    control: "No cierra sin los documentos obligatorios",
++  },
++  {
++    id: "Bodega 3.11",
++    paso: 1,
++    responsable: "Bodega",
++    codigo: "3.11",
++    proceso: "Recolección",
++    entrada: "Cotización o tarifa de transporte",
++    actividad: "Generar OC interna",
++    resultado: "Servicio autorizado",
++    tipo: "Opcional",
++    control: "Relacionar OC con el embarque",
++    reglas: "Asociada al file.",
++    original: "OPS 0.3",
++  },
++  {
++    id: "OPS 3.12",
++    paso: 1,
++    responsable: "OPS",
++    codigo: "3.12",
++    proceso: "Empaque",
++    entrada: "Evaluación física de la carga",
++    actividad: "Solicitar servicio de empaque",
++    resultado: "Empaque coordinado",
+     tipo: "Opcional",
+-    control: "Registrar largo, ancho y alto",
++    control: "Requerir autorización del cliente",
++    reglas: "Según el agente: Bodega o SGM (Swiss Global Movers). Todos generan un documento.",
++    original: "OPS 0.4",
+   },
+   {
+-    id: "Bodega 0.4",
++    id: "Bodega 3.13",
+     paso: 1,
+     responsable: "Bodega",
+-    codigo: "0.4",
++    codigo: "3.13",
+     proceso: "Empaque",
+     entrada: "Solicitud aprobada",
+     actividad: "Recibir o supervisar empaque",
+     resultado: "Carga acondicionada",
+     tipo: "Opcional",
+     control: "Revisar resistencia y protección",
++    original: "Bodega 0.4",
+   },
+   {
+-    id: "Bodega 0.5",
++    id: "Bodega 3.14",
+     paso: 1,
+     responsable: "Bodega",
+-    codigo: "0.5",
++    codigo: "3.14",
+     proceso: "Empaque",
+     entrada: "Carga empacada",
+     actividad: "Volver a pesar y medir",
+     resultado: "Datos actualizados",
+     tipo: "Opcional",
+     control: "Informar cambios a OPS",
++    original: "Bodega 0.5",
+   },
+   {
+-    id: "OPS 4.1",
+-    paso: 2,
+-    responsable: "OPS",
+-    codigo: "4.1",
+-    proceso: "Elaboración del draft",
+-    entrada: "Datos completos del embarque",
+-    actividad: "Generar borrador de la guía",
+-    resultado: "Draft preparado",
+-    tipo: "Principal",
+-    control: "Revisar remitente, consignatario, piezas, peso y destino",
++    id: "Bodega 3.15",
++    paso: 1,
++    responsable: "Bodega",
++    codigo: "3.15",
++    proceso: "Empaque",
++    entrada: "Empaque requerido",
++    actividad: "Solicitud de material",
++    resultado: "Material solicitado",
++    tipo: "Opcional",
++    control: "—",
++    reglas: "En pausa: espera SAP. Se deja el espacio.",
++  },
++  {
++    id: "Bodega 3.16",
++    paso: 1,
++    responsable: "Bodega",
++    codigo: "3.16",
++    proceso: "Empaque",
++    entrada: "Tarifa del proveedor",
++    actividad: "Generar OC de empaque",
++    resultado: "Costo autorizado",
++    tipo: "Opcional",
++    control: "Actualizar peso y dimensiones después del empaque",
++    reglas: "Con SGM se genera la OC interna.",
++    original: "OPS 0.5",
++  },
++  {
++    id: "Bodega 3.17",
++    paso: 1,
++    responsable: "Bodega",
++    codigo: "3.17",
++    proceso: "Diferencia física",
++    entrada: "Diferencia en piezas, peso o medidas",
++    actividad: "Detener despacho e informar a OPS",
++    resultado: "Incidencia registrada",
++    tipo: "Excepción",
++    control: "No modificar datos sin autorización",
++    original: "Bodega E1",
++  },
++  {
++    id: "Bodega 3.18",
++    paso: 1,
++    responsable: "Bodega",
++    codigo: "3.18",
++    proceso: "Daño de carga",
++    entrada: "Daño detectado",
++    actividad: "Fotografiar, aislar e informar",
++    resultado: "Caso escalado",
++    tipo: "Excepción",
++    control: "Registrar condición de recepción",
++    original: "Bodega E2",
+   },
+   {
+-    id: "OPS 4.2",
++    id: "OPS 4.1",
+     paso: 2,
+     responsable: "OPS",
+-    codigo: "4.2",
++    codigo: "4.1",
+     proceso: "Preaviso",
+     entrada: "Draft disponible",
+     actividad: "Enviar preaviso de carga al destino",
+     resultado: "Destino informado",
+     tipo: "Principal",
+     control: "Adjuntar documentos aplicables",
+-  },
+-  {
+-    id: "OPS 4.3",
+-    paso: 2,
+-    responsable: "OPS",
+-    codigo: "4.3",
+-    proceso: "Pago a línea aérea",
+-    entrada: "Tarifa confirmada",
+-    actividad: "Generar OC para pago a la línea aérea",
+-    resultado: "Pago autorizado",
+-    tipo: "Principal",
+-    control: "Validar tarifa negociada",
+-  },
+-  {
+-    id: "OPS 4.4",
+-    paso: 2,
+-    responsable: "OPS",
+-    codigo: "4.4",
+-    proceso: "Anulación",
+-    entrada: "Cancelación o cambio",
+-    actividad: "Solicitar anulación de OC o reserva",
+-    resultado: "Compromiso cancelado",
+-    tipo: "Excepción",
+-    control: "Registrar motivo y autorización",
++    reglas: "Formato consolidado o directo.",
++    mensaje: 5,
++    original: "OPS 4.2",
+   },
+   {
+     id: "OPS 5.1",
+     paso: 2,
+     responsable: "OPS",
+     codigo: "5.1",
+-    proceso: "Servicio aduanero",
+-    entrada: "Documentos de exportación",
+-    actividad: "Solicitar servicio de aduana",
+-    resultado: "Trámite iniciado",
++    proceso: "DEPREX",
++    entrada: "Monto requerido",
++    actividad: "Solicitar depósito de caja chica virtual",
++    resultado: "Fondos disponibles",
+     tipo: "Principal",
+-    control: "Confirmar recepción del agente",
++    control: "Controlar saldo y comprobante",
++    reglas: "Va primero. Asociado a File / HAWB / MAWB.",
++    original: "OPS 5.3",
+   },
+   {
+     id: "OPS 5.2",
+@@ -299,23 +427,26 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+     responsable: "OPS",
+     codigo: "5.2",
+     proceso: "Servicio aduanero",
+-    entrada: "Cotización o tarifa aduanera",
+-    actividad: "Generar OC por correo",
+-    resultado: "Servicio autorizado",
++    entrada: "Documentos de exportación",
++    actividad: "Solicitar servicio de aduana",
++    resultado: "Trámite iniciado",
+     tipo: "Principal",
+-    control: "Relacionar OC con el embarque",
++    control: "Confirmar recepción del agente",
++    reglas:
++      "Correo automático al agente o a Tropicargo con factura, packing list y otros documentos.",
++    original: "OPS 5.1",
+   },
+   {
+     id: "OPS 5.3",
+     paso: 2,
+     responsable: "OPS",
+     codigo: "5.3",
+-    proceso: "DEPREX",
+-    entrada: "Monto requerido",
+-    actividad: "Solicitar depósito de caja chica virtual",
+-    resultado: "Fondos disponibles",
++    proceso: "DUCA",
++    entrada: "Pre-DUCA del agente",
++    actividad: "Pre-DUCA para autorización del cliente",
++    resultado: "Cliente informado",
+     tipo: "Principal",
+-    control: "Controlar saldo y comprobante",
++    control: "Solo mensaje del sistema; paso externo, sin captura",
+   },
+   {
+     id: "OPS 5.4",
+@@ -328,18 +459,23 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+     resultado: "Declaración generada",
+     tipo: "Principal",
+     control: "Comparar DUCA contra guía",
++    reglas: "El digitador (usuario del sistema) sube la DUCA y se avisa al operador.",
++    original: "OPS 5.4",
+   },
+   {
+-    id: "CBX E1",
++    id: "CBX 5.5",
+     paso: 2,
+     responsable: "CBX",
+-    codigo: "E1",
++    codigo: "5.5",
+     proceso: "Rectificación DEPREX",
+     entrada: "Diferencia identificada",
+     actividad: "Solicitar saldo para rectificación",
+     resultado: "Fondos habilitados",
+     tipo: "Excepción",
+     control: "Registrar motivo y monto",
++    reglas: "Saldo para la DUCA simplificada.",
++    mensaje: 6,
++    original: "CBX E1",
+   },
+   {
+     id: "OPS 6.1",
+@@ -352,509 +488,610 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+     resultado: "Carga liberada en sistema",
+     tipo: "Principal",
+     control: "No liberar sin documentación completa",
++    reglas: "HAWB + DUCA. Sin DUCA escaneada no hay salida.",
++    original: "OPS 6.1",
+   },
+   {
+-    id: "Bodega 7.1",
++    id: "Bodega 6.2",
+     paso: 3,
+     responsable: "Bodega",
+-    codigo: "7.1",
+-    proceso: "Recepción en bodega",
+-    entrada: "Carga y expediente",
+-    actividad: "Validar recepción",
+-    resultado: "Carga ingresada",
++    codigo: "6.2",
++    proceso: "Transporte",
++    entrada: "Solicitud de despacho",
++    actividad: "Asignar unidad",
++    resultado: "Transporte asignado",
+     tipo: "Principal",
+-    control: "Verificar piezas y estado físico",
++    control: "Registrar placa, piloto y proveedor",
++    reglas: "No aplica si la carga va directo a COMBEX.",
++    original: "Bodega 7.6",
+   },
+   {
+-    id: "Bodega 7.2",
++    id: "Bodega 6.3",
+     paso: 3,
+     responsable: "Bodega",
+-    codigo: "7.2",
+-    proceso: "Verificación física",
+-    entrada: "Carga recibida",
+-    actividad: "Realizar repeso y medición",
+-    resultado: "Datos físicos confirmados",
++    codigo: "6.3",
++    proceso: "Manifiesto",
++    entrada: "Información del embarque",
++    actividad: "Imprimir manifiesto de salida",
++    resultado: "Documento preparado",
+     tipo: "Principal",
+-    control: "Registrar diferencias",
++    control: "Verificar piezas y peso",
++    reglas: "Con los datos del piloto y un QR con todas las guías relacionadas.",
++    original: "Bodega 7.4",
+   },
+   {
+-    id: "Bodega 7.3",
++    id: "Bodega 6.4",
+     paso: 3,
+     responsable: "Bodega",
+-    codigo: "7.3",
++    codigo: "6.4",
+     proceso: "Etiquetado",
+     entrada: "HAWB, MAWB y datos de destino",
+     actividad: "Imprimir y colocar etiquetas",
+     resultado: "Carga identificada",
+     tipo: "Principal",
+     control: "Verificar legibilidad y correspondencia",
++    original: "Bodega 7.3",
+   },
+   {
+-    id: "Bodega 7.4",
++    id: "Bodega 6.5",
+     paso: 3,
+     responsable: "Bodega",
+-    codigo: "7.4",
+-    proceso: "Manifiesto",
+-    entrada: "Información del embarque",
+-    actividad: "Imprimir manifiesto de salida",
+-    resultado: "Documento preparado",
++    codigo: "6.5",
++    proceso: "Inventario",
++    entrada: "Confirmación de despacho",
++    actividad: "Descargar inventario",
++    resultado: "Existencias actualizadas",
+     tipo: "Principal",
+-    control: "Verificar piezas y peso",
+-  },
+-  {
+-    id: "Bodega 7.5",
+-    paso: 3,
+-    responsable: "Bodega",
+-    codigo: "7.5",
+-    proceso: "Evidencia",
+-    entrada: "Carga preparada",
+-    actividad: "Tomar fotografías",
+-    resultado: "Evidencia disponible",
+-    tipo: "Principal",
+-    control: "Fotografiar etiquetas y estado de la carga",
++    control: "Conciliar piezas despachadas",
++    reglas: "No aplica si la carga va directo a COMBEX.",
++    original: "Bodega 7.9",
+   },
+   {
+-    id: "Bodega 7.6",
++    id: "Bodega 6.6",
+     paso: 3,
+     responsable: "Bodega",
+-    codigo: "7.6",
+-    proceso: "Transporte",
+-    entrada: "Solicitud de despacho",
+-    actividad: "Asignar unidad",
+-    resultado: "Transporte asignado",
++    codigo: "6.6",
++    proceso: "Despacho",
++    entrada: "Carga y documentos completos",
++    actividad: "Entregar carga al transportista",
++    resultado: "Carga despachada",
+     tipo: "Principal",
+-    control: "Registrar placa, piloto y proveedor",
++    control: "Obtener firma o evidencia de recepción",
++    reglas: "No aplica si la carga va directo a COMBEX.",
++    original: "Bodega 7.8",
+   },
+   {
+-    id: "Bodega 7.7",
++    id: "Bodega 6.7",
+     paso: 3,
+     responsable: "Bodega",
+-    codigo: "7.7",
++    codigo: "6.7",
+     proceso: "Pase de salida",
+     entrada: "Autorización de OPS",
+     actividad: "Generar pase de salida",
+     resultado: "Salida física autorizada",
+     tipo: "Principal",
+     control: "No emitir sin liberación del sistema",
++    original: "Bodega 7.7",
+   },
+   {
+-    id: "Bodega 7.8",
+-    paso: 3,
+-    responsable: "Bodega",
+-    codigo: "7.8",
+-    proceso: "Despacho",
+-    entrada: "Carga y documentos completos",
+-    actividad: "Entregar carga al transportista",
+-    resultado: "Carga despachada",
++    id: "CBX 7.1",
++    paso: 4,
++    responsable: "CBX",
++    codigo: "7.1",
++    proceso: "Recepción COMBEX",
++    entrada: "Carga y documentos",
++    actividad: "Presentar y entregar carga",
++    resultado: "Carga recibida en terminal",
+     tipo: "Principal",
+-    control: "Obtener firma o evidencia de recepción",
++    control: "Registrar hora de recepción",
++    reglas: "Escanear el código de barras de las etiquetas.",
++    original: "CBX 8.1",
+   },
+   {
+-    id: "Bodega 7.9",
+-    paso: 3,
+-    responsable: "Bodega",
+-    codigo: "7.9",
+-    proceso: "Inventario",
+-    entrada: "Confirmación de despacho",
+-    actividad: "Descargar inventario",
+-    resultado: "Existencias actualizadas",
++    id: "CBX 7.2",
++    paso: 4,
++    responsable: "CBX",
++    codigo: "7.2",
++    proceso: "Repeso oficial",
++    entrada: "Carga aceptada",
++    actividad: "Repeso",
++    resultado: "Peso final confirmado",
+     tipo: "Principal",
+-    control: "Conciliar piezas despachadas",
++    control: "Comparar con peso de bodega",
++    original: "CBX 8.2",
+   },
+   {
+-    id: "Bodega E1",
+-    paso: 3,
+-    responsable: "Bodega",
+-    codigo: "E1",
+-    proceso: "Diferencia física",
+-    entrada: "Diferencia en piezas, peso o medidas",
+-    actividad: "Detener despacho e informar a OPS",
+-    resultado: "Incidencia registrada",
+-    tipo: "Excepción",
+-    control: "No modificar datos sin autorización",
++    id: "CBX 7.3",
++    paso: 4,
++    responsable: "CBX",
++    codigo: "7.3",
++    proceso: "Boleta de peso",
++    entrada: "Peso oficial",
++    actividad: "Gestionar pago de boleta",
++    resultado: "Boleta pagada",
++    tipo: "Principal",
++    control: "Conservar comprobante",
++    original: "CBX 8.3",
+   },
+   {
+-    id: "Bodega E2",
+-    paso: 3,
+-    responsable: "Bodega",
+-    codigo: "E2",
+-    proceso: "Daño de carga",
+-    entrada: "Daño detectado",
+-    actividad: "Fotografiar, aislar e informar",
+-    resultado: "Caso escalado",
+-    tipo: "Excepción",
+-    control: "Registrar condición de recepción",
++    id: "CBX 7.4",
++    paso: 4,
++    responsable: "CBX",
++    codigo: "7.4",
++    proceso: "Evidencia",
++    entrada: "Carga en terminal",
++    actividad: "Tomar fotografías",
++    resultado: "Evidencia registrada",
++    tipo: "Principal",
++    control: "Mostrar condición e identificación",
++    original: "CBX 8.4",
+   },
+   {
+-    id: "OPS 9.1",
++    id: "CBX 7.5",
+     paso: 4,
+-    responsable: "OPS",
+-    codigo: "9.1",
+-    proceso: "Guía final",
+-    entrada: "Peso oficial de COMBEX",
+-    actividad: "Actualizar datos finales",
+-    resultado: "Información definitiva",
++    responsable: "CBX",
++    codigo: "7.5",
++    proceso: "Comunicación",
++    entrada: "Peso y fotografías",
++    actividad: "Informar al cliente",
++    resultado: "Cliente informado",
+     tipo: "Principal",
+-    control: "Comparar contra el draft",
++    control: "Utilizar correo estandarizado",
++    reglas: "Repeso y selectivo de la DUCA, con boleta y fotografías.",
++    mensaje: 7,
++    original: "CBX 8.5",
+   },
+   {
+-    id: "OPS 9.2",
++    id: "CBX 7.6",
++    paso: 4,
++    responsable: "CBX",
++    codigo: "7.6",
++    proceso: "Documentos",
++    entrada: "Carga recibida",
++    actividad: "Imprimir manifiesto de salida y etiquetas",
++    resultado: "Manifiesto y etiquetas impresos",
++    tipo: "Principal",
++    control: "—",
++  },
++  {
++    id: "CBX 7.7",
++    paso: 4,
++    responsable: "CBX",
++    codigo: "7.7",
++    proceso: "Evidencia",
++    entrada: "Carga recibida directo en aeropuerto",
++    actividad: "Subir NRM, medidas, DUCA y documentos de cierre",
++    resultado: "Documentos en el file",
++    tipo: "Condicional",
++    control: "Mismos obligatorios que la recepción en bodega",
++  },
++  {
++    id: "CBX 7.8",
++    paso: 4,
++    responsable: "CBX",
++    codigo: "7.8",
++    proceso: "Selectivo",
++    entrada: "DUCA con selectivo",
++    actividad: "Registrar el selectivo y subir boletas",
++    resultado: "Selectivo registrado",
++    tipo: "Principal",
++    control: "Selectivo verde o rojo; boleta de pago y boletas de repeso",
++  },
++  {
++    id: "OPS 8.1",
+     paso: 4,
+     responsable: "OPS",
+-    codigo: "9.2",
++    codigo: "8.1",
+     proceso: "Cargos finales",
+     entrada: "Tarifas y gastos reales",
+     actividad: "Confirmar tarifas y gastos",
+     resultado: "Costos validados",
+     tipo: "Principal",
+     control: "Autorizar diferencias",
++    original: "OPS 9.2",
+   },
+   {
+-    id: "OPS 9.3",
++    id: "OPS 9.1",
+     paso: 4,
+     responsable: "OPS",
+-    codigo: "9.3",
++    codigo: "9.1",
++    proceso: "Guía final",
++    entrada: "Peso oficial de COMBEX",
++    actividad: "Actualizar datos finales",
++    resultado: "Información definitiva",
++    tipo: "Principal",
++    control: "Comparar contra el draft",
++    reglas: "Rubro misceláneos; recálculo manual o automático de los cargos de la línea aérea.",
++    original: "OPS 9.1",
++  },
++  {
++    id: "OPS 9.2",
++    paso: 4,
++    responsable: "OPS",
++    codigo: "9.2",
+     proceso: "Emisión de guía",
+     entrada: "Información definitiva",
+     actividad: "Emitir guía final",
+     resultado: "Guía final disponible",
+     tipo: "Principal",
+     control: "Revisar datos antes de emitir",
++    reglas: "PDF de MAWB y HAWB. Incluye el proceso de descartes (lógica por definir).",
++    original: "OPS 9.3",
+   },
+   {
+-    id: "OPS 9.4",
++    id: "OPS 9.3",
+     paso: 4,
+     responsable: "OPS",
+-    codigo: "9.4",
++    codigo: "9.3",
+     proceso: "Notificación",
+     entrada: "Guía y cargos finales",
+     actividad: "Notificar al cliente por correo",
+     resultado: "Cliente informado",
+     tipo: "Principal",
+     control: "Conservar evidencia",
++    reglas: "Guía final (DSV / cliente) y facturas.",
++    mensaje: 8,
++    original: "OPS 9.4",
+   },
+   {
+-    id: "OPS 9.5",
++    id: "OPS 9.4",
+     paso: 4,
+     responsable: "OPS",
+-    codigo: "9.5",
++    codigo: "9.4",
+     proceso: "Seguro",
+     entrada: "Solicitud o política aplicable",
+     actividad: "Elaborar o gestionar seguro",
+     resultado: "Cobertura emitida",
+     tipo: "Opcional",
+     control: "Validar valor asegurable",
++    original: "OPS 9.5",
+   },
+   {
+-    id: "OPS E2",
++    id: "OPS 9.5",
+     paso: 4,
+     responsable: "OPS",
+-    codigo: "E2",
++    codigo: "9.5",
+     proceso: "CCA",
+     entrada: "Solicitud de corrección",
+     actividad: "Preparar información de corrección",
+     resultado: "CCA solicitado o emitido",
+     tipo: "Excepción",
+     control: "Registrar dato original y corregido",
++    original: "OPS E2",
+   },
+   {
+-    id: "CBX 8.1",
+-    paso: 4,
+-    responsable: "CBX",
+-    codigo: "8.1",
+-    proceso: "Recepción COMBEX",
+-    entrada: "Carga y documentos",
+-    actividad: "Presentar y entregar carga",
+-    resultado: "Carga recibida en terminal",
+-    tipo: "Principal",
+-    control: "Registrar hora de recepción",
+-  },
+-  {
+-    id: "CBX 8.2",
+-    paso: 4,
+-    responsable: "CBX",
+-    codigo: "8.2",
+-    proceso: "Repeso oficial",
+-    entrada: "Carga aceptada",
+-    actividad: "Obtener peso oficial",
+-    resultado: "Peso final confirmado",
+-    tipo: "Principal",
+-    control: "Comparar con peso de bodega",
+-  },
+-  {
+-    id: "CBX 8.3",
+-    paso: 4,
+-    responsable: "CBX",
+-    codigo: "8.3",
+-    proceso: "Boleta de peso",
+-    entrada: "Peso oficial",
+-    actividad: "Gestionar pago de boleta",
+-    resultado: "Boleta pagada",
+-    tipo: "Principal",
+-    control: "Conservar comprobante",
+-  },
+-  {
+-    id: "CBX 8.4",
+-    paso: 4,
+-    responsable: "CBX",
+-    codigo: "8.4",
+-    proceso: "Evidencia",
+-    entrada: "Carga en terminal",
+-    actividad: "Tomar fotografías",
+-    resultado: "Evidencia registrada",
+-    tipo: "Principal",
+-    control: "Mostrar condición e identificación",
+-  },
+-  {
+-    id: "CBX 8.5",
+-    paso: 4,
+-    responsable: "CBX",
+-    codigo: "8.5",
+-    proceso: "Comunicación",
+-    entrada: "Peso y fotografías",
+-    actividad: "Informar al cliente",
+-    resultado: "Cliente informado",
+-    tipo: "Principal",
+-    control: "Utilizar correo estandarizado",
+-  },
+-  {
+-    id: "CBX 10.1",
++    id: "CBX 9.6",
+     paso: 4,
+     responsable: "CBX",
+-    codigo: "10.1",
++    codigo: "9.6",
+     proceso: "Hojas de seguridad",
+     entrada: "Tipo de mercancía",
+     actividad: "Adjuntar hojas requeridas",
+     resultado: "Documentación de seguridad completa",
+     tipo: "Condicional",
+     control: "Validar vigencia y correspondencia",
++    original: "CBX 10.1",
+   },
+   {
+-    id: "CBX 10.2",
++    id: "CBX 9.7",
+     paso: 4,
+     responsable: "CBX",
+-    codigo: "10.2",
++    codigo: "9.7",
+     proceso: "Guías",
+     entrada: "Guía final emitida",
+     actividad: "Imprimir guías",
+     resultado: "Guías disponibles",
+     tipo: "Principal",
+     control: "Validar cantidad de copias",
++    original: "CBX 10.2",
+   },
+   {
+-    id: "CBX 10.3",
++    id: "CBX 9.8",
+     paso: 4,
+     responsable: "CBX",
+-    codigo: "10.3",
++    codigo: "9.8",
+     proceso: "Manifiestos",
+     entrada: "Información definitiva",
+     actividad: "Imprimir manifiestos",
+     resultado: "Manifiestos disponibles",
+     tipo: "Principal",
+     control: "Comparar contra guía",
++    original: "CBX 10.3",
+   },
+   {
+-    id: "CBX 10.4",
++    id: "CBX 9.9",
+     paso: 4,
+     responsable: "CBX",
+-    codigo: "10.4",
++    codigo: "9.9",
+     proceso: "Nota de débito",
+     entrada: "Cargos de destino",
+     actividad: "Imprimir ND de destino",
+     resultado: "Documento financiero disponible",
+     tipo: "Condicional",
+     control: "Verificar monto y destinatario",
++    reglas: "Facturación DSV (nota de débito).",
++    original: "CBX 10.4",
+   },
+   {
+-    id: "CBX 10.5",
++    id: "CBX 9.10",
+     paso: 4,
+     responsable: "CBX",
+-    codigo: "10.5",
++    codigo: "9.10",
+     proceso: "Nota de crédito",
+     entrada: "Profit confirmado",
+     actividad: "Imprimir NC de profit",
+     resultado: "Documento financiero disponible",
+     tipo: "Condicional",
+     control: "Validar cálculo y autorización",
++    original: "CBX 10.5",
++  },
++  {
++    id: "CBX 10.1",
++    paso: 5,
++    responsable: "CBX",
++    codigo: "10.1",
++    proceso: "Verificación de salida",
++    entrada: "Información del vuelo",
++    actividad: "Confirmar que la carga salió",
++    resultado: "Salida verificada",
++    tipo: "Principal",
++    control: "Registrar vuelo y fecha reales",
++    reglas: "Se ingresa la fecha de salida; dispara el aviso de salida.",
++    original: "CBX 12.1",
++  },
++  {
++    id: "CBX 10.2",
++    paso: 5,
++    responsable: "CBX",
++    codigo: "10.2",
++    proceso: "Comunicación",
++    entrada: "Fecha de salida ingresada",
++    actividad: "Enviar aviso de salida",
++    resultado: "Cliente (y destino) informados",
++    tipo: "Principal",
++    control: "Adjuntar copia de documentos · Registrar fecha del correo · Adjuntar documentación",
++    reglas: "Con documentos. Directa → cliente. Consolidada → cliente y destino, sin la master.",
++    mensaje: 9,
++    original: "CBX 11.1, CBX 12.3, CBX 12.4",
++  },
++  {
++    id: "CBX 10.3",
++    paso: 5,
++    responsable: "CBX",
++    codigo: "10.3",
++    proceso: "Reprogramación",
++    entrada: "Vuelo cambiado",
++    actividad: "Registrar cambio de vuelo",
++    resultado: "Vuelo, ETD y ETA actualizados; cliente informado",
++    tipo: "Condicional",
++    control: "Aviso automático al cliente",
++    mensaje: 10,
+   },
+   {
+-    id: "OPS E1",
++    id: "OPS 10.4",
+     paso: 5,
+     responsable: "OPS",
+-    codigo: "E1",
++    codigo: "10.4",
+     proceso: "Reprogramación",
+     entrada: "Notificación de carga no embarcada",
+     actividad: "Coordinar nueva reserva",
+     resultado: "Nueva salida programada",
+     tipo: "Excepción",
+     control: "Revisar documentos y tarifas",
++    original: "OPS E1",
+   },
+   {
+-    id: "CBX 11.1",
++    id: "CBX 10.5",
+     paso: 5,
+     responsable: "CBX",
+-    codigo: "11.1",
+-    proceso: "Confirmación de despacho",
+-    entrada: "Expediente completo",
+-    actividad: "Notificar carga a despachar",
+-    resultado: "Destino informado",
+-    tipo: "Principal",
+-    control: "Adjuntar copia de documentos",
++    codigo: "10.5",
++    proceso: "Reprogramación",
++    entrada: "Carga no embarcada",
++    actividad: "Informar la no salida",
++    resultado: "Incidencia comunicada",
++    tipo: "Excepción",
++    control: "Indicar motivo y nueva fecha",
++    original: "CBX E2",
+   },
+   {
+-    id: "CBX 12.1",
++    id: "CBX 10.6",
+     paso: 5,
+     responsable: "CBX",
+-    codigo: "12.1",
+-    proceso: "Verificación de salida",
+-    entrada: "Información del vuelo",
+-    actividad: "Confirmar que la carga salió",
+-    resultado: "Salida verificada",
+-    tipo: "Principal",
+-    control: "Registrar vuelo y fecha reales",
++    codigo: "10.6",
++    proceso: "Incidencia de vuelo",
++    entrada: "Cambio, cancelación o descarga",
++    actividad: "Informar a OPS, cliente y destino",
++    resultado: "Partes notificadas",
++    tipo: "Excepción",
++    control: "Mantener seguimiento hasta solución",
++    original: "CBX E3",
+   },
+   {
+-    id: "CBX 12.2",
++    id: "CBX 10.7",
+     paso: 5,
+     responsable: "CBX",
+-    codigo: "12.2",
+-    proceso: "Complementaria",
+-    entrada: "Salida confirmada",
+-    actividad: "Solicitar complementaria por correo",
+-    resultado: "Trámite iniciado",
+-    tipo: "Principal",
+-    control: "Adjuntar documentos completos",
++    codigo: "10.7",
++    proceso: "CCA",
++    entrada: "Corrección requerida",
++    actividad: "Dar seguimiento a la corrección",
++    resultado: "Documento corregido",
++    tipo: "Excepción",
++    control: "Confirmar recepción en destino",
++    original: "CBX E4",
+   },
+   {
+-    id: "CBX 12.3",
++    id: "CBX 11.1",
+     paso: 5,
+     responsable: "CBX",
+-    codigo: "12.3",
+-    proceso: "Comunicación al cliente",
+-    entrada: "Salida confirmada",
+-    actividad: "Enviar aviso de salida",
+-    resultado: "Cliente informado",
++    codigo: "11.1",
++    proceso: "DEPREX",
++    entrada: "Complementaria por elaborar",
++    actividad: "Solicitar saldo de caja chica virtual para la complementaria",
++    resultado: "Saldo solicitado",
+     tipo: "Principal",
+-    control: "Registrar fecha del correo",
++    control: "Mismo proceso que el saldo de la simplificada (CBX E1)",
++    mensaje: 6,
+   },
+   {
+-    id: "CBX 12.4",
++    id: "CBX 11.2",
+     paso: 5,
+     responsable: "CBX",
+-    codigo: "12.4",
+-    proceso: "Comunicación a destino",
++    codigo: "11.2",
++    proceso: "Complementaria",
+     entrada: "Salida confirmada",
+-    actividad: "Enviar aviso de salida",
+-    resultado: "Destino informado",
++    actividad: "Solicitar complementaria por correo",
++    resultado: "Trámite iniciado",
+     tipo: "Principal",
+-    control: "Adjuntar documentación",
++    control: "Adjuntar documentos completos",
++    reglas: "Número de documento en el sistema, aviso «DUCA elaborada» y escaneo.",
++    original: "CBX 12.2",
++  },
++  {
++    id: "OPS 11.3",
++    paso: 5,
++    responsable: "OPS",
++    codigo: "11.3",
++    proceso: "Servicio aduanero",
++    entrada: "Cotización o tarifa aduanera",
++    actividad: "Generar OC por correo",
++    resultado: "Servicio autorizado",
++    tipo: "Principal",
++    control: "Relacionar OC con el embarque",
++    reglas:
++      "A la agencia de aduana (proveedor: agente o Tropicargo), al emitirse la DUCA complementaria.",
++    original: "OPS 5.2",
+   },
+   {
+-    id: "CBX 13.1",
++    id: "CBX 11.4",
+     paso: 5,
+     responsable: "CBX",
+-    codigo: "13.1",
++    codigo: "11.4",
+     proceso: "Seguimiento complementaria",
+     entrada: "Solicitud enviada",
+     actividad: "Dar seguimiento al trámite",
+     resultado: "Complementaria concluida",
+     tipo: "Principal",
+     control: "Controlar casos pendientes",
++    reglas: "A los 3 días, aviso al operador con el estatus de la DUCA complementaria.",
++    original: "CBX 13.1",
+   },
+   {
+-    id: "CBX 13.2",
++    id: "CBX 11.5",
+     paso: 5,
+     responsable: "CBX",
+-    codigo: "13.2",
++    codigo: "11.5",
+     proceso: "Cierre de complementaria",
+     entrada: "Documento recibido",
+     actividad: "Notificar conclusión",
+     resultado: "Expediente actualizado",
+     tipo: "Principal",
+     control: "Archivar documento final",
++    reglas: "Aviso de cierre con copia de la DUCA complementaria.",
++    mensaje: 12,
++    original: "CBX 13.2",
+   },
+   {
+-    id: "CBX E2",
+-    paso: 5,
++    id: "CBX 12.1",
++    paso: 6,
+     responsable: "CBX",
+-    codigo: "E2",
+-    proceso: "Reprogramación",
+-    entrada: "Carga no embarcada",
+-    actividad: "Informar la no salida",
+-    resultado: "Incidencia comunicada",
+-    tipo: "Excepción",
+-    control: "Indicar motivo y nueva fecha",
++    codigo: "12.1",
++    proceso: "Arribo",
++    entrada: "Estado del vuelo",
++    actividad: "Confirmar llegada de la carga",
++    resultado: "Arribo confirmado",
++    tipo: "Principal",
++    control: "Registrar fecha y hora",
++    original: "CBX 14.1",
+   },
+   {
+-    id: "CBX E3",
+-    paso: 5,
++    id: "CBX 12.2",
++    paso: 6,
+     responsable: "CBX",
+-    codigo: "E3",
+-    proceso: "Incidencia de vuelo",
+-    entrada: "Cambio, cancelación o descarga",
+-    actividad: "Informar a OPS, cliente y destino",
+-    resultado: "Partes notificadas",
+-    tipo: "Excepción",
+-    control: "Mantener seguimiento hasta solución",
++    codigo: "12.2",
++    proceso: "Comunicación",
++    entrada: "Llegada confirmada",
++    actividad: "Enviar aviso de llegada al cliente",
++    resultado: "Cliente informado",
++    tipo: "Principal",
++    control: "—",
++    mensaje: 11,
+   },
+   {
+-    id: "CBX E4",
+-    paso: 5,
+-    responsable: "CBX",
+-    codigo: "E4",
+-    proceso: "CCA",
+-    entrada: "Corrección requerida",
+-    actividad: "Dar seguimiento a la corrección",
+-    resultado: "Documento corregido",
+-    tipo: "Excepción",
+-    control: "Confirmar recepción en destino",
++    id: "OPS 12.3",
++    paso: 6,
++    responsable: "OPS",
++    codigo: "12.3",
++    proceso: "Pago a línea aérea",
++    entrada: "Tarifa confirmada",
++    actividad: "Generar OC para pago a la línea aérea",
++    resultado: "Pago autorizado",
++    tipo: "Principal",
++    control: "Validar tarifa negociada",
++    reglas: "Solo proveedores NO CASS (bandera en el proveedor). Junto a la OC del cierre.",
++    original: "OPS 4.3",
+   },
+   {
+-    id: "OPS 15",
++    id: "OPS 12.4",
+     paso: 6,
+     responsable: "OPS",
+-    codigo: "15",
++    codigo: "12.4",
++    proceso: "Pago a línea aérea",
++    entrada: "OC de pago a la línea aérea",
++    actividad: "Reporte CASS",
++    resultado: "Reporte CASS",
++    tipo: "Principal",
++    control: "Justo después de la OC de pago a la línea aérea",
++  },
++  {
++    id: "OPS 12.5",
++    paso: 6,
++    responsable: "OPS",
++    codigo: "12.5",
+     proceso: "Facturación",
+     entrada: "Costos y cargos finales",
+     actividad: "Entregar información para facturar",
+     resultado: "Expediente listo para cobro",
+     tipo: "Transversal",
+     control: "Confirmar que no existan cargos pendientes",
++    original: "OPS 15",
+   },
+   {
+-    id: "OPS 16",
++    id: "OPS 12.6",
+     paso: 6,
+     responsable: "OPS",
+-    codigo: "16",
++    codigo: "12.6",
+     proceso: "Reportería",
+     entrada: "Estados de cada operación",
+     actividad: "Actualizar estatus e indicadores",
+     resultado: "Reporte operativo",
+     tipo: "Transversal",
+     control: "Registrar fechas reales",
++    original: "OPS 16",
+   },
+   {
+-    id: "OPS 17",
++    id: "OPS 12.7",
+     paso: 6,
+     responsable: "OPS",
+-    codigo: "17",
++    codigo: "12.7",
+     proceso: "Órdenes de compra",
+     entrada: "Servicio y tarifa",
+     actividad: "Generar y gestionar OC",
+     resultado: "Proveedor autorizado",
+     tipo: "Transversal",
+     control: "Evitar OC sin embarque asociado",
++    original: "OPS 17",
+   },
+   {
+-    id: "CBX 14.1",
+-    paso: 6,
+-    responsable: "CBX",
+-    codigo: "14.1",
+-    proceso: "Arribo",
+-    entrada: "Estado del vuelo",
+-    actividad: "Confirmar llegada de la carga",
+-    resultado: "Arribo confirmado",
+-    tipo: "Principal",
+-    control: "Registrar fecha y hora",
++    id: "OPS 13.1",
++    paso: 2,
++    responsable: "OPS",
++    codigo: "13.1",
++    proceso: "Anulación",
++    entrada: "Cancelación o cambio",
++    actividad: "Solicitar anulación de OC o reserva",
++    resultado: "Compromiso cancelado",
++    tipo: "Excepción",
++    control: "Registrar motivo y autorización",
++    original: "OPS 4.4",
+   },
+ ];
+diff --git a/src/features/embarques/v2/shared/lib/campos-embarque.ts b/src/features/embarques/v2/shared/lib/campos-embarque.ts
+index 5b21c64..cef3949 100644
+--- a/src/features/embarques/v2/shared/lib/campos-embarque.ts
++++ b/src/features/embarques/v2/shared/lib/campos-embarque.ts
+@@ -152,7 +152,7 @@ export const CAMPOS_RUTA: readonly CampoEmbarque[] = [
+  * Fechas: todas las del embarque, en el orden del proceso. La card muestra las
+  * que tienen valor y, aunque no tengan, las `mostrarSiempre` (Recolección, ETD,
+  * ATD, ETA y ATA, con "—"). `actividad` = actividad del Excel de procesos
+- * ("Tracking-Expo-Aereo-6Pasos.xlsx") que la registra.
++ * ("flujo-aereo-expo-nuevo.xlsx") que la registra.
+  *
+  * Con dato en el módulo actual (`key` = nombre del dato):
+  *   fechaInicio          → columna "Fecha Inicio" (pages/coordinaciones-columns-base.tsx)
+@@ -176,7 +176,7 @@ export const CAMPOS_FECHAS: readonly CampoEmbarque[] = [
+     label: "Fecha de Recolección",
+     tipo: "fecha",
+     requerido: true,
+-    actividad: "OPS 0.1",
++    actividad: "Bodega 3.2",
+     mostrarSiempre: true,
+   },
+   {
+@@ -189,35 +189,40 @@ export const CAMPOS_FECHAS: readonly CampoEmbarque[] = [
+     key: "fecha_recepcion_bodega",
+     label: "Recepción en bodega",
+     tipo: "fecha-hora",
+-    actividad: "Bodega 0.1",
++    actividad: "Bodega 3.5",
+   },
+   {
+     key: "fecha_entrega_combex",
+     label: "Fecha de entrega COMBEX",
+     tipo: "fecha",
+-    actividad: "CBX 8.1",
++    actividad: "CBX 7.1",
+   },
+   {
+     key: "fecha_salida",
+     label: "Estimated time of departure (ETD)",
+     tipo: "fecha",
+-    actividad: "OPS 3.1",
++    actividad: "OPS 2.3",
+     mostrarSiempre: true,
+   },
+   {
+     key: "fecha_salida_real",
+     label: "Actual time of departure (ATD)",
+     tipo: "fecha-hora",
+-    actividad: "CBX 12.1",
++    actividad: "CBX 10.1",
+     mostrarSiempre: true,
+   },
+   {
+     key: "fecha_aviso_salida",
+     label: "Aviso de salida al cliente",
+     tipo: "fecha-hora",
+-    actividad: "CBX 12.3",
++    actividad: "CBX 10.2",
++  },
++  {
++    key: "fecha_nueva_salida",
++    label: "Nueva fecha de salida",
++    tipo: "fecha",
++    actividad: "CBX 10.5",
+   },
+-  { key: "fecha_nueva_salida", label: "Nueva fecha de salida", tipo: "fecha", actividad: "CBX E2" },
+   {
+     key: "fecha_llegada",
+     label: "Estimated time of arrival (ETA)",
+@@ -228,7 +233,7 @@ export const CAMPOS_FECHAS: readonly CampoEmbarque[] = [
+     key: "fecha_llegada_real",
+     label: "Actual time of arrival (ATA)",
+     tipo: "fecha-hora",
+-    actividad: "CBX 14.1",
++    actividad: "CBX 12.1",
+     mostrarSiempre: true,
+   },
+ ];
+diff --git a/src/features/embarques/v2/shared/lib/tipos.ts b/src/features/embarques/v2/shared/lib/tipos.ts
+index de338be..7b4bbed 100644
+--- a/src/features/embarques/v2/shared/lib/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/tipos.ts
+@@ -13,7 +13,7 @@ export type PerfilEmbarque = "operaciones" | "bodegas" | "combex";
+ export type EstadoPaso = "completado" | "actual" | "pendiente";
+ 
+ /** Áreas que ejecutan actividades del tracking (columna "Responsable" del Excel). */
+-export type ResponsableTracking = "OPS" | "Bodega" | "CBX";
++export type ResponsableTracking = "OPS" | "Bodega" | "CBX" | "Jefe" | "Sistema";
+ 
+ /** Paso del tracking general (solo visual). */
+ export type PasoTracking = {

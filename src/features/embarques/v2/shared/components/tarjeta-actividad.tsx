@@ -36,7 +36,7 @@ import { Dato, Pendiente, SoloConsulta } from "./utils";
 /* ==========================================================================
  * TARJETA DE UNA ACTIVIDAD (SOLO MAQUETA)
  *
- * Misma estructura para las 69 actividades del Excel; cambia según el tipo
+ * Misma estructura para las 78 actividades del Excel; cambia según el tipo
  * de interacción (`lib/interacciones.ts`) y los campos de la actividad
  * (`<actor>/lib/gestion-actividades.ts`):
  *
@@ -213,6 +213,12 @@ export function TarjetaActividad({
               <span className="font-medium text-foreground">Entrada:</span> {actividad.entrada}
             </p>
 
+            {actividad.reglas ? (
+              <p className="text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">Reglas:</span> {actividad.reglas}
+              </p>
+            ) : null}
+
             {requiere.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                 <Link2 className="size-3.5" aria-hidden="true" />
@@ -260,6 +266,7 @@ export function TarjetaActividad({
                 Control: {actividad.control}
               </p>
               <p>Resultado: {actividad.resultado}</p>
+              {actividad.mensaje ? <p>Correo: mensaje {actividad.mensaje}</p> : null}
             </div>
             {editable ? (
               <div className="flex flex-wrap items-center gap-2">

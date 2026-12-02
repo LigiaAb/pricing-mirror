@@ -24,8 +24,8 @@ import {
  * Reglas en `lib/guias.ts` (mismas del módulo actual):
  *   OPS 1.1 → la HAWB la asigna el sistema: solo se consulta.
  *   OPS 1.2 → según el servicio: consolidado elige de la lista de masters
- *             disponibles (o crea una nueva); directo la asigna el sistema;
- *             courier no lleva master.
+ *             abiertas para consolidar, solo de tipo consolidado (o crea una
+ *             nueva); directo la asigna el sistema; courier no lleva master.
  * Servicio sin regla: formulario general de `lib/gestion-actividades.ts`.
  * ========================================================================== */
 
@@ -48,7 +48,7 @@ function MastersDisponibles() {
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-medium">
-          Masters disponibles{" "}
+          Masters abiertas para consolidar{" "}
           <span className="text-xs text-muted-foreground">({grupos.length})</span>
         </p>
         <InputGroup className="w-full sm:w-72">
@@ -78,7 +78,10 @@ function MastersDisponibles() {
           }
         />
       ) : (
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Masters disponibles">
+        <ul
+          className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+          aria-label="Masters abiertas para consolidar"
+        >
           {grupos.map((grupo) => {
             const activa = grupo.masterGuia === seleccionada;
             return (

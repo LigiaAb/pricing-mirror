@@ -1,16 +1,18 @@
 /* ==========================================================================
  * OPERACIÓN · EXPORTACIÓN AÉREA
  *
- * Primera definición (ver `shared/lib/operacion.ts`). Fuente original:
- * "Tracking-Expo-Aereo-6Pasos.xlsx"; desde aquí, esta definición es la fuente
- * de verdad (pasos, actividades y responsables pueden cambiar sin Excel).
+ * Primera definición (ver `shared/lib/operacion.ts`). Fuente: revisión del
+ * ERP Aéreo (#334), "flujo-aereo-expo-nuevo.xlsx"; desde aquí, esta
+ * definición es la fuente de verdad (pasos, actividades y responsables pueden
+ * cambiar sin Excel).
  *
- * - pasos: los 6 pasos del tracking general (hoja "Tracking 6 pasos").
- * - actividades: `ACTIVIDADES_TRACKING` (hoja "Detalle original", 69).
+ * - pasos: los 6 pasos del tracking general (hoja "Pasos generales").
+ * - actividades: `ACTIVIDADES_TRACKING` (hoja "Flujo", 78 en 13 pestañas).
  * - tabs: cada tab agrupa actividades (en el orden en que se trabajan); de
  *   ellas salen su paso (`pasoDeTab`) y qué perfiles la ven (`perfilesDeTab`).
  *   Cada actividad está en exactamente una tab.
- * - responsables: perfil y gestión de cada área (OPS, Bodega, CBX).
+ * - responsables: perfil y gestión de cada área (OPS, Bodega, CBX; Jefe y
+ *   Sistema se ven en Operaciones).
  * - formularios: los propios de OPS (guías y solicitud de reserva).
  *
  * Agregar una tab = 1 entrada en `tabs` (con su icono). Se muestra con la tab
@@ -21,7 +23,6 @@
 import {
   Ban,
   ClipboardList,
-  FileStack,
   FileText,
   FolderOpen,
   History,
@@ -35,14 +36,17 @@ import {
   Send,
   Ship,
   Tags,
-  Truck,
   Warehouse,
 } from "lucide-react";
 import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
 import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
 import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
 import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
-import { GESTION_OPERACIONES } from "../../../operaciones/lib/gestion-actividades";
+import {
+  GESTION_JEFE,
+  GESTION_OPERACIONES,
+  GESTION_SISTEMA,
+} from "../../../operaciones/lib/gestion-actividades";
 import { ACTIVIDADES_TRACKING } from "../../../shared/lib/actividades-tracking";
 import { CAMPOS_FECHAS, CAMPOS_PRODUCTO, CAMPOS_RUTA } from "../../../shared/lib/campos-embarque";
 import type { DefinicionOperacion, PasoEmbarque } from "../../../shared/lib/operacion";
@@ -55,28 +59,30 @@ const PASOS: readonly PasoTracking[] = [
     corto: "Reserva",
     titulo: "Coordinación y reserva",
     alcance:
-      "Recolección y empaque cuando apliquen; asignación de HAWB/MAWB; solicitud y confirmación de reserva.",
+      "Asignación de HAWB/MAWB, reserva y recepción en bodega (recolección, empaque, repeso y medidas).",
     responsables: ["OPS", "Bodega"],
   },
   {
     id: 2,
     corto: "Documentación",
     titulo: "Documentación y gestión aduanera",
-    alcance: "Draft, preaviso, OC para autorizar pago aéreo; gestión aduanera, DEPREX y DUCA.",
+    alcance: "Preaviso a destino, caja chica, servicio de aduana, pre-DUCA y DUCA.",
     responsables: ["OPS", "CBX"],
   },
   {
     id: 3,
     corto: "Bodega",
     titulo: "Liberación y despacho de bodega",
-    alcance: "Salida en sistema; preparación, pase de salida, despacho e inventario de bodega.",
+    alcance:
+      "Salida en sistema (HAWB + DUCA), etiquetas, manifiesto con QR, pase de salida, entrega e inventario.",
     responsables: ["OPS", "Bodega"],
   },
   {
     id: 4,
     corto: "COMBEX",
     titulo: "Recepción en COMBEX y documentación final",
-    alcance: "Recepción y repeso oficial; boleta, guía definitiva, cargos y documentación final.",
+    alcance:
+      "Recepción y repeso en COMBEX, selectivo, tarifas y cargos, guía final y documentación.",
     responsables: ["OPS", "CBX"],
   },
   {
@@ -84,7 +90,7 @@ const PASOS: readonly PasoTracking[] = [
     corto: "Salida",
     titulo: "Despacho, salida aérea y complementaria",
     alcance:
-      "Confirmación de despacho; verificación de salida; avisos y seguimiento de complementaria.",
+      "Fecha de salida, aviso de salida único, cambio de vuelo, complementaria y su seguimiento.",
     responsables: ["OPS", "CBX"],
   },
   {
@@ -92,7 +98,7 @@ const PASOS: readonly PasoTracking[] = [
     corto: "Cierre",
     titulo: "Arribo y cierre de la operación",
     alcance:
-      "Confirmación de llegada; facturación, reportes y gestión de órdenes de compra según sus condiciones originales.",
+      "Llegada, aviso al cliente, OC de pago a la línea aérea (NO CASS), Reporte CASS, facturación y OC.",
     responsables: ["OPS", "CBX"],
   },
 ];
@@ -110,33 +116,12 @@ const TABS: readonly PasoEmbarque[] = [
   },
   /* ---------- Paso 1 · Coordinación y reserva ---------- */
   {
-    value: "recoleccion",
-    label: "Recolección y empaque",
-    detalle: "Cuando apliquen",
-    descripcion:
-      "Recolección de la carga, recepción en bodega y empaque. Solo si el servicio los incluye.",
-    icono: Truck,
-    actividades: [
-      "OPS 0.1",
-      "OPS 0.2",
-      "OPS 0.3",
-      "Bodega 0.1",
-      "Bodega 0.2",
-      "Bodega 0.3",
-      "OPS 0.4",
-      "OPS 0.5",
-      "Bodega 0.4",
-      "Bodega 0.5",
-    ],
-    grupo: "flujo",
-  },
-  {
     value: "guias",
     label: "Asignación de guías",
-    detalle: "HAWB / MAWB",
-    descripcion: "Asignación de HAWB y registro de MAWB (sin duplicados ni saltos de correlativo).",
+    detalle: "HAWB, MAWB y draft",
+    descripcion: "Asignación de HAWB y MAWB por sistema, draft de la guía y files exentos.",
     icono: Tags,
-    actividades: ["OPS 1.1", "OPS 1.2", "OPS 1.3"],
+    actividades: ["OPS 1.1", "OPS 1.2", "OPS 1.3", "Jefe 1.4"],
     grupo: "flujo",
   },
   {
@@ -145,130 +130,172 @@ const TABS: readonly PasoEmbarque[] = [
     detalle: "Solicitud y confirmación",
     descripcion: "Solicitud de reserva a la línea aérea, validación y confirmación al cliente.",
     icono: Ship,
-    actividades: ["OPS 2.1", "OPS 2.2", "OPS 3.1", "OPS 3.2"],
+    actividades: ["OPS 2.1", "OPS 2.2", "OPS 2.3", "OPS 2.4"],
+    grupo: "flujo",
+  },
+  {
+    value: "recepcion-bodega",
+    label: "Recepción en bodega",
+    detalle: "Recolección, recepción y empaque",
+    descripcion:
+      "Orden de trabajo, recolección, recepción, repeso y medidas, fotografías, documentos y empaque.",
+    icono: Warehouse,
+    actividades: [
+      "OPS 3.1",
+      "Bodega 3.2",
+      "OPS 3.3",
+      "Bodega 3.4",
+      "Bodega 3.5",
+      "Bodega 3.6",
+      "Bodega 3.7",
+      "Bodega 3.8",
+      "Sistema 3.9",
+      "Bodega 3.10",
+      "Bodega 3.11",
+      "OPS 3.12",
+      "Bodega 3.13",
+      "Bodega 3.14",
+      "Bodega 3.15",
+      "Bodega 3.16",
+      "Bodega 3.17",
+      "Bodega 3.18",
+    ],
     grupo: "flujo",
   },
   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
   {
     value: "draft",
     label: "Draft y preaviso",
-    detalle: "Borrador, preaviso y pago aéreo",
-    descripcion:
-      "Borrador de la guía, preaviso al destino y OC para autorizar el pago a la línea aérea.",
+    detalle: "Preaviso al destino",
+    descripcion: "Preaviso de carga al destino (formato consolidado o directo).",
     icono: FileText,
-    actividades: ["OPS 4.1", "OPS 4.2", "OPS 4.3"],
+    actividades: ["OPS 4.1"],
     grupo: "flujo",
   },
   {
     value: "aduana",
     label: "Gestión aduanera",
-    detalle: "Aduana, DEPREX y DUCA",
-    descripcion: "Servicio aduanero, depósito DEPREX y seguimiento de la DUCA.",
+    detalle: "Caja chica, aduana y DUCA",
+    descripcion: "Depósito de caja chica, servicio de aduana, pre-DUCA y seguimiento de la DUCA.",
     icono: Landmark,
-    actividades: ["OPS 5.1", "OPS 5.2", "OPS 5.3", "OPS 5.4", "CBX E1"],
+    actividades: ["OPS 5.1", "OPS 5.2", "OPS 5.3", "OPS 5.4", "CBX 5.5"],
     grupo: "flujo",
   },
   /* ---------- Paso 3 · Liberación y despacho de bodega ---------- */
   {
-    value: "recepcion-bodega",
-    label: "Recepción en bodega",
-    detalle: "Ingreso, repeso y etiquetado",
-    descripcion: "Ingreso de la carga, verificación física, etiquetas, manifiesto y fotografías.",
-    icono: Warehouse,
-    actividades: [
-      "Bodega 7.1",
-      "Bodega 7.2",
-      "Bodega 7.3",
-      "Bodega 7.4",
-      "Bodega 7.5",
-      "Bodega E1",
-      "Bodega E2",
-    ],
-    grupo: "flujo",
-  },
-  {
     value: "despacho-bodega",
     label: "Liberación y despacho",
-    detalle: "Salida, pase y despacho",
-    descripcion: "Salida en sistema, transporte, pase de salida, entrega e inventario.",
+    detalle: "Salida, etiquetas y manifiesto",
+    descripcion:
+      "Salida en sistema (HAWB + DUCA), unidad, manifiesto, etiquetas, inventario, entrega y pase de salida.",
     icono: PackageCheck,
-    actividades: ["OPS 6.1", "Bodega 7.6", "Bodega 7.7", "Bodega 7.8", "Bodega 7.9"],
+    actividades: [
+      "OPS 6.1",
+      "Bodega 6.2",
+      "Bodega 6.3",
+      "Bodega 6.4",
+      "Bodega 6.5",
+      "Bodega 6.6",
+      "Bodega 6.7",
+    ],
     grupo: "flujo",
   },
   /* ---------- Paso 4 · Recepción en COMBEX y documentación final ---------- */
   {
     value: "combex",
     label: "Recepción en COMBEX",
-    detalle: "Repeso oficial y boleta",
-    descripcion: "Entrega en terminal, peso oficial, boleta, fotografías y aviso al cliente.",
-    icono: Scale,
-    actividades: ["CBX 8.1", "CBX 8.2", "CBX 8.3", "CBX 8.4", "CBX 8.5"],
-    grupo: "flujo",
-  },
-  {
-    value: "guia-final",
-    label: "Guía final",
-    detalle: "Datos definitivos y emisión",
+    detalle: "Repeso, boleta y selectivo",
     descripcion:
-      "Datos finales con el peso oficial, emisión de la guía, aviso al cliente y seguro.",
-    icono: Send,
-    actividades: ["OPS 9.1", "OPS 9.3", "OPS 9.4", "OPS 9.5", "OPS E2"],
+      "Entrega en terminal, repeso, boleta, fotografías, aviso al cliente, documentos y selectivo.",
+    icono: Scale,
+    actividades: [
+      "CBX 7.1",
+      "CBX 7.2",
+      "CBX 7.3",
+      "CBX 7.4",
+      "CBX 7.5",
+      "CBX 7.6",
+      "CBX 7.7",
+      "CBX 7.8",
+    ],
     grupo: "flujo",
   },
   {
     value: "tarifas",
     label: "Tarifas y cargos",
     detalle: "Confirmación de cotización",
-    descripcion: "Tarifas y gastos reales contra la cotización (con el peso oficial de COMBEX).",
+    descripcion: "Tarifas y gastos reales contra la cotización, antes de la guía final.",
     icono: Receipt,
-    actividades: ["OPS 9.2"],
+    actividades: ["OPS 8.1"],
     grupo: "flujo",
   },
   {
-    value: "documentacion-final",
-    label: "Documentación final",
-    detalle: "Impresión en COMBEX",
-    descripcion: "Hojas de seguridad, guías, manifiestos y notas de débito / crédito.",
-    icono: FileStack,
-    actividades: ["CBX 10.1", "CBX 10.2", "CBX 10.3", "CBX 10.4", "CBX 10.5"],
+    value: "guia-final",
+    label: "Guía final y documentación",
+    detalle: "Guía final, impresión y ND / NC",
+    descripcion:
+      "Datos finales con el peso oficial, emisión y aviso de la guía, seguro y documentación final en COMBEX.",
+    icono: Send,
+    actividades: [
+      "OPS 9.1",
+      "OPS 9.2",
+      "OPS 9.3",
+      "OPS 9.4",
+      "OPS 9.5",
+      "CBX 9.6",
+      "CBX 9.7",
+      "CBX 9.8",
+      "CBX 9.9",
+      "CBX 9.10",
+    ],
     grupo: "flujo",
   },
   /* ---------- Paso 5 · Despacho, salida aérea y complementaria ---------- */
   {
     value: "salida",
     label: "Despacho y salida",
-    detalle: "Vuelo y avisos de salida",
-    descripcion: "Confirmación de despacho, verificación de salida y avisos al cliente y destino.",
+    detalle: "Salida, avisos y cambios de vuelo",
+    descripcion:
+      "Fecha de salida, aviso de salida al cliente y destino, cambio de vuelo y excepciones.",
     icono: PlaneTakeoff,
     actividades: [
-      "CBX 11.1",
-      "CBX 12.1",
-      "CBX 12.3",
-      "CBX 12.4",
-      "OPS E1",
-      "CBX E2",
-      "CBX E3",
-      "CBX E4",
+      "CBX 10.1",
+      "CBX 10.2",
+      "CBX 10.3",
+      "OPS 10.4",
+      "CBX 10.5",
+      "CBX 10.6",
+      "CBX 10.7",
     ],
     grupo: "flujo",
   },
   {
     value: "complementaria",
     label: "Complementaria",
-    detalle: "Solicitud y seguimiento",
-    descripcion: "Solicitud, seguimiento y cierre de la complementaria.",
+    detalle: "Saldo, solicitud y seguimiento",
+    descripcion:
+      "Saldo de caja chica, solicitud, OC a la agencia, seguimiento y cierre de la complementaria.",
     icono: FileText,
-    actividades: ["CBX 12.2", "CBX 13.1", "CBX 13.2"],
+    actividades: ["CBX 11.1", "CBX 11.2", "OPS 11.3", "CBX 11.4", "CBX 11.5"],
     grupo: "flujo",
   },
   /* ---------- Paso 6 · Arribo y cierre ---------- */
   {
     value: "cierre",
     label: "Arribo y cierre",
-    detalle: "Llegada, facturación y reportes",
-    descripcion: "Confirmación de llegada, facturación, estatus y órdenes de compra.",
+    detalle: "Llegada, CASS y facturación",
+    descripcion:
+      "Llegada y aviso al cliente, OC de pago a la línea aérea (NO CASS), Reporte CASS, facturación, estatus y OC.",
     icono: PlaneLanding,
-    actividades: ["CBX 14.1", "OPS 15", "OPS 16", "OPS 17"],
+    actividades: [
+      "CBX 12.1",
+      "CBX 12.2",
+      "OPS 12.3",
+      "OPS 12.4",
+      "OPS 12.5",
+      "OPS 12.6",
+      "OPS 12.7",
+    ],
     grupo: "flujo",
   },
   /* ---------- Separadas ---------- */
@@ -299,7 +326,7 @@ const TABS: readonly PasoEmbarque[] = [
     detalle: "Opcional",
     descripcion: "Anulación de OC o reserva. Opcional: detiene el flujo del embarque.",
     icono: Ban,
-    actividades: ["OPS 4.4"],
+    actividades: ["OPS 13.1"],
     grupo: "extra",
     destructiva: true,
     aviso:
@@ -317,6 +344,9 @@ export const AEREO_EXPO: DefinicionOperacion = {
     OPS: { perfil: "operaciones", gestion: GESTION_OPERACIONES },
     Bodega: { perfil: "bodegas", gestion: GESTION_BODEGAS },
     CBX: { perfil: "combex", gestion: GESTION_COMBEX },
+    // El jefe y los avisos automáticos se ven en la pantalla de Operaciones.
+    Jefe: { perfil: "operaciones", gestion: GESTION_JEFE },
+    Sistema: { perfil: "operaciones", gestion: GESTION_SISTEMA },
   },
   formularios: {
     // Guías según el servicio; solicitud de reserva según la aerolínea.

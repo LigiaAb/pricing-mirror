@@ -152,7 +152,7 @@ export const CAMPOS_RUTA: readonly CampoEmbarque[] = [
  * Fechas: todas las del embarque, en el orden del proceso. La card muestra las
  * que tienen valor y, aunque no tengan, las `mostrarSiempre` (Recolección, ETD,
  * ATD, ETA y ATA, con "—"). `actividad` = actividad del Excel de procesos
- * ("Tracking-Expo-Aereo-6Pasos.xlsx") que la registra.
+ * ("flujo-aereo-expo-nuevo.xlsx") que la registra.
  *
  * Con dato en el módulo actual (`key` = nombre del dato):
  *   fechaInicio          → columna "Fecha Inicio" (pages/coordinaciones-columns-base.tsx)
@@ -176,7 +176,7 @@ export const CAMPOS_FECHAS: readonly CampoEmbarque[] = [
     label: "Fecha de Recolección",
     tipo: "fecha",
     requerido: true,
-    actividad: "OPS 0.1",
+    actividad: "Bodega 3.2",
     mostrarSiempre: true,
   },
   {
@@ -189,35 +189,40 @@ export const CAMPOS_FECHAS: readonly CampoEmbarque[] = [
     key: "fecha_recepcion_bodega",
     label: "Recepción en bodega",
     tipo: "fecha-hora",
-    actividad: "Bodega 0.1",
+    actividad: "Bodega 3.5",
   },
   {
     key: "fecha_entrega_combex",
     label: "Fecha de entrega COMBEX",
     tipo: "fecha",
-    actividad: "CBX 8.1",
+    actividad: "CBX 7.1",
   },
   {
     key: "fecha_salida",
     label: "Estimated time of departure (ETD)",
     tipo: "fecha",
-    actividad: "OPS 3.1",
+    actividad: "OPS 2.3",
     mostrarSiempre: true,
   },
   {
     key: "fecha_salida_real",
     label: "Actual time of departure (ATD)",
     tipo: "fecha-hora",
-    actividad: "CBX 12.1",
+    actividad: "CBX 10.1",
     mostrarSiempre: true,
   },
   {
     key: "fecha_aviso_salida",
     label: "Aviso de salida al cliente",
     tipo: "fecha-hora",
-    actividad: "CBX 12.3",
+    actividad: "CBX 10.2",
   },
-  { key: "fecha_nueva_salida", label: "Nueva fecha de salida", tipo: "fecha", actividad: "CBX E2" },
+  {
+    key: "fecha_nueva_salida",
+    label: "Nueva fecha de salida",
+    tipo: "fecha",
+    actividad: "CBX 10.5",
+  },
   {
     key: "fecha_llegada",
     label: "Estimated time of arrival (ETA)",
@@ -228,7 +233,7 @@ export const CAMPOS_FECHAS: readonly CampoEmbarque[] = [
     key: "fecha_llegada_real",
     label: "Actual time of arrival (ATA)",
     tipo: "fecha-hora",
-    actividad: "CBX 14.1",
+    actividad: "CBX 12.1",
     mostrarSiempre: true,
   },
 ];
