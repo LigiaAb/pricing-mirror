@@ -3,6 +3,10 @@
 Registro para dar seguimiento a lo hecho en el módulo **pricing**. Entradas nuevas **arriba**, agrupadas por fecha.
 Cada entrada: rama · módulo/submódulo · qué y por qué · diff generado (si aplica).
 
+## 02/12/2026
+
+- **CRM / Actividades / Detalle** (`claude/02122026-work-crm-actividades`) (#359, **corrige** `011226-1656-…`): el modal "Cerrar sin resultados" seguía sin encontrar el tipo. La captura de Configuración de actividades muestra `FINALIZADO SIN RESULTADO` en la columna **TIPO ACTIVIDAD** (tipo con `TIPO_TABLA = 'ACTIVIDAD'`); TIPO RESULTADO es POSITIVO/NEGATIVO. `buscarTipoSinResultado` (`api/configuracion-sin-resultado.ts`) buscaba en `nom_tipo_resultado`/`cod_tipo_resultado`; ahora busca en `nom_tipo_actividad` y, sin nombre, `cod_tipo_actividad` contra los tipos `ACTIVIDAD`. Prueba con node con la fila 32 de la captura. `check:nuevos`: 0 errores nuevos, Biome 0, finales OK. Diff: `021226-0901-cl02122026-tipo-sin-resultado-en-el-tipo-de-actividad-de-la.diff`.
+
 ## 01/12/2026
 
 - **CRM / Actividades / Detalle** (`claude/01122026-work-crm-actividades`) (#359, **corrige** el diff `011226-1643-…`): el tipo "sin resultado" se busca por `nom_tipo_resultado` de la fila de Configuración de actividades y, si el back no manda el nombre, por `cod_tipo_resultado` contra los tipos con ese nombre; esos tipos se pedían con `TIPO_TABLA = 'RESULTADO'` y son `TIPO_TABLA = 'ACTIVIDAD'` (los resultados no finales generan actividades). Ahora se piden con `ACTIVIDAD` (`api/configuracion-sin-resultado.ts`). El primer intento (`011226-1655-…`) además buscaba por el tipo de actividad de la fila; la usuaria aclaró que `nom_tipo_resultado` está bien y se quitó en `011226-1656-…` (aplicar ambos, en orden). Prueba con node: por nombre, por código `ACTIVIDAD` y `null` si no hay. `check:nuevos`: 0 errores nuevos, Biome 0, finales OK. Diffs: `011226-1655-cl01122026-tipo-sin-resultado-por-tipo-de-actividad.diff`, `011226-1656-cl01122026-tipos-sin-resultado-con-tipo-tabla-actividad.diff`.

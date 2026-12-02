@@ -1,0 +1,56 @@
+diff --git a/src/features/actividades/api/configuracion-sin-resultado.ts b/src/features/actividades/api/configuracion-sin-resultado.ts
+index 70f34a2..485521f 100644
+--- a/src/features/actividades/api/configuracion-sin-resultado.ts
++++ b/src/features/actividades/api/configuracion-sin-resultado.ts
+@@ -6,8 +6,9 @@ import { unwrapEnvelope } from "@/shared/api/envelope";
+ /**
+  * Tipo de resultado "sin resultado" (cerrar una actividad sin resultados, #359).
+  *
+- * Sale de Configuración de actividades del CC: la fila activa cuyo tipo de resultado se llama
+- * como uno de `NOMBRES_SIN_RESULTADO`; su tipo de actividad es el tipo del resultado.
++ * Sale de Configuración de actividades del CC: la fila activa cuyo tipo de actividad (tipo con
++ * `TIPO_TABLA = 'ACTIVIDAD'`) se llama como uno de `NOMBRES_SIN_RESULTADO`; su tipo de
++ * resultado es POSITIVO/NEGATIVO y no se usa para buscar.
+  * Consulta propia y tolerante: el catálogo `configuracionActividades` valida cada fila con un
+  * schema estricto y en producción descarta en silencio las que no cumplen (un `null`, un
+  * número como texto), así que la fila configurada podía no llegar.
+@@ -24,10 +25,7 @@ export interface TipoSinResultado {
+   nom_tipo_actividad: string;
+ }
+ 
+-interface FilaConfiguracion extends TipoSinResultado {
+-  cod_tipo_resultado: number;
+-  nom_tipo_resultado: string;
+-}
++interface FilaConfiguracion extends TipoSinResultado {}
+ 
+ /** Mayúsculas, sin acentos y con un solo espacio entre palabras. */
+ export function normalizarNombre(texto: unknown): string {
+@@ -51,23 +49,21 @@ export function leerFilaConfiguracion(raw: unknown): FilaConfiguracion | null {
+   return {
+     cod_tipo_actividad: cod,
+     nom_tipo_actividad: String(fila.nom_tipo_actividad ?? ""),
+-    cod_tipo_resultado: Number(fila.cod_tipo_resultado) || 0,
+-    nom_tipo_resultado: String(fila.nom_tipo_resultado ?? ""),
+   };
+ }
+ 
+ /**
+- * Busca el tipo: primero por el nombre del tipo de resultado de la fila; si el back no lo
++ * Busca el tipo: primero por el nombre del tipo de actividad de la fila; si el back no lo
+  * manda, por su código contra los tipos "sin resultado" (`codigosSinResultado`: tipos con
+- * `TIPO_TABLA = 'ACTIVIDAD'`, porque los resultados no finales generan una actividad).
++ * `TIPO_TABLA = 'ACTIVIDAD'`).
+  */
+ export function buscarTipoSinResultado(
+   filas: readonly FilaConfiguracion[],
+   codigosSinResultado: ReadonlySet<number> = new Set(),
+ ): TipoSinResultado | null {
+   const fila =
+-    filas.find((f) => esNombreSinResultado(f.nom_tipo_resultado)) ??
+-    filas.find((f) => codigosSinResultado.has(f.cod_tipo_resultado));
++    filas.find((f) => esNombreSinResultado(f.nom_tipo_actividad)) ??
++    filas.find((f) => codigosSinResultado.has(f.cod_tipo_actividad));
+   return fila
+     ? { cod_tipo_actividad: fila.cod_tipo_actividad, nom_tipo_actividad: fila.nom_tipo_actividad }
+     : null;
