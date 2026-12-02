@@ -42,23 +42,18 @@ export const GESTION_COMBEX: DefinicionesGestion = {
     accion: "Registrar pago de boleta",
     requiere: ["CBX 7.2"],
     campos: [
-      { label: "No. de boleta", requerido: true },
+      { label: "No. de boleta de peso", requerido: true },
       { label: "Monto", tipo: "numero" },
       { label: "Comprobante", tipo: "archivo", requerido: true },
     ],
   },
-  "CBX 7.4": { interaccion: "evidencia" },
+  "CBX 7.4": { interaccion: "evidencia", requiere: ["CBX 7.1"] },
   "CBX 7.5": {
-    interaccion: "notificacion",
-    accion: "Informar al cliente",
-    requiere: ["CBX 7.2", "CBX 7.4"],
-  },
-  "CBX 7.6": {
     interaccion: "documento",
     accion: "Imprimir manifiesto y etiquetas",
     requiere: ["CBX 7.1"],
   },
-  "CBX 7.7": {
+  "CBX 7.6": {
     interaccion: "documento",
     accion: "Subir documentos",
     campos: [
@@ -70,15 +65,20 @@ export const GESTION_COMBEX: DefinicionesGestion = {
       { label: "Documentos de cierre", tipo: "archivo" },
     ],
   },
-  "CBX 7.8": {
+  "CBX 7.7": {
     interaccion: "formulario",
     accion: "Registrar selectivo",
     requiere: ["CBX 7.2"],
     campos: [
       { label: "Selectivo", tipo: "seleccion", requerido: true, opciones: ["Verde", "Rojo"] },
-      { label: "Boleta de pago", tipo: "archivo", requerido: true },
+      { label: "Boleta de pago del selectivo", tipo: "archivo", requerido: true },
       { label: "Boletas de repeso", tipo: "archivo", requerido: true },
     ],
+  },
+  "CBX 7.8": {
+    interaccion: "notificacion",
+    accion: "Informar al cliente",
+    requiere: ["CBX 7.2", "CBX 7.3", "CBX 7.4", "CBX 7.7"],
   },
 
   /* ---------- Paso 4 · Recepción en COMBEX y documentación final · Guía final y documentación ---------- */
@@ -100,6 +100,7 @@ export const GESTION_COMBEX: DefinicionesGestion = {
   "CBX 9.9": {
     interaccion: "documento",
     accion: "Imprimir ND de destino",
+    requiere: ["OPS 8.1"],
     campos: [{ label: "Destinatario" }, { label: "Monto", tipo: "numero" }],
   },
   "CBX 9.10": {

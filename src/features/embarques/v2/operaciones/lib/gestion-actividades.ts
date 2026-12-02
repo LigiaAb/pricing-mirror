@@ -212,6 +212,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     interaccion: "confirmacion",
     accion: "Confirmar tarifas",
     compara: "Cotización",
+    requiere: ["CBX 7.2"],
     campos: [
       { label: "Total costo", tipo: "numero" },
       { label: "Total venta", tipo: "numero" },
@@ -223,7 +224,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     interaccion: "dato-especial",
     accion: "Actualizar datos finales",
     compara: "Draft",
-    requiere: ["CBX 7.2"],
+    requiere: ["CBX 7.2", "OPS 8.1"],
     campos: [
       { label: "Peso oficial (kg)", tipo: "numero", requerido: true },
       { label: "Peso cobrable (kg)", tipo: "numero" },
@@ -239,7 +240,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
   "OPS 9.2": {
     interaccion: "documento",
     accion: "Emitir guía final",
-    requiere: ["OPS 9.1", "OPS 8.1"],
+    requiere: ["OPS 9.1"],
     campos: [{ label: "No. de guía final" }],
     pendiente: "PDF de MAWB y HAWB, y el proceso de descartes (lógica por definir).",
   },
