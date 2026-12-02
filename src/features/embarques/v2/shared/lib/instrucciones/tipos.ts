@@ -60,6 +60,8 @@ export type CampoInstruccion = Omit<
   agregar?: readonly ActorInstrucciones[];
   /** Actores que lo editan solo mientras la carta no está Completada (Fechas: el operador). */
   hastaCompletar?: readonly ActorInstrucciones[];
+  /** Botones junto al campo, deshabilitados en la maqueta (Seguimiento: «Editar» y «Nuevo» contacto). */
+  botones?: readonly BotonCampo[];
   /**
    * Condición de la carta: si la carta no la cumple, el campo no se muestra ni
    * se exige; si la cumple, se muestra y, si es obligatorio, se exige.
@@ -116,6 +118,12 @@ export type FilasArea = {
   columnas: readonly string[];
 };
 
+/** Botón junto a un campo; `conValor`: solo cuando el campo tiene valor. */
+export type BotonCampo = { etiqueta: string; icono: "nuevo" | "editar"; conValor?: boolean };
+
+/** Área de registro: título del formulario y nombre de un registro en singular. */
+export type RegistroDeArea = { titulo: string; singular: string };
+
 /** Un área = un paso del stepper y su card. */
 export type AreaInstruccion = {
   id: IdAreaInstruccion;
@@ -133,6 +141,11 @@ export type AreaInstruccion = {
   filas?: FilasArea;
   /** Área de documentos (tarjetas para subir PDF, `DocumentosArea`) en lugar de campos. */
   documentos?: boolean;
+  /**
+   * Área de registro (Seguimiento): los campos son los de un registro nuevo;
+   * «Guardar» lo agrega al historial y vacía el formulario (`AreaRegistro`).
+   */
+  registro?: RegistroDeArea;
   /** Actores que ven el botón «Recargar» del área (vuelve a leer el maestro). */
   recargar?: readonly ActorInstrucciones[];
   /**

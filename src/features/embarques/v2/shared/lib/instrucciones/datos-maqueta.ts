@@ -50,6 +50,17 @@ export const DOCUMENTOS_MAQUETA: DocumentosSubidos = {
   factura_electronica: { descripcion: "" },
 };
 
+/** Registro del historial de un área de registro (Seguimiento: estado y fecha programada de la actividad). */
+export type RegistroHistorial = { estado: string; fecha: string };
+
+/** Historial de ejemplo de las áreas de registro (Seguimiento: 2 actividades, como `TablaActividadesCTS`). */
+export const REGISTROS_MAQUETA: Partial<Record<IdAreaInstruccion, readonly RegistroHistorial[]>> = {
+  seguimiento: [
+    { estado: "Realizada", fecha: "2026-11-28T15:00:00.000Z" },
+    { estado: "Programada", fecha: "2026-12-03T15:00:00.000Z" },
+  ],
+};
+
 /**
  * Filas de ejemplo de las áreas de filas (Producto: una por carga, claves de
  * `CAMPOS_PRODUCTO`). La segunda carga no tiene partida arancelaria (incompleta).

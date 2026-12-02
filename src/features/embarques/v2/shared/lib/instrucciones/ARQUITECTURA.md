@@ -24,6 +24,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
 | Estado de cada área (`estadoArea`, `mensajeEstado`): completa, sin guardar, faltan campos o aún es Pre-Cliente, con lo que falta para el tooltip | `shared/lib/instrucciones/estado.ts`                           |
 | CW de una carga (`calcularCw`, misma regla que `computeCW` del módulo actual)                                                                    | `shared/lib/instrucciones/producto.ts`                         |
 | Documentos de la carta (`DOCUMENTOS_CARTA`), qué ve cada actor (`documentosDe`) y su marca (`estadoDocumentos`)                                   | `shared/lib/instrucciones/documentos.ts`                       |
+| Área de registro (Seguimiento): formulario «Registrar Seguimiento», avisos e historial (`AreaRegistro`)                                          | `shared/components/instrucciones/area-registro.tsx`            |
 | Área de Documentos: tarjetas del cliente o secciones Subidos / Obligatorios / CROPA del operador (`DocumentosArea`)                              | `shared/components/instrucciones/documentos-area.tsx`          |
 | Área de filas (Producto): tabla con Editar/Eliminar (con confirmación) o Ver, marca por fila, CW total y diálogo de una fila (`TablaFilasArea`)  | `shared/components/instrucciones/tabla-filas-area.tsx`         |
 
@@ -53,6 +54,7 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
 - `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
   (Detalles y Fechas: el cliente);
 - `documentos`: área de documentos (tarjetas para subir PDF) en lugar de campos;
+- `registro`: área de registro (Seguimiento): formulario de un registro nuevo e historial (`AreaRegistro`);
 - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
   `columnas` las que salen en la tabla.
 
@@ -72,6 +74,7 @@ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de
 | `condicion`     | Condición de la carta (`CARTA_MAQUETA.condiciones`): si no se cumple, el campo no va    |
 | `avisoVacio`    | Aviso ámbar arriba del área mientras el campo está vacío, para quien lo edita           |
 | `hastaCompletar` | Actores que lo editan solo mientras la carta no está Completada (Fechas: el operador) |
+| `botones`       | Botones deshabilitados junto al campo (Seguimiento: «Editar» y «Nuevo» contacto)        |
 
 Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
 `areasDe(actor)` y `editaCampo(campo, actor)`.
