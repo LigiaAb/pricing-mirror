@@ -1,0 +1,243 @@
+diff --git a/app/controllers/cotizaciones/cotizacion_bitacora.js b/app/controllers/cotizaciones/cotizacion_bitacora.js
+index e2978c1..1272659 100644
+--- a/app/controllers/cotizaciones/cotizacion_bitacora.js
++++ b/app/controllers/cotizaciones/cotizacion_bitacora.js
+@@ -50,7 +50,7 @@ module.exports.listar_bitacora_cotizacion = async (campos) => {
+ 
+ }
+ 
+-module.exports.registrar_bitacora_cotizacion = async(campos) => {
++module.exports.registrar_bitacora_cotizacion = async(campos, usuario = global.usuario) => {
+     if(('cod_cotizacion_cabecera' in campos) && ('cod_tipo' in campos) && ('json_modificacion' in campos)){
+ 
+         const resultado_crea = await azureSqlClient("COTIZACION_BITACORA")
+@@ -59,7 +59,7 @@ module.exports.registrar_bitacora_cotizacion = async(campos) => {
+             "COTIZACIONDETALLE_ID"  : campos.cod_cotizaciondetalle,
+             "TIPO"                  : campos.cod_tipo,
+             "FECHA_REGISTRO"        : await cropa_fecha_hora_actual(),
+-            "USUARIO_ID"            : global.usuario.USUARIO_ID,
++            "USUARIO_ID"            : usuario.USUARIO_ID,
+             "JSON_PREVIO"           : 'json_previo' in campos ? campos.json_previo : {},
+             "JSON_MODIFICACIONES"   : campos.json_modificacion,
+             "COTBITACORA_TABLA"     : campos.tabla,
+diff --git a/app/controllers/cotizaciones/cotizacion_cabecera.js b/app/controllers/cotizaciones/cotizacion_cabecera.js
+index 0c72bdd..6544d32 100644
+--- a/app/controllers/cotizaciones/cotizacion_cabecera.js
++++ b/app/controllers/cotizaciones/cotizacion_cabecera.js
+@@ -489,8 +489,11 @@ module.exports.rechazar_cotizacion_cabecera = async (campos) => {
+     }
+ };
+ 
+-module.exports.confirmar_cotizacion_cabecera = async (campos) => {
++module.exports.confirmar_cotizacion_cabecera = async (campos, usuario = global.usuario) => {
+     if (('cod_cotizacion_cabecera' in campos)){
++        // El usuario llega por parametro (req.user), no de global.usuario. Sin usuario no se confirma:
++        // el cambio a estado 54 va antes de la bitacora y la cotizacion quedaria confirmada a medias.
++        if (!usuario) return { success: false, cod_mensaje: 1043, mensaje: 'Sesion requerida para confirmar la cotizacion' };
+         try {
+             await azureSqlClient("COTIZACION_CABECERA")
+                 .where('COTIZACIONCABECERA_ID', `${campos.cod_cotizacion_cabecera}`)
+@@ -506,14 +509,14 @@ module.exports.confirmar_cotizacion_cabecera = async (campos) => {
+                 })
+                 .first();
+ 
+-            await registrar_bitacora_cotizacion({ cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera , cod_tipo: 'CAMBIO_ESTADO', json_modificacion : campos, tabla: "COTIZACION_CABECERA" });
++            await registrar_bitacora_cotizacion({ cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera , cod_tipo: 'CAMBIO_ESTADO', json_modificacion : campos, tabla: "COTIZACION_CABECERA" }, usuario);
+             await this.cerrar_seguimientos_auto({cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera, cod_tipo: 67})
+-            const res_embarque = await crear_coordinacion_cotizacion({cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera })
++            const res_embarque = await crear_coordinacion_cotizacion({cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera }, usuario)
+             
+             if(!!cotizacion_detalle){
+                 await require("./cotizacion_documentosj").enviar_cotizacion({
+                     cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera,  cod_cotizaciondetalle: cotizacion_detalle.COTIZACIONDETALLE_ID, embarque_id: res_embarque.cod_embarque
+-                })
++                }, usuario)
+             }
+ 
+             return {
+@@ -864,7 +867,7 @@ module.exports.validar_elegibilidad_cotizacion = async (campos) => {
+ };
+ 
+ // SEGUIMIENTOS
+-module.exports.cerrar_seguimiento = async (campos) => {
++module.exports.cerrar_seguimiento = async (campos, usuario = global.usuario) => {
+     if("cod_actividad" in campos && "cod_tipo" in campos){
+ 
+         const cotizacion_oracle = await azureSqlClient("ACTIVIDAD_COTIZACION")
+@@ -924,7 +927,7 @@ module.exports.cerrar_seguimiento = async (campos) => {
+                 if(Number(campos.cod_tipo) == 67){
+                     return await this.confirmar_cotizacion_cabecera({
+                         cod_cotizacion_cabecera: actividad.COD_DOCUMENTO
+-                    })
++                    }, usuario)
+                 } 
+                 else if(Number(campos.cod_tipo) == 289 && 'cod_cotizacion_cabecera' in campos){
+ 
+@@ -941,7 +944,7 @@ module.exports.cerrar_seguimiento = async (campos) => {
+ 
+                     await this.confirmar_cotizacion_cabecera({
+                         cod_cotizacion_cabecera: campos.cod_cotizacion_cabecera
+-                    })
++                    }, usuario)
+                     return await this.rechazar_cotizacion_cabecera({
+                         cod_cotizacion_cabecera: actividad.COD_DOCUMENTO
+                     })
+diff --git a/app/controllers/cotizaciones/cotizacion_documentosj.js b/app/controllers/cotizaciones/cotizacion_documentosj.js
+index 82a8cda..36ef915 100644
+--- a/app/controllers/cotizaciones/cotizacion_documentosj.js
++++ b/app/controllers/cotizaciones/cotizacion_documentosj.js
+@@ -698,7 +698,7 @@ function groupByRubro(items) {
+ }
+ 
+ 
+-module.exports.enviar_cotizacion = async (campos) => {
++module.exports.enviar_cotizacion = async (campos, usuario = global.usuario) => {
+     if( 'cod_cotizacion_cabecera' in campos && 'cod_cotizaciondetalle' in campos){
+ 
+         const consulta_cotizacion = azureSqlClient({ CD: "COTIZACION_DETALLE" })
+@@ -781,7 +781,7 @@ module.exports.enviar_cotizacion = async (campos) => {
+             endpoint_front: global.request_url || process.env.URL_FRONT || "http://appdev.cropa.com.gt",
+             url_front: '/public/cts',
+             embarque_id: campos.embarque_id,
+-        })
++        }, usuario)
+ 
+         const notificacion = await insertar_notificacion_correo_transaccion({
+             "autor": "CROPA",
+diff --git a/app/controllers/embarques/bitacora_coordinacion.js b/app/controllers/embarques/bitacora_coordinacion.js
+index 6048c76..01bf854 100644
+--- a/app/controllers/embarques/bitacora_coordinacion.js
++++ b/app/controllers/embarques/bitacora_coordinacion.js
+@@ -60,7 +60,7 @@ module.exports.listar_bitacora_coordinacion = async (campos) => {
+ 
+ }
+ 
+-module.exports.insertar_bitacora_coordinacion = async (campos) => {
++module.exports.insertar_bitacora_coordinacion = async (campos, usuario = global.usuario) => {
+     if(('embarque_id' in campos) && ('cod_tipo' in campos) && ('json_modificacion' in campos)){
+ 
+         //RECUPERAR EL ID DEL TIPO
+@@ -81,7 +81,7 @@ module.exports.insertar_bitacora_coordinacion = async (campos) => {
+             "EMB_LEGS_ID"           :  'cod_emb_legs' in campos ? campos.cod_emb_legs  : null,
+             "TIPO_ID_EVENTO"        : fila_tipo_historico.TIPO_ID,            
+             "FECHA_EVENTO"          : await cropa_fecha_hora_actual(),
+-            "USUARIO_ID"            : global.usuario.USUARIO_ID,            
++            "USUARIO_ID"            : usuario.USUARIO_ID,            
+             "JSON_PREVIO"           : 'json_previo' in campos ? campos.json_previo : {},
+             "JSON_MODIFICACIONES"   : campos.json_modificacion 
+         })
+diff --git a/app/controllers/embarques/coordinacion_embarque.js b/app/controllers/embarques/coordinacion_embarque.js
+index 2fe39aa..d53304d 100644
+--- a/app/controllers/embarques/coordinacion_embarque.js
++++ b/app/controllers/embarques/coordinacion_embarque.js
+@@ -1544,7 +1544,7 @@ module.exports.anular_coordinacion = async (campos) => {
+   }
+ };
+ 
+-module.exports.crear_coordinacion_cotizacion = async (campos) => {
++module.exports.crear_coordinacion_cotizacion = async (campos, usuario = global.usuario) => {
+     if('cod_cotizacion_cabecera' in campos){
+             
+         //usuario_crea tomar el que lo envia
+@@ -1695,7 +1695,7 @@ module.exports.crear_coordinacion_cotizacion = async (campos) => {
+             "PAIS_ID_DESTINO"           : cotizacion.COD_PAIS_DESTINO,          
+             "PUNTOENLACE_ID_ORIGEN"     : cotizacion.COD_PUNTOENLACE_ORIGEN,
+             "PUNTOENLACE_ID_DESTINO"    : cotizacion.COD_PUNTOENLACE_DESTINO,
+-            "USUARIO_ID_CREA"           : global.usuario.USUARIO_ID,       
++            "USUARIO_ID_CREA"           : usuario.USUARIO_ID,       
+             "ID_SERVICIO"               : servicio?.TIPORELACION_ID,
+             "TIPO_ID_CARGA"             : cotizacion.COD_TIPO_CARGA,
+             "CLASIFICACION_CARGA_ID"    : cotizacion.COD_CLASIFICACION_CARGA,
+@@ -1718,10 +1718,10 @@ module.exports.crear_coordinacion_cotizacion = async (campos) => {
+                 json_modificacion : {
+                     ...cotizacion,
+                     cod_file,
+-                    usuario_id_crea: global.usuario.USUARIO_ID,  
++                    usuario_id_crea: usuario.USUARIO_ID,  
+                     usuario_id_asesor: asesor
+                 }
+-            });
++            }, usuario);
+             await copiar_datos_cotizacion_embarque({embarque_id: id_coordinacion[0]["EMBARQUE_ID"].toString(), embarque_version: 1, cod_cotizaciondetalle: cotizacion_detalle.COTIZACIONDETALLE_ID})
+             await azureSqlClient("TRACKING_COORDINACION")
+               .insert({
+@@ -1733,7 +1733,7 @@ module.exports.crear_coordinacion_cotizacion = async (campos) => {
+                       COORD_CARRIER_NOMBRE            : null,
+                       COORD_MODALIDAD                 : abrev_trans_emb,
+                       COORD_FECHA_ULTIMO_SEGUIMIENTO  : await cropa_fecha_hora_actual(),
+-                      ASESOR                          : global.usuario.USUARIO_ID,
++                      ASESOR                          : usuario.USUARIO_ID,
+                       EMBARQUE_ID                     : id_coordinacion[0]["EMBARQUE_ID"].toString()
+               })
+               .then(async () => {
+diff --git a/app/controllers/embarques/coordinacion_link_carta_instrucciones.js b/app/controllers/embarques/coordinacion_link_carta_instrucciones.js
+index 0b45bb6..37de623 100644
+--- a/app/controllers/embarques/coordinacion_link_carta_instrucciones.js
++++ b/app/controllers/embarques/coordinacion_link_carta_instrucciones.js
+@@ -401,7 +401,7 @@ module.exports.cambio_estado_carta_instrucciones = async (campos) => {
+ 
+ //--------------------------------------------------------------------------
+ 
+-module.exports.crea_link_carta_instrucciones_2 = async (campos) => {
++module.exports.crea_link_carta_instrucciones_2 = async (campos, usuario = global.usuario) => {
+     if('entidad_id' in campos && 'cod_cotizacion_cabecera' in campos
+          && 'cod_modulo' in campos
+          && 'json_data' in campos 
+@@ -473,7 +473,7 @@ module.exports.crea_link_carta_instrucciones_2 = async (campos) => {
+                             cod_empresa :  campos.cod_empresa,
+                             cod_estado : 1,
+                             cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera,
+-                            cod_usuario  : global.usuario.USUARIO_ID
++                            cod_usuario  : usuario.USUARIO_ID
+                         });
+                     })
+                     .catch(e => {
+@@ -496,7 +496,7 @@ module.exports.crea_link_carta_instrucciones_2 = async (campos) => {
+                     URL_INTERACTUA : url_interactua,
+                     // TOKEN_ASIGNADO : token_asignado.toString(),
+                     EXPIRA_TOKEN : formattedDate,
+-                    USUARIO_ID_CREA : global.usuario.USUARIO_ID,
++                    USUARIO_ID_CREA : usuario.USUARIO_ID,
+                     ESTADO_ID : 1,
+                     JSON_INTERACCION : 'json_data' in campos ? JSON.stringify(campos.json_data) : JSON.stringify({}),
+                     JSON_USUARIO : 'json_data_usuario' in campos ? JSON.stringify(campos.json_data_usuario) : JSON.stringify({}),
+@@ -527,7 +527,7 @@ module.exports.crea_link_carta_instrucciones_2 = async (campos) => {
+                         cod_empresa :  campos.cod_empresa,
+                         cod_estado : 1,
+                         cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera,
+-                        cod_usuario  : global.usuario.USUARIO_ID
++                        cod_usuario  : usuario.USUARIO_ID
+                     });
+                 })
+                 .catch(e => {
+diff --git a/routes/admon/route_coordinacion.js b/routes/admon/route_coordinacion.js
+index 343a829..b69e7b8 100644
+--- a/routes/admon/route_coordinacion.js
++++ b/routes/admon/route_coordinacion.js
+@@ -26,7 +26,7 @@ module.exports.route_coordinaciones = (app) => {
+     });
+ 
+     app.post("/insertar-historico-coordinacion", (req, res) => {
+-        insertar_bitacora_coordinacion(req.body)
++        insertar_bitacora_coordinacion(req.body, req.user)
+         .then((i) => {res.apiResponse(i)})
+         .catch(e => res.apiResponse(undefined,e.message,404));
+     });  
+@@ -45,7 +45,7 @@ module.exports.route_coordinaciones = (app) => {
+     });
+ 
+     app.post("/insertar-coordinacion2", (req, res) => {
+-        crear_coordinacion_cotizacion(req.body)
++        crear_coordinacion_cotizacion(req.body, req.user)
+         .then((i) => {res.apiResponse(i)})
+         .catch(e => res.apiResponse(undefined,e.message,404));
+     });
+@@ -369,7 +369,7 @@ module.exports.route_coordinaciones = (app) => {
+     });
+ 
+     app.post("/genera-link-carta-instrucciones-v2", (req, res) => {
+-        crea_link_carta_instrucciones_2(req.body)
++        crea_link_carta_instrucciones_2(req.body, req.user)
+         .then((i) => {res.apiResponse(i)})
+         .catch(e => res.apiResponse(undefined,e.message,404));
+     });
