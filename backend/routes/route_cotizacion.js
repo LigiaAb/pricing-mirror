@@ -157,19 +157,19 @@ module.exports.AppCloudRoutesCotizacion = (app) => {
     });
 
     app.post("/insertar-cotizacion-documento", (req, res) => {
-        crear_cotizacion_documento(req.body)
+        crear_cotizacion_documento(req.body, req.user)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     }); 
 
     app.post("/actualizar-cotizacion-documento", (req, res) => {
-        actualizar_cotizacion_documento(req.body)
+        actualizar_cotizacion_documento(req.body, req.user)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });
 
     app.post("/generar-pdf-cotizacion-detalle", (req, res) => {
-        generar_pdf_cotizacion_detalle(req.body)
+        generar_pdf_cotizacion_detalle(req.body, req.user)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });
@@ -230,13 +230,13 @@ module.exports.AppCloudRoutesCotizacion = (app) => {
     //-------------------------------------------------------
 
     app.post("/generar-pdf-cotizacion-detalle", (req, res) => {
-        generar_pdf_cotizacion_detalle(req.body)
+        generar_pdf_cotizacion_detalle(req.body, req.user)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });
 
     app.post("/enviar-cotizacion", (req, res) => {
-        enviar_cotizacion(req.body)
+        enviar_cotizacion(req.body, req.user)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });
