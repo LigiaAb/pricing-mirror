@@ -41,6 +41,7 @@ import {
 import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
 import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
 import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
+import { GestionSeguro } from "../../../operaciones/components/gestion-seguro";
 import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
 import {
   GESTION_JEFE,
@@ -355,6 +356,8 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "OPS 1.1": AsignacionGuias,
     "OPS 1.2": AsignacionGuias,
     "OPS 2.1": SolicitudReserva,
+    // Seguro con proveedor externo: datos para copiar y redirección (#412).
+    "OPS 9.4": GestionSeguro,
   },
   informacion: {
     rutas: CAMPOS_RUTA,

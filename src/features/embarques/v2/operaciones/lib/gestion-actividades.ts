@@ -245,15 +245,22 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     pendiente: "PDF de MAWB y HAWB, y el proceso de descartes (lógica por definir).",
   },
   "OPS 9.3": { interaccion: "notificacion", accion: "Notificar al cliente", requiere: ["OPS 9.2"] },
+  // Seguro con proveedor externo (#412): datos para copiar y «Redirección» en
+  // `components/gestion-seguro.tsx`; aquí se sube el documento del proveedor.
   "OPS 9.4": {
     interaccion: "formulario",
-    accion: "Gestionar seguro",
+    accion: "Subir documento",
     campos: [
-      { label: "Aseguradora", tipo: "catalogo" },
-      { label: "Valor asegurable", tipo: "numero", requerido: true },
-      { label: "Prima", tipo: "numero" },
-      { label: "No. de póliza" },
+      {
+        label: "Documento del seguro",
+        tipo: "archivo",
+        requerido: true,
+        acepta: "application/pdf,image/*",
+      },
+      { label: "No. de póliza o certificado" },
+      { label: "Valor asegurado", tipo: "numero" },
     ],
+    pendiente: "Link de la plataforma del proveedor (botón Redirección) y datos definitivos.",
   },
   "OPS 9.5": {
     interaccion: "incidencia",

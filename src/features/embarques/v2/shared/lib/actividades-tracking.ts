@@ -743,10 +743,12 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
     codigo: "9.4",
     proceso: "Seguro",
     entrada: "Solicitud o política aplicable",
-    actividad: "Elaborar o gestionar seguro",
-    resultado: "Cobertura emitida",
+    // Antes: "Elaborar o gestionar seguro" / "Cobertura emitida" (#412).
+    actividad: "Gestionar seguro con el proveedor externo",
+    resultado: "Documento del seguro adjunto",
     tipo: "Opcional",
     control: "Validar valor asegurable",
+    reglas: "Se emite en la plataforma del proveedor externo; aquí se sube el documento.",
     original: "OPS 9.5",
   },
   {
