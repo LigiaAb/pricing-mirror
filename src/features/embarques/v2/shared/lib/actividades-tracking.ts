@@ -176,7 +176,8 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
     codigo: "4.1",
     proceso: "DEPREX",
     entrada: "Monto requerido",
-    actividad: "Solicitar depósito de caja chica virtual",
+    // Antes: "Solicitar depósito de caja chica virtual" (#409).
+    actividad: "Solicitar Pago de DEPREX",
     resultado: "Fondos disponibles",
     tipo: "Principal",
     control: "Controlar saldo y comprobante",
@@ -928,7 +929,8 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
     codigo: "11.1",
     proceso: "DEPREX",
     entrada: "Complementaria por elaborar",
-    actividad: "Solicitar saldo de caja chica virtual para la complementaria",
+    // Antes: "Solicitar saldo de caja chica virtual para la complementaria" (#409).
+    actividad: "Solicitar saldo del Pago de DEPREX para la complementaria",
     resultado: "Saldo solicitado",
     tipo: "Principal",
     control: "Mismo proceso que el saldo de la simplificada (CBX 4.5)",

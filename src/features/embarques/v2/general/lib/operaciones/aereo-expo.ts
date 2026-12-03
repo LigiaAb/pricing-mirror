@@ -65,7 +65,8 @@ const PASOS: readonly PasoTracking[] = [
     id: 2,
     corto: "Documentación",
     titulo: "Documentación y gestión aduanera",
-    alcance: "Preaviso a destino, caja chica, servicio de aduana, pre-DUCA y DUCA.",
+    // Antes: "caja chica" (#409).
+    alcance: "Preaviso a destino, Pago de DEPREX, servicio de aduana, pre-DUCA y DUCA.",
     responsables: ["OPS", "CBX"],
   },
   {
@@ -145,8 +146,9 @@ const TABS: readonly PasoEmbarque[] = [
   {
     value: "aduana",
     label: "Gestión aduanera",
-    detalle: "Caja chica, aduana y DUCA",
-    descripcion: "Depósito de caja chica, servicio de aduana, pre-DUCA y seguimiento de la DUCA.",
+    // Antes: "Caja chica, aduana y DUCA" / "Depósito de caja chica, ..." (#409).
+    detalle: "Pago de DEPREX, aduana y DUCA",
+    descripcion: "Pago de DEPREX, servicio de aduana, pre-DUCA y seguimiento de la DUCA.",
     icono: Landmark,
     actividades: ["OPS 4.1", "OPS 4.2", "OPS 4.3", "OPS 4.4", "CBX 4.5"],
     grupo: "flujo",
@@ -273,7 +275,8 @@ const TABS: readonly PasoEmbarque[] = [
     label: "Complementaria",
     detalle: "Saldo, solicitud y seguimiento",
     descripcion:
-      "Saldo de caja chica, solicitud, OC a la agencia, seguimiento y cierre de la complementaria.",
+      // Antes: "Saldo de caja chica, ..." (#409).
+      "Saldo del Pago de DEPREX, solicitud, OC a la agencia, seguimiento y cierre de la complementaria.",
     icono: FileText,
     actividades: ["CBX 11.1", "CBX 11.2", "OPS 11.3", "CBX 11.4", "CBX 11.5"],
     grupo: "flujo",
