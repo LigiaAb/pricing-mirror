@@ -516,7 +516,7 @@ module.exports.confirmar_cotizacion_cabecera = async (campos, usuario) => {
             if(!!cotizacion_detalle){
                 await require("./cotizacion_documentosj").enviar_cotizacion({
                     cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera,  cod_cotizaciondetalle: cotizacion_detalle.COTIZACIONDETALLE_ID, embarque_id: res_embarque.cod_embarque
-                })
+                }, usuario)
             }
 
             return {

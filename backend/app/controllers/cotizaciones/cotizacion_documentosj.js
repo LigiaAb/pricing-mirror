@@ -52,7 +52,7 @@ module.exports.listar_cotizacion_documentos = async(campos) => {
     }
 }
 
-module.exports.crear_cotizacion_documento = async (campos) => {
+module.exports.crear_cotizacion_documento = async (campos, usuario = global.usuario) => {
     if('cod_cotizacion_cabecera' in campos && 'cod_tip_doc' in campos && 'url_documento' in campos){
         //revisar que exista el tipo y que la cotizacion sea valida
         const fila_cotizacion = await azureSqlClient("COTIZACION_CABECERA")
@@ -136,7 +136,7 @@ module.exports.crear_cotizacion_documento = async (campos) => {
     }
 }
 
-module.exports.actualizar_cotizacion_documento = async (campos) => {
+module.exports.actualizar_cotizacion_documento = async (campos, usuario = global.usuario) => {
     if('cotizaciondocumento_id' in campos && 'cod_cotizacion_cabecera' in campos 
         && 'cod_tip_doc' in campos && 'url_documento' in campos && 'cod_estado' in campos){
         //revisar que exista la cotizacion sea valida
@@ -198,7 +198,7 @@ module.exports.actualizar_cotizacion_documento = async (campos) => {
     }
 }
 
-module.exports.generar_pdf_cotizacion_detalle = async(campos) => {
+module.exports.generar_pdf_cotizacion_detalle = async(campos, usuario = global.usuario) => {
     if ('cod_cotizaciondetalle' in campos) {
 
         const idioma = campos?.idioma == "en" ? "en" : "es"
@@ -537,7 +537,7 @@ module.exports.generar_pdf_cotizacion_detalle = async(campos) => {
                         cod_tip_doc: 352,
                         url_documento: ruta_prepaid,
                         cod_estado: 1
-                    })   
+                    }, usuario)   
                     if(!actualiza_cotizacio_documento_prepaid.success) return actualiza_cotizacio_documento_prepaid
                 }
 
@@ -548,7 +548,7 @@ module.exports.generar_pdf_cotizacion_detalle = async(campos) => {
                         cod_tip_doc: 353,
                         url_documento: ruta_collect,
                         cod_estado: 1
-                    })  
+                    }, usuario)  
                     if(!actualiza_cotizacio_documento_collect.success) return actualiza_cotizacio_documento_collect
                 } 
 
@@ -573,14 +573,14 @@ module.exports.generar_pdf_cotizacion_detalle = async(campos) => {
                 cod_cotizaciondetalle: campos.cod_cotizaciondetalle,
                 cod_tip_doc: 352,
                 url_documento: ruta_prepaid
-            })  
+            }, usuario)  
             
             const crea_cotizacio_documento_collect = await this.crear_cotizacion_documento({
                 cod_cotizacion_cabecera: data_cotizacion.COD_COTIZACION_CABECERA,
                 cod_cotizaciondetalle: campos.cod_cotizaciondetalle,
                 cod_tip_doc: 353,
                 url_documento: ruta_collect
-            })  
+            }, usuario)  
 
             if((!crea_cotizacio_documento_prepaid.success) || (!crea_cotizacio_documento_collect.success)){
                 return !crea_cotizacio_documento_collect.success ? crea_cotizacio_documento_collect : crea_cotizacio_documento_prepaid
@@ -621,7 +621,7 @@ module.exports.generar_pdf_cotizacion_detalle = async(campos) => {
 
                 url_documento: ruta,
                 cod_estado: 1
-            })   
+            }, usuario)   
             if(!actualiza_cotizacio_documento.success){
                 return actualiza_cotizacio_documento
             }
@@ -639,7 +639,7 @@ module.exports.generar_pdf_cotizacion_detalle = async(campos) => {
             cod_cotizaciondetalle: campos.cod_cotizaciondetalle,
             cod_tip_doc: 341,
             url_documento: ruta
-        })        
+        }, usuario)        
 
         if(!crea_cotizacio_documento.success){
             return crea_cotizacio_documento
@@ -698,7 +698,7 @@ function groupByRubro(items) {
 }
 
 
-module.exports.enviar_cotizacion = async (campos) => {
+module.exports.enviar_cotizacion = async (campos, usuario = global.usuario) => {
     if( 'cod_cotizacion_cabecera' in campos && 'cod_cotizaciondetalle' in campos){
 
         const consulta_cotizacion = azureSqlClient({ CD: "COTIZACION_DETALLE" })
@@ -760,7 +760,7 @@ module.exports.enviar_cotizacion = async (campos) => {
             "EC.ENTIDADCONTACTO_EMAIL",
         )
         
-        const documentos = await this.generar_pdf_cotizacion_detalle(campos)
+        const documentos = await this.generar_pdf_cotizacion_detalle(campos, usuario)
         let rutas = [] 
         if(!!documentos){
             if(documentos.url_documento) rutas.push(documentos.url_documento)
