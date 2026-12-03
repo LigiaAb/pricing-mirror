@@ -26,7 +26,7 @@ module.exports.route_coordinaciones = (app) => {
     });
 
     app.post("/insertar-historico-coordinacion", (req, res) => {
-        insertar_bitacora_coordinacion(req.body, req.user)
+        insertar_bitacora_coordinacion(req.body)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });  
@@ -45,7 +45,7 @@ module.exports.route_coordinaciones = (app) => {
     });
 
     app.post("/insertar-coordinacion2", (req, res) => {
-        crear_coordinacion_cotizacion(req.body, req.user)
+        crear_coordinacion_cotizacion(req.body)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });
@@ -369,7 +369,7 @@ module.exports.route_coordinaciones = (app) => {
     });
 
     app.post("/genera-link-carta-instrucciones-v2", (req, res) => {
-        crea_link_carta_instrucciones_2(req.body, req.user)
+        crea_link_carta_instrucciones_2(req.body)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });

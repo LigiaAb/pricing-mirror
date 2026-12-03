@@ -511,12 +511,12 @@ module.exports.confirmar_cotizacion_cabecera = async (campos, usuario) => {
 
             await registrar_bitacora_cotizacion({ cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera , cod_tipo: 'CAMBIO_ESTADO', json_modificacion : campos, tabla: "COTIZACION_CABECERA" }, usuario);
             await this.cerrar_seguimientos_auto({cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera, cod_tipo: 67})
-            const res_embarque = await crear_coordinacion_cotizacion({cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera }, usuario)
+            const res_embarque = await crear_coordinacion_cotizacion({cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera })
             
             if(!!cotizacion_detalle){
                 await require("./cotizacion_documentosj").enviar_cotizacion({
                     cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera,  cod_cotizaciondetalle: cotizacion_detalle.COTIZACIONDETALLE_ID, embarque_id: res_embarque.cod_embarque
-                }, usuario)
+                })
             }
 
             return {
@@ -867,7 +867,7 @@ module.exports.validar_elegibilidad_cotizacion = async (campos) => {
 };
 
 // SEGUIMIENTOS
-module.exports.cerrar_seguimiento = async (campos, usuario) => {
+module.exports.cerrar_seguimiento = async (campos, usuario = global.usuario) => {
     if("cod_actividad" in campos && "cod_tipo" in campos){
 
         const cotizacion_oracle = await azureSqlClient("ACTIVIDAD_COTIZACION")

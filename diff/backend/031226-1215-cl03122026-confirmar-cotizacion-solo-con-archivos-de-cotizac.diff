@@ -1,0 +1,88 @@
+diff --git a/app/controllers/cotizaciones/cotizacion_bitacora.js b/app/controllers/cotizaciones/cotizacion_bitacora.js
+index e2978c1..1272659 100644
+--- a/app/controllers/cotizaciones/cotizacion_bitacora.js
++++ b/app/controllers/cotizaciones/cotizacion_bitacora.js
+@@ -50,7 +50,7 @@ module.exports.listar_bitacora_cotizacion = async (campos) => {
+ 
+ }
+ 
+-module.exports.registrar_bitacora_cotizacion = async(campos) => {
++module.exports.registrar_bitacora_cotizacion = async(campos, usuario = global.usuario) => {
+     if(('cod_cotizacion_cabecera' in campos) && ('cod_tipo' in campos) && ('json_modificacion' in campos)){
+ 
+         const resultado_crea = await azureSqlClient("COTIZACION_BITACORA")
+@@ -59,7 +59,7 @@ module.exports.registrar_bitacora_cotizacion = async(campos) => {
+             "COTIZACIONDETALLE_ID"  : campos.cod_cotizaciondetalle,
+             "TIPO"                  : campos.cod_tipo,
+             "FECHA_REGISTRO"        : await cropa_fecha_hora_actual(),
+-            "USUARIO_ID"            : global.usuario.USUARIO_ID,
++            "USUARIO_ID"            : usuario.USUARIO_ID,
+             "JSON_PREVIO"           : 'json_previo' in campos ? campos.json_previo : {},
+             "JSON_MODIFICACIONES"   : campos.json_modificacion,
+             "COTBITACORA_TABLA"     : campos.tabla,
+diff --git a/app/controllers/cotizaciones/cotizacion_cabecera.js b/app/controllers/cotizaciones/cotizacion_cabecera.js
+index 0c72bdd..9ba5418 100644
+--- a/app/controllers/cotizaciones/cotizacion_cabecera.js
++++ b/app/controllers/cotizaciones/cotizacion_cabecera.js
+@@ -489,8 +489,11 @@ module.exports.rechazar_cotizacion_cabecera = async (campos) => {
+     }
+ };
+ 
+-module.exports.confirmar_cotizacion_cabecera = async (campos) => {
++module.exports.confirmar_cotizacion_cabecera = async (campos, usuario) => {
+     if (('cod_cotizacion_cabecera' in campos)){
++        // El usuario llega por parametro (req.user), no de global.usuario. Sin usuario no se confirma:
++        // el cambio a estado 54 va antes de la bitacora y la cotizacion quedaria confirmada a medias.
++        if (!usuario) return { success: false, cod_mensaje: 1043, mensaje: 'Sesion requerida para confirmar la cotizacion' };
+         try {
+             await azureSqlClient("COTIZACION_CABECERA")
+                 .where('COTIZACIONCABECERA_ID', `${campos.cod_cotizacion_cabecera}`)
+@@ -506,7 +509,7 @@ module.exports.confirmar_cotizacion_cabecera = async (campos) => {
+                 })
+                 .first();
+ 
+-            await registrar_bitacora_cotizacion({ cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera , cod_tipo: 'CAMBIO_ESTADO', json_modificacion : campos, tabla: "COTIZACION_CABECERA" });
++            await registrar_bitacora_cotizacion({ cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera , cod_tipo: 'CAMBIO_ESTADO', json_modificacion : campos, tabla: "COTIZACION_CABECERA" }, usuario);
+             await this.cerrar_seguimientos_auto({cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera, cod_tipo: 67})
+             const res_embarque = await crear_coordinacion_cotizacion({cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera })
+             
+@@ -864,7 +867,7 @@ module.exports.validar_elegibilidad_cotizacion = async (campos) => {
+ };
+ 
+ // SEGUIMIENTOS
+-module.exports.cerrar_seguimiento = async (campos) => {
++module.exports.cerrar_seguimiento = async (campos, usuario = global.usuario) => {
+     if("cod_actividad" in campos && "cod_tipo" in campos){
+ 
+         const cotizacion_oracle = await azureSqlClient("ACTIVIDAD_COTIZACION")
+@@ -924,7 +927,7 @@ module.exports.cerrar_seguimiento = async (campos) => {
+                 if(Number(campos.cod_tipo) == 67){
+                     return await this.confirmar_cotizacion_cabecera({
+                         cod_cotizacion_cabecera: actividad.COD_DOCUMENTO
+-                    })
++                    }, usuario)
+                 } 
+                 else if(Number(campos.cod_tipo) == 289 && 'cod_cotizacion_cabecera' in campos){
+ 
+@@ -941,7 +944,7 @@ module.exports.cerrar_seguimiento = async (campos) => {
+ 
+                     await this.confirmar_cotizacion_cabecera({
+                         cod_cotizacion_cabecera: campos.cod_cotizacion_cabecera
+-                    })
++                    }, usuario)
+                     return await this.rechazar_cotizacion_cabecera({
+                         cod_cotizacion_cabecera: actividad.COD_DOCUMENTO
+                     })
+diff --git a/routes/route_cotizacion.js b/routes/route_cotizacion.js
+index f62f4e2..35cd17f 100644
+--- a/routes/route_cotizacion.js
++++ b/routes/route_cotizacion.js
+@@ -35,7 +35,7 @@ module.exports.AppCloudRoutesCotizacion = (app) => {
+     });  
+ 
+     app.post("/confirmar-cotizacion-cabecera", (req, res) => {
+-        confirmar_cotizacion_cabecera(req.body)
++        confirmar_cotizacion_cabecera(req.body, req.user)
+         .then((i) => {res.apiResponse(i)})
+         .catch(e => res.apiResponse(undefined,e.message,404));
+     });  
