@@ -3,6 +3,10 @@
 Registro para dar seguimiento a lo hecho en el módulo **pricing**. Entradas nuevas **arriba**, agrupadas por fecha.
 Cada entrada: rama · módulo/submódulo · qué y por qué · diff generado (si aplica).
 
+## 03/12/2026
+
+- **Pricing / Cotización** (`cl/modest-babbage-csunas`) (#396): **bug**. Al confirmar una cotización el back respondía `TypeError: Cannot read properties of undefined (reading 'USUARIO_ID')` y la tabla quedaba en "No se pudieron cargar los registros". **Front** (`hooks/use-gestion-cotizaciones.ts`): el `error` de la tabla ahora es solo el de la consulta de la lista; los errores de insertar, actualizar, rechazar, validar y confirmar ya salen en su toast (ADR-0005) y no ocultan la lista. **Back pendiente**: en `confirmar_cotizacion_cabecera` el primer `global.usuario.USUARIO_ID` es `registrar_bitacora_cotizacion`, después de guardar `ESTADO_ID: 54`; `global.usuario` llega vacío, así que la petición no pasó por `authenticateToken`. Falta la ruta real (no está en el espejo) para corregirlo. `check:nuevos`: 0 errores nuevos, Biome 0, finales OK. Diff: `031226-1102-cl03122026-error-de-confirmar-cotizacion-no-oculta-la-tabla.diff`.
+
 ## 02/12/2026
 
 - **Reglas** (`cl/modest-babbage-csunas`) (#394): la sección *Pendientes* de `CLAUDE.md` ya no lista #95 ni #101 (cerrados); remite solo a los issues con `backlog`. Además, en #233 se quitaron `en-progreso` y `listo-para-pr` (el front ya está en `main`) y queda `bloqueado` (faltan columnas del backend por confirmar). Sin cambios en `src/features` ni `backend/`: no hay diff.

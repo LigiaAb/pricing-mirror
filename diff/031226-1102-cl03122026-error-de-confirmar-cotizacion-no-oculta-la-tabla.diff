@@ -1,0 +1,21 @@
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts b/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
+index e96cef2..996499f 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
+@@ -635,13 +635,8 @@ export function useGestionCotizaciones({
+     isValidatingEligibility: validarElegibilidadMutation.isPending,
+     isConfirming: confirmarMutation.isPending,
+ 
+-    error:
+-      cotizacionesQuery.error ??
+-      insertarMutation.error ??
+-      actualizarMutation.error ??
+-      rechazarMutation.error ??
+-      validarElegibilidadMutation.error ??
+-      confirmarMutation.error ??
+-      null,
++    // Solo la carga de la lista: los errores de las mutaciones ya salen en su toast y no deben
++    // ocultar la tabla.
++    error: cotizacionesQuery.error ?? null,
+   };
+ }
