@@ -401,7 +401,7 @@ module.exports.cambio_estado_carta_instrucciones = async (campos) => {
 
 //--------------------------------------------------------------------------
 
-module.exports.crea_link_carta_instrucciones_2 = async (campos, usuario = global.usuario) => {
+module.exports.crea_link_carta_instrucciones_2 = async (campos) => {
     if('entidad_id' in campos && 'cod_cotizacion_cabecera' in campos
          && 'cod_modulo' in campos
          && 'json_data' in campos 
@@ -473,7 +473,7 @@ module.exports.crea_link_carta_instrucciones_2 = async (campos, usuario = global
                             cod_empresa :  campos.cod_empresa,
                             cod_estado : 1,
                             cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera,
-                            cod_usuario  : usuario.USUARIO_ID
+                            cod_usuario  : global.usuario.USUARIO_ID
                         });
                     })
                     .catch(e => {
@@ -496,7 +496,7 @@ module.exports.crea_link_carta_instrucciones_2 = async (campos, usuario = global
                     URL_INTERACTUA : url_interactua,
                     // TOKEN_ASIGNADO : token_asignado.toString(),
                     EXPIRA_TOKEN : formattedDate,
-                    USUARIO_ID_CREA : usuario.USUARIO_ID,
+                    USUARIO_ID_CREA : global.usuario.USUARIO_ID,
                     ESTADO_ID : 1,
                     JSON_INTERACCION : 'json_data' in campos ? JSON.stringify(campos.json_data) : JSON.stringify({}),
                     JSON_USUARIO : 'json_data_usuario' in campos ? JSON.stringify(campos.json_data_usuario) : JSON.stringify({}),
@@ -527,7 +527,7 @@ module.exports.crea_link_carta_instrucciones_2 = async (campos, usuario = global
                         cod_empresa :  campos.cod_empresa,
                         cod_estado : 1,
                         cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera,
-                        cod_usuario  : usuario.USUARIO_ID
+                        cod_usuario  : global.usuario.USUARIO_ID
                     });
                 })
                 .catch(e => {

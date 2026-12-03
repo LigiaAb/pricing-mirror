@@ -104,7 +104,7 @@ module.exports.AppCloudRoutesActividades = (app) => {
       });
 
       app.post("/cerrar-seguimiento", (req, res) => {
-        cerrar_seguimiento(req.body, req.user)
+        cerrar_seguimiento(req.body)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
       });

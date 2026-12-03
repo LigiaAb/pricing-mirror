@@ -1544,7 +1544,7 @@ module.exports.anular_coordinacion = async (campos) => {
   }
 };
 
-module.exports.crear_coordinacion_cotizacion = async (campos, usuario = global.usuario) => {
+module.exports.crear_coordinacion_cotizacion = async (campos) => {
     if('cod_cotizacion_cabecera' in campos){
             
         //usuario_crea tomar el que lo envia
@@ -1695,7 +1695,7 @@ module.exports.crear_coordinacion_cotizacion = async (campos, usuario = global.u
             "PAIS_ID_DESTINO"           : cotizacion.COD_PAIS_DESTINO,          
             "PUNTOENLACE_ID_ORIGEN"     : cotizacion.COD_PUNTOENLACE_ORIGEN,
             "PUNTOENLACE_ID_DESTINO"    : cotizacion.COD_PUNTOENLACE_DESTINO,
-            "USUARIO_ID_CREA"           : usuario.USUARIO_ID,       
+            "USUARIO_ID_CREA"           : global.usuario.USUARIO_ID,       
             "ID_SERVICIO"               : servicio?.TIPORELACION_ID,
             "TIPO_ID_CARGA"             : cotizacion.COD_TIPO_CARGA,
             "CLASIFICACION_CARGA_ID"    : cotizacion.COD_CLASIFICACION_CARGA,
@@ -1718,10 +1718,10 @@ module.exports.crear_coordinacion_cotizacion = async (campos, usuario = global.u
                 json_modificacion : {
                     ...cotizacion,
                     cod_file,
-                    usuario_id_crea: usuario.USUARIO_ID,  
+                    usuario_id_crea: global.usuario.USUARIO_ID,  
                     usuario_id_asesor: asesor
                 }
-            }, usuario);
+            });
             await copiar_datos_cotizacion_embarque({embarque_id: id_coordinacion[0]["EMBARQUE_ID"].toString(), embarque_version: 1, cod_cotizaciondetalle: cotizacion_detalle.COTIZACIONDETALLE_ID})
             await azureSqlClient("TRACKING_COORDINACION")
               .insert({
@@ -1733,7 +1733,7 @@ module.exports.crear_coordinacion_cotizacion = async (campos, usuario = global.u
                       COORD_CARRIER_NOMBRE            : null,
                       COORD_MODALIDAD                 : abrev_trans_emb,
                       COORD_FECHA_ULTIMO_SEGUIMIENTO  : await cropa_fecha_hora_actual(),
-                      ASESOR                          : usuario.USUARIO_ID,
+                      ASESOR                          : global.usuario.USUARIO_ID,
                       EMBARQUE_ID                     : id_coordinacion[0]["EMBARQUE_ID"].toString()
               })
               .then(async () => {

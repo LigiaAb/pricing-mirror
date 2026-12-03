@@ -28,3 +28,7 @@ diff único 181126-0911-cl18112026-sync-diff-unico-con-toasts-y-permisos-pendien
 También es obsoleto 201126-1544-cl20112026-ficha-de-cotizacion-en-sheet-desde-reportes.diff (nunca se
 aplicó: no llegó a `main`). La ficha de cotización de Reportes se rehízo con toda la información de la
 cotización; usar el diff único 201126-1551-cl20112026-ficha-completa-de-cotizacion-en-reportes.diff.
+
+También son obsoletos (back, #396) `backend/031226-1202-…-usuario-por-parametro-en-confirmar-cotizacion.diff`,
+`backend/031226-1209-…-rutas-de-cotizacion-pasan-req-user.diff` y `backend/031226-1209-…-confirmar-sin-usuario-global-por-defecto.diff`:
+tocaban embarques y actividades. Usar en su lugar `diff/backend/031226-1215-cl03122026-confirmar-cotizacion-solo-con-archivos-de-cotizac.diff`.

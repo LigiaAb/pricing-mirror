@@ -236,7 +236,7 @@ module.exports.AppCloudRoutesCotizacion = (app) => {
     });
 
     app.post("/enviar-cotizacion", (req, res) => {
-        enviar_cotizacion(req.body, req.user)
+        enviar_cotizacion(req.body)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });
