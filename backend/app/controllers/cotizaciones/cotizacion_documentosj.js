@@ -698,7 +698,7 @@ function groupByRubro(items) {
 }
 
 
-module.exports.enviar_cotizacion = async (campos, usuario = global.usuario) => {
+module.exports.enviar_cotizacion = async (campos, usuario) => {
     if( 'cod_cotizacion_cabecera' in campos && 'cod_cotizaciondetalle' in campos){
 
         const consulta_cotizacion = azureSqlClient({ CD: "COTIZACION_DETALLE" })
