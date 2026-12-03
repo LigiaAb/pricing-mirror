@@ -698,7 +698,7 @@ function groupByRubro(items) {
 }
 
 
-module.exports.enviar_cotizacion = async (campos) => {
+module.exports.enviar_cotizacion = async (campos, usuario) => {
     if( 'cod_cotizacion_cabecera' in campos && 'cod_cotizaciondetalle' in campos){
 
         const consulta_cotizacion = azureSqlClient({ CD: "COTIZACION_DETALLE" })
@@ -781,7 +781,7 @@ module.exports.enviar_cotizacion = async (campos) => {
             endpoint_front: global.request_url || process.env.URL_FRONT || "http://appdev.cropa.com.gt",
             url_front: '/public/cts',
             embarque_id: campos.embarque_id,
-        })
+        }, usuario)
 
         const notificacion = await insertar_notificacion_correo_transaccion({
             "autor": "CROPA",

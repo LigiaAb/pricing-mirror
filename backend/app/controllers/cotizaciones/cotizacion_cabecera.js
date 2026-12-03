@@ -489,8 +489,11 @@ module.exports.rechazar_cotizacion_cabecera = async (campos) => {
     }
 };
 
-module.exports.confirmar_cotizacion_cabecera = async (campos) => {
+module.exports.confirmar_cotizacion_cabecera = async (campos, usuario) => {
     if (('cod_cotizacion_cabecera' in campos)){
+        // El usuario llega por parametro (req.user), no de global.usuario. Sin usuario no se confirma:
+        // el cambio a estado 54 va antes de la bitacora y la cotizacion quedaria confirmada a medias.
+        if (!usuario) return { success: false, cod_mensaje: 1043, mensaje: 'Sesion requerida para confirmar la cotizacion' };
         try {
             await azureSqlClient("COTIZACION_CABECERA")
                 .where('COTIZACIONCABECERA_ID', `${campos.cod_cotizacion_cabecera}`)
@@ -506,14 +509,14 @@ module.exports.confirmar_cotizacion_cabecera = async (campos) => {
                 })
                 .first();
 
-            await registrar_bitacora_cotizacion({ cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera , cod_tipo: 'CAMBIO_ESTADO', json_modificacion : campos, tabla: "COTIZACION_CABECERA" });
+            await registrar_bitacora_cotizacion({ cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera , cod_tipo: 'CAMBIO_ESTADO', json_modificacion : campos, tabla: "COTIZACION_CABECERA" }, usuario);
             await this.cerrar_seguimientos_auto({cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera, cod_tipo: 67})
-            const res_embarque = await crear_coordinacion_cotizacion({cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera })
+            const res_embarque = await crear_coordinacion_cotizacion({cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera }, usuario)
             
             if(!!cotizacion_detalle){
                 await require("./cotizacion_documentosj").enviar_cotizacion({
                     cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera,  cod_cotizaciondetalle: cotizacion_detalle.COTIZACIONDETALLE_ID, embarque_id: res_embarque.cod_embarque
-                })
+                }, usuario)
             }
 
             return {
@@ -864,7 +867,7 @@ module.exports.validar_elegibilidad_cotizacion = async (campos) => {
 };
 
 // SEGUIMIENTOS
-module.exports.cerrar_seguimiento = async (campos) => {
+module.exports.cerrar_seguimiento = async (campos, usuario) => {
     if("cod_actividad" in campos && "cod_tipo" in campos){
 
         const cotizacion_oracle = await azureSqlClient("ACTIVIDAD_COTIZACION")
@@ -924,7 +927,7 @@ module.exports.cerrar_seguimiento = async (campos) => {
                 if(Number(campos.cod_tipo) == 67){
                     return await this.confirmar_cotizacion_cabecera({
                         cod_cotizacion_cabecera: actividad.COD_DOCUMENTO
-                    })
+                    }, usuario)
                 } 
                 else if(Number(campos.cod_tipo) == 289 && 'cod_cotizacion_cabecera' in campos){
 
@@ -941,7 +944,7 @@ module.exports.cerrar_seguimiento = async (campos) => {
 
                     await this.confirmar_cotizacion_cabecera({
                         cod_cotizacion_cabecera: campos.cod_cotizacion_cabecera
-                    })
+                    }, usuario)
                     return await this.rechazar_cotizacion_cabecera({
                         cod_cotizacion_cabecera: actividad.COD_DOCUMENTO
                     })

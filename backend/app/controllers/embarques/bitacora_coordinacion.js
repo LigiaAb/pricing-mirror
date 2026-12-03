@@ -60,7 +60,7 @@ module.exports.listar_bitacora_coordinacion = async (campos) => {
 
 }
 
-module.exports.insertar_bitacora_coordinacion = async (campos) => {
+module.exports.insertar_bitacora_coordinacion = async (campos, usuario = global.usuario) => {
     if(('embarque_id' in campos) && ('cod_tipo' in campos) && ('json_modificacion' in campos)){
 
         //RECUPERAR EL ID DEL TIPO
@@ -81,7 +81,7 @@ module.exports.insertar_bitacora_coordinacion = async (campos) => {
             "EMB_LEGS_ID"           :  'cod_emb_legs' in campos ? campos.cod_emb_legs  : null,
             "TIPO_ID_EVENTO"        : fila_tipo_historico.TIPO_ID,            
             "FECHA_EVENTO"          : await cropa_fecha_hora_actual(),
-            "USUARIO_ID"            : global.usuario.USUARIO_ID,            
+            "USUARIO_ID"            : usuario.USUARIO_ID,            
             "JSON_PREVIO"           : 'json_previo' in campos ? campos.json_previo : {},
             "JSON_MODIFICACIONES"   : campos.json_modificacion 
         })

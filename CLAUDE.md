@@ -256,9 +256,8 @@ mandan: no reemplazar componentes de shadcn/ui por APIs nativas.
 
 ## Pendientes (optimización, no urgentes)
 
-Viven como **issues con la etiqueta `backlog`** (ver *Issues y etiquetas*); no se listan aquí para no duplicar:
-#95 dividir archivos grandes del cálculo ·
-#101 `tarifas/api/monedas.ts` → catálogo `monedas`.
+Viven como **issues con la etiqueta `backlog`** (ver *Issues y etiquetas*); no se listan aquí para no duplicar
+ni dejar números de issues ya cerrados.
 
 ## Issues y etiquetas (control de pedidos)
 

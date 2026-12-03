@@ -1,0 +1,35 @@
+diff --git a/app/controllers/cotizaciones/cotizacion_cabecera.js b/app/controllers/cotizaciones/cotizacion_cabecera.js
+index 6544d32..cca00fa 100644
+--- a/app/controllers/cotizaciones/cotizacion_cabecera.js
++++ b/app/controllers/cotizaciones/cotizacion_cabecera.js
+@@ -489,7 +489,7 @@ module.exports.rechazar_cotizacion_cabecera = async (campos) => {
+     }
+ };
+ 
+-module.exports.confirmar_cotizacion_cabecera = async (campos, usuario = global.usuario) => {
++module.exports.confirmar_cotizacion_cabecera = async (campos, usuario) => {
+     if (('cod_cotizacion_cabecera' in campos)){
+         // El usuario llega por parametro (req.user), no de global.usuario. Sin usuario no se confirma:
+         // el cambio a estado 54 va antes de la bitacora y la cotizacion quedaria confirmada a medias.
+@@ -867,7 +867,7 @@ module.exports.validar_elegibilidad_cotizacion = async (campos) => {
+ };
+ 
+ // SEGUIMIENTOS
+-module.exports.cerrar_seguimiento = async (campos, usuario = global.usuario) => {
++module.exports.cerrar_seguimiento = async (campos, usuario) => {
+     if("cod_actividad" in campos && "cod_tipo" in campos){
+ 
+         const cotizacion_oracle = await azureSqlClient("ACTIVIDAD_COTIZACION")
+diff --git a/app/controllers/cotizaciones/cotizacion_documentosj.js b/app/controllers/cotizaciones/cotizacion_documentosj.js
+index 36ef915..3028e48 100644
+--- a/app/controllers/cotizaciones/cotizacion_documentosj.js
++++ b/app/controllers/cotizaciones/cotizacion_documentosj.js
+@@ -698,7 +698,7 @@ function groupByRubro(items) {
+ }
+ 
+ 
+-module.exports.enviar_cotizacion = async (campos, usuario = global.usuario) => {
++module.exports.enviar_cotizacion = async (campos, usuario) => {
+     if( 'cod_cotizacion_cabecera' in campos && 'cod_cotizaciondetalle' in campos){
+ 
+         const consulta_cotizacion = azureSqlClient({ CD: "COTIZACION_DETALLE" })

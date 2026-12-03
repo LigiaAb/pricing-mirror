@@ -1,0 +1,35 @@
+diff --git a/routes/admon/route_actividades.js b/routes/admon/route_actividades.js
+index 5ec74db..ba1a127 100644
+--- a/routes/admon/route_actividades.js
++++ b/routes/admon/route_actividades.js
+@@ -104,7 +104,7 @@ module.exports.AppCloudRoutesActividades = (app) => {
+       });
+ 
+       app.post("/cerrar-seguimiento", (req, res) => {
+-        cerrar_seguimiento(req.body)
++        cerrar_seguimiento(req.body, req.user)
+         .then((i) => {res.apiResponse(i)})
+         .catch(e => res.apiResponse(undefined,e.message,404));
+       });
+diff --git a/routes/route_cotizacion.js b/routes/route_cotizacion.js
+index f62f4e2..8ec236a 100644
+--- a/routes/route_cotizacion.js
++++ b/routes/route_cotizacion.js
+@@ -35,7 +35,7 @@ module.exports.AppCloudRoutesCotizacion = (app) => {
+     });  
+ 
+     app.post("/confirmar-cotizacion-cabecera", (req, res) => {
+-        confirmar_cotizacion_cabecera(req.body)
++        confirmar_cotizacion_cabecera(req.body, req.user)
+         .then((i) => {res.apiResponse(i)})
+         .catch(e => res.apiResponse(undefined,e.message,404));
+     });  
+@@ -236,7 +236,7 @@ module.exports.AppCloudRoutesCotizacion = (app) => {
+     });
+ 
+     app.post("/enviar-cotizacion", (req, res) => {
+-        enviar_cotizacion(req.body)
++        enviar_cotizacion(req.body, req.user)
+         .then((i) => {res.apiResponse(i)})
+         .catch(e => res.apiResponse(undefined,e.message,404));
+     });

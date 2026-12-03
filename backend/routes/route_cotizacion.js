@@ -35,7 +35,7 @@ module.exports.AppCloudRoutesCotizacion = (app) => {
     });  
 
     app.post("/confirmar-cotizacion-cabecera", (req, res) => {
-        confirmar_cotizacion_cabecera(req.body)
+        confirmar_cotizacion_cabecera(req.body, req.user)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });  
@@ -236,7 +236,7 @@ module.exports.AppCloudRoutesCotizacion = (app) => {
     });
 
     app.post("/enviar-cotizacion", (req, res) => {
-        enviar_cotizacion(req.body)
+        enviar_cotizacion(req.body, req.user)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });
