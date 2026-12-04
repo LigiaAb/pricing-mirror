@@ -10,6 +10,7 @@ import {
 } from "../../shared/components/instrucciones/catalogos-carta";
 import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
 import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
+import { useRutasOperador } from "../hooks/use-rutas-operador";
 import { DialogoLinkCliente } from "./dialogo-link-cliente";
 import { TablaGastos } from "./tabla-gastos";
 import { TablaRutas } from "./tabla-rutas";
@@ -20,8 +21,9 @@ import { TablaRutas } from "./tabla-rutas";
  * Rutas y Seguimiento.
  *
  * Con `embarqueId` lee y guarda la carta real (#385: Shipper, Consignatario,
- * Notificación, Producto, Facturación, Detalles y Fechas); lo demás sigue con
- * datos de ejemplo. Los selects usan los catálogos del módulo actual
+ * Notificación, Producto, Facturación, Detalles y Fechas) y las Rutas del
+ * embarque (`useRutasOperador`: las del Scalling de la cotización); lo demás
+ * sigue con datos de ejemplo. Los selects usan los catálogos del módulo actual
  * (`CatalogosCarta`, con llenado automático). «Link cliente» genera el link de
  * la vista del cliente de v2 (`DialogoLinkCliente`); «Crear coordinación» sigue
  * deshabilitado. Sin `embarqueId`, maqueta.
@@ -33,6 +35,7 @@ export function VistaInstruccionesOperador({
 }) {
   const { datos, fuenteCatalogos, link, sinCarta, cargando, guardar, guardando, documentos } =
     useCartaInstrucciones(embarqueId);
+  const rutas = useRutasOperador(embarqueId);
 
   if (embarqueId != null && sinCarta) {
     return (
@@ -54,7 +57,10 @@ export function VistaInstruccionesOperador({
         {...(embarqueId == null || datos == null
           ? {}
           : { datos, onGuardar: guardar, guardando, ConCatalogos: CatalogosCarta, documentos })}
-        contenido={{ gastos: <TablaGastos />, rutas: <TablaRutas /> }}
+        contenido={{
+          gastos: <TablaGastos />,
+          rutas: <TablaRutas rutas={embarqueId == null ? undefined : rutas} />,
+        }}
         acciones={
           <>
             {embarqueId == null || datos == null ? (

@@ -2,6 +2,7 @@
 
 import { Pencil, Save } from "lucide-react";
 import { useState } from "react";
+import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -20,35 +21,95 @@ import {
 } from "@/shared/components/ui/table";
 import { CampoPorTipo } from "../../shared/components/campos";
 import { CAMPOS_RUTA } from "../../shared/lib/campos-embarque";
+import type { RutasOperador } from "../hooks/use-rutas-operador";
 import { RUTAS_MAQUETA } from "../lib/datos-maqueta";
+import type { FilaRuta } from "../lib/rutas";
 
 /* ==========================================================================
- * RUTAS DEL EMBARQUE (MAQUETA, SOLO OPERADOR)
+ * RUTAS DEL EMBARQUE (SOLO OPERADOR)
  *
  * Como `RutasSection` en la carta del módulo actual (`secciones-wizard-privado.tsx`):
  * sin «Agregar» (`mostrarBotonAgregar={false}`) ni aviso «Faltan rutas»
  * (`required={false}`). Formato de `TablaDue`, como Gastos: barra vertical
  * «RUTAS», un tramo por fila con la aerolínea y las columnas País Origen,
  * Aeropuerto Origen, País Destino, Aeropuerto Destino y Vuelo. El lápiz abre
- * «Editar Ruta» (`ruta-dialog.tsx`) con los campos de `CAMPOS_RUTA`; en la
- * maqueta, «Guardar» solo actualiza la tabla en pantalla.
+ * «Editar Ruta» (`ruta-dialog.tsx`) con los campos de `CAMPOS_RUTA`.
+ *
+ * Con `rutas` (`useRutasOperador`): los tramos del embarque, que son los del
+ * Scalling de la cotización (o su origen → destino si no tiene), y «Guardar»
+ * inserta o actualiza el tramo. Sin `rutas` (maqueta): datos de ejemplo y
+ * «Guardar» solo actualiza la tabla en pantalla.
  * ========================================================================== */
 
 type Ruta = Readonly<Record<string, string>>;
 
+/** Datos de ejemplo como filas (los valores ya son los nombres). */
+const FILAS_MAQUETA: readonly FilaRuta[] = RUTAS_MAQUETA.map((valores) => ({
+  id: null,
+  valores: { ...valores },
+  nombres: { ...valores },
+  deCotizacion: false,
+}));
+
 /** Columnas de detalle (todas menos la aerolínea, que va en la primera columna). */
 const COLUMNAS = CAMPOS_RUTA.filter((campo) => campo.key !== "codEntidadProv");
 
-export function TablaRutas() {
-  const [rutas, setRutas] = useState<readonly Ruta[]>(RUTAS_MAQUETA);
+export function TablaRutas({ rutas: reales }: { rutas?: RutasOperador | undefined }) {
+  const [maqueta, setMaqueta] = useState<readonly FilaRuta[]>(FILAS_MAQUETA);
+  const rutas = reales?.filas ?? maqueta;
   /** Tramo abierto en «Editar Ruta». */
   const [editando, setEditando] = useState<number | null>(null);
   const [borrador, setBorrador] = useState<Ruta>({});
 
+  const opciones = reales?.opciones;
+  /** Opciones de cada campo del diálogo; los aeropuertos, los del país elegido. */
+  const opcionesDe = (clave: string) => {
+    if (opciones == null) return undefined;
+    switch (clave) {
+      case "codEntidadProv":
+        return opciones.aerolineas;
+      case "codPaisOrigen":
+      case "codPaisDestino":
+        return opciones.paises;
+      case "puertoIdOrigen":
+      case "puertoIdDestino": {
+        const pais = borrador[clave === "puertoIdOrigen" ? "codPaisOrigen" : "codPaisDestino"];
+        return opciones.puertos.filter((p) => p.codPais === pais);
+      }
+      default:
+        return undefined;
+    }
+  };
+  /** Nombre que se muestra en la tabla: el del catálogo o el que trae el tramo. */
+  const nombre = (fila: FilaRuta, clave: string): string => {
+    const valor = fila.valores[clave] ?? "";
+    return opcionesDe(clave)?.find((o) => o.value === valor)?.label ?? fila.nombres[clave] ?? valor;
+  };
+  /** Cambiar el país limpia su aeropuerto. */
+  const cambiar = (clave: string, valor: string) => {
+    const aeropuerto =
+      clave === "codPaisOrigen"
+        ? "puertoIdOrigen"
+        : clave === "codPaisDestino"
+          ? "puertoIdDestino"
+          : null;
+    setBorrador({ ...borrador, [clave]: valor, ...(aeropuerto ? { [aeropuerto]: "" } : {}) });
+  };
+
   const faltan = CAMPOS_RUTA.some((campo) => campo.requerido && !borrador[campo.key]);
-  const guardar = () => {
-    setRutas(rutas.map((ruta, indice) => (indice === editando ? borrador : ruta)));
-    setEditando(null);
+  const guardar = async () => {
+    if (editando == null) return;
+    const fila = rutas[editando];
+    if (reales == null || fila == null) {
+      setMaqueta(
+        maqueta.map((f, indice) =>
+          indice === editando ? { ...f, valores: borrador, nombres: borrador } : f,
+        ),
+      );
+      setEditando(null);
+      return;
+    }
+    if (await reales.guardar(fila, editando, borrador)) setEditando(null);
   };
 
   return (
@@ -77,7 +138,16 @@ export function TablaRutas() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rutas.length === 0 ? (
+              {reales?.cargando ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={COLUMNAS.length + 2}
+                    className="text-center text-muted-foreground"
+                  >
+                    Cargando rutas…
+                  </TableCell>
+                </TableRow>
+              ) : rutas.length === 0 ? (
                 <TableRow>
                   <TableCell
                     colSpan={COLUMNAS.length + 2}
@@ -100,7 +170,7 @@ export function TablaRutas() {
                         aria-label="Editar ruta"
                         title="Editar"
                         onClick={() => {
-                          setBorrador(ruta);
+                          setBorrador(ruta.valores);
                           setEditando(indice);
                         }}
                       >
@@ -108,11 +178,18 @@ export function TablaRutas() {
                       </Button>
                     </TableCell>
                     <TableCell className="text-sm font-medium text-primary">
-                      {ruta.codEntidadProv || `Leg ${indice + 1}`}
+                      <div className="flex flex-col items-start gap-1">
+                        {nombre(ruta, "codEntidadProv") || `Leg ${indice + 1}`}
+                        {ruta.deCotizacion ? (
+                          <Badge variant="outline" title="Origen y destino de la cotización">
+                            De la cotización
+                          </Badge>
+                        ) : null}
+                      </div>
                     </TableCell>
                     {COLUMNAS.map((campo) => (
                       <TableCell key={campo.key} className="text-right text-xs font-medium">
-                        {ruta[campo.key] || "—"}
+                        {nombre(ruta, campo.key) || "—"}
                       </TableCell>
                     ))}
                   </TableRow>
@@ -144,7 +221,8 @@ export function TablaRutas() {
                   ...(campo.tipo == null ? {} : { tipo: campo.tipo }),
                 }}
                 valor={borrador[campo.key]}
-                onCambio={(valor) => setBorrador({ ...borrador, [campo.key]: valor })}
+                opcionesCatalogo={opcionesDe(campo.key)}
+                onCambio={(valor) => cambiar(campo.key, valor)}
               />
             ))}
           </div>
@@ -152,7 +230,11 @@ export function TablaRutas() {
             <Button type="button" variant="outline" onClick={() => setEditando(null)}>
               Cancelar
             </Button>
-            <Button type="button" onClick={guardar} disabled={faltan}>
+            <Button
+              type="button"
+              onClick={() => void guardar()}
+              disabled={faltan || reales?.guardando === true}
+            >
               <Save />
               Guardar
             </Button>
