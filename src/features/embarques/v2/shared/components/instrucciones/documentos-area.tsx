@@ -65,7 +65,7 @@ import type { ActorInstrucciones, CondicionInstruccion } from "../../lib/instruc
 const MAXIMO_MB = 10;
 
 /** Zona para arrastrar o elegir un PDF (como `FileDropzone` del módulo actual). */
-function ZonaPdf({
+export function ZonaPdf({
   onArchivo,
   compacta = false,
   etiqueta = "Arrastra el PDF aquí o haz clic para seleccionar",

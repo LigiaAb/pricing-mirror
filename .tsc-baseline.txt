@@ -26,12 +26,10 @@ src/features/embarques/components/pages/client-cts-page.tsx: error TS7006: Param
 src/features/embarques/components/pages/client-cts-page.tsx: error TS7006: Parameter 'row' implicitly has an 'any' type.
 src/features/embarques/components/pages/client-cts-page.tsx: error TS7006: Parameter 'row' implicitly has an 'any' type.
 src/features/embarques/components/pages/client-cts-page.tsx: error TS7006: Parameter 'row' implicitly has an 'any' type.
-src/features/embarques/components/public/secciones/documentos-publicas.tsx: error TS2307: Cannot find module '@/features/archivos' or its corresponding type declarations.
 src/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-form.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
 src/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-form.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
 src/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-form.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
 src/features/embarques/components/public/secciones/facturacion-publica.tsx: error TS7006: Parameter 'c' implicitly has an 'any' type.
-src/features/embarques/components/public/subir-instructivo-modal.tsx: error TS2307: Cannot find module '@/features/archivos' or its corresponding type declarations.
 src/features/embarques/components/public/use-datos-carta-publica.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
 src/features/embarques/components/public/use-flags-carta-publica.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/components/public/use-flags-carta-publica.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
@@ -74,13 +72,11 @@ src/features/embarques/hooks/use-cargas-coordinacion.ts: error TS2307: Cannot fi
 src/features/embarques/hooks/use-detalle-embarque.ts: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
 src/features/embarques/hooks/use-detalle-embarque.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/hooks/use-detalle-embarque.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
-src/features/embarques/hooks/use-documentos-coordinacion.ts: error TS2307: Cannot find module '@/features/archivos' or its corresponding type declarations.
 src/features/embarques/hooks/use-documentos-coordinacion.ts: error TS7006: Parameter 'doc' implicitly has an 'any' type.
 src/features/embarques/hooks/use-documentos-coordinacion.ts: error TS7006: Parameter 'doc' implicitly has an 'any' type.
 src/features/embarques/hooks/use-documentos-coordinacion.ts: error TS7006: Parameter 'sd' implicitly has an 'any' type.
 src/features/embarques/hooks/use-gastos-coordinacion.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/hooks/use-gastos-coordinacion.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
-src/features/embarques/hooks/use-generar-etiquetas-pdf.ts: error TS2307: Cannot find module '@/features/archivos' or its corresponding type declarations.
 src/features/embarques/hooks/use-pdf-embarque.ts: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
 src/features/embarques/hooks/use-pdf-embarque.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/hooks/use-pdf-embarque.ts: error TS7006: Parameter 'd' implicitly has an 'any' type.

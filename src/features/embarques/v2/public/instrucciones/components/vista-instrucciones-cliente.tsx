@@ -13,8 +13,8 @@ import { DialogoCompletar } from "./dialogo-completar";
 
 /**
  * Vista del cliente (la que abre con el link). Con `carta` (#385) lee y guarda
- * la carta real con los catálogos públicos y «Completar» la cierra; sin ella,
- * maqueta (datos de ejemplo, botones deshabilitados).
+ * la carta real con los catálogos públicos y «Completar» (con el instructivo
+ * firmado) la cierra; sin ella, maqueta (datos de ejemplo, botones deshabilitados).
  */
 export function VistaInstruccionesCliente({
   carta,
@@ -25,8 +25,10 @@ export function VistaInstruccionesCliente({
         fuenteCatalogos: FuenteCatalogos;
         guardar: (guardado: GuardadoArea) => Promise<void>;
         guardando: boolean;
-        completar: () => Promise<boolean>;
+        completar: (instructivo: File) => Promise<boolean>;
         completando: boolean;
+        descargarPdf: (borrador: boolean) => Promise<void>;
+        generandoPdf: boolean;
       }
     | undefined;
 }) {
@@ -56,6 +58,8 @@ export function VistaInstruccionesCliente({
             pendientes={pendientes}
             completar={carta.completar}
             completando={carta.completando}
+            descargarPdf={carta.descargarPdf}
+            generandoPdf={carta.generandoPdf}
           />
         )}
       />

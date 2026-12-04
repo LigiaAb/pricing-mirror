@@ -32,6 +32,13 @@ declare module "@/features/coordinaciones" {
   export const useUpdateCoordinacionEstado: any;
   export const useUpdateCoordinacionFechaMov: any;
 }
+declare module "@/features/archivos" {
+  /** STUB (sin código real en el espejo): lo que importa embarques, todo `any`. */
+  export const useGuardarArchivo: any;
+  export const useGuardarArchivoPublico: any;
+  export const useRecuperarArchivo: any;
+  export const useRecuperarArchivoPublico: any;
+}
 declare module "@/features/entidades";
 declare module "@/features/entidades/*";
 declare module "@/features/entidades/api/use-busqueda-entidad-criterio" {
