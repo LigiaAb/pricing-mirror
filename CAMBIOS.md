@@ -8,6 +8,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 - **Reglas** (`claude/04122026-work-reglas-cierre`) (#436): el bloque de cierre de diffs (nombre completo del diff +
   comandos de `aplicar-diff.mjs`) vuelve a `CLAUDE.md` (el resto del flujo sigue en `docs/FLUJO.md`); otro chat cerró sin ellos al quedar solo en `docs/FLUJO.md`. Sin diff.
+- **CRM / Actividades: resultados que no se guardaban** (`claude/04122026-work-crm-actividades`) (#435): **bug**, `ACTIVIDAD_RESULTADO` tiene descripción `varchar(500)` y referencia `varchar(20)`; si se excedían el insert fallaba, el seguimiento quedaba huérfano y el front cerraba la actividad igual. Form con `maxLength` y contador; back valida largos antes de crear el seguimiento; "Guardar" espera los inserts y solo cierra si todos salen bien. Diffs: `041226-1519-cl04122026-resultados-crm-limitar-descripcion-referencia-y-n.diff` (front y `backend/`).
 - **Reglas** (`claude/04122026-work-reglas-tokens`) (#433): menos tokens por sesión. Lo anterior al 30/11 se movió
   tal cual a `docs/cambios/2026-11.md`; flujo/diffs/issues, convenciones y diseño UI que salieron de `CLAUDE.md` se
   movieron tal cual a `docs/FLUJO.md`, `docs/MODULOS.md` y `docs/DISENO-UI.md`. Sin diff.
