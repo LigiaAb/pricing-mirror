@@ -31,7 +31,7 @@ export function VistaInstruccionesOperador({
 }: {
   embarqueId?: number | null | undefined;
 }) {
-  const { datos, fuenteCatalogos, link, sinCarta, cargando, guardar, guardando } =
+  const { datos, fuenteCatalogos, link, sinCarta, cargando, guardar, guardando, documentos } =
     useCartaInstrucciones(embarqueId);
 
   if (embarqueId != null && sinCarta) {
@@ -53,7 +53,7 @@ export function VistaInstruccionesOperador({
         actor="operador"
         {...(embarqueId == null || datos == null
           ? {}
-          : { datos, onGuardar: guardar, guardando, ConCatalogos: CatalogosCarta })}
+          : { datos, onGuardar: guardar, guardando, ConCatalogos: CatalogosCarta, documentos })}
         contenido={{ gastos: <TablaGastos />, rutas: <TablaRutas /> }}
         acciones={
           <>

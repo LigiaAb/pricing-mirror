@@ -22,7 +22,7 @@ import {
   type RegistroHistorial,
   VALORES_MAQUETA,
 } from "../../lib/instrucciones/datos-maqueta";
-import { estadoDocumentos } from "../../lib/instrucciones/documentos";
+import { type DocumentosSubidos, estadoDocumentos } from "../../lib/instrucciones/documentos";
 import { estadoArea, type ResultadoEstado, type ValoresArea } from "../../lib/instrucciones/estado";
 import type {
   ActorInstrucciones,
@@ -34,7 +34,7 @@ import { SEPARADOR_CASILLAS } from "../campos";
 import { EncabezadoPaso } from "../utils";
 import { AreaRegistro } from "./area-registro";
 import { BitacoraSheet, type FiltroBitacora } from "./bitacora-sheet";
-import { DocumentosArea } from "./documentos-area";
+import { type AccionesDocumentos, DocumentosArea } from "./documentos-area";
 import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
 import { FormularioArea } from "./formulario-area";
 import { LeyendaEstados, StepperMovil, TabsAreas } from "./stepper-instrucciones";
@@ -58,7 +58,8 @@ import { TablaFilasArea } from "./tabla-filas-area";
  * guardan, y datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`) en las demás
  * o sin `datos` (vista del cliente). Con `onGuardar`, el «Guardar» de cada área
  * y cada cambio de filas de Producto guardan en la carta. Documentos lo dibuja
- * `DocumentosArea` (los de CROPA, según lo marcado en Detalles); Seguimiento,
+ * `DocumentosArea` (los de CROPA, según lo marcado en Detalles; con `documentos`,
+ * los del servidor, y entonces cuentan para «Completar»); Seguimiento,
  * `AreaRegistro` (formulario e historial, `REGISTROS_MAQUETA`). La bitácora
  * (`BitacoraSheet`, solo el operador) se abre desde el encabezado (toda la carta)
  * o desde cada área.
@@ -82,6 +83,7 @@ export function VistaInstrucciones({
   onGuardar,
   guardando = false,
   ConCatalogos,
+  documentos,
 }: {
   actor: ActorInstrucciones;
   /**
@@ -105,8 +107,11 @@ export function VistaInstrucciones({
    * en pantalla (ej. departamentos del país elegido). Sin él, maqueta.
    */
   ConCatalogos?: React.ComponentType<PropsConCatalogos> | undefined;
+  /** Documentos en servidor y sus acciones (#385). Sin ellos, datos de ejemplo. */
+  documentos?: { subidos: DocumentosSubidos; acciones: AccionesDocumentos } | undefined;
 }) {
   const carta = datos?.carta ?? CARTA_MAQUETA;
+  const subidos = documentos?.subidos ?? DOCUMENTOS_MAQUETA;
   /** Dibuja el área con sus catálogos, si la vista los da. */
   const conCatalogos = (
     area: AreaInstruccion,
@@ -160,10 +165,11 @@ export function VistaInstrucciones({
       <DocumentosArea
         actor={actor}
         condiciones={carta.condiciones}
-        subidos={DOCUMENTOS_MAQUETA}
+        subidos={subidos}
         cropaElegidos={(valores.detalles?.documentosCropa ?? "")
           .split(SEPARADOR_CASILLAS)
           .filter(Boolean)}
+        acciones={documentos?.acciones}
       />
     ) : area.registro ? (
       <AreaRegistro
@@ -198,14 +204,15 @@ export function VistaInstrucciones({
   );
   for (const area of areas) {
     if (area.documentos) {
-      estados[area.id] = estadoDocumentos(actor, carta.condiciones, DOCUMENTOS_MAQUETA);
+      estados[area.id] = estadoDocumentos(actor, carta.condiciones, subidos);
     }
   }
-  /** Áreas reales (`AREAS_CARTA_REAL`) que aún no están completas. */
+  /** Áreas reales (`AREAS_CARTA_REAL` y Documentos con `documentos`) que aún no están completas. */
   const pendientes = areas
     .filter((area) => {
       const estado = estados[area.id];
-      return AREAS_CARTA_REAL.includes(area.id) && estado != null && estado.estado !== "completa";
+      const real = AREAS_CARTA_REAL.includes(area.id) || (area.documentos && documentos != null);
+      return real && estado != null && estado.estado !== "completa";
     })
     .map((area) => area.titulo);
 

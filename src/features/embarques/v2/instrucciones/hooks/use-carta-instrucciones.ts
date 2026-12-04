@@ -15,6 +15,7 @@ import {
   type GuardadoArea,
   payloadDeArea,
 } from "../../shared/lib/instrucciones/carta-real";
+import { useDocumentosOperador } from "./use-documentos-operador";
 import { useLinkCliente } from "./use-link-cliente";
 
 const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
@@ -26,6 +27,7 @@ const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto")
  * módulo actual: coordinación + carta del cliente) y la traduce a las áreas de
  * v2 (`cartaDesdeFuente`). `guardar` escribe un área en la carta con el mismo
  * endpoint privado y payload que el módulo actual, y vuelve a leerla.
+ * `documentos`: los de la coordinación (área Documentos).
  */
 export function useCartaInstrucciones(embarqueId: number | null) {
   const fuente = useDatosCartaPrivada({ embarqueId });
@@ -67,6 +69,7 @@ export function useCartaInstrucciones(embarqueId: number | null) {
   );
 
   const link = useLinkCliente(fuente, embarqueId);
+  const documentos = useDocumentosOperador(embarqueId, fuente.codFile);
 
   return {
     datos,
@@ -79,5 +82,6 @@ export function useCartaInstrucciones(embarqueId: number | null) {
     cargando: fuente.seccionesLoading,
     guardar,
     guardando: isPending,
+    documentos,
   };
 }

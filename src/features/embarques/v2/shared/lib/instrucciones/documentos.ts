@@ -82,8 +82,64 @@ export const DOCUMENTOS_CARTA: readonly DocumentoCarta[] = [
   },
 ];
 
-/** Documento en servidor (por `key`): su descripción. */
-export type DocumentosSubidos = Readonly<Record<string, { descripcion: string }>>;
+/** Documento en servidor (por `key`): su descripción y, con la carta real (#385), el archivo. */
+export type DocumentoSubido = {
+  descripcion: string;
+  /** Ruta del archivo (Ver PDF). */
+  urlArchivo?: string;
+  /** Id del documento de la coordinación (reemplazar el archivo). */
+  documentoIdCoord?: number;
+  /** Tipo que no está en `DOCUMENTOS_CARTA`: su nombre (se lista en «Documentos Subidos»). */
+  nombre?: string;
+  tipoDocumentoId?: number;
+};
+export type DocumentosSubidos = Readonly<Record<string, DocumentoSubido>>;
+
+/** Documento de la coordinación como lo da el servidor (`useCoordinacionDocumentos`). */
+export type DocumentoServidor = {
+  tipoIdDocumento?: unknown;
+  tipoDescripcion?: unknown;
+  urlArchivo?: unknown;
+  documentoIdCoord?: unknown;
+  descripcion?: unknown;
+};
+
+/**
+ * Documentos de la coordinación → `DocumentosSubidos` (como `mergeServerDocs` y
+ * `combinarConServidor` del módulo actual): por tipo de documento, y los tipos
+ * que no están en `DOCUMENTOS_CARTA` con su propio nombre.
+ */
+export function subidosDesdeServidor(docs: readonly DocumentoServidor[]): DocumentosSubidos {
+  const subidos: Record<string, DocumentoSubido> = {};
+  docs.forEach((doc, indice) => {
+    const urlArchivo = String(doc.urlArchivo ?? "");
+    if (urlArchivo === "") return;
+    const tipoDocumentoId = Number(doc.tipoIdDocumento);
+    const conocido = DOCUMENTOS_CARTA.find((d) => d.tipoDocumentoId === tipoDocumentoId);
+    const documentoIdCoord = Number(doc.documentoIdCoord);
+    subidos[conocido?.key ?? `servidor_${tipoDocumentoId}_${indice}`] = {
+      descripcion: String(doc.descripcion ?? ""),
+      urlArchivo,
+      ...(Number.isFinite(documentoIdCoord) ? { documentoIdCoord } : {}),
+      ...(conocido
+        ? {}
+        : {
+            nombre: String(doc.tipoDescripcion ?? `Documento ${tipoDocumentoId}`),
+            tipoDocumentoId,
+          }),
+    };
+  });
+  return subidos;
+}
+
+/** Tipos de documento en servidor que no están en `DOCUMENTOS_CARTA`. */
+function extrasDe(subidos: DocumentosSubidos): DocumentoCarta[] {
+  return Object.entries(subidos).flatMap(([key, doc]) =>
+    doc.nombre == null || DOCUMENTOS_CARTA.some((d) => d.key === key)
+      ? []
+      : [{ key, nombre: doc.nombre, tipoDocumentoId: doc.tipoDocumentoId ?? 0 }],
+  );
+}
 
 export type DocumentosPorSeccion = {
   /** Cliente: los condicionales que aplican, subidos o no. Operador: vacío. */
@@ -123,7 +179,7 @@ export function documentosDe({
   return {
     cliente: [],
     // Un documento en servidor se lista siempre, aunque ya no sea obligatorio.
-    subidos: DOCUMENTOS_CARTA.filter((doc) => subidos[doc.key] != null),
+    subidos: [...DOCUMENTOS_CARTA.filter((doc) => subidos[doc.key] != null), ...extrasDe(subidos)],
     obligatorios: DOCUMENTOS_CARTA.filter(
       (doc) => esObligatorio(doc, condiciones) && subidos[doc.key] == null,
     ),
