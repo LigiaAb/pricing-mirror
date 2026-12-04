@@ -65,6 +65,20 @@ const actividadFormSchema = z.object({
 
 type ActividadFormValues = z.infer<typeof actividadFormSchema>;
 
+/** Lo que el formulario usa del cliente: sirve para la búsqueda y para los clientes activos. */
+type OpcionCliente = Pick<
+  EntidadCriterioResultado,
+  "entidad_id" | "entidad_nombre" | "codigo_entidad" | "cod_tipo"
+>;
+
+/** Campos que se leen de `useFetchEntidades` (su `Entidad` no trae todo lo de la búsqueda). */
+type EntidadActiva = {
+  readonly entidad_id: EntidadCriterioResultado["entidad_id"];
+  readonly entidad_nombre?: string | null | undefined;
+  readonly codigo_entidad?: string | null | undefined;
+  readonly cod_tipo?: number | null | undefined;
+};
+
 function CampoError({ mensaje }: Readonly<{ mensaje?: string | undefined }>) {
   return mensaje ? <p className="text-xs text-destructive">{mensaje}</p> : null;
 }
@@ -81,9 +95,7 @@ export function ActividadForm() {
   const [codTipoCliente, setCodTipoCliente] = useState<number>(0);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [clienteModalAbierto, setClienteModalAbierto] = useState(false);
-  const [clienteSeleccionado, setClienteSeleccionado] = useState<EntidadCriterioResultado | null>(
-    null,
-  );
+  const [clienteSeleccionado, setClienteSeleccionado] = useState<OpcionCliente | null>(null);
   const form = useForm<ActividadFormValues>({
     resolver: zodResolver(actividadFormSchema),
     defaultValues: {
@@ -134,10 +146,12 @@ export function ActividadForm() {
 
   // Opciones base del buscador de cliente (se ven al abrir sin escribir): clientes activos.
   const clientesActivos = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
-  const opcionesClientes = useMemo<EntidadCriterioResultado[]>(
+  const opcionesClientes = useMemo<OpcionCliente[]>(
     () =>
-      ((clientesActivos.data ?? []) as EntidadCriterioResultado[]).map((cliente) => ({
-        ...cliente,
+      ((clientesActivos.data ?? []) as readonly EntidadActiva[]).map((cliente) => ({
+        entidad_id: cliente.entidad_id,
+        entidad_nombre: cliente.entidad_nombre ?? null,
+        codigo_entidad: cliente.codigo_entidad ?? null,
         cod_tipo: cliente.cod_tipo ?? TIPO_ENTIDAD.cliente,
       })),
     [clientesActivos.data],
@@ -419,7 +433,7 @@ export function ActividadForm() {
             <Field className="space-y-1">
               <FieldLabel htmlFor="actividad-buscar-cliente">Cliente</FieldLabel>
               <div className="flex flex-row items-center space-x-2">
-                <AsyncComboboxInput<EntidadCriterioResultado>
+                <AsyncComboboxInput<OpcionCliente>
                   id="actividad-buscar-cliente"
                   onChange={(value) => {
                     setCodTipoCliente(Number(value?.cod_tipo ?? 0));
@@ -436,8 +450,8 @@ export function ActividadForm() {
                   fetchOptions={fetchClientes}
                   minSearchLength={3}
                   fetchOnEmpty={false}
-                  getOptionValue={(op: EntidadCriterioResultado) => op.entidad_id}
-                  getOptionLabel={(op: EntidadCriterioResultado) =>
+                  getOptionValue={(op: OpcionCliente) => op.entidad_id}
+                  getOptionLabel={(op: OpcionCliente) =>
                     `${op.codigo_entidad ?? ""} - ${op.entidad_nombre ?? ""}`
                   }
                 />

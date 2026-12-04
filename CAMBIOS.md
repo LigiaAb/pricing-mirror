@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 04/12/2026
 
+- **Calidad: `tsc` del real** (`cl/modest-babbage-csunas`) (#441): 13 errores que solo salen en el proyecto real (en el espejo `entidades`/`coordinaciones` son stubs `any`): casts de interfaces sin firma de índice a `JsonRecord[]` (gastos, rutas, link), `Mutar` con el payload tipado de documentos, `codTipo` `string | number` en catálogos de la carta y opciones de cliente en CRM actividades con solo los campos que usa. Sin cambio de lógica. Diff: `041226-1616-cl04122026-errores-de-tsc-del-real-en-actividades-y-embarque.diff`.
 - **Reglas** (`claude/04122026-work-reglas-cierre`) (#436): el bloque de cierre de diffs (nombre completo del diff +
   comandos de `aplicar-diff.mjs`) vuelve a `CLAUDE.md` (el resto del flujo sigue en `docs/FLUJO.md`); otro chat cerró sin ellos al quedar solo en `docs/FLUJO.md`. Sin diff.
 - **CRM / Actividades: resultados que no se guardaban** (`claude/04122026-work-crm-actividades`) (#435): **bug**, `ACTIVIDAD_RESULTADO` tiene descripción `varchar(500)` y referencia `varchar(20)`; si se excedían el insert fallaba, el seguimiento quedaba huérfano y el front cerraba la actividad igual. Form con `maxLength` y contador; back valida largos antes de crear el seguimiento; "Guardar" espera los inserts y solo cierra si todos salen bien. Diffs: `041226-1519-cl04122026-resultados-crm-limitar-descripcion-referencia-y-n.diff` (front y `backend/`).

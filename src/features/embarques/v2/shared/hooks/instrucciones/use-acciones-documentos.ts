@@ -11,6 +11,23 @@ import {
 type Mutar = (variables: Record<string, unknown>) => Promise<unknown>;
 
 /**
+ * Documento de la coordinación que se crea o actualiza (mismos campos que v1).
+ * Tipado aparte de `Mutar`: los hooks de `@/features/coordinaciones` piden su
+ * payload (`CreateCoordinacionDocumentoPayload` / `UpdateCoordinacionDocumentoPayload`)
+ * y no aceptan un `Record<string, unknown>`.
+ */
+type PayloadDocumento = {
+  embarque_id: number;
+  cod_tipo_documento: number;
+  ubicacion: string;
+  /** Solo en los endpoints públicos. */
+  tipo_documento?: string;
+  url_archivo: string;
+  descripcion: string | null;
+  estado_cod: number;
+};
+
+/**
  * Documentos de la carta (#385) con los mismos pasos que el módulo actual
  * (`use-documentos-coordinacion.ts` del operador y `documentos-publicas.tsx`
  * del cliente): guardar = subir el archivo → crear el documento de la
@@ -38,8 +55,10 @@ export function useAccionesDocumentos({
   cargando: boolean;
   recargar: () => Promise<unknown>;
   guardarArchivo: Mutar;
-  crearDocumento: Mutar;
-  actualizarDocumento: Mutar;
+  crearDocumento: (variables: PayloadDocumento) => Promise<unknown>;
+  actualizarDocumento: (
+    variables: PayloadDocumento & { documento_id_coord: number },
+  ) => Promise<unknown>;
   recuperarArchivo: (variables: { ruta_archivo: string }) => Promise<unknown>;
 }): { subidos: DocumentosSubidos; acciones: AccionesDocumentos } {
   const subidos = useMemo(() => subidosDesdeServidor(documentos ?? []), [documentos]);
@@ -54,7 +73,7 @@ export function useAccionesDocumentos({
         cod_file: codFile,
         descripcion: descripcion || undefined,
       });
-      const payload = {
+      const payload: PayloadDocumento = {
         embarque_id: embarqueId ?? 0,
         cod_tipo_documento: doc.tipoDocumentoId,
         ubicacion: "coordinaciones",
