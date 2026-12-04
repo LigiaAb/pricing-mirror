@@ -10,6 +10,8 @@
  *     `useEntidadPublicCatalogos`; contactos de la entidad elegida. Elegir
  *     entidad o contacto llena sus datos y cambiar país o departamento limpia
  *     lo que depende de él (`construirParcheCambioCampo` de `autofill.ts`).
+ *     Al cargar, el Shipper llena sus campos vacíos con la entidad elegida
+ *     (`rellenoEntidad`, como el módulo actual).
  *   - Detalles: tipo de pago, tipo de carga y servicio guardan la etiqueta
  *     (`buildCatalogOptions`); incoterm y clasificación, el id.
  *   - Producto: unidad de medida de la calculadora corporativa
@@ -20,7 +22,10 @@
  * `CatalogosCarta` (`v2/shared/components/instrucciones/catalogos-carta.tsx`).
  * ========================================================================== */
 
-import { construirParcheCambioCampo } from "@/features/embarques/components/public/secciones/entidad-public-form/autofill";
+import {
+  construirAutofillPatch,
+  construirParcheCambioCampo,
+} from "@/features/embarques/components/public/secciones/entidad-public-form/autofill";
 import {
   normalizeLabel,
   resolveEntidadNombre,
@@ -134,6 +139,20 @@ export function alCambiarEntidad(
     );
     return Object.keys(parche).length === 0 ? null : aTexto(parche);
   };
+}
+
+/**
+ * Llenado al cargar del Shipper (como `useEntidadPublicForm` del módulo actual):
+ * los campos vacíos con los datos de la entidad elegida (`construirAutofillPatch`);
+ * `null` si no hay entidad o nada que llenar.
+ */
+export function rellenoEntidad(
+  valores: Readonly<Record<string, string>>,
+  entidad: JsonRecord | null,
+): Record<string, string> | null {
+  if (entidad == null) return null;
+  const parche = construirAutofillPatch(valores, entidad, () => true);
+  return Object.keys(parche).length === 0 ? null : aTexto(parche);
 }
 
 /** Unidad de medida de la calculadora (`useUnidadesEmbarque`). */

@@ -43,7 +43,8 @@ La marca roja («Aún es Pre-Cliente») es solo de Facturación en la vista del 
 Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
 operador: tablas de Gastos y Rutas). Con `ConCatalogos` (componente con render prop, #385) cada vista da los catálogos del
 área activa (`CatalogosArea` de `tipos.ts`: opciones por clave, `alCambiar` para llenar o limpiar campos y `cw`
-de Producto); sin él, los selects muestran el valor guardado. Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
+de Producto); sin él, los selects muestran el valor guardado. Shipper llena al cargar sus campos vacíos con la
+entidad elegida (`rellenoEntidad`, como el módulo actual, #426) con `rellenar` de `PropsConCatalogos`: lo llenado cuenta como guardado. Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
 
 Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fechas salen de `campos-embarque.ts`
 (`camposDe` en `areas.ts`); quién los edita es el punto de partida de #336 y se valida área por área en el paso 5.

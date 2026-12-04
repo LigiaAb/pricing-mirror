@@ -1,0 +1,186 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+index a4a72c4..cb29301 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { createContext, useCallback, useContext, useMemo } from "react";
++import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
+ import { normalizeKeys } from "@/features/carta-instrucciones";
+ import { paises, paisesPublico, tipos } from "@/features/catalogos";
+ import { useEntidadFallback } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-fallback";
+@@ -23,6 +23,7 @@ import {
+   opcionesPorId,
+   opcionesTipo,
+   type RolEntidad,
++  rellenoEntidad,
+ } from "../../lib/instrucciones/catalogos";
+ import type { PropsConCatalogos } from "./vista-instrucciones";
+ 
+@@ -70,7 +71,13 @@ const COD_TIPO_RELACION: Record<RolEntidad, number> = {
+   consignatario: TIPO_ENTIDAD.cliente,
+ };
+ 
+-function CatalogosEntidad({ valores, children, rol }: PropsConCatalogos & { rol: RolEntidad }) {
++function CatalogosEntidad({
++  area,
++  valores,
++  children,
++  rellenar,
++  rol,
++}: PropsConCatalogos & { rol: RolEntidad }) {
+   const { apiMode, tokenReady, entidadIdCliente } = useContext(ContextoFuente);
+   const privado = apiMode === "private";
+   const parametros = {
+@@ -112,7 +119,20 @@ function CatalogosEntidad({ valores, children, rol }: PropsConCatalogos & { rol:
+     },
+     [entidades, detalle],
+   );
+-  const actual = buscar(valores.entidad_id ?? "");
++  const actual = useMemo(() => buscar(valores.entidad_id ?? ""), [buscar, valores.entidad_id]);
++
++  // Shipper: al cargar (y cuando llegan los datos de la entidad) llena los campos
++  // vacíos con la entidad elegida, como `useEntidadPublicForm` del módulo actual.
++  // Una vez por entidad y datos: lo que se borre después no se vuelve a llenar.
++  const llenado = useRef<string | null>(null);
++  useEffect(() => {
++    if (rol !== "shipper" || rellenar == null || actual == null) return;
++    const firma = JSON.stringify(actual);
++    if (llenado.current === firma) return;
++    llenado.current = firma;
++    const parche = rellenoEntidad(valores, actual);
++    if (parche != null) rellenar(area.id, parche);
++  }, [rol, rellenar, actual, valores, area.id]);
+ 
+   const geo = useEntidadPublicCatalogos({
+     apiMode,
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 3df4491..905665f 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -2,7 +2,7 @@
+ 
+ import { History } from "lucide-react";
+ import type * as React from "react";
+-import { useState } from "react";
++import { useCallback, useState } from "react";
+ import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Button } from "@/shared/components/ui/button";
+ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
+@@ -73,6 +73,11 @@ export type PropsConCatalogos = {
+   /** Valores en pantalla del área (Producto: los de la carta; el diálogo usa los mismos catálogos). */
+   valores: ValoresArea;
+   children: (catalogos: CatalogosArea | undefined) => React.ReactNode;
++  /**
++   * Llena campos vacíos del área al cargar (Shipper con su entidad, como el módulo
++   * actual); lo llenado cuenta como guardado. Referencia estable.
++   */
++  rellenar?: ((area: IdAreaInstruccion, parche: ValoresArea) => void) | undefined;
+ };
+ 
+ export function VistaInstrucciones({
+@@ -118,14 +123,16 @@ export function VistaInstrucciones({
+     dibujar: (catalogos: CatalogosArea | undefined) => React.ReactNode,
+   ) =>
+     ConCatalogos ? (
+-      <ConCatalogos area={area} valores={valores[area.id] ?? {}}>
++      <ConCatalogos area={area} valores={valores[area.id] ?? {}} rellenar={rellenar}>
+         {dibujar}
+       </ConCatalogos>
+     ) : (
+       dibujar(undefined)
+     );
+-  const guardadosDe = (id: IdAreaInstruccion): ValoresArea =>
+-    datos?.guardados[id] ?? VALORES_MAQUETA[id] ?? {};
++  const guardadosDe = (id: IdAreaInstruccion): ValoresArea => ({
++    ...(datos?.guardados[id] ?? VALORES_MAQUETA[id]),
++    ...rellenos[id],
++  });
+   const filasGuardadas: PorArea<readonly ValoresArea[]> = { ...FILAS_MAQUETA, ...datos?.filas };
+   /** Guarda en la carta las áreas que ya son reales (`AREAS_CARTA_REAL`). */
+   const guardarDe = (area: AreaInstruccion) =>
+@@ -146,6 +153,15 @@ export function VistaInstrucciones({
+     ...VALORES_MAQUETA,
+     ...datos?.guardados,
+   }));
++  /** Lo llenado al cargar (`rellenar`): cuenta como guardado (no es un cambio del usuario). */
++  const [rellenos, setRellenos] = useState<PorArea<ValoresArea>>({});
++  /** Sube con cada llenado: el formulario del área se vuelve a montar con los valores nuevos. */
++  const [llenados, setLlenados] = useState(0);
++  const rellenar = useCallback((id: IdAreaInstruccion, parche: ValoresArea) => {
++    setValores((previos) => ({ ...previos, [id]: { ...previos[id], ...parche } }));
++    setRellenos((previos) => ({ ...previos, [id]: { ...previos[id], ...parche } }));
++    setLlenados((n) => n + 1);
++  }, []);
+   const [nuevos, setNuevos] = useState<PorArea<readonly string[]>>({});
+   const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({
+     ...FILAS_MAQUETA,
+@@ -299,6 +315,7 @@ export function VistaInstrucciones({
+                       />
+                     ) : (
+                       <FormularioArea
++                        key={llenados}
+                         area={area}
+                         actor={actor}
+                         valores={valores[area.id] ?? {}}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 50c269a..b4a84a3 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -43,7 +43,8 @@ La marca roja («Aún es Pre-Cliente») es solo de Facturación en la vista del
+ Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
+ operador: tablas de Gastos y Rutas). Con `ConCatalogos` (componente con render prop, #385) cada vista da los catálogos del
+ área activa (`CatalogosArea` de `tipos.ts`: opciones por clave, `alCambiar` para llenar o limpiar campos y `cw`
+-de Producto); sin él, los selects muestran el valor guardado. Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
++de Producto); sin él, los selects muestran el valor guardado. Shipper llena al cargar sus campos vacíos con la
++entidad elegida (`rellenoEntidad`, como el módulo actual, #426) con `rellenar` de `PropsConCatalogos`: lo llenado cuenta como guardado. Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
+ 
+ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fechas salen de `campos-embarque.ts`
+ (`camposDe` en `areas.ts`); quién los edita es el punto de partida de #336 y se valida área por área en el paso 5.
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+index fc5ebf9..e573fc9 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+@@ -10,6 +10,8 @@
+  *     `useEntidadPublicCatalogos`; contactos de la entidad elegida. Elegir
+  *     entidad o contacto llena sus datos y cambiar país o departamento limpia
+  *     lo que depende de él (`construirParcheCambioCampo` de `autofill.ts`).
++ *     Al cargar, el Shipper llena sus campos vacíos con la entidad elegida
++ *     (`rellenoEntidad`, como el módulo actual).
+  *   - Detalles: tipo de pago, tipo de carga y servicio guardan la etiqueta
+  *     (`buildCatalogOptions`); incoterm y clasificación, el id.
+  *   - Producto: unidad de medida de la calculadora corporativa
+@@ -20,7 +22,10 @@
+  * `CatalogosCarta` (`v2/shared/components/instrucciones/catalogos-carta.tsx`).
+  * ========================================================================== */
+ 
+-import { construirParcheCambioCampo } from "@/features/embarques/components/public/secciones/entidad-public-form/autofill";
++import {
++  construirAutofillPatch,
++  construirParcheCambioCampo,
++} from "@/features/embarques/components/public/secciones/entidad-public-form/autofill";
+ import {
+   normalizeLabel,
+   resolveEntidadNombre,
+@@ -136,6 +141,20 @@ export function alCambiarEntidad(
+   };
+ }
+ 
++/**
++ * Llenado al cargar del Shipper (como `useEntidadPublicForm` del módulo actual):
++ * los campos vacíos con los datos de la entidad elegida (`construirAutofillPatch`);
++ * `null` si no hay entidad o nada que llenar.
++ */
++export function rellenoEntidad(
++  valores: Readonly<Record<string, string>>,
++  entidad: JsonRecord | null,
++): Record<string, string> | null {
++  if (entidad == null) return null;
++  const parche = construirAutofillPatch(valores, entidad, () => true);
++  return Object.keys(parche).length === 0 ? null : aTexto(parche);
++}
++
+ /** Unidad de medida de la calculadora (`useUnidadesEmbarque`). */
+ export type UnidadMedida = {
+   value: string | number;
