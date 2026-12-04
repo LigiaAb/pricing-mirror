@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { normalizeKeys } from "@/features/carta-instrucciones";
 import { paises, paisesPublico, tipos } from "@/features/catalogos";
 import { useEntidadFallback } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-fallback";
@@ -23,6 +23,7 @@ import {
   opcionesPorId,
   opcionesTipo,
   type RolEntidad,
+  rellenoEntidad,
 } from "../../lib/instrucciones/catalogos";
 import type { PropsConCatalogos } from "./vista-instrucciones";
 
@@ -70,7 +71,13 @@ const COD_TIPO_RELACION: Record<RolEntidad, number> = {
   consignatario: TIPO_ENTIDAD.cliente,
 };
 
-function CatalogosEntidad({ valores, children, rol }: PropsConCatalogos & { rol: RolEntidad }) {
+function CatalogosEntidad({
+  area,
+  valores,
+  children,
+  rellenar,
+  rol,
+}: PropsConCatalogos & { rol: RolEntidad }) {
   const { apiMode, tokenReady, entidadIdCliente } = useContext(ContextoFuente);
   const privado = apiMode === "private";
   const parametros = {
@@ -112,7 +119,20 @@ function CatalogosEntidad({ valores, children, rol }: PropsConCatalogos & { rol:
     },
     [entidades, detalle],
   );
-  const actual = buscar(valores.entidad_id ?? "");
+  const actual = useMemo(() => buscar(valores.entidad_id ?? ""), [buscar, valores.entidad_id]);
+
+  // Shipper: al cargar (y cuando llegan los datos de la entidad) llena los campos
+  // vacíos con la entidad elegida, como `useEntidadPublicForm` del módulo actual.
+  // Una vez por entidad y datos: lo que se borre después no se vuelve a llenar.
+  const llenado = useRef<string | null>(null);
+  useEffect(() => {
+    if (rol !== "shipper" || rellenar == null || actual == null) return;
+    const firma = JSON.stringify(actual);
+    if (llenado.current === firma) return;
+    llenado.current = firma;
+    const parche = rellenoEntidad(valores, actual);
+    if (parche != null) rellenar(area.id, parche);
+  }, [rol, rellenar, actual, valores, area.id]);
 
   const geo = useEntidadPublicCatalogos({
     apiMode,

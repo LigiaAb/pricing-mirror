@@ -2,7 +2,7 @@
 
 import { History } from "lucide-react";
 import type * as React from "react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { BannerInformativo } from "@/shared/components/banner-informativo";
 import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
@@ -73,6 +73,11 @@ export type PropsConCatalogos = {
   /** Valores en pantalla del área (Producto: los de la carta; el diálogo usa los mismos catálogos). */
   valores: ValoresArea;
   children: (catalogos: CatalogosArea | undefined) => React.ReactNode;
+  /**
+   * Llena campos vacíos del área al cargar (Shipper con su entidad, como el módulo
+   * actual); lo llenado cuenta como guardado. Referencia estable.
+   */
+  rellenar?: ((area: IdAreaInstruccion, parche: ValoresArea) => void) | undefined;
 };
 
 export function VistaInstrucciones({
@@ -118,14 +123,16 @@ export function VistaInstrucciones({
     dibujar: (catalogos: CatalogosArea | undefined) => React.ReactNode,
   ) =>
     ConCatalogos ? (
-      <ConCatalogos area={area} valores={valores[area.id] ?? {}}>
+      <ConCatalogos area={area} valores={valores[area.id] ?? {}} rellenar={rellenar}>
         {dibujar}
       </ConCatalogos>
     ) : (
       dibujar(undefined)
     );
-  const guardadosDe = (id: IdAreaInstruccion): ValoresArea =>
-    datos?.guardados[id] ?? VALORES_MAQUETA[id] ?? {};
+  const guardadosDe = (id: IdAreaInstruccion): ValoresArea => ({
+    ...(datos?.guardados[id] ?? VALORES_MAQUETA[id]),
+    ...rellenos[id],
+  });
   const filasGuardadas: PorArea<readonly ValoresArea[]> = { ...FILAS_MAQUETA, ...datos?.filas };
   /** Guarda en la carta las áreas que ya son reales (`AREAS_CARTA_REAL`). */
   const guardarDe = (area: AreaInstruccion) =>
@@ -146,6 +153,15 @@ export function VistaInstrucciones({
     ...VALORES_MAQUETA,
     ...datos?.guardados,
   }));
+  /** Lo llenado al cargar (`rellenar`): cuenta como guardado (no es un cambio del usuario). */
+  const [rellenos, setRellenos] = useState<PorArea<ValoresArea>>({});
+  /** Sube con cada llenado: el formulario del área se vuelve a montar con los valores nuevos. */
+  const [llenados, setLlenados] = useState(0);
+  const rellenar = useCallback((id: IdAreaInstruccion, parche: ValoresArea) => {
+    setValores((previos) => ({ ...previos, [id]: { ...previos[id], ...parche } }));
+    setRellenos((previos) => ({ ...previos, [id]: { ...previos[id], ...parche } }));
+    setLlenados((n) => n + 1);
+  }, []);
   const [nuevos, setNuevos] = useState<PorArea<readonly string[]>>({});
   const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({
     ...FILAS_MAQUETA,
@@ -299,6 +315,7 @@ export function VistaInstrucciones({
                       />
                     ) : (
                       <FormularioArea
+                        key={llenados}
                         area={area}
                         actor={actor}
                         valores={valores[area.id] ?? {}}
