@@ -45,7 +45,7 @@ operador: tablas de Gastos y Rutas). Con `ConCatalogos` (componente con render p
 área activa (`CatalogosArea` de `tipos.ts`: opciones por clave, `alCambiar` para llenar o limpiar campos y `cw`
 de Producto); sin él, los selects muestran el valor guardado. Shipper y Consignatario llenan al cargar sus campos
 vacíos con la entidad elegida (`rellenoEntidad`, como el módulo actual, #426 y #428) con `rellenar` de `PropsConCatalogos`:
-lo llenado cuenta como guardado; no se llena lo que el usuario vació a propósito (`modificadosEntidad` de `FuenteCatalogos`). Si la carta no trae shipper
+lo llenado cuenta como guardado; no se llena lo que el usuario vació a propósito (`modificadosEntidad` de `FuenteCatalogos`). Los catálogos de las áreas no activas también se montan (sin dibujar nada), para que lo que llenan (Facturación desde el maestro, Detalles con las opciones del select) llegue al cargar y la marca de la tab no cambie al abrirla; cada llenado vuelve a montar solo el formulario de su área. Si la carta no trae shipper
 guardado, se preselecciona el mismo que ve el cliente (`shipperPorDefecto`: por el nombre guardado o la primera entidad shipper
 relacionada) y, al guardar, la entidad se compara contra la guardada en la carta (no contra la preselección), así la preselección también se guarda. Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
 

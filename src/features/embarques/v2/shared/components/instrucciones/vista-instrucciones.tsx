@@ -155,12 +155,15 @@ export function VistaInstrucciones({
   }));
   /** Lo llenado al cargar (`rellenar`): cuenta como guardado (no es un cambio del usuario). */
   const [rellenos, setRellenos] = useState<PorArea<ValoresArea>>({});
-  /** Sube con cada llenado: el formulario del área se vuelve a montar con los valores nuevos. */
-  const [llenados, setLlenados] = useState(0);
+  /**
+   * Sube con cada llenado de un área: su formulario se vuelve a montar con los
+   * valores nuevos (solo el de esa área, para no cortar lo que se escribe en otra).
+   */
+  const [llenados, setLlenados] = useState<PorArea<number>>({});
   const rellenar = useCallback((id: IdAreaInstruccion, parche: ValoresArea) => {
     setValores((previos) => ({ ...previos, [id]: { ...previos[id], ...parche } }));
     setRellenos((previos) => ({ ...previos, [id]: { ...previos[id], ...parche } }));
-    setLlenados((n) => n + 1);
+    setLlenados((previos) => ({ ...previos, [id]: (previos[id] ?? 0) + 1 }));
   }, []);
   const [nuevos, setNuevos] = useState<PorArea<readonly string[]>>({});
   const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({
@@ -315,7 +318,7 @@ export function VistaInstrucciones({
                       />
                     ) : (
                       <FormularioArea
-                        key={llenados}
+                        key={llenados[area.id] ?? 0}
                         area={area}
                         actor={actor}
                         valores={valores[area.id] ?? {}}
@@ -346,6 +349,33 @@ export function VistaInstrucciones({
               </TabsContent>
             ))}
           </Tabs>
+          {/*
+           * Las tabs inactivas no se montan: sin esto, lo que llenan los catálogos
+           * (Facturación desde el maestro, Detalles con las opciones del select,
+           * shipper preseleccionado) solo llegaba al abrir el área, y su marca
+           * cambiaba de ámbar a verde al entrar. Se precargan sin dibujar nada.
+           */}
+          {ConCatalogos
+            ? areas
+                .filter(
+                  (area, indice) =>
+                    indice !== activa &&
+                    contenido[area.id] == null &&
+                    !area.documentos &&
+                    !area.registro &&
+                    !area.filas,
+                )
+                .map((area) => (
+                  <ConCatalogos
+                    key={area.id}
+                    area={area}
+                    valores={valores[area.id] ?? {}}
+                    rellenar={rellenar}
+                  >
+                    {() => null}
+                  </ConCatalogos>
+                ))
+            : null}
         </section>
       </div>
       {conBitacora ? (
