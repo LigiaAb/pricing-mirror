@@ -272,11 +272,19 @@ function Resultados({
     resultados.data || ([] as ResultadoActividad[]),
   );
 
-  const guardarResultados = () => {
-    resultadosLocal.forEach((resultado) => {
-      insertar.mutate({ ...resultado, cod_actividad: Number(actividad.cod_actividad) });
-    });
-
+  // La actividad se cierra solo si todos los resultados se guardaron (si uno falla, sale su toast de
+  // error y la actividad sigue abierta para reintentar).
+  const guardarResultados = async () => {
+    try {
+      for (const resultado of resultadosLocal) {
+        await insertar.mutateAsync({
+          ...resultado,
+          cod_actividad: Number(actividad.cod_actividad),
+        });
+      }
+    } catch {
+      return;
+    }
     actualizarActividad.mutate({ ...actividad, cod_estado: 24 });
   };
 
