@@ -1,0 +1,500 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index 4be7b4f..de5f534 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -30,7 +30,7 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)                                                      | `hooks/use-carta-instrucciones.ts`            |
+ | `useDocumentosOperador`: documentos de la coordinación con los endpoints privados (`useAccionesDocumentos`), como `use-documentos-coordinacion.ts` del módulo actual | `hooks/use-documentos-operador.ts` |
+ | Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar)                                          | `components/tabla-gastos.tsx`                 |
+-| Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar»; lápiz «Editar Ruta» que actualiza la tabla                                                                                        | `components/tabla-rutas.tsx`                  |
++| Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar». Con embarque, los tramos de la coordinación (el back los copia del Scalling de la cotización) o, sin tramos, origen → destino de la cotización («De la cotización»); el lápiz inserta o actualiza el tramo (`useRutasOperador`, `lib/rutas.ts`) | `components/tabla-rutas.tsx`, `hooks/use-rutas-operador.ts`, `lib/rutas.ts` |
+ | Gastos guardados → Due Agent / Due Carrier (por `COD_ENTIDAD_DUE_AGENT` de `pricing/shared`), nombres de catálogos y TOTAL por moneda, como el módulo actual (#373)                                           | `lib/gastos.ts`                               |
+ | Datos de ejemplo de Gastos (forma de los gastos guardados y sus catálogos) y Rutas                                                                                                                            | `lib/datos-maqueta.ts`                        |
+ 
+diff --git a/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx b/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx
+index 4470504..8da6152 100644
+--- a/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx
++++ b/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx
+@@ -2,6 +2,7 @@
+ 
+ import { Pencil, Save } from "lucide-react";
+ import { useState } from "react";
++import { Badge } from "@/shared/components/ui/badge";
+ import { Button } from "@/shared/components/ui/button";
+ import {
+   Dialog,
+@@ -20,35 +21,95 @@ import {
+ } from "@/shared/components/ui/table";
+ import { CampoPorTipo } from "../../shared/components/campos";
+ import { CAMPOS_RUTA } from "../../shared/lib/campos-embarque";
++import type { RutasOperador } from "../hooks/use-rutas-operador";
+ import { RUTAS_MAQUETA } from "../lib/datos-maqueta";
++import type { FilaRuta } from "../lib/rutas";
+ 
+ /* ==========================================================================
+- * RUTAS DEL EMBARQUE (MAQUETA, SOLO OPERADOR)
++ * RUTAS DEL EMBARQUE (SOLO OPERADOR)
+  *
+  * Como `RutasSection` en la carta del módulo actual (`secciones-wizard-privado.tsx`):
+  * sin «Agregar» (`mostrarBotonAgregar={false}`) ni aviso «Faltan rutas»
+  * (`required={false}`). Formato de `TablaDue`, como Gastos: barra vertical
+  * «RUTAS», un tramo por fila con la aerolínea y las columnas País Origen,
+  * Aeropuerto Origen, País Destino, Aeropuerto Destino y Vuelo. El lápiz abre
+- * «Editar Ruta» (`ruta-dialog.tsx`) con los campos de `CAMPOS_RUTA`; en la
+- * maqueta, «Guardar» solo actualiza la tabla en pantalla.
++ * «Editar Ruta» (`ruta-dialog.tsx`) con los campos de `CAMPOS_RUTA`.
++ *
++ * Con `rutas` (`useRutasOperador`): los tramos del embarque, que son los del
++ * Scalling de la cotización (o su origen → destino si no tiene), y «Guardar»
++ * inserta o actualiza el tramo. Sin `rutas` (maqueta): datos de ejemplo y
++ * «Guardar» solo actualiza la tabla en pantalla.
+  * ========================================================================== */
+ 
+ type Ruta = Readonly<Record<string, string>>;
+ 
++/** Datos de ejemplo como filas (los valores ya son los nombres). */
++const FILAS_MAQUETA: readonly FilaRuta[] = RUTAS_MAQUETA.map((valores) => ({
++  id: null,
++  valores: { ...valores },
++  nombres: { ...valores },
++  deCotizacion: false,
++}));
++
+ /** Columnas de detalle (todas menos la aerolínea, que va en la primera columna). */
+ const COLUMNAS = CAMPOS_RUTA.filter((campo) => campo.key !== "codEntidadProv");
+ 
+-export function TablaRutas() {
+-  const [rutas, setRutas] = useState<readonly Ruta[]>(RUTAS_MAQUETA);
++export function TablaRutas({ rutas: reales }: { rutas?: RutasOperador | undefined }) {
++  const [maqueta, setMaqueta] = useState<readonly FilaRuta[]>(FILAS_MAQUETA);
++  const rutas = reales?.filas ?? maqueta;
+   /** Tramo abierto en «Editar Ruta». */
+   const [editando, setEditando] = useState<number | null>(null);
+   const [borrador, setBorrador] = useState<Ruta>({});
+ 
++  const opciones = reales?.opciones;
++  /** Opciones de cada campo del diálogo; los aeropuertos, los del país elegido. */
++  const opcionesDe = (clave: string) => {
++    if (opciones == null) return undefined;
++    switch (clave) {
++      case "codEntidadProv":
++        return opciones.aerolineas;
++      case "codPaisOrigen":
++      case "codPaisDestino":
++        return opciones.paises;
++      case "puertoIdOrigen":
++      case "puertoIdDestino": {
++        const pais = borrador[clave === "puertoIdOrigen" ? "codPaisOrigen" : "codPaisDestino"];
++        return opciones.puertos.filter((p) => p.codPais === pais);
++      }
++      default:
++        return undefined;
++    }
++  };
++  /** Nombre que se muestra en la tabla: el del catálogo o el que trae el tramo. */
++  const nombre = (fila: FilaRuta, clave: string): string => {
++    const valor = fila.valores[clave] ?? "";
++    return opcionesDe(clave)?.find((o) => o.value === valor)?.label ?? fila.nombres[clave] ?? valor;
++  };
++  /** Cambiar el país limpia su aeropuerto. */
++  const cambiar = (clave: string, valor: string) => {
++    const aeropuerto =
++      clave === "codPaisOrigen"
++        ? "puertoIdOrigen"
++        : clave === "codPaisDestino"
++          ? "puertoIdDestino"
++          : null;
++    setBorrador({ ...borrador, [clave]: valor, ...(aeropuerto ? { [aeropuerto]: "" } : {}) });
++  };
++
+   const faltan = CAMPOS_RUTA.some((campo) => campo.requerido && !borrador[campo.key]);
+-  const guardar = () => {
+-    setRutas(rutas.map((ruta, indice) => (indice === editando ? borrador : ruta)));
+-    setEditando(null);
++  const guardar = async () => {
++    if (editando == null) return;
++    const fila = rutas[editando];
++    if (reales == null || fila == null) {
++      setMaqueta(
++        maqueta.map((f, indice) =>
++          indice === editando ? { ...f, valores: borrador, nombres: borrador } : f,
++        ),
++      );
++      setEditando(null);
++      return;
++    }
++    if (await reales.guardar(fila, editando, borrador)) setEditando(null);
+   };
+ 
+   return (
+@@ -77,7 +138,16 @@ export function TablaRutas() {
+               </TableRow>
+             </TableHeader>
+             <TableBody>
+-              {rutas.length === 0 ? (
++              {reales?.cargando ? (
++                <TableRow>
++                  <TableCell
++                    colSpan={COLUMNAS.length + 2}
++                    className="text-center text-muted-foreground"
++                  >
++                    Cargando rutas…
++                  </TableCell>
++                </TableRow>
++              ) : rutas.length === 0 ? (
+                 <TableRow>
+                   <TableCell
+                     colSpan={COLUMNAS.length + 2}
+@@ -100,7 +170,7 @@ export function TablaRutas() {
+                         aria-label="Editar ruta"
+                         title="Editar"
+                         onClick={() => {
+-                          setBorrador(ruta);
++                          setBorrador(ruta.valores);
+                           setEditando(indice);
+                         }}
+                       >
+@@ -108,11 +178,18 @@ export function TablaRutas() {
+                       </Button>
+                     </TableCell>
+                     <TableCell className="text-sm font-medium text-primary">
+-                      {ruta.codEntidadProv || `Leg ${indice + 1}`}
++                      <div className="flex flex-col items-start gap-1">
++                        {nombre(ruta, "codEntidadProv") || `Leg ${indice + 1}`}
++                        {ruta.deCotizacion ? (
++                          <Badge variant="outline" title="Origen y destino de la cotización">
++                            De la cotización
++                          </Badge>
++                        ) : null}
++                      </div>
+                     </TableCell>
+                     {COLUMNAS.map((campo) => (
+                       <TableCell key={campo.key} className="text-right text-xs font-medium">
+-                        {ruta[campo.key] || "—"}
++                        {nombre(ruta, campo.key) || "—"}
+                       </TableCell>
+                     ))}
+                   </TableRow>
+@@ -144,7 +221,8 @@ export function TablaRutas() {
+                   ...(campo.tipo == null ? {} : { tipo: campo.tipo }),
+                 }}
+                 valor={borrador[campo.key]}
+-                onCambio={(valor) => setBorrador({ ...borrador, [campo.key]: valor })}
++                opcionesCatalogo={opcionesDe(campo.key)}
++                onCambio={(valor) => cambiar(campo.key, valor)}
+               />
+             ))}
+           </div>
+@@ -152,7 +230,11 @@ export function TablaRutas() {
+             <Button type="button" variant="outline" onClick={() => setEditando(null)}>
+               Cancelar
+             </Button>
+-            <Button type="button" onClick={guardar} disabled={faltan}>
++            <Button
++              type="button"
++              onClick={() => void guardar()}
++              disabled={faltan || reales?.guardando === true}
++            >
+               <Save />
+               Guardar
+             </Button>
+diff --git a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+index 27948d4..6f5c946 100644
+--- a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
++++ b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+@@ -10,6 +10,7 @@ import {
+ } from "../../shared/components/instrucciones/catalogos-carta";
+ import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
+ import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
++import { useRutasOperador } from "../hooks/use-rutas-operador";
+ import { DialogoLinkCliente } from "./dialogo-link-cliente";
+ import { TablaGastos } from "./tabla-gastos";
+ import { TablaRutas } from "./tabla-rutas";
+@@ -20,8 +21,9 @@ import { TablaRutas } from "./tabla-rutas";
+  * Rutas y Seguimiento.
+  *
+  * Con `embarqueId` lee y guarda la carta real (#385: Shipper, Consignatario,
+- * Notificación, Producto, Facturación, Detalles y Fechas); lo demás sigue con
+- * datos de ejemplo. Los selects usan los catálogos del módulo actual
++ * Notificación, Producto, Facturación, Detalles y Fechas) y las Rutas del
++ * embarque (`useRutasOperador`: las del Scalling de la cotización); lo demás
++ * sigue con datos de ejemplo. Los selects usan los catálogos del módulo actual
+  * (`CatalogosCarta`, con llenado automático). «Link cliente» genera el link de
+  * la vista del cliente de v2 (`DialogoLinkCliente`); «Crear coordinación» sigue
+  * deshabilitado. Sin `embarqueId`, maqueta.
+@@ -33,6 +35,7 @@ export function VistaInstruccionesOperador({
+ }) {
+   const { datos, fuenteCatalogos, link, sinCarta, cargando, guardar, guardando, documentos } =
+     useCartaInstrucciones(embarqueId);
++  const rutas = useRutasOperador(embarqueId);
+ 
+   if (embarqueId != null && sinCarta) {
+     return (
+@@ -54,7 +57,10 @@ export function VistaInstruccionesOperador({
+         {...(embarqueId == null || datos == null
+           ? {}
+           : { datos, onGuardar: guardar, guardando, ConCatalogos: CatalogosCarta, documentos })}
+-        contenido={{ gastos: <TablaGastos />, rutas: <TablaRutas /> }}
++        contenido={{
++          gastos: <TablaGastos />,
++          rutas: <TablaRutas rutas={embarqueId == null ? undefined : rutas} />,
++        }}
+         acciones={
+           <>
+             {embarqueId == null || datos == null ? (
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts b/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts
+new file mode 100644
+index 0000000..532b2fd
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts
+@@ -0,0 +1,104 @@
++"use client";
++
++import { useCallback, useMemo } from "react";
++import { paises, puntosEnlace } from "@/features/catalogos";
++import {
++  useActualizarCoordinacionLegs,
++  useCoordinacion,
++  useCoordinacionLegs,
++  useInsertarCoordinacionLegs,
++} from "@/features/coordinaciones";
++import { useFetchEntidadConfiguracion } from "@/features/entidades";
++import type { OpcionCatalogoCampo } from "../../shared/lib/instrucciones/tipos";
++import { type FilaRuta, filasRutas, payloadRuta, type ValoresRuta } from "../lib/rutas";
++
++type JsonRecord = Record<string, unknown>;
++
++/** Aerolíneas: entidades con la configuración 8, como `RutasSection`. */
++const CONFIGURACION_AEROLINEAS = 8;
++
++export type OpcionPuerto = OpcionCatalogoCampo & { codPais: string };
++
++/**
++ * Rutas del embarque para la vista del operador: los tramos de la coordinación
++ * (copiados del Scalling de la cotización) o, sin tramos, el origen → destino de
++ * la cotización; catálogos de aerolíneas, países y aeropuertos; `guardar`
++ * inserta o actualiza el tramo, como `RutasSection` del módulo actual.
++ */
++export function useRutasOperador(embarqueId: number | null) {
++  const { data: coordinacion } = useCoordinacion(embarqueId ?? undefined);
++  const c = useMemo(() => (coordinacion ?? {}) as JsonRecord, [coordinacion]);
++  const idEmbarque = (c.embarqueId ?? null) as number | null;
++  const {
++    data: legs = [],
++    isLoading,
++    refetch,
++  } = useCoordinacionLegs(
++    idEmbarque ?? undefined,
++    (c.centroId ?? 16) as number,
++    (c.empresaId ?? 1) as number,
++  );
++  const { mutateAsync: insertar, isPending: insertando } = useInsertarCoordinacionLegs({
++    meta: { successMessage: "Ruta agregada correctamente" },
++  });
++  const { mutateAsync: actualizar, isPending: actualizando } = useActualizarCoordinacionLegs({
++    meta: { successMessage: "Ruta actualizada correctamente" },
++  });
++
++  const { data: aerolineas = [] } = useFetchEntidadConfiguracion({
++    configuracion_id: CONFIGURACION_AEROLINEAS,
++  });
++  const { data: listaPaises = [] } = paises.useLista({});
++  const { data: listaPuertos = [] } = puntosEnlace.useLista({});
++
++  const opciones = useMemo(
++    () => ({
++      aerolineas: (aerolineas as JsonRecord[]).map((a) => ({
++        value: String(a.entidadId ?? ""),
++        label: String(a.entidadNombre ?? a.configuracionDescripcion ?? a.entidadId ?? ""),
++      })),
++      paises: listaPaises.map((p) => ({ value: String(p.cod_pais), label: p.nombre_pais })),
++      puertos: listaPuertos.map(
++        (p): OpcionPuerto => ({
++          value: String(p.cod_puntoenlace),
++          label: p.label,
++          codPais: String(p.cod_pais),
++        }),
++      ),
++    }),
++    [aerolineas, listaPaises, listaPuertos],
++  );
++
++  const guardados = legs as JsonRecord[];
++  const filas = useMemo(() => filasRutas(guardados, c), [guardados, c]);
++
++  const guardar = useCallback(
++    async (fila: FilaRuta, indice: number, valores: ValoresRuta): Promise<boolean> => {
++      const guardado = guardados.find((leg) => String(leg.embLegsId) === fila.id) ?? {};
++      const payload = payloadRuta(
++        valores,
++        { id: fila.id, guardado, orden: Number(guardado.orden ?? indice + 1) },
++        c,
++      );
++      try {
++        await (fila.id == null ? insertar(payload) : actualizar(payload));
++      } catch {
++        // El toast de error lo pone el QueryClient; el diálogo queda abierto.
++        return false;
++      }
++      await refetch();
++      return true;
++    },
++    [guardados, c, insertar, actualizar, refetch],
++  );
++
++  return {
++    filas,
++    opciones,
++    cargando: idEmbarque == null || isLoading,
++    guardar,
++    guardando: insertando || actualizando,
++  };
++}
++
++export type RutasOperador = ReturnType<typeof useRutasOperador>;
+diff --git a/src/features/embarques/v2/instrucciones/lib/rutas.ts b/src/features/embarques/v2/instrucciones/lib/rutas.ts
+new file mode 100644
+index 0000000..0f7d46c
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/lib/rutas.ts
+@@ -0,0 +1,140 @@
++/* ==========================================================================
++ * RUTAS DEL EMBARQUE (OPERADOR): TRAMOS ↔ FILAS DE LA TABLA
++ *
++ * Los tramos del embarque son los de la cotización: al crear la coordinación el
++ * back copia los legs del Scalling de la versión activa (`COTIZACION_LEGS` →
++ * `COORDINACION_LEGS`, `copiar_datos_cotizacion_embarque`). Se leen y guardan
++ * con los mismos hooks que `RutasSection` del módulo actual
++ * (`useCoordinacionLegs`, insertar / actualizar).
++ *
++ * Sin tramos (cotización sin Scalling): un tramo con el origen y destino de la
++ * cotización (los de la coordinación), marcado «de la cotización»; al
++ * guardarlo con el lápiz se inserta como tramo del embarque.
++ * ========================================================================== */
++
++type JsonRecord = Record<string, unknown>;
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor);
++
++/** Primer valor no vacío, como texto. */
++function primero(...valores: unknown[]): string {
++  for (const valor of valores) {
++    if (valor !== undefined && valor !== null && valor !== "") return String(valor);
++  }
++  return "";
++}
++
++/** Claves de `CAMPOS_RUTA` (ids de catálogo y vuelo). */
++export type ValoresRuta = Record<string, string>;
++
++export type FilaRuta = {
++  /** `embLegsId`; `null` si aún no existe en el embarque (tramo de la cotización). */
++  id: string | null;
++  valores: ValoresRuta;
++  /** Nombres que trae el registro (por si el catálogo aún no carga). */
++  nombres: ValoresRuta;
++  /** Tramo armado con el origen y destino de la cotización (sin guardar). */
++  deCotizacion: boolean;
++};
++
++/** Un tramo guardado (`lista-coordinacion-legs`) → fila. */
++function filaDeLeg(leg: JsonRecord): FilaRuta {
++  return {
++    id: primero(leg.embLegsId, leg.emb_legs_id) || null,
++    valores: {
++      codEntidadProv: primero(leg.codEntidadProv, leg.entidadIdProvTrans),
++      codPaisOrigen: primero(leg.codPaisOrigen, leg.paisIdOrigen),
++      puertoIdOrigen: primero(leg.puntoenlaceIdOrigen, leg.puertoIdOrigen),
++      codPaisDestino: primero(leg.codPaisDestino, leg.paisIdDestino),
++      puertoIdDestino: primero(leg.puntoenlaceIdDestino, leg.puertoIdDestino),
++      flightNumber: primero(leg.flightNumber, leg.flight_number),
++    },
++    nombres: {
++      codEntidadProv: texto(leg.entidadNombreProv),
++      codPaisOrigen: texto(leg.nombrePaisOrigen),
++      puertoIdOrigen: texto(leg.puntoenlaceNombreOrigen),
++      codPaisDestino: texto(leg.nombrePaisDestino),
++      puertoIdDestino: primero(leg.puntoenlaceNombreDestino, leg.puntoenlaceNombreeDestino),
++    },
++    deCotizacion: false,
++  };
++}
++
++/**
++ * Tramos del embarque en orden; sin tramos, el de origen → destino de la
++ * cotización (si la coordinación lo trae).
++ */
++export function filasRutas(
++  legs: readonly JsonRecord[],
++  coordinacion: JsonRecord | null | undefined,
++): FilaRuta[] {
++  if (legs.length > 0) {
++    return [...legs].sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0)).map(filaDeLeg);
++  }
++  const c = coordinacion ?? {};
++  const valores = {
++    codEntidadProv: "",
++    codPaisOrigen: primero(c.paisIdOrigen, c.pais_id_origen),
++    puertoIdOrigen: primero(c.puntoenlaceIdOrigen, c.puntoenlace_id_origen),
++    codPaisDestino: primero(c.paisIdDestino, c.pais_id_destino),
++    puertoIdDestino: primero(c.puntoenlaceIdDestino, c.puntoenlace_id_destino),
++    flightNumber: "",
++  };
++  if (Object.values(valores).every((valor) => valor === "")) return [];
++  return [
++    {
++      id: null,
++      valores,
++      nombres: {
++        codPaisOrigen: texto(c.nombrePaisOrigen),
++        puertoIdOrigen: primero(c.puntoenlaceNombreOrigen, c.puntoEnlaceOrigen),
++        codPaisDestino: texto(c.nombrePaisDestino),
++        puertoIdDestino: primero(
++          c.puntoenlaceNombreDestino,
++          c.puntoenlaceNombreeDestino,
++          c.puntoEnlaceDestino,
++        ),
++      },
++      deCotizacion: true,
++    },
++  ];
++}
++
++const decimal = (valor: unknown): number => {
++  const numero = Number(valor);
++  return Number.isFinite(numero) ? Number(numero.toFixed(2)) : 0;
++};
++
++/**
++ * Fila editada → payload de insertar / actualizar tramo (`buildPayload` de
++ * `RutasSection` del módulo actual). Conserva lo del tramo guardado que la tabla
++ * no edita (fechas, costos, estado).
++ */
++export function payloadRuta(
++  valores: ValoresRuta,
++  { id, guardado, orden }: { id: string | null; guardado: JsonRecord; orden: number },
++  coordinacion: JsonRecord,
++): JsonRecord {
++  return {
++    embarque_id: coordinacion.embarqueId,
++    ...(id == null ? {} : { emb_legs_id: id }),
++    cod_file: primero(guardado.codFile, guardado.cod_file, coordinacion.cod_file),
++    cod_tipo_transporte: primero(coordinacion.tipo_id_embarque, guardado.codTipoTransporte),
++    cod_entidad_prov: valores.codEntidadProv || 1,
++    cod_pais_origen: valores.codPaisOrigen,
++    cod_pais_destino: valores.codPaisDestino,
++    puerto_id_origen: valores.puertoIdOrigen,
++    puerto_id_destino: valores.puertoIdDestino,
++    cod_servicio: primero(guardado.codServicio, coordinacion.id_servicio) || 1,
++    cod_tipo_carga: primero(coordinacion.tipo_id_carga, guardado.codTipoCarga),
++    estado_cod: primero(guardado.estadoCod, guardado.estado_cod) || "1",
++    orden,
++    flight_number: valores.flightNumber ?? "",
++    url_documento_soporte: texto(guardado.urlDocumentoSoporte),
++    fecha_salida: guardado.fechaSalida ?? guardado.fecha_salida ?? null,
++    fecha_llegada: guardado.fechaLlegada ?? guardado.fecha_llegada ?? null,
++    costo_estimado: decimal(guardado.costoEstimado),
++    costo_real: decimal(guardado.costoReal),
++  };
++}
