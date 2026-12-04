@@ -1,0 +1,249 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 8e0b09e..76cf18c 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -11,7 +11,7 @@ actividades van en la carpeta de su actor, y lo que usan todos en `shared/`:
+ | Carpeta          | Qué tiene                                                                                                                                                                                               |
+ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+ | `general/`       | Vista general: `VistaGeneral`, tabla, resumen, tracking general, tabs, Sheets, Información; operaciones (`lib/operaciones/`, `lib/registro-operaciones.ts`), `lib/pasos.ts` y `lib/datos-maqueta.ts`    |
+-| `operaciones/`   | Formularios de OPS: `lib/gestion-actividades.ts` (`GESTION_OPERACIONES`) y formularios propios (`components/asignacion-guias.tsx`, `components/solicitud-reserva.tsx`)                                  |
++| `operaciones/`   | Formularios de OPS: `lib/gestion-actividades.ts` (`GESTION_OPERACIONES`) y formularios propios (`components/asignacion-guias.tsx`, `components/solicitud-reserva.tsx`, `components/gestion-seguro.tsx`)                                  |
+ | `bodegas/`       | Formularios de Bodega: `lib/gestion-actividades.ts` (`GESTION_BODEGAS`)                                                                                                                                 |
+ | `combex/`        | Formularios de CBX: `lib/gestion-actividades.ts` (`GESTION_COMBEX`)                                                                                                                                     |
+ | `instrucciones/` | Instrucciones del cliente, vista del operador (maqueta, #336). Ver su `ARQUITECTURA.md`                                                                                                                 |
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index cd2dd56..a9ea4be 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -41,6 +41,7 @@ import {
+ import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
+ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
+ import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
++import { GestionSeguro } from "../../../operaciones/components/gestion-seguro";
+ import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
+ import {
+   GESTION_JEFE,
+@@ -355,6 +356,8 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "OPS 1.1": AsignacionGuias,
+     "OPS 1.2": AsignacionGuias,
+     "OPS 2.1": SolicitudReserva,
++    // Seguro con proveedor externo: datos para copiar y redirección (#412).
++    "OPS 9.4": GestionSeguro,
+   },
+   informacion: {
+     rutas: CAMPOS_RUTA,
+diff --git a/src/features/embarques/v2/operaciones/components/gestion-seguro.tsx b/src/features/embarques/v2/operaciones/components/gestion-seguro.tsx
+new file mode 100644
+index 0000000..34f9658
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/components/gestion-seguro.tsx
+@@ -0,0 +1,120 @@
++"use client";
++
++import { Check, Copy, ExternalLink } from "lucide-react";
++import * as React from "react";
++import { Button } from "@/shared/components/ui/button";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import { DATOS_SEGURO, LINK_PROVEEDOR_SEGURO } from "../lib/seguro";
++
++/* ==========================================================================
++ * SEGURO · OPS 9.4 (SOLO MAQUETA) (#412)
++ *
++ * Antes de los campos (subir el documento del proveedor, `lib/gestion-actividades.ts`):
++ * los datos del embarque con botón para copiar cada uno (o todos) y el botón
++ * «Redirección» a la plataforma del proveedor (`LINK_PROVEEDOR_SEGURO`).
++ * Sin datos todavía: cada valor se ve "—" y no se copia.
++ * ========================================================================== */
++
++const SIN_VALOR = "—";
++
++/** Copia al portapapeles y marca el botón como copiado unos segundos. */
++function useCopiar() {
++  const [copiado, setCopiado] = React.useState<string | null>(null);
++
++  React.useEffect(() => {
++    if (copiado === null) return;
++    const temporizador = setTimeout(() => setCopiado(null), 1500);
++    return () => clearTimeout(temporizador);
++  }, [copiado]);
++
++  const copiar = React.useCallback((clave: string, texto: string) => {
++    void navigator.clipboard.writeText(texto).then(() => setCopiado(clave));
++  }, []);
++
++  return { copiado, copiar };
++}
++
++function DatosParaProveedor() {
++  const { copiado, copiar } = useCopiar();
++  // Sin datos del embarque todavía (maqueta).
++  const datos = DATOS_SEGURO.map((dato) => ({ ...dato, valor: SIN_VALOR }));
++  const conValor = datos.filter((dato) => dato.valor !== SIN_VALOR);
++  const todos = conValor.map((dato) => `${dato.label}: ${dato.valor}`).join("\n");
++
++  return (
++    <section aria-labelledby="seguro-datos" className="space-y-2 rounded-lg border p-3">
++      <div className="flex flex-wrap items-center justify-between gap-2">
++        <div>
++          <h4 id="seguro-datos" className="text-sm font-semibold">
++            Datos para el proveedor de seguros
++          </h4>
++          <p className="text-xs text-muted-foreground">
++            Copiar y pegar en la plataforma del proveedor. Después, subir el documento emitido.
++          </p>
++        </div>
++        <div className="flex flex-wrap items-center gap-2">
++          <Button
++            type="button"
++            size="sm"
++            variant="outline"
++            disabled={conValor.length === 0}
++            onClick={() => copiar("todos", todos)}
++          >
++            {copiado === "todos" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
++            {copiado === "todos" ? "Copiado" : "Copiar todo"}
++          </Button>
++          {LINK_PROVEEDOR_SEGURO ? (
++            <Button asChild size="sm">
++              <a href={LINK_PROVEEDOR_SEGURO} target="_blank" rel="noopener noreferrer">
++                <ExternalLink aria-hidden="true" />
++                Redirección
++              </a>
++            </Button>
++          ) : (
++            <Button type="button" size="sm" disabled title="Link del proveedor pendiente">
++              <ExternalLink aria-hidden="true" />
++              Redirección
++            </Button>
++          )}
++        </div>
++      </div>
++
++      <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
++        {datos.map((dato) => {
++          const vacio = dato.valor === SIN_VALOR;
++          const estaCopiado = copiado === dato.label;
++          return (
++            <div
++              key={dato.label}
++              className="flex min-w-0 items-center gap-2 rounded-md border bg-background/40 px-3 py-1.5"
++            >
++              <div className="min-w-0 flex-1">
++                <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
++                  {dato.label}
++                </dt>
++                <dd className="truncate text-sm font-semibold">{dato.valor}</dd>
++              </div>
++              <Button
++                type="button"
++                size="icon"
++                variant="ghost"
++                className="size-7 shrink-0"
++                disabled={vacio}
++                aria-label={`Copiar ${dato.label}`}
++                title={estaCopiado ? "Copiado" : "Copiar"}
++                onClick={() => copiar(dato.label, dato.valor)}
++              >
++                {estaCopiado ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
++              </Button>
++            </div>
++          );
++        })}
++      </dl>
++    </section>
++  );
++}
++
++export function GestionSeguro(props: PropsActividad & { gestion: GestionActividad }) {
++  return <TarjetaActividad {...props} antesDeCampos={<DatosParaProveedor />} />;
++}
+diff --git a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+index 4adae4e..5508b30 100644
+--- a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+@@ -245,15 +245,22 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+     pendiente: "PDF de MAWB y HAWB, y el proceso de descartes (lógica por definir).",
+   },
+   "OPS 9.3": { interaccion: "notificacion", accion: "Notificar al cliente", requiere: ["OPS 9.2"] },
++  // Seguro con proveedor externo (#412): datos para copiar y «Redirección» en
++  // `components/gestion-seguro.tsx`; aquí se sube el documento del proveedor.
+   "OPS 9.4": {
+     interaccion: "formulario",
+-    accion: "Gestionar seguro",
++    accion: "Subir documento",
+     campos: [
+-      { label: "Aseguradora", tipo: "catalogo" },
+-      { label: "Valor asegurable", tipo: "numero", requerido: true },
+-      { label: "Prima", tipo: "numero" },
+-      { label: "No. de póliza" },
++      {
++        label: "Documento del seguro",
++        tipo: "archivo",
++        requerido: true,
++        acepta: "application/pdf,image/*",
++      },
++      { label: "No. de póliza o certificado" },
++      { label: "Valor asegurado", tipo: "numero" },
+     ],
++    pendiente: "Link de la plataforma del proveedor (botón Redirección) y datos definitivos.",
+   },
+   "OPS 9.5": {
+     interaccion: "incidencia",
+diff --git a/src/features/embarques/v2/operaciones/lib/seguro.ts b/src/features/embarques/v2/operaciones/lib/seguro.ts
+new file mode 100644
+index 0000000..ccdbb30
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/lib/seguro.ts
+@@ -0,0 +1,32 @@
++/* ==========================================================================
++ * SEGURO CON PROVEEDOR EXTERNO · OPS 9.4 (SOLO MAQUETA) (#412)
++ *
++ * El seguro ya no se genera desde el sistema: se emite en la plataforma de
++ * una empresa externa. En la actividad se muestran los datos del embarque
++ * para copiarlos y pegarlos allá, un botón «Redirección» a esa plataforma y
++ * se sube el documento que entrega el proveedor (`lib/gestion-actividades.ts`).
++ * ========================================================================== */
++
++import type { CampoGestion } from "../../shared/lib/interacciones";
++
++/** Dato para copiar en la plataforma del proveedor (por ahora, datos generales). */
++export type DatoSeguro = Pick<CampoGestion, "label" | "key">;
++
++export const DATOS_SEGURO: readonly DatoSeguro[] = [
++  { label: "Cliente" },
++  { key: "shipper.entidad_id", label: "Shipper" },
++  { key: "consignatario.entidad_id", label: "Consignatario" },
++  { label: "No. HAWB" },
++  { label: "No. MAWB" },
++  { label: "Aeropuerto Origen" },
++  { key: "rutas.puertoIdDestino", label: "Aeropuerto Destino" },
++  { key: "fechas.fecha_salida", label: "Fecha de vuelo" },
++  { key: "cargas.descripcion", label: "Descripción de la mercancía" },
++  { key: "cargas.cantidad", label: "Cantidad (bultos)" },
++  { key: "cargas.pesoTotal", label: "Peso total (kg)" },
++  { label: "Valor asegurable" },
++  { label: "Moneda" },
++];
++
++/** Link de la plataforma del proveedor de seguros. Pendiente: vacío = botón deshabilitado. */
++export const LINK_PROVEEDOR_SEGURO = "";
+diff --git a/src/features/embarques/v2/shared/lib/actividades-tracking.ts b/src/features/embarques/v2/shared/lib/actividades-tracking.ts
+index 0134104..5f6c03d 100644
+--- a/src/features/embarques/v2/shared/lib/actividades-tracking.ts
++++ b/src/features/embarques/v2/shared/lib/actividades-tracking.ts
+@@ -743,10 +743,12 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+     codigo: "9.4",
+     proceso: "Seguro",
+     entrada: "Solicitud o política aplicable",
+-    actividad: "Elaborar o gestionar seguro",
+-    resultado: "Cobertura emitida",
++    // Antes: "Elaborar o gestionar seguro" / "Cobertura emitida" (#412).
++    actividad: "Gestionar seguro con el proveedor externo",
++    resultado: "Documento del seguro adjunto",
+     tipo: "Opcional",
+     control: "Validar valor asegurable",
++    reglas: "Se emite en la plataforma del proveedor externo; aquí se sube el documento.",
+     original: "OPS 9.5",
+   },
+   {
