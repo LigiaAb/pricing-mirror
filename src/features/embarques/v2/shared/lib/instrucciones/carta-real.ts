@@ -191,7 +191,7 @@ export function cartaDesdeFuente(
   const facturacion = fuente.facturacionPublica;
   const detalles = valoresDetalles(fuente);
   const fila = fuente.filaCartaCliente ?? {};
-  const codEstado = Number(fila.cod_estado ?? fila.ESTADO_ID);
+  const codEstado = Number(fila.cod_estado ?? fila.COD_ESTADO ?? fila.ESTADO_ID);
 
   return {
     carta: {

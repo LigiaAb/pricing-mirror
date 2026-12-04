@@ -1,6 +1,37 @@
 /* STUB del repo espejo: solo tipos para verificar pricing. NO copiar al proyecto real. */
 /* Todo lo de @/shared y @/features que no tiene stub tipado arriba se trata como any. */
 declare module "@/shared/*";
+declare module "@/features/coordinaciones" {
+  /** STUB (sin código real en el espejo): lo que importa embarques, todo `any`. */
+  export type Coordinacion = any;
+  export type CoordinacionCarga = any;
+  export type CoordinacionDocumento = any;
+  export type ResumenCoordinacionPublico = any;
+  export const coordinacionesQueryOptions: any;
+  export const useActualizarCoordinacionCarga: any;
+  export const useActualizarCoordinacionLegs: any;
+  export const useCoordinacion: any;
+  export const useCoordinacionCargas: any;
+  export const useCoordinacionDocumentos: any;
+  export const useCoordinacionDocumentosPublico: any;
+  export const useCoordinacionLegs: any;
+  export const useCoordinaciones: any;
+  export const useCreateCoordinacionDocumento: any;
+  export const useCreateCoordinacionDocumentoPublico: any;
+  export const useCreateCoordinacionFechaMov: any;
+  export const useDeleteCoordinacionFechaMov: any;
+  export const useEliminarCoordinacionCarga: any;
+  export const useFetchCoordinacionFechaMov: any;
+  export const useInsertarCoordinacionCarga: any;
+  export const useInsertarCoordinacionLegs: any;
+  export const useListarMasterDisponiblesCoordinacion: any;
+  export const useResumenCoordinacionPublico: any;
+  export const useUpdateCoordinacion: any;
+  export const useUpdateCoordinacionDocumento: any;
+  export const useUpdateCoordinacionDocumentoPublico: any;
+  export const useUpdateCoordinacionEstado: any;
+  export const useUpdateCoordinacionFechaMov: any;
+}
 declare module "@/features/entidades";
 declare module "@/features/entidades/*";
 declare module "@/features/entidades/api/use-busqueda-entidad-criterio" {
