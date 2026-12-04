@@ -90,7 +90,8 @@ export interface FiltroReporte {
   };
   /**
    * En lugar de `useOpciones`: busca en el servidor mientras se escribe (mínimo 2 letras), para
-   * listas muy grandes (ej. clientes). Ver `filtroCliente`.
+   * listas muy grandes (ej. clientes). Con `useOpciones`, esas son las opciones base: se ven al
+   * abrir sin escribir y se suman a la búsqueda. Ver `filtroCliente`.
    */
   buscar?: (texto: string) => Promise<ComboboxOption[]>;
   /** Valor inicial (ej. el CC del contexto operativo). Sin esto, "" (todos). */

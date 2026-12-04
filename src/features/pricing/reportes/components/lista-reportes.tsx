@@ -20,6 +20,7 @@ import {
   type Tipo,
   tipos,
 } from "@/features/catalogos";
+import { useFetchEntidades } from "@/features/entidades";
 import { Panel, SectionHeader } from "@/features/pricing/shared";
 import { buscarClientesTarifa } from "@/features/pricing/tarifas";
 import { useContextoOperativoStore } from "@/features/shell";
@@ -116,10 +117,22 @@ export function ListaReportes() {
   const tiposTransporteFetch = tipos.useLista({ tipo_tabla: "TRANSPORTE" });
   const tiposPagoFetch = tipos.useLista({ tipo_tabla: "PAGO" });
   const centrosCostoFetch = centrosCosto.useLista();
+  // Opciones base del buscador de cliente (se ven al abrir sin escribir): clientes activos.
+  const clientesActivosFetch = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
 
   const transportes: SelectOption[] = React.useMemo(
     () => formatearTipos(tiposTransporteFetch.data ?? []),
     [tiposTransporteFetch.data],
+  );
+  const clientesActivos: SelectOption[] = React.useMemo(
+    () =>
+      (
+        (clientesActivosFetch.data ?? []) as {
+          entidad_id: string | number;
+          entidad_nombre?: string | null;
+        }[]
+      ).map((c) => ({ value: c.entidad_id, label: c.entidad_nombre ?? "" })),
+    [clientesActivosFetch.data],
   );
   const tiposPago: SelectOption[] = React.useMemo(
     () => formatearTipos(tiposPagoFetch.data ?? []),
@@ -477,6 +490,7 @@ export function ListaReportes() {
                         value={filtros.cod_cliente ?? null}
                         onChange={(valor) => onInput({ id: "cod_cliente", val: valor })}
                         fetchOptions={buscarClientes}
+                        initialOptions={clientesActivos}
                         minSearchLength={2}
                         fetchOnEmpty={false}
                         getOptionValue={(opcion) => opcion.value}

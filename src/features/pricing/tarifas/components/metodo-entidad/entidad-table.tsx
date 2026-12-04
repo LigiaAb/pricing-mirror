@@ -86,6 +86,12 @@ export function EntidadTable({ codMetodo }: Props) {
     [entidades.data, entidadesLocales],
   );
 
+  // Opciones al abrir el buscador sin escribir: clientes ya consultados que aún no están asignados.
+  const opcionesBase = React.useMemo(() => {
+    const asignadas = new Set((entidades.data ?? []).map((item) => String(item.entidad_id)));
+    return entidadesLocales.filter((cliente) => !asignadas.has(String(cliente.entidad_id)));
+  }, [entidades.data, entidadesLocales]);
+
   const handleAgregar = React.useCallback(
     (entidad: EntidadTarifaOption) => {
       if (codMetodo == null) return;
@@ -126,6 +132,7 @@ export function EntidadTable({ codMetodo }: Props) {
       {puedeAgregar ? (
         <EntidadForm
           fetchOptions={fetchOptions}
+          opcionesBase={opcionesBase}
           onAgregar={handleAgregar}
           isPending={guardarEntidad.isPending}
         />
