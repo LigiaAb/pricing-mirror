@@ -1,0 +1,173 @@
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+index 0003f54..18cdece 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+@@ -62,10 +62,19 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+     [fuente, mutateAsync, refetchCartaCliente],
+   );
+ 
+-  const { entidadIdCliente, catalogos } = fuente;
++  const { entidadIdCliente, catalogos, entidadesPublicas } = fuente;
+   const fuenteCatalogos = useMemo<FuenteCatalogos>(
+-    () => ({ apiMode: "private", tokenReady: true, entidadIdCliente, catalogos }),
+-    [entidadIdCliente, catalogos],
++    () => ({
++      apiMode: "private",
++      tokenReady: true,
++      entidadIdCliente,
++      catalogos,
++      modificadosEntidad: {
++        shipper: entidadesPublicas.exportador._modificados,
++        consignatario: entidadesPublicas.consignatario._modificados,
++      },
++    }),
++    [entidadIdCliente, catalogos, entidadesPublicas],
+   );
+ 
+   const link = useLinkCliente(fuente, embarqueId);
+diff --git a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+index b1312af..6915073 100644
+--- a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
++++ b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+@@ -108,8 +108,12 @@ export function useCartaCliente({
+       tokenReady,
+       entidadIdCliente: cliInfo.entidad_id,
+       catalogos: publica.catalogos,
++      modificadosEntidad: {
++        shipper: publica.entidadesPublicas.exportador._modificados,
++        consignatario: publica.entidadesPublicas.consignatario._modificados,
++      },
+     }),
+-    [tokenReady, cliInfo.entidad_id, publica.catalogos],
++    [tokenReady, cliInfo.entidad_id, publica.catalogos, publica.entidadesPublicas],
+   );
+ 
+   /** El back responde HTTP 200 con `success: false` si no guardó; 1002 no es error. */
+diff --git a/src/features/embarques/v2/shared/components/campos.tsx b/src/features/embarques/v2/shared/components/campos.tsx
+index aec07d5..4370221 100644
+--- a/src/features/embarques/v2/shared/components/campos.tsx
++++ b/src/features/embarques/v2/shared/components/campos.tsx
+@@ -256,7 +256,13 @@ export function CampoCatalogo({
+         options={lista}
+         placeholder="Seleccionar..."
+         searchPlaceholder={`Buscar ${label.toLowerCase()}...`}
+-        emptyMessage="Catálogo pendiente de conectar"
++        emptyMessage={
++          opciones == null
++            ? "Catálogo pendiente de conectar"
++            : lista.length === 0
++              ? "No hay opciones disponibles"
++              : "Sin resultados"
++        }
+         disabled={soloLectura}
+       />
+     </Field>
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+index cb29301..9ea4957 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+@@ -49,6 +49,11 @@ export type FuenteCatalogos = {
+     clasificacionCarga?: readonly unknown[];
+     embalaje?: readonly unknown[];
+   };
++  /**
++   * Campos de Shipper / Consignatario que el usuario cambió (`_modificados` de la
++   * carta): al cargar no se llenan con la entidad si los dejó vacíos, como v1.
++   */
++  modificadosEntidad?: Partial<Record<RolEntidad, readonly string[]>> | undefined;
+ };
+ 
+ const ContextoFuente = createContext<FuenteCatalogos>({
+@@ -78,7 +83,7 @@ function CatalogosEntidad({
+   rellenar,
+   rol,
+ }: PropsConCatalogos & { rol: RolEntidad }) {
+-  const { apiMode, tokenReady, entidadIdCliente } = useContext(ContextoFuente);
++  const { apiMode, tokenReady, entidadIdCliente, modificadosEntidad } = useContext(ContextoFuente);
+   const privado = apiMode === "private";
+   const parametros = {
+     entidad_id: entidadIdCliente,
+@@ -121,18 +126,26 @@ function CatalogosEntidad({
+   );
+   const actual = useMemo(() => buscar(valores.entidad_id ?? ""), [buscar, valores.entidad_id]);
+ 
+-  // Shipper: al cargar (y cuando llegan los datos de la entidad) llena los campos
+-  // vacíos con la entidad elegida, como `useEntidadPublicForm` del módulo actual.
++  // Al cargar (y cuando llegan los datos de la entidad) llena los campos vacíos
++  // con la entidad elegida, como `useEntidadPublicForm` del módulo actual.
+   // Una vez por entidad y datos: lo que se borre después no se vuelve a llenar.
++  // No llena lo que el usuario vació a propósito (`_modificados`); en el Shipper
++  // solo cuenta el contacto: sus demás datos son de consulta y siempre se llenan.
++  const modificados = modificadosEntidad?.[rol];
++  const excluir = useMemo(
++    () =>
++      (modificados ?? []).filter((clave) => rol !== "shipper" || clave === "entidadcontacto_id"),
++    [modificados, rol],
++  );
+   const llenado = useRef<string | null>(null);
+   useEffect(() => {
+-    if (rol !== "shipper" || rellenar == null || actual == null) return;
++    if (rellenar == null || actual == null) return;
+     const firma = JSON.stringify(actual);
+     if (llenado.current === firma) return;
+     llenado.current = firma;
+-    const parche = rellenoEntidad(valores, actual);
++    const parche = rellenoEntidad(valores, actual, excluir);
+     if (parche != null) rellenar(area.id, parche);
+-  }, [rol, rellenar, actual, valores, area.id]);
++  }, [rellenar, actual, valores, excluir, area.id]);
+ 
+   const geo = useEntidadPublicCatalogos({
+     apiMode,
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index b4a84a3..003fd50 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -43,8 +43,9 @@ La marca roja («Aún es Pre-Cliente») es solo de Facturación en la vista del
+ Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
+ operador: tablas de Gastos y Rutas). Con `ConCatalogos` (componente con render prop, #385) cada vista da los catálogos del
+ área activa (`CatalogosArea` de `tipos.ts`: opciones por clave, `alCambiar` para llenar o limpiar campos y `cw`
+-de Producto); sin él, los selects muestran el valor guardado. Shipper llena al cargar sus campos vacíos con la
+-entidad elegida (`rellenoEntidad`, como el módulo actual, #426) con `rellenar` de `PropsConCatalogos`: lo llenado cuenta como guardado. Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
++de Producto); sin él, los selects muestran el valor guardado. Shipper y Consignatario llenan al cargar sus campos
++vacíos con la entidad elegida (`rellenoEntidad`, como el módulo actual, #426 y #428) con `rellenar` de `PropsConCatalogos`:
++lo llenado cuenta como guardado; no se llena lo que el usuario vació a propósito (`modificadosEntidad` de `FuenteCatalogos`). Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
+ 
+ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fechas salen de `campos-embarque.ts`
+ (`camposDe` en `areas.ts`); quién los edita es el punto de partida de #336 y se valida área por área en el paso 5.
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+index e573fc9..83b874a 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+@@ -10,7 +10,7 @@
+  *     `useEntidadPublicCatalogos`; contactos de la entidad elegida. Elegir
+  *     entidad o contacto llena sus datos y cambiar país o departamento limpia
+  *     lo que depende de él (`construirParcheCambioCampo` de `autofill.ts`).
+- *     Al cargar, el Shipper llena sus campos vacíos con la entidad elegida
++ *     Al cargar, los dos llenan sus campos vacíos con la entidad elegida
+  *     (`rellenoEntidad`, como el módulo actual).
+  *   - Detalles: tipo de pago, tipo de carga y servicio guardan la etiqueta
+  *     (`buildCatalogOptions`); incoterm y clasificación, el id.
+@@ -142,16 +142,18 @@ export function alCambiarEntidad(
+ }
+ 
+ /**
+- * Llenado al cargar del Shipper (como `useEntidadPublicForm` del módulo actual):
+- * los campos vacíos con los datos de la entidad elegida (`construirAutofillPatch`);
+- * `null` si no hay entidad o nada que llenar.
++ * Llenado al cargar de Shipper / Consignatario (como `useEntidadPublicForm` del
++ * módulo actual): los campos vacíos con los datos de la entidad elegida
++ * (`construirAutofillPatch`), salvo los de `excluir`; `null` si no hay entidad
++ * o nada que llenar.
+  */
+ export function rellenoEntidad(
+   valores: Readonly<Record<string, string>>,
+   entidad: JsonRecord | null,
++  excluir: readonly string[] = [],
+ ): Record<string, string> | null {
+   if (entidad == null) return null;
+-  const parche = construirAutofillPatch(valores, entidad, () => true);
++  const parche = construirAutofillPatch(valores, entidad, (clave) => !excluir.includes(clave));
+   return Object.keys(parche).length === 0 ? null : aTexto(parche);
+ }
+ 
