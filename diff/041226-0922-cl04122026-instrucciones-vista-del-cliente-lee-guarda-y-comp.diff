@@ -1,0 +1,1506 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index 85bffd6..e1df6ea 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -26,14 +26,15 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | «Link cliente» (#385): diálogo que genera el link de la vista del cliente de v2 (`/public/cts-instrucciones`), con la opción de enviarlo por correo y «Copiar» | `components/dialogo-link-cliente.tsx` |
+ | `useLinkCliente`: mismo endpoint y payload que v1 (`genera-link-carta-instrucciones-v2`), con la ruta de v2; no guarda el link en la coordinación | `hooks/use-link-cliente.ts` |
+ | `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                  | `hooks/use-lista-instrucciones.ts`            |
+-| `CatalogosOperador` + `ProveedorCatalogos`: catálogos de cada área (`ConCatalogos` de `VistaInstrucciones`): Shipper/Consignatario (entidades por rol, geografía, industria, contactos y tipos, con llenado automático), Detalles y Producto | `components/catalogos-operador.tsx` |
+-| Catálogos (#385): opciones de los selects, filtro de entidades por rol, llenado automático (`autofill.ts` del módulo actual) y CW con la unidad de medida de la calculadora (`convertirLongitud`); origen de cada catálogo en el encabezado | `lib/catalogos.ts` |
+ | `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)                                                      | `hooks/use-carta-instrucciones.ts`            |
+ | Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar)                                          | `components/tabla-gastos.tsx`                 |
+ | Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar»; lápiz «Editar Ruta» que actualiza la tabla                                                                                        | `components/tabla-rutas.tsx`                  |
+ | Gastos guardados → Due Agent / Due Carrier (por `COD_ENTIDAD_DUE_AGENT` de `pricing/shared`), nombres de catálogos y TOTAL por moneda, como el módulo actual (#373)                                           | `lib/gastos.ts`                               |
+ | Datos de ejemplo de Gastos (forma de los gastos guardados y sus catálogos) y Rutas                                                                                                                            | `lib/datos-maqueta.ts`                        |
+ 
++Los catálogos de los selects (`CatalogosCarta`, modo privado) están en `v2/shared/` porque también los usa la
++vista del cliente.
++
+ Gastos y Rutas se pasan a `VistaInstrucciones` con `contenido` (en lugar de los campos del área). Seguimiento
+ usa los campos de `areas.ts` (descripción, contacto y fecha; los llena el operador) con su «Guardar».
+ 
+diff --git a/src/features/embarques/v2/instrucciones/components/catalogos-operador.tsx b/src/features/embarques/v2/instrucciones/components/catalogos-operador.tsx
+deleted file mode 100644
+index f910654..0000000
+--- a/src/features/embarques/v2/instrucciones/components/catalogos-operador.tsx
++++ /dev/null
+@@ -1,177 +0,0 @@
+-"use client";
+-
+-import { createContext, useCallback, useContext, useMemo } from "react";
+-import { normalizeKeys } from "@/features/carta-instrucciones";
+-import { paises, tipos } from "@/features/catalogos";
+-import { useEntidadFallback } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-fallback";
+-import { useEntidadPublicCatalogos } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-catalogos";
+-import { TIPO_ENTIDAD } from "@/features/embarques/lib/constantes";
+-import { useFetchDatosEntidadRelacionadaPrivado } from "@/features/entidades";
+-import { useUnidadesEmbarque } from "@/features/pricing/shared";
+-import type { PropsConCatalogos } from "../../shared/components/instrucciones/vista-instrucciones";
+-import {
+-  alCambiarEntidad,
+-  cwConUnidad,
+-  entidadesDeRol,
+-  opcionesContactos,
+-  opcionesDe,
+-  opcionesEntidades,
+-  opcionesPorEtiqueta,
+-  opcionesPorId,
+-  opcionesTipo,
+-  type RolEntidad,
+-} from "../lib/catalogos";
+-
+-type JsonRecord = Record<string, unknown>;
+-
+-/** Lo que los catálogos toman de la carta ya cargada (`useDatosCartaPrivada`). */
+-export type FuenteCatalogos = {
+-  /** Entidad cliente del embarque (dueña de las entidades relacionadas). */
+-  entidadIdCliente: unknown;
+-  /** Catálogos de Detalles (`useCatalogosCartaPrivada`). */
+-  catalogos: {
+-    tipoPago?: readonly unknown[];
+-    tipoCarga?: readonly unknown[];
+-    servicios?: readonly unknown[];
+-    incoterm?: readonly unknown[];
+-    clasificacionCarga?: readonly unknown[];
+-    embalaje?: readonly unknown[];
+-  };
+-};
+-
+-const ContextoFuente = createContext<FuenteCatalogos>({ entidadIdCliente: null, catalogos: {} });
+-
+-/** Da a `CatalogosOperador` los datos de la carta del embarque abierto. */
+-export const ProveedorCatalogos = ContextoFuente.Provider;
+-
+-/**
+- * Entidades relacionadas del rol, como `useEntidadPublicForm`: el shipper con la
+- * relación 155 (fuente autoritativa del shipper); el consignatario con la del
+- * cliente (3).
+- */
+-const COD_TIPO_RELACION: Record<RolEntidad, number> = {
+-  shipper: TIPO_ENTIDAD.shipper,
+-  consignatario: TIPO_ENTIDAD.cliente,
+-};
+-
+-function CatalogosEntidad({ valores, children, rol }: PropsConCatalogos & { rol: RolEntidad }) {
+-  const { entidadIdCliente } = useContext(ContextoFuente);
+-  const { data: relacion } = useFetchDatosEntidadRelacionadaPrivado(
+-    { entidad_id: entidadIdCliente, cod_tipo: COD_TIPO_RELACION[rol], cod_estado: 1 },
+-    { enabled: Boolean(entidadIdCliente) },
+-  );
+-  const entidades = useMemo(
+-    () =>
+-      entidadesDeRol(
+-        (relacion?.data ?? []).map((e: JsonRecord) => normalizeKeys(e)),
+-        rol,
+-      ),
+-    [relacion, rol],
+-  );
+-
+-  // Ficha de la entidad elegida: solo el consignatario (`useEntidadFallback: false` en el shipper).
+-  const detalle = useEntidadFallback({
+-    apiMode: "private",
+-    entidadSeleccionadaId: valores.entidad_id,
+-    codTipo: rol === "shipper" ? TIPO_ENTIDAD.shipper : TIPO_ENTIDAD.consignatario,
+-    tokenReady: true,
+-    enabled: rol === "consignatario",
+-  });
+-  const buscar = useCallback(
+-    (id: string): JsonRecord | null => {
+-      if (id === "") return null;
+-      const relacionada = entidades.find((e) => String(e.entidad_id) === id) ?? null;
+-      return detalle && String(detalle.entidad_id) === id
+-        ? { ...(relacionada ?? {}), ...detalle }
+-        : relacionada;
+-    },
+-    [entidades, detalle],
+-  );
+-  const actual = buscar(valores.entidad_id ?? "");
+-
+-  const geo = useEntidadPublicCatalogos({
+-    apiMode: "private",
+-    tokenReady: true,
+-    codPaisInfo: valores.entidad_pais ?? "",
+-    codPaisDir: valores.direccion_recoleccion_pais ?? "",
+-    codDepto: valores.direccion_recoleccion_depto ?? "",
+-    masterCodPais: "",
+-    masterCodDepto: "",
+-  });
+-
+-  const opciones = useMemo(() => {
+-    const paisesOpciones = opcionesPorId(geo.paisOptions);
+-    return {
+-      entidad_id: opcionesEntidades(
+-        // La entidad guardada siempre se ve, aunque su clasificación no sea del rol.
+-        actual && !entidades.includes(actual) ? [actual, ...entidades] : entidades,
+-      ),
+-      entidad_pais: paisesOpciones,
+-      direccion_recoleccion_pais: paisesOpciones,
+-      direccion_recoleccion_ciudad: opcionesPorId(geo.ciudadOptions),
+-      direccion_recoleccion_depto: opcionesPorId(geo.departamentoOptions),
+-      direccion_recoleccion_muni: opcionesPorId(geo.municipioOptions),
+-      entidad_industria: opcionesPorId(geo.industriaOptions),
+-      entidadcontacto_id: opcionesContactos(actual),
+-      _contacto_tipo_list: opcionesPorId(geo.tiposContactoOptions),
+-    };
+-  }, [geo, entidades, actual]);
+-
+-  return children({ opciones, alCambiar: alCambiarEntidad(buscar, actual) });
+-}
+-
+-function CatalogosDetalles({ children }: PropsConCatalogos) {
+-  const { catalogos } = useContext(ContextoFuente);
+-  const opciones = useMemo(
+-    () => ({
+-      tipoPago: opcionesPorEtiqueta(catalogos.tipoPago),
+-      tipoCarga: opcionesPorEtiqueta(catalogos.tipoCarga),
+-      servicio: opcionesPorEtiqueta(catalogos.servicios),
+-      incoterm: opcionesPorId(catalogos.incoterm),
+-      clasificacionCarga: opcionesPorId(catalogos.clasificacionCarga),
+-    }),
+-    [catalogos],
+-  );
+-  return children({ opciones });
+-}
+-
+-function CatalogosProducto({ children }: PropsConCatalogos) {
+-  const { catalogos } = useContext(ContextoFuente);
+-  const { unidadesMedida } = useUnidadesEmbarque();
+-  const { data: paisesLista } = paises.useLista({});
+-  const { data: regimen } = tipos.useLista({ tipo_tabla: "REGIMEN_ADUANAL" });
+-  const opciones = useMemo(
+-    () => ({
+-      unidadMedida: opcionesPorId(unidadesMedida),
+-      paisOrigenId: opcionesDe(
+-        paisesLista,
+-        (p) => p.cod_pais,
+-        (p) => p.nombre_pais,
+-      ),
+-      tipoEmbalaje: opcionesTipo(catalogos.embalaje),
+-      regimenAduanal: opcionesTipo(regimen),
+-    }),
+-    [unidadesMedida, paisesLista, regimen, catalogos.embalaje],
+-  );
+-  const cw = useMemo(() => cwConUnidad(unidadesMedida), [unidadesMedida]);
+-  return children({ opciones, cw });
+-}
+-
+-/**
+- * Catálogos de cada área para la vista del operador (`ConCatalogos` de
+- * `VistaInstrucciones`). Funciones puras y origen de cada catálogo en
+- * `lib/catalogos.ts`. Las áreas sin selects reales no reciben nada.
+- */
+-export function CatalogosOperador(props: PropsConCatalogos) {
+-  switch (props.area.id) {
+-    case "shipper":
+-    case "consignatario":
+-      return <CatalogosEntidad {...props} rol={props.area.id} />;
+-    case "detalles":
+-      return <CatalogosDetalles {...props} />;
+-    case "producto":
+-      return <CatalogosProducto {...props} />;
+-    default:
+-      return props.children(undefined);
+-  }
+-}
+diff --git a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+index ba8796f..4a56914 100644
+--- a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
++++ b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+@@ -4,9 +4,12 @@ import { Link, PlusCircle } from "lucide-react";
+ import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Button } from "@/shared/components/ui/button";
+ import { Skeleton } from "@/shared/components/ui/skeleton";
++import {
++  CatalogosCarta,
++  ProveedorCatalogos,
++} from "../../shared/components/instrucciones/catalogos-carta";
+ import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
+ import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
+-import { CatalogosOperador, ProveedorCatalogos } from "./catalogos-operador";
+ import { DialogoLinkCliente } from "./dialogo-link-cliente";
+ import { TablaGastos } from "./tabla-gastos";
+ import { TablaRutas } from "./tabla-rutas";
+@@ -19,7 +22,7 @@ import { TablaRutas } from "./tabla-rutas";
+  * Con `embarqueId` lee y guarda la carta real (#385: Shipper, Consignatario,
+  * Notificación, Producto, Facturación, Detalles y Fechas); lo demás sigue con
+  * datos de ejemplo. Los selects usan los catálogos del módulo actual
+- * (`CatalogosOperador`, con llenado automático). «Link cliente» genera el link de
++ * (`CatalogosCarta`, con llenado automático). «Link cliente» genera el link de
+  * la vista del cliente de v2 (`DialogoLinkCliente`); «Crear coordinación» sigue
+  * deshabilitado. Sin `embarqueId`, maqueta.
+  */
+@@ -50,7 +53,7 @@ export function VistaInstruccionesOperador({
+         actor="operador"
+         {...(embarqueId == null || datos == null
+           ? {}
+-          : { datos, onGuardar: guardar, guardando, ConCatalogos: CatalogosOperador })}
++          : { datos, onGuardar: guardar, guardando, ConCatalogos: CatalogosCarta })}
+         contenido={{ gastos: <TablaGastos />, rutas: <TablaRutas /> }}
+         acciones={
+           <>
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+index 0ed3170..5f4f261 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+@@ -7,6 +7,7 @@ import {
+ } from "@/features/carta-instrucciones";
+ import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detalle/use-datos-carta-privada";
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
++import type { FuenteCatalogos } from "../../shared/components/instrucciones/catalogos-carta";
+ import { areasDe } from "../../shared/lib/instrucciones/areas";
+ import {
+   type CartaReal,
+@@ -14,7 +15,6 @@ import {
+   type GuardadoArea,
+   payloadDeArea,
+ } from "../../shared/lib/instrucciones/carta-real";
+-import type { FuenteCatalogos } from "../components/catalogos-operador";
+ import { useLinkCliente } from "./use-link-cliente";
+ 
+ const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
+@@ -62,7 +62,7 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+ 
+   const { entidadIdCliente, catalogos } = fuente;
+   const fuenteCatalogos = useMemo<FuenteCatalogos>(
+-    () => ({ entidadIdCliente, catalogos }),
++    () => ({ apiMode: "private", tokenReady: true, entidadIdCliente, catalogos }),
+     [entidadIdCliente, catalogos],
+   );
+ 
+diff --git a/src/features/embarques/v2/instrucciones/lib/catalogos.ts b/src/features/embarques/v2/instrucciones/lib/catalogos.ts
+deleted file mode 100644
+index ef2c0fb..0000000
+--- a/src/features/embarques/v2/instrucciones/lib/catalogos.ts
++++ /dev/null
+@@ -1,155 +0,0 @@
+-/* ==========================================================================
+- * CATÁLOGOS DE LA CARTA DE INSTRUCCIONES (OPERADOR, #385)
+- *
+- * Funciones puras: opciones de los selects, llenado automático y CW. Los
+- * catálogos y lo que se guarda son los del módulo actual (mismo valor en v1 y
+- * v2: la carta es la misma):
+- *   - Shipper / Consignatario: entidades relacionadas al cliente, filtradas por
+- *     rol (`aliases` de `shipper-publicas.tsx` y `consignatario-publicas.tsx`);
+- *     país, ciudad, departamento, municipio, industria y tipos de contacto de
+- *     `useEntidadPublicCatalogos`; contactos de la entidad elegida. Elegir
+- *     entidad o contacto llena sus datos y cambiar país o departamento limpia
+- *     lo que depende de él (`construirParcheCambioCampo` de `autofill.ts`).
+- *   - Detalles: tipo de pago, tipo de carga y servicio guardan la etiqueta
+- *     (`buildCatalogOptions`); incoterm y clasificación, el id.
+- *   - Producto: unidad de medida de la calculadora corporativa
+- *     (`useUnidadesEmbarque`), país, embalaje y régimen aduanal; el CW pasa las
+- *     medidas a cm con `convertirLongitud`.
+- * ========================================================================== */
+-
+-import { construirParcheCambioCampo } from "@/features/embarques/components/public/secciones/entidad-public-form/autofill";
+-import {
+-  normalizeLabel,
+-  resolveEntidadNombre,
+-} from "@/features/embarques/components/public/secciones/entidad-public-form/model";
+-import { convertirLongitud, NOMBRE_UNIDAD, normalizarNombre } from "@/features/pricing/shared";
+-import { SEPARADOR_CASILLAS } from "../../shared/components/campos";
+-import { calcularCw } from "../../shared/lib/instrucciones/producto";
+-import type { AlCambiarCampo, OpcionCatalogoCampo } from "../../shared/lib/instrucciones/tipos";
+-
+-type JsonRecord = Record<string, unknown>;
+-
+-/** Roles de entidad: `aliases` de `SHIPPER_CONFIG` y `CONSIGNATARIO_CONFIG` del módulo actual. */
+-export const ALIASES_ROL = {
+-  shipper: new Set(["SHIPPER", "CONSIGNOR", "REMITENTE", "EXPORTADOR", "CLIENTE"]),
+-  consignatario: new Set(["CONSIGNATARIO", "CONSIGNEE", "DESTINATARIO"]),
+-} as const;
+-
+-export type RolEntidad = keyof typeof ALIASES_ROL;
+-
+-const texto = (valor: unknown): string =>
+-  valor === undefined || valor === null ? "" : String(valor);
+-
+-/** `{ value, label }` en texto, sin vacíos ni repetidos. */
+-export function opcionesDe(
+-  lista: readonly unknown[] | undefined,
+-  value: (item: JsonRecord) => unknown,
+-  label: (item: JsonRecord) => unknown,
+-): OpcionCatalogoCampo[] {
+-  const vistos = new Set<string>();
+-  return (lista ?? []).flatMap((item) => {
+-    const registro = (item ?? {}) as JsonRecord;
+-    const opcion = { value: texto(value(registro)), label: texto(label(registro)) };
+-    if (opcion.value === "" || vistos.has(opcion.value)) return [];
+-    vistos.add(opcion.value);
+-    return [{ ...opcion, label: opcion.label || opcion.value }];
+-  });
+-}
+-
+-/** Opciones `{ value, label }` de un catálogo ya mapeado (value = id). */
+-export const opcionesPorId = (lista: readonly unknown[] | undefined) =>
+-  opcionesDe(
+-    lista,
+-    (o) => o.value,
+-    (o) => o.label,
+-  );
+-
+-/** Opciones con la etiqueta como valor (lo que guarda Detalles en v1). */
+-export const opcionesPorEtiqueta = (lista: readonly unknown[] | undefined) =>
+-  opcionesDe(
+-    lista,
+-    (o) => o.label,
+-    (o) => o.label,
+-  );
+-
+-/** Catálogos de `tipos`/`relacionTipo` crudos o mapeados (mismas claves que `cargas-publicas.tsx`). */
+-export const opcionesTipo = (lista: readonly unknown[] | undefined) =>
+-  opcionesDe(
+-    lista,
+-    (t) => t.value ?? t.codTipo ?? t.cod_tipo,
+-    (t) => t.label ?? t.nomTipo ?? t.nom_tipo ?? t.tipo_desc,
+-  );
+-
+-/** Entidades relacionadas al cliente con ese rol (como `useEntidadPublicForm`). */
+-export function entidadesDeRol(entidades: readonly JsonRecord[], rol: RolEntidad): JsonRecord[] {
+-  const aliases: ReadonlySet<string> = ALIASES_ROL[rol];
+-  return entidades.filter((entidad) => {
+-    const clasificacion = normalizeLabel(entidad.entidad_clasificacion);
+-    if (clasificacion) return aliases.has(clasificacion);
+-    return aliases.has(normalizeLabel(entidad.descripcion_tipo_relacion));
+-  });
+-}
+-
+-export const opcionesEntidades = (entidades: readonly JsonRecord[]) =>
+-  opcionesDe(
+-    entidades,
+-    (e) => e.entidad_id,
+-    (e) => resolveEntidadNombre(e),
+-  );
+-
+-export const opcionesContactos = (entidad: JsonRecord | null) =>
+-  opcionesDe(
+-    Array.isArray(entidad?.data_contactos) ? (entidad.data_contactos as JsonRecord[]) : [],
+-    (c) => c.entidadcontacto_id,
+-    (c) => c.entidadcontacto_nombre,
+-  );
+-
+-/** Parche de `autofill.ts` → texto (las casillas van unidas con `SEPARADOR_CASILLAS`). */
+-function aTexto(parche: JsonRecord): Record<string, string> {
+-  return Object.fromEntries(
+-    Object.entries(parche).map(([clave, valor]) => [
+-      clave,
+-      Array.isArray(valor) ? valor.map(String).join(SEPARADOR_CASILLAS) : texto(valor),
+-    ]),
+-  );
+-}
+-
+-/**
+- * Llenado automático de Shipper / Consignatario: `buscar(id)` da la entidad
+- * (relación + detalle); `actual` es la entidad elegida ahora (sus contactos).
+- */
+-export function alCambiarEntidad(
+-  buscar: (id: string) => JsonRecord | null,
+-  actual: JsonRecord | null,
+-): AlCambiarCampo {
+-  return (clave, valor) => {
+-    const parche = construirParcheCambioCampo(
+-      clave,
+-      valor,
+-      clave === "entidad_id" ? buscar(valor) : null,
+-      actual,
+-    );
+-    return Object.keys(parche).length === 0 ? null : aTexto(parche);
+-  };
+-}
+-
+-/** Unidad de medida de la calculadora (`useUnidadesEmbarque`). */
+-export type UnidadMedida = {
+-  value: string | number;
+-  label?: string | null;
+-  tipo_desc?: string | null;
+-};
+-
+-/** Factor a cm de la unidad (`convertirLongitud` de la calculadora); 1 si no se reconoce. */
+-export function factorCm(unidades: readonly UnidadMedida[], codigo: string | undefined): number {
+-  const unidad = unidades.find((u) => String(u.value) === String(codigo ?? ""));
+-  const nombre = normalizarNombre(unidad?.tipo_desc ?? unidad?.label);
+-  const factor = convertirLongitud(1, nombre, NOMBRE_UNIDAD.CENTIMETROS);
+-  return factor > 0 ? factor : 1;
+-}
+-
+-/** CW de una fila de Producto con su unidad de medida. */
+-export const cwConUnidad =
+-  (unidades: readonly UnidadMedida[]) =>
+-  (fila: Readonly<Record<string, string>>): number =>
+-    calcularCw(fila, factorCm(unidades, fila.unidadMedida));
+diff --git a/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+index ddb5f5d..6d14c7c 100644
+--- a/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+@@ -1,13 +1,15 @@
+-# Embarques v2 · Instrucciones del cliente: vista del cliente (maqueta)
++# Embarques v2 · Instrucciones del cliente: vista del cliente
+ 
+-**Estado: solo maquetado** (issue #336). Es la vista que abre el cliente con el link. Sin API ni guardado:
+-datos de ejemplo y botones de acción deshabilitados.
++**Estado: conectando** (#385; maqueta en #336). Es la vista que abre el cliente con el link. Lee y guarda la
++carta real con los endpoints públicos (Shipper, Consignatario, Notificación, Producto, Facturación en consulta,
++Detalles y Fechas) y «Completar» la cierra (estado 83). Documentos sigue con datos de ejemplo.
+ 
+ - Muestra las áreas de `areasDe("cliente")` (`v2/shared/lib/instrucciones/areas.ts`): sin Gastos, Rutas ni
+   Seguimiento.
+ - Solo muestra los campos que llena el cliente; no indica quién llena qué. Un campo que el cliente no edita sale
+   deshabilitado con «Solo consulta».
+-- Botón de acción: **Completar** (deshabilitado).
++- Botón de acción: **Completar**, habilitado cuando todas las áreas reales están completas y guardadas; pide
++  confirmación. Aún no pide subir el instructivo firmado ni descarga el PDF (pendiente de #385).
+ - La firma del instructivo se queda como hoy: descargar, firmar y subir el PDF.
+ 
+ Lo que comparte con la vista del operador (definición de áreas, datos de ejemplo, formulario de un área, tabla
+@@ -19,8 +21,10 @@ Referencia del módulo actual (solo lectura): `components/public/`.
+ 
+ | Qué                                                                           | Dónde                                        |
+ | ----------------------------------------------------------------------------- | -------------------------------------------- |
+-| `VistaInstruccionesCliente`: `VistaInstrucciones` de `shared` con «Completar» | `components/vista-instrucciones-cliente.tsx` |
+-| `PaginaInstruccionesCliente` (#385): página de `/public/cts-instrucciones?cli_inf=<token>` (sin lista); lee el token y muestra «Enlace inválido», «Formulario registrado» (carta Completada), «Link expirado» o la carta | `components/pagina-instrucciones-cliente.tsx` |
++| `VistaInstruccionesCliente`: `VistaInstrucciones` de `shared` con los catálogos públicos (`CatalogosCarta`) y «Completar»; sin `carta`, maqueta | `components/vista-instrucciones-cliente.tsx` |
++| «Completar» (#385): confirmación y guardado con estado Completada | `components/dialogo-completar.tsx` |
++| `useCartaCliente` (#385): lee con `useDatosCartaPublica` (módulo actual), guarda un área y completa con `actualizar-json-link` (token del link); 1002 → «Formulario registrado» | `hooks/use-carta-cliente.ts` |
++| `PaginaInstruccionesCliente` (#385): página de `/public/cts-instrucciones?cli_inf=<token>` (sin lista); lee el token y muestra «Enlace inválido», «Formulario registrado» (carta Completada o recién completada), «Link expirado» o la carta | `components/pagina-instrucciones-cliente.tsx` |
+ 
+ Import de la página: `@/features/embarques/v2/public/instrucciones/components/pagina-instrucciones-cliente`. Los campos de cada
+ área los dibuja `FormularioArea` (`v2/shared/components/instrucciones/formulario-area.tsx`).
+diff --git a/src/features/embarques/v2/public/instrucciones/components/dialogo-completar.tsx b/src/features/embarques/v2/public/instrucciones/components/dialogo-completar.tsx
+new file mode 100644
+index 0000000..586292b
+--- /dev/null
++++ b/src/features/embarques/v2/public/instrucciones/components/dialogo-completar.tsx
+@@ -0,0 +1,73 @@
++"use client";
++
++import { CheckCircle, Loader2 } from "lucide-react";
++import { useState } from "react";
++import {
++  AlertDialog,
++  AlertDialogCancel,
++  AlertDialogContent,
++  AlertDialogDescription,
++  AlertDialogFooter,
++  AlertDialogHeader,
++  AlertDialogTitle,
++} from "@/shared/components/ui/alert-dialog";
++import { Button } from "@/shared/components/ui/button";
++
++/**
++ * «Completar» del cliente (#385): con todas las áreas completas, confirma y
++ * guarda la carta con estado Completada. Después el cliente ya no puede
++ * modificarla (el back responde «gestión culminada»).
++ */
++export function DialogoCompletar({
++  pendientes,
++  completar,
++  completando,
++}: {
++  /** Áreas que aún no están completas (títulos). */
++  pendientes: readonly string[];
++  completar: () => Promise<boolean>;
++  completando: boolean;
++}) {
++  const [abierto, setAbierto] = useState(false);
++  const faltan = pendientes.length > 0;
++
++  return (
++    <>
++      <Button
++        type="button"
++        variant="success"
++        disabled={faltan}
++        title={faltan ? `Complete y guarde: ${pendientes.join(", ")}` : undefined}
++        onClick={() => setAbierto(true)}
++      >
++        <CheckCircle />
++        Completar
++      </Button>
++      <AlertDialog open={abierto} onOpenChange={(abrir) => !completando && setAbierto(abrir)}>
++        <AlertDialogContent>
++          <AlertDialogHeader>
++            <AlertDialogTitle>¿Completar las instrucciones?</AlertDialogTitle>
++            <AlertDialogDescription>
++              Se enviarán a su ejecutivo tal como están guardadas. Después ya no podrá modificarlas.
++            </AlertDialogDescription>
++          </AlertDialogHeader>
++          <AlertDialogFooter>
++            <AlertDialogCancel disabled={completando}>Cancelar</AlertDialogCancel>
++            <Button
++              type="button"
++              variant="success"
++              disabled={completando}
++              onClick={async () => {
++                if (!(await completar())) return;
++                setAbierto(false);
++              }}
++            >
++              {completando ? <Loader2 className="animate-spin" /> : <CheckCircle />}
++              Completar
++            </Button>
++          </AlertDialogFooter>
++        </AlertDialogContent>
++      </AlertDialog>
++    </>
++  );
++}
+diff --git a/src/features/embarques/v2/public/instrucciones/components/pagina-instrucciones-cliente.tsx b/src/features/embarques/v2/public/instrucciones/components/pagina-instrucciones-cliente.tsx
+index 1115850..091c319 100644
+--- a/src/features/embarques/v2/public/instrucciones/components/pagina-instrucciones-cliente.tsx
++++ b/src/features/embarques/v2/public/instrucciones/components/pagina-instrucciones-cliente.tsx
+@@ -2,7 +2,6 @@
+ 
+ import { useSearchParams } from "next/navigation";
+ import { useEffect, useMemo, useState } from "react";
+-import { useCartaInstruccionesData } from "@/features/carta-instrucciones";
+ import {
+   PantallaGestionCompletada,
+   PantallaLinkExpirado,
+@@ -11,8 +10,8 @@ import { type CliInfo, parseCliInfo } from "@/features/embarques/lib/cli-info";
+ import { setPublicSession } from "@/shared/api/public-session";
+ import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Skeleton } from "@/shared/components/ui/skeleton";
+-import { ESTADOS_CARTA } from "../../../shared/lib/instrucciones/datos-maqueta";
+ import { PARAM_TOKEN_CLIENTE } from "../../../shared/lib/instrucciones/link";
++import { useCartaCliente } from "../hooks/use-carta-cliente";
+ import { VistaInstruccionesCliente } from "./vista-instrucciones-cliente";
+ 
+ /**
+@@ -22,8 +21,8 @@ import { VistaInstruccionesCliente } from "./vista-instrucciones-cliente";
+  *   - «Enlace inválido» si el token no trae un embarque;
+  *   - «Formulario registrado» si la carta ya está Completada (1002 o estado 83);
+  *   - «Link expirado» si el back rechaza el token (1003);
+- *   - si no, la carta (por ahora con datos de ejemplo; leer, guardar y
+- *     «Completar» van en la siguiente iteración).
++ *   - si no, la carta: lee, guarda cada área y «Completar» (`useCartaCliente`);
++ *     al completar, «Formulario registrado».
+  * Las pantallas de estado son las de v1 (`pantallas-estado.tsx`).
+  */
+ export function PaginaInstruccionesCliente() {
+@@ -62,13 +61,15 @@ function CartaDelCliente({ embarqueId, cliInfo }: { embarqueId: number; cliInfo:
+     setTokenListo(true);
+   }, [cliInfo]);
+ 
+-  const carta = useCartaInstruccionesData({ apiMode: "public", embarqueId, enabled: tokenListo });
+-  const fila = carta.filaCarta ?? {};
+-  const completada =
+-    carta.yaCulmino ||
+-    Number(fila.cod_estado ?? fila.COD_ESTADO) === ESTADOS_CARTA.completada.codigo;
++  const carta = useCartaCliente({ embarqueId, cliInfo, tokenReady: tokenListo });
+ 
+-  if (!tokenListo || !carta.isFetched) {
++  if (carta.completada) {
++    return <PantallaGestionCompletada mensaje={carta.mensajeCompletada} />;
++  }
++  if (carta.tokenExpirado) {
++    return <PantallaLinkExpirado />;
++  }
++  if (carta.cargando || carta.datos == null) {
+     return (
+       <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
+         <Skeleton className="h-32 w-full" />
+@@ -76,15 +77,9 @@ function CartaDelCliente({ embarqueId, cliInfo }: { embarqueId: number; cliInfo:
+       </main>
+     );
+   }
+-  if (completada) {
+-    return <PantallaGestionCompletada mensaje={carta.mensajeCulmino} />;
+-  }
+-  if (carta.tokenExpirado) {
+-    return <PantallaLinkExpirado />;
+-  }
+   return (
+     <main className="mx-auto w-full max-w-6xl p-4">
+-      <VistaInstruccionesCliente />
++      <VistaInstruccionesCliente carta={{ ...carta, datos: carta.datos }} />
+     </main>
+   );
+ }
+diff --git a/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx b/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx
+index 97bcb09..049169e 100644
+--- a/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx
++++ b/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx
+@@ -2,19 +2,63 @@
+ 
+ import { CheckCircle } from "lucide-react";
+ import { Button } from "@/shared/components/ui/button";
++import {
++  CatalogosCarta,
++  type FuenteCatalogos,
++  ProveedorCatalogos,
++} from "../../../shared/components/instrucciones/catalogos-carta";
+ import { VistaInstrucciones } from "../../../shared/components/instrucciones/vista-instrucciones";
++import type { CartaReal, GuardadoArea } from "../../../shared/lib/instrucciones/carta-real";
++import { DialogoCompletar } from "./dialogo-completar";
+ 
+-/** Vista del cliente (la que abre con el link). Maqueta: sin API, botones deshabilitados. */
+-export function VistaInstruccionesCliente() {
+-  return (
+-    <VistaInstrucciones
+-      actor="cliente"
+-      acciones={
+-        <Button type="button" variant="success" disabled>
+-          <CheckCircle />
+-          Completar
+-        </Button>
++/**
++ * Vista del cliente (la que abre con el link). Con `carta` (#385) lee y guarda
++ * la carta real con los catálogos públicos y «Completar» la cierra; sin ella,
++ * maqueta (datos de ejemplo, botones deshabilitados).
++ */
++export function VistaInstruccionesCliente({
++  carta,
++}: {
++  carta?:
++    | {
++        datos: CartaReal;
++        fuenteCatalogos: FuenteCatalogos;
++        guardar: (guardado: GuardadoArea) => Promise<void>;
++        guardando: boolean;
++        completar: () => Promise<boolean>;
++        completando: boolean;
+       }
+-    />
++    | undefined;
++}) {
++  if (carta == null) {
++    return (
++      <VistaInstrucciones
++        actor="cliente"
++        acciones={
++          <Button type="button" variant="success" disabled>
++            <CheckCircle />
++            Completar
++          </Button>
++        }
++      />
++    );
++  }
++  return (
++    <ProveedorCatalogos value={carta.fuenteCatalogos}>
++      <VistaInstrucciones
++        actor="cliente"
++        datos={carta.datos}
++        onGuardar={carta.guardar}
++        guardando={carta.guardando}
++        ConCatalogos={CatalogosCarta}
++        acciones={({ pendientes }) => (
++          <DialogoCompletar
++            pendientes={pendientes}
++            completar={carta.completar}
++            completando={carta.completando}
++          />
++        )}
++      />
++    </ProveedorCatalogos>
+   );
+ }
+diff --git a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+new file mode 100644
+index 0000000..97e75e6
+--- /dev/null
++++ b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+@@ -0,0 +1,217 @@
++"use client";
++
++import { useQueryClient } from "@tanstack/react-query";
++import { useCallback, useMemo, useState } from "react";
++import {
++  extraerJsonCartaInstrucciones,
++  useActualizarJsonCartaInstruccionesPublico,
++  useCartaInstruccionesData,
++} from "@/features/carta-instrucciones";
++import { actualizarJsonCartaInstruccionesPublico } from "@/features/carta-instrucciones/api/mutations";
++import type { CartaJsonPayload } from "@/features/carta-instrucciones/lib/carta-model";
++import { useDatosCartaPublica } from "@/features/embarques/components/public/use-datos-carta-publica";
++import type { CliInfo } from "@/features/embarques/lib/cli-info";
++import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
++import type { FuenteCatalogos } from "../../../shared/components/instrucciones/catalogos-carta";
++import { areasDe } from "../../../shared/lib/instrucciones/areas";
++import {
++  type CartaReal,
++  cartaDesdeFuente,
++  type FuenteCarta,
++  type GuardadoArea,
++  payloadCompletar,
++  payloadDeArea,
++} from "../../../shared/lib/instrucciones/carta-real";
++import { ESTADOS_CARTA } from "../../../shared/lib/instrucciones/datos-maqueta";
++
++type JsonRecord = Record<string, unknown>;
++
++const AREA_PRODUCTO = areasDe("cliente").find((area) => area.id === "producto");
++
++/** Respuesta del guardado: `cod_mensaje` 1002 = la gestión ya culminó (carta Completada). */
++function mensajeCulminada(respuesta: unknown): string | null {
++  const datos = ((respuesta ?? {}) as { data?: JsonRecord }).data ?? {};
++  const mensaje = String(datos.mensaje ?? "");
++  if (Number(datos.cod_mensaje) === 1002 || /culmin/i.test(mensaje)) {
++    return mensaje || "La gestión ya culminó de manera satisfactoria";
++  }
++  return null;
++}
++
++/**
++ * Carta de instrucciones de la vista del cliente (#385), con el token del link.
++ *
++ * Lee con `useDatosCartaPublica` (el mismo camino que la vista pública del
++ * módulo actual) y la traduce a las áreas de v2 (`cartaDesdeFuente`, igual que
++ * el operador). `guardar` escribe un área con el endpoint público
++ * (`actualizar-json-link`) y el payload de `payloadDeArea` (más la entidad
++ * relacionada, como v1); `completar` guarda la carta tal cual con estado
++ * Completada (83). Como v1: el back responde 1002 si la carta ya se completó
++ * (pantalla «Formulario registrado») y, tras guardar, se escribe la carta
++ * nueva en la caché (el back puede tardar en reflejarla al releer).
++ */
++export function useCartaCliente({
++  embarqueId,
++  cliInfo,
++  tokenReady,
++}: {
++  embarqueId: number;
++  cliInfo: CliInfo;
++  tokenReady: boolean;
++}) {
++  const queryClient = useQueryClient();
++  const publica = useDatosCartaPublica({ embarqueId, cliInfo, tokenReady });
++  // Misma consulta que usa `useDatosCartaPublica` (caché): da la fila (estado de la carta).
++  const { filaCarta } = useCartaInstruccionesData({
++    apiMode: "public",
++    embarqueId,
++    enabled: tokenReady,
++  });
++
++  const fuente = useMemo<FuenteCarta>(
++    () => ({
++      jsonCartaCliente: publica.jsonCartaCliente,
++      filaCartaCliente: filaCarta,
++      cotizacionCabeceraId: null,
++      cartaListaCoordinacionGuardada: publica.cartaListaCoordinacionGuardada,
++      listaCoordinacion: publica.listaCoordinacion,
++      // El aviso de Pre-Cliente solo lo ve el operador.
++      esClientePreCliente: false,
++      entidadIdShipperCoord: publica.entidadIdShipperCoord,
++      entidadIdConsignatarioCoord: publica.entidadIdConsignatarioCoord,
++      entidadesPublicas: publica.entidadesPublicas,
++      facturacionPublica: publica.facturacionPublica,
++      notificacionesPublica: publica.notificacionesPublica,
++      detallesData: publica.detallesData,
++      cargasCarta: publica.cargas,
++      showCropaDocs: publica.showCropaDocs,
++      codFile: String(publica.listaCoordinacion.codFile ?? publica.codFile ?? ""),
++    }),
++    [publica, filaCarta],
++  );
++
++  const datos = useMemo<CartaReal | null>(
++    () => (publica.seccionesLoading ? null : cartaDesdeFuente(fuente, AREA_PRODUCTO)),
++    [publica.seccionesLoading, fuente],
++  );
++
++  const fuenteCatalogos = useMemo<FuenteCatalogos>(
++    () => ({
++      apiMode: "public",
++      tokenReady,
++      entidadIdCliente: cliInfo.entidad_id,
++      catalogos: publica.catalogos,
++    }),
++    [tokenReady, cliInfo.entidad_id, publica.catalogos],
++  );
++
++  /** El back responde HTTP 200 con `success: false` si no guardó; 1002 no es error. */
++  const mutationFn = async (payload: Record<string, unknown>) => {
++    const respuesta = await actualizarJsonCartaInstruccionesPublico(payload);
++    if (mensajeCulminada(respuesta) == null) {
++      exigirExitoDeMutacion(respuesta, "Guardar instrucciones");
++    }
++    return respuesta;
++  };
++  const guardado = useActualizarJsonCartaInstruccionesPublico({
++    mutationFn,
++    meta: {
++      successMessage: (respuesta) =>
++        mensajeCulminada(respuesta) == null ? "Instrucciones guardadas" : "",
++    },
++  });
++  // Completar: el resultado lo da la pantalla «Formulario registrado» (sin toast de éxito).
++  const completado = useActualizarJsonCartaInstruccionesPublico({ mutationFn });
++
++  /** Mensaje de la pantalla «Formulario registrado» tras completar (o si ya estaba completada). */
++  const [culmino, setCulmino] = useState<string | null>(null);
++
++  const { refetchCarta, refetchFilaCarta, refetchEntidadesRelacionadas } = publica;
++  const enviar = useCallback(
++    async (
++      mutar: (payload: Record<string, unknown>) => Promise<unknown>,
++      payload: CartaJsonPayload,
++      codEstado?: number,
++    ): Promise<"ok" | "culmino" | "error"> => {
++      let respuesta: unknown;
++      try {
++        respuesta = await mutar({
++          ...payload,
++          token_interaccion: cliInfo.token_interaccion,
++          version_app: String(cliInfo.version_app ?? cliInfo.app_version ?? "0.0.2"),
++          ...(codEstado === undefined ? {} : { cod_estado: codEstado }),
++        });
++      } catch {
++        // El toast de error lo pone el QueryClient; lo escrito queda en pantalla.
++        return "error";
++      }
++      const mensaje = mensajeCulminada(respuesta);
++      if (mensaje != null) {
++        setCulmino(mensaje);
++        return "culmino";
++      }
++      await Promise.all([refetchCarta(), refetchFilaCarta(), refetchEntidadesRelacionadas()]);
++      const jsonCarta = extraerJsonCartaInstrucciones({ data: payload });
++      if (jsonCarta) {
++        queryClient.setQueryData(
++          ["carta-instrucciones-data", "public", embarqueId],
++          (previo: { filaCarta?: unknown } | undefined) => ({
++            jsonCarta,
++            filaCarta: previo?.filaCarta ?? null,
++          }),
++        );
++      }
++      return "ok";
++    },
++    [
++      cliInfo,
++      embarqueId,
++      queryClient,
++      refetchCarta,
++      refetchFilaCarta,
++      refetchEntidadesRelacionadas,
++    ],
++  );
++
++  const { mutateAsync: guardarJson } = guardado;
++  const guardar = useCallback(
++    async (area: GuardadoArea) => {
++      const payload = payloadDeArea(fuente, area, {
++        entidadesRelacionadas: publica.allEntidades,
++      });
++      if (payload == null) return;
++      await enviar(guardarJson, payload);
++    },
++    [fuente, publica.allEntidades, enviar, guardarJson],
++  );
++
++  const { mutateAsync: completarJson } = completado;
++  /** Guarda la carta con estado Completada; `true` si quedó completada. */
++  const completar = useCallback(async (): Promise<boolean> => {
++    const resultado = await enviar(
++      completarJson,
++      payloadCompletar(fuente),
++      ESTADOS_CARTA.completada.codigo,
++    );
++    if (resultado === "ok") setCulmino("");
++    return resultado !== "error";
++  }, [enviar, completarJson, fuente]);
++
++  return {
++    datos,
++    /** Para `ProveedorCatalogos` (selects de la carta, endpoints públicos). */
++    fuenteCatalogos,
++    cargando: !tokenReady || publica.seccionesLoading,
++    /** Carta Completada: al abrir el link (1002 o estado 83) o tras «Completar». */
++    completada:
++      culmino != null ||
++      publica.yaCulmino ||
++      Number(filaCarta?.cod_estado ?? filaCarta?.COD_ESTADO) === ESTADOS_CARTA.completada.codigo,
++    mensajeCompletada: culmino || publica.mensajeCulmino,
++    tokenExpirado: publica.tokenExpirado,
++    guardar,
++    guardando: guardado.isPending,
++    completar,
++    completando: completado.isPending,
++  };
++}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+new file mode 100644
+index 0000000..a4a72c4
+--- /dev/null
++++ b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+@@ -0,0 +1,242 @@
++"use client";
++
++import { createContext, useCallback, useContext, useMemo } from "react";
++import { normalizeKeys } from "@/features/carta-instrucciones";
++import { paises, paisesPublico, tipos } from "@/features/catalogos";
++import { useEntidadFallback } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-fallback";
++import { useEntidadPublicCatalogos } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-catalogos";
++import { useCatalogosPdfCargas } from "@/features/embarques/components/public/use-catalogos-pdf-cargas";
++import { TIPO_ENTIDAD } from "@/features/embarques/lib/constantes";
++import {
++  useFetchDatosEntidadRelacionadaPrivado,
++  useFetchDatosEntidadRelacionadaPublico,
++} from "@/features/entidades";
++import { useUnidadesEmbarque } from "@/features/pricing/shared";
++import {
++  alCambiarEntidad,
++  cwConUnidad,
++  entidadesDeRol,
++  opcionesContactos,
++  opcionesDe,
++  opcionesEntidades,
++  opcionesPorEtiqueta,
++  opcionesPorId,
++  opcionesTipo,
++  type RolEntidad,
++} from "../../lib/instrucciones/catalogos";
++import type { PropsConCatalogos } from "./vista-instrucciones";
++
++type JsonRecord = Record<string, unknown>;
++
++/**
++ * Lo que los catálogos toman de la carta ya cargada (`useDatosCartaPrivada` en
++ * el operador, `useDatosCartaPublica` en el cliente).
++ */
++export type FuenteCatalogos = {
++  /** Endpoints privados (operador) o públicos con el token del link (cliente). */
++  apiMode: "private" | "public";
++  /** Cliente: el token del link ya está fijado (consultas públicas habilitadas). */
++  tokenReady: boolean;
++  /** Entidad cliente del embarque (dueña de las entidades relacionadas). */
++  entidadIdCliente: unknown;
++  /** Catálogos de Detalles (`useCatalogosCartaPrivada`). */
++  catalogos: {
++    tipoPago?: readonly unknown[];
++    tipoCarga?: readonly unknown[];
++    servicios?: readonly unknown[];
++    incoterm?: readonly unknown[];
++    clasificacionCarga?: readonly unknown[];
++    embalaje?: readonly unknown[];
++  };
++};
++
++const ContextoFuente = createContext<FuenteCatalogos>({
++  apiMode: "private",
++  tokenReady: true,
++  entidadIdCliente: null,
++  catalogos: {},
++});
++
++/** Da a `CatalogosCarta` los datos de la carta del embarque abierto. */
++export const ProveedorCatalogos = ContextoFuente.Provider;
++
++/**
++ * Entidades relacionadas del rol, como `useEntidadPublicForm`: el shipper con la
++ * relación 155 (fuente autoritativa del shipper); el consignatario con la del
++ * cliente (3).
++ */
++const COD_TIPO_RELACION: Record<RolEntidad, number> = {
++  shipper: TIPO_ENTIDAD.shipper,
++  consignatario: TIPO_ENTIDAD.cliente,
++};
++
++function CatalogosEntidad({ valores, children, rol }: PropsConCatalogos & { rol: RolEntidad }) {
++  const { apiMode, tokenReady, entidadIdCliente } = useContext(ContextoFuente);
++  const privado = apiMode === "private";
++  const parametros = {
++    entidad_id: entidadIdCliente,
++    cod_tipo: COD_TIPO_RELACION[rol],
++    cod_estado: 1,
++  };
++  const relacionPrivada = useFetchDatosEntidadRelacionadaPrivado(parametros, {
++    enabled: privado && Boolean(entidadIdCliente),
++  });
++  const relacionPublica = useFetchDatosEntidadRelacionadaPublico(parametros, {
++    enabled: !privado && tokenReady && Boolean(entidadIdCliente),
++  });
++  const relacion = (privado ? relacionPrivada : relacionPublica).data;
++  const entidades = useMemo(
++    () =>
++      entidadesDeRol(
++        (relacion?.data ?? []).map((e: JsonRecord) => normalizeKeys(e)),
++        rol,
++      ),
++    [relacion, rol],
++  );
++
++  // Ficha de la entidad elegida: solo el consignatario (`useEntidadFallback: false` en el shipper).
++  const detalle = useEntidadFallback({
++    apiMode,
++    entidadSeleccionadaId: valores.entidad_id,
++    codTipo: rol === "shipper" ? TIPO_ENTIDAD.shipper : TIPO_ENTIDAD.consignatario,
++    tokenReady,
++    enabled: rol === "consignatario",
++  });
++  const buscar = useCallback(
++    (id: string): JsonRecord | null => {
++      if (id === "") return null;
++      const relacionada = entidades.find((e) => String(e.entidad_id) === id) ?? null;
++      return detalle && String(detalle.entidad_id) === id
++        ? { ...(relacionada ?? {}), ...detalle }
++        : relacionada;
++    },
++    [entidades, detalle],
++  );
++  const actual = buscar(valores.entidad_id ?? "");
++
++  const geo = useEntidadPublicCatalogos({
++    apiMode,
++    tokenReady,
++    codPaisInfo: valores.entidad_pais ?? "",
++    codPaisDir: valores.direccion_recoleccion_pais ?? "",
++    codDepto: valores.direccion_recoleccion_depto ?? "",
++    masterCodPais: "",
++    masterCodDepto: "",
++  });
++
++  const opciones = useMemo(() => {
++    const paisesOpciones = opcionesPorId(geo.paisOptions);
++    return {
++      entidad_id: opcionesEntidades(
++        // La entidad guardada siempre se ve, aunque su clasificación no sea del rol.
++        actual && !entidades.includes(actual) ? [actual, ...entidades] : entidades,
++      ),
++      entidad_pais: paisesOpciones,
++      direccion_recoleccion_pais: paisesOpciones,
++      direccion_recoleccion_ciudad: opcionesPorId(geo.ciudadOptions),
++      direccion_recoleccion_depto: opcionesPorId(geo.departamentoOptions),
++      direccion_recoleccion_muni: opcionesPorId(geo.municipioOptions),
++      entidad_industria: opcionesPorId(geo.industriaOptions),
++      entidadcontacto_id: opcionesContactos(actual),
++      _contacto_tipo_list: opcionesPorId(geo.tiposContactoOptions),
++    };
++  }, [geo, entidades, actual]);
++
++  return children({ opciones, alCambiar: alCambiarEntidad(buscar, actual) });
++}
++
++function CatalogosDetalles({ children }: PropsConCatalogos) {
++  const { catalogos } = useContext(ContextoFuente);
++  const opciones = useMemo(
++    () => ({
++      tipoPago: opcionesPorEtiqueta(catalogos.tipoPago),
++      tipoCarga: opcionesPorEtiqueta(catalogos.tipoCarga),
++      servicio: opcionesPorEtiqueta(catalogos.servicios),
++      incoterm: opcionesPorId(catalogos.incoterm),
++      clasificacionCarga: opcionesPorId(catalogos.clasificacionCarga),
++    }),
++    [catalogos],
++  );
++  return children({ opciones });
++}
++
++/** Producto en la vista del operador: unidades de la calculadora corporativa. */
++function CatalogosProductoPrivado({ children }: PropsConCatalogos) {
++  const { catalogos } = useContext(ContextoFuente);
++  const { unidadesMedida } = useUnidadesEmbarque();
++  const { data: paisesLista } = paises.useLista({});
++  const { data: regimen } = tipos.useLista({ tipo_tabla: "REGIMEN_ADUANAL" });
++  const opciones = useMemo(
++    () => ({
++      unidadMedida: opcionesPorId(unidadesMedida),
++      paisOrigenId: opcionesDe(
++        paisesLista,
++        (p) => p.cod_pais,
++        (p) => p.nombre_pais,
++      ),
++      tipoEmbalaje: opcionesTipo(catalogos.embalaje),
++      regimenAduanal: opcionesTipo(regimen),
++    }),
++    [unidadesMedida, paisesLista, regimen, catalogos.embalaje],
++  );
++  const cw = useMemo(() => cwConUnidad(unidadesMedida), [unidadesMedida]);
++  return children({ opciones, cw });
++}
++
++/**
++ * Producto en la vista del cliente: los mismos catálogos con los endpoints
++ * públicos (`useCatalogosPdfCargas` y `paisesPublico`, como `cargas-publicas.tsx`).
++ */
++function CatalogosProductoPublico({ children }: PropsConCatalogos) {
++  const { tokenReady } = useContext(ContextoFuente);
++  const { regimenAduanalCatalog, tipoEmbalajeCatalog, unidadMedidaCatalog } = useCatalogosPdfCargas(
++    { tokenReady },
++  );
++  const { data: paisesLista } = paisesPublico.useLista({}, { enabled: tokenReady });
++  const unidadesMedida = useMemo(() => opcionesTipo(unidadMedidaCatalog), [unidadMedidaCatalog]);
++  const opciones = useMemo(
++    () => ({
++      unidadMedida: unidadesMedida,
++      paisOrigenId: opcionesDe(
++        paisesLista,
++        (p) => p.cod_pais,
++        (p) => p.nombre_pais,
++      ),
++      tipoEmbalaje: opcionesTipo(tipoEmbalajeCatalog),
++      regimenAduanal: opcionesTipo(regimenAduanalCatalog),
++    }),
++    [unidadesMedida, paisesLista, tipoEmbalajeCatalog, regimenAduanalCatalog],
++  );
++  const cw = useMemo(() => cwConUnidad(unidadesMedida), [unidadesMedida]);
++  return children({ opciones, cw });
++}
++
++function CatalogosProducto(props: PropsConCatalogos) {
++  const { apiMode } = useContext(ContextoFuente);
++  return apiMode === "public" ? (
++    <CatalogosProductoPublico {...props} />
++  ) : (
++    <CatalogosProductoPrivado {...props} />
++  );
++}
++
++/**
++ * Catálogos de cada área (`ConCatalogos` de `VistaInstrucciones`), para el
++ * operador (endpoints privados) y el cliente (públicos, con el token del link):
++ * según `apiMode` de `ProveedorCatalogos`. Funciones puras y origen de cada
++ * catálogo en `lib/instrucciones/catalogos.ts`. Las áreas sin selects reales no
++ * reciben nada.
++ */
++export function CatalogosCarta(props: PropsConCatalogos) {
++  switch (props.area.id) {
++    case "shipper":
++    case "consignatario":
++      return <CatalogosEntidad {...props} rol={props.area.id} />;
++    case "detalles":
++      return <CatalogosDetalles {...props} />;
++    case "producto":
++      return <CatalogosProducto {...props} />;
++    default:
++      return props.children(undefined);
++  }
++}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 3d62d89..2f4956a 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -84,7 +84,11 @@ export function VistaInstrucciones({
+   ConCatalogos,
+ }: {
+   actor: ActorInstrucciones;
+-  acciones: React.ReactNode;
++  /**
++   * Botones del encabezado. Como función recibe las áreas reales que aún no
++   * están completas (`pendientes`, títulos): «Completar» del cliente.
++   */
++  acciones: React.ReactNode | ((carta: { pendientes: readonly string[] }) => React.ReactNode);
+   /**
+    * Contenido propio de un área en lugar de sus campos (ej. tablas de Gastos y
+    * Rutas del operador). Lo pasa cada vista: `shared` no importa de ellas.
+@@ -197,6 +201,13 @@ export function VistaInstrucciones({
+       estados[area.id] = estadoDocumentos(actor, carta.condiciones, DOCUMENTOS_MAQUETA);
+     }
+   }
++  /** Áreas reales (`AREAS_CARTA_REAL`) que aún no están completas. */
++  const pendientes = areas
++    .filter((area) => {
++      const estado = estados[area.id];
++      return AREAS_CARTA_REAL.includes(area.id) && estado != null && estado.estado !== "completa";
++    })
++    .map((area) => area.titulo);
+ 
+   return (
+     <TooltipProvider>
+@@ -212,7 +223,7 @@ export function VistaInstrucciones({
+                   Bitácora
+                 </Button>
+               ) : null}
+-              {acciones}
++              {typeof acciones === "function" ? acciones({ pendientes }) : acciones}
+             </>
+           }
+         />
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 3a1ea52..6b1e458 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -18,8 +18,10 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`                                                    | `shared/lib/instrucciones/areas.ts`                            |
+ | Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada)                                          | `shared/lib/instrucciones/datos-maqueta.ts`                    |
+ | Link del cliente (#385): ruta pública de v2 (`RUTA_PUBLICA_INSTRUCCIONES`), parámetro del token y URL de la respuesta; vencimiento según el back | `shared/lib/instrucciones/link.ts` |
+-| Carta real (#385): carta guardada (`useDatosCartaPrivada`) → valores por área, filas y encabezado (`cartaDesdeFuente`); un área → payload de `buildCartaJson` (`payloadDeArea`) | `shared/lib/instrucciones/carta-real.ts`                       |
++| Carta real (#385): carta guardada (`useDatosCartaPrivada` o `useDatosCartaPublica`) → valores por área, filas y encabezado (`cartaDesdeFuente`); un área → payload de `buildCartaJson` (`payloadDeArea`; el cliente manda además la entidad relacionada); «Completar» → la carta tal cual (`payloadCompletar`) | `shared/lib/instrucciones/carta-real.ts`                       |
+ | Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
++| Catálogos (#385): opciones de los selects, filtro de entidades por rol, llenado automático (`autofill.ts` del módulo actual) y CW con la unidad de medida (`convertirLongitud`); origen de cada catálogo en el encabezado | `shared/lib/instrucciones/catalogos.ts` |
++| `CatalogosCarta` + `ProveedorCatalogos` (#385): catálogos de cada área (`ConCatalogos` de `VistaInstrucciones`) con endpoints privados (operador) o públicos con el token del link (cliente), según `apiMode` | `shared/components/instrucciones/catalogos-carta.tsx` |
+ | Encabezado: estado de la carta (solo operador), datos y botones de acción                                                                        | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+ | Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)                               | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
+ | Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`)                 | `shared/components/instrucciones/formulario-area.tsx`          |
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+index f14bbdb..2003b26 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+@@ -10,7 +10,10 @@
+  *     (`ValoresArea`, texto por clave), filas de Producto y encabezado.
+  *   - Guardado: los valores de un área → `{ json_data, json_data_usuario }` con
+  *     `buildCartaJson` (el mismo payload que escribe el módulo actual), con
+- *     `_modificados` = las claves que cambiaron respecto a lo guardado.
++ *     `_modificados` = las claves que cambiaron respecto a lo guardado. La
++ *     vista del cliente lee con `useDatosCartaPublica` (misma forma) y manda
++ *     además la entidad relacionada (`entidadesRelacionadas`, como v1).
++ *   - Completar: la carta tal cual está guardada (`payloadCompletar`).
+  *
+  * Las claves de los campos de v2 (`campos-embarque.ts`) son las mismas que usa
+  * la carta en `lista-coordinacion.carta_*` y en las cargas.
+@@ -25,8 +28,13 @@ import {
+   buildFacturacionMods,
+   type CartaJsonPayload,
+ } from "@/features/carta-instrucciones/lib/carta-model";
++import { buildEntidadRelacionadaSlim } from "@/features/carta-instrucciones/lib/entidad-relacionada";
+ import { buildDetalleFromData } from "@/features/embarques/components/public/secciones/detalles-publica-model";
+-import { CLASIFICACION_CARGA_PELIGROSA, CROPA_DOCS } from "@/features/embarques/lib/constantes";
++import {
++  CLASIFICACION_CARGA_PELIGROSA,
++  CROPA_DOCS,
++  TIPO_ENTIDAD,
++} from "@/features/embarques/lib/constantes";
+ import { SEPARADOR_CASILLAS } from "../../components/campos";
+ import type { CartaInstrucciones } from "./datos-maqueta";
+ import type { ValoresArea } from "./estado";
+@@ -318,25 +326,54 @@ export type GuardadoArea = {
+   filas?: readonly ValoresArea[] | undefined;
+ };
+ 
++/** Lo ya guardado en la carta: base de cada guardado (no se pierden las otras áreas). */
++function originalesDe(fuente: FuenteCarta) {
++  const carta = fuente.jsonCartaCliente ?? {};
++  return {
++    listaCoordinacion: fuente.cartaListaCoordinacionGuardada,
++    cargas: Array.isArray(carta["lista-coordinacion-carga"])
++      ? (carta["lista-coordinacion-carga"] as JsonRecord[])
++      : [],
++    fechasMov: Array.isArray(carta["lista-coordinacion-fecha-mov"])
++      ? (carta["lista-coordinacion-fecha-mov"] as JsonRecord[])
++      : [],
++  };
++}
++
++/**
++ * Vista del cliente: la entidad elegida (o nueva) con lo que el cliente cambió
++ * de sus datos (`buildEntidadRelacionadaSlim`, como `guardar-seccion-publica-payload.ts`);
++ * el back la usa para actualizar el maestro de la entidad.
++ */
++function entidadRelacionadaDe(
++  rol: "shipper" | "consignatario",
++  valores: ValoresArea,
++  entidades: readonly JsonRecord[],
++): JsonRecord[] | null {
++  const formulario: JsonRecord = {
++    ...Object.fromEntries(
++      Object.entries(valores).map(([clave, valor]) => [clave, convertirEntidad(clave, valor)]),
++    ),
++    _tipoEntidad: rol === "shipper" ? TIPO_ENTIDAD.shipper : TIPO_ENTIDAD.consignatario,
++  };
++  const id = valores.entidad_id ?? "";
++  const raw = id === "" ? null : entidades.find((e) => String(e.entidad_id) === id);
++  const slim = buildEntidadRelacionadaSlim(raw, formulario);
++  return slim ? [slim] : null;
++}
++
+ /**
+  * Los valores de un área → payload de la carta (`buildCartaJson`, como
+  * `useGuardarSeccionPrivada` del módulo actual), o `null` si no cambió nada.
++ * Con `entidadesRelacionadas` (vista del cliente), Shipper y Consignatario
++ * mandan también la entidad relacionada.
+  */
+ export function payloadDeArea(
+   fuente: FuenteCarta,
+   { area, valores, guardados, filas }: GuardadoArea,
++  { entidadesRelacionadas }: { entidadesRelacionadas?: readonly JsonRecord[] | undefined } = {},
+ ): CartaJsonPayload | null {
+-  const carta = fuente.jsonCartaCliente ?? {};
+-  const cargasGuardadas = Array.isArray(carta["lista-coordinacion-carga"])
+-    ? (carta["lista-coordinacion-carga"] as JsonRecord[])
+-    : [];
+-  const originals = {
+-    listaCoordinacion: fuente.cartaListaCoordinacionGuardada,
+-    cargas: cargasGuardadas,
+-    fechasMov: Array.isArray(carta["lista-coordinacion-fecha-mov"])
+-      ? (carta["lista-coordinacion-fecha-mov"] as JsonRecord[])
+-      : [],
+-  };
++  const originals = originalesDe(fuente);
+ 
+   switch (area.id) {
+     case "shipper":
+@@ -354,6 +391,10 @@ export function payloadDeArea(
+             explicito: (mods._modificados as string[]).includes("entidad_id"),
+           },
+         },
++        entidadRelacionada:
++          entidadesRelacionadas == null
++            ? null
++            : entidadRelacionadaDe(area.id, valores, entidadesRelacionadas),
+       });
+     }
+     case "notificacion": {
+@@ -419,3 +460,8 @@ export function payloadDeArea(
+       return null;
+   }
+ }
++
++/** «Completar» (cliente): la carta tal cual está guardada, para guardarla con estado Completada. */
++export function payloadCompletar(fuente: FuenteCarta): CartaJsonPayload {
++  return buildCartaJson({ originals: originalesDe(fuente) });
++}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+new file mode 100644
+index 0000000..fc5ebf9
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+@@ -0,0 +1,158 @@
++/* ==========================================================================
++ * CATÁLOGOS DE LA CARTA DE INSTRUCCIONES (OPERADOR Y CLIENTE, #385)
++ *
++ * Funciones puras: opciones de los selects, llenado automático y CW. Los
++ * catálogos y lo que se guarda son los del módulo actual (mismo valor en v1 y
++ * v2: la carta es la misma):
++ *   - Shipper / Consignatario: entidades relacionadas al cliente, filtradas por
++ *     rol (`aliases` de `shipper-publicas.tsx` y `consignatario-publicas.tsx`);
++ *     país, ciudad, departamento, municipio, industria y tipos de contacto de
++ *     `useEntidadPublicCatalogos`; contactos de la entidad elegida. Elegir
++ *     entidad o contacto llena sus datos y cambiar país o departamento limpia
++ *     lo que depende de él (`construirParcheCambioCampo` de `autofill.ts`).
++ *   - Detalles: tipo de pago, tipo de carga y servicio guardan la etiqueta
++ *     (`buildCatalogOptions`); incoterm y clasificación, el id.
++ *   - Producto: unidad de medida de la calculadora corporativa
++ *     (`useUnidadesEmbarque`; en la vista del cliente, la de
++ *     `useCatalogosPdfCargas`), país, embalaje y régimen aduanal; el CW pasa las
++ *     medidas a cm con `convertirLongitud`.
++ * Los catálogos de cada vista (privados o públicos) los consulta
++ * `CatalogosCarta` (`v2/shared/components/instrucciones/catalogos-carta.tsx`).
++ * ========================================================================== */
++
++import { construirParcheCambioCampo } from "@/features/embarques/components/public/secciones/entidad-public-form/autofill";
++import {
++  normalizeLabel,
++  resolveEntidadNombre,
++} from "@/features/embarques/components/public/secciones/entidad-public-form/model";
++import { convertirLongitud, NOMBRE_UNIDAD, normalizarNombre } from "@/features/pricing/shared";
++import { SEPARADOR_CASILLAS } from "../../components/campos";
++import { calcularCw } from "./producto";
++import type { AlCambiarCampo, OpcionCatalogoCampo } from "./tipos";
++
++type JsonRecord = Record<string, unknown>;
++
++/** Roles de entidad: `aliases` de `SHIPPER_CONFIG` y `CONSIGNATARIO_CONFIG` del módulo actual. */
++export const ALIASES_ROL = {
++  shipper: new Set(["SHIPPER", "CONSIGNOR", "REMITENTE", "EXPORTADOR", "CLIENTE"]),
++  consignatario: new Set(["CONSIGNATARIO", "CONSIGNEE", "DESTINATARIO"]),
++} as const;
++
++export type RolEntidad = keyof typeof ALIASES_ROL;
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor);
++
++/** `{ value, label }` en texto, sin vacíos ni repetidos. */
++export function opcionesDe(
++  lista: readonly unknown[] | undefined,
++  value: (item: JsonRecord) => unknown,
++  label: (item: JsonRecord) => unknown,
++): OpcionCatalogoCampo[] {
++  const vistos = new Set<string>();
++  return (lista ?? []).flatMap((item) => {
++    const registro = (item ?? {}) as JsonRecord;
++    const opcion = { value: texto(value(registro)), label: texto(label(registro)) };
++    if (opcion.value === "" || vistos.has(opcion.value)) return [];
++    vistos.add(opcion.value);
++    return [{ ...opcion, label: opcion.label || opcion.value }];
++  });
++}
++
++/** Opciones `{ value, label }` de un catálogo ya mapeado (value = id). */
++export const opcionesPorId = (lista: readonly unknown[] | undefined) =>
++  opcionesDe(
++    lista,
++    (o) => o.value,
++    (o) => o.label,
++  );
++
++/** Opciones con la etiqueta como valor (lo que guarda Detalles en v1). */
++export const opcionesPorEtiqueta = (lista: readonly unknown[] | undefined) =>
++  opcionesDe(
++    lista,
++    (o) => o.label,
++    (o) => o.label,
++  );
++
++/** Catálogos de `tipos`/`relacionTipo` crudos o mapeados (mismas claves que `cargas-publicas.tsx`). */
++export const opcionesTipo = (lista: readonly unknown[] | undefined) =>
++  opcionesDe(
++    lista,
++    (t) => t.value ?? t.codTipo ?? t.cod_tipo,
++    (t) => t.label ?? t.nomTipo ?? t.nom_tipo ?? t.tipo_desc,
++  );
++
++/** Entidades relacionadas al cliente con ese rol (como `useEntidadPublicForm`). */
++export function entidadesDeRol(entidades: readonly JsonRecord[], rol: RolEntidad): JsonRecord[] {
++  const aliases: ReadonlySet<string> = ALIASES_ROL[rol];
++  return entidades.filter((entidad) => {
++    const clasificacion = normalizeLabel(entidad.entidad_clasificacion);
++    if (clasificacion) return aliases.has(clasificacion);
++    return aliases.has(normalizeLabel(entidad.descripcion_tipo_relacion));
++  });
++}
++
++export const opcionesEntidades = (entidades: readonly JsonRecord[]) =>
++  opcionesDe(
++    entidades,
++    (e) => e.entidad_id,
++    (e) => resolveEntidadNombre(e),
++  );
++
++export const opcionesContactos = (entidad: JsonRecord | null) =>
++  opcionesDe(
++    Array.isArray(entidad?.data_contactos) ? (entidad.data_contactos as JsonRecord[]) : [],
++    (c) => c.entidadcontacto_id,
++    (c) => c.entidadcontacto_nombre,
++  );
++
++/** Parche de `autofill.ts` → texto (las casillas van unidas con `SEPARADOR_CASILLAS`). */
++function aTexto(parche: JsonRecord): Record<string, string> {
++  return Object.fromEntries(
++    Object.entries(parche).map(([clave, valor]) => [
++      clave,
++      Array.isArray(valor) ? valor.map(String).join(SEPARADOR_CASILLAS) : texto(valor),
++    ]),
++  );
++}
++
++/**
++ * Llenado automático de Shipper / Consignatario: `buscar(id)` da la entidad
++ * (relación + detalle); `actual` es la entidad elegida ahora (sus contactos).
++ */
++export function alCambiarEntidad(
++  buscar: (id: string) => JsonRecord | null,
++  actual: JsonRecord | null,
++): AlCambiarCampo {
++  return (clave, valor) => {
++    const parche = construirParcheCambioCampo(
++      clave,
++      valor,
++      clave === "entidad_id" ? buscar(valor) : null,
++      actual,
++    );
++    return Object.keys(parche).length === 0 ? null : aTexto(parche);
++  };
++}
++
++/** Unidad de medida de la calculadora (`useUnidadesEmbarque`). */
++export type UnidadMedida = {
++  value: string | number;
++  label?: string | null;
++  tipo_desc?: string | null;
++};
++
++/** Factor a cm de la unidad (`convertirLongitud` de la calculadora); 1 si no se reconoce. */
++export function factorCm(unidades: readonly UnidadMedida[], codigo: string | undefined): number {
++  const unidad = unidades.find((u) => String(u.value) === String(codigo ?? ""));
++  const nombre = normalizarNombre(unidad?.tipo_desc ?? unidad?.label);
++  const factor = convertirLongitud(1, nombre, NOMBRE_UNIDAD.CENTIMETROS);
++  return factor > 0 ? factor : 1;
++}
++
++/** CW de una fila de Producto con su unidad de medida. */
++export const cwConUnidad =
++  (unidades: readonly UnidadMedida[]) =>
++  (fila: Readonly<Record<string, string>>): number =>
++    calcularCw(fila, factorCm(unidades, fila.unidadMedida));

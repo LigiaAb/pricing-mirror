@@ -10,7 +10,10 @@
  *     (`ValoresArea`, texto por clave), filas de Producto y encabezado.
  *   - Guardado: los valores de un área → `{ json_data, json_data_usuario }` con
  *     `buildCartaJson` (el mismo payload que escribe el módulo actual), con
- *     `_modificados` = las claves que cambiaron respecto a lo guardado.
+ *     `_modificados` = las claves que cambiaron respecto a lo guardado. La
+ *     vista del cliente lee con `useDatosCartaPublica` (misma forma) y manda
+ *     además la entidad relacionada (`entidadesRelacionadas`, como v1).
+ *   - Completar: la carta tal cual está guardada (`payloadCompletar`).
  *
  * Las claves de los campos de v2 (`campos-embarque.ts`) son las mismas que usa
  * la carta en `lista-coordinacion.carta_*` y en las cargas.
@@ -25,8 +28,13 @@ import {
   buildFacturacionMods,
   type CartaJsonPayload,
 } from "@/features/carta-instrucciones/lib/carta-model";
+import { buildEntidadRelacionadaSlim } from "@/features/carta-instrucciones/lib/entidad-relacionada";
 import { buildDetalleFromData } from "@/features/embarques/components/public/secciones/detalles-publica-model";
-import { CLASIFICACION_CARGA_PELIGROSA, CROPA_DOCS } from "@/features/embarques/lib/constantes";
+import {
+  CLASIFICACION_CARGA_PELIGROSA,
+  CROPA_DOCS,
+  TIPO_ENTIDAD,
+} from "@/features/embarques/lib/constantes";
 import { SEPARADOR_CASILLAS } from "../../components/campos";
 import type { CartaInstrucciones } from "./datos-maqueta";
 import type { ValoresArea } from "./estado";
@@ -318,25 +326,54 @@ export type GuardadoArea = {
   filas?: readonly ValoresArea[] | undefined;
 };
 
-/**
- * Los valores de un área → payload de la carta (`buildCartaJson`, como
- * `useGuardarSeccionPrivada` del módulo actual), o `null` si no cambió nada.
- */
-export function payloadDeArea(
-  fuente: FuenteCarta,
-  { area, valores, guardados, filas }: GuardadoArea,
-): CartaJsonPayload | null {
+/** Lo ya guardado en la carta: base de cada guardado (no se pierden las otras áreas). */
+function originalesDe(fuente: FuenteCarta) {
   const carta = fuente.jsonCartaCliente ?? {};
-  const cargasGuardadas = Array.isArray(carta["lista-coordinacion-carga"])
-    ? (carta["lista-coordinacion-carga"] as JsonRecord[])
-    : [];
-  const originals = {
+  return {
     listaCoordinacion: fuente.cartaListaCoordinacionGuardada,
-    cargas: cargasGuardadas,
+    cargas: Array.isArray(carta["lista-coordinacion-carga"])
+      ? (carta["lista-coordinacion-carga"] as JsonRecord[])
+      : [],
     fechasMov: Array.isArray(carta["lista-coordinacion-fecha-mov"])
       ? (carta["lista-coordinacion-fecha-mov"] as JsonRecord[])
       : [],
   };
+}
+
+/**
+ * Vista del cliente: la entidad elegida (o nueva) con lo que el cliente cambió
+ * de sus datos (`buildEntidadRelacionadaSlim`, como `guardar-seccion-publica-payload.ts`);
+ * el back la usa para actualizar el maestro de la entidad.
+ */
+function entidadRelacionadaDe(
+  rol: "shipper" | "consignatario",
+  valores: ValoresArea,
+  entidades: readonly JsonRecord[],
+): JsonRecord[] | null {
+  const formulario: JsonRecord = {
+    ...Object.fromEntries(
+      Object.entries(valores).map(([clave, valor]) => [clave, convertirEntidad(clave, valor)]),
+    ),
+    _tipoEntidad: rol === "shipper" ? TIPO_ENTIDAD.shipper : TIPO_ENTIDAD.consignatario,
+  };
+  const id = valores.entidad_id ?? "";
+  const raw = id === "" ? null : entidades.find((e) => String(e.entidad_id) === id);
+  const slim = buildEntidadRelacionadaSlim(raw, formulario);
+  return slim ? [slim] : null;
+}
+
+/**
+ * Los valores de un área → payload de la carta (`buildCartaJson`, como
+ * `useGuardarSeccionPrivada` del módulo actual), o `null` si no cambió nada.
+ * Con `entidadesRelacionadas` (vista del cliente), Shipper y Consignatario
+ * mandan también la entidad relacionada.
+ */
+export function payloadDeArea(
+  fuente: FuenteCarta,
+  { area, valores, guardados, filas }: GuardadoArea,
+  { entidadesRelacionadas }: { entidadesRelacionadas?: readonly JsonRecord[] | undefined } = {},
+): CartaJsonPayload | null {
+  const originals = originalesDe(fuente);
 
   switch (area.id) {
     case "shipper":
@@ -354,6 +391,10 @@ export function payloadDeArea(
             explicito: (mods._modificados as string[]).includes("entidad_id"),
           },
         },
+        entidadRelacionada:
+          entidadesRelacionadas == null
+            ? null
+            : entidadRelacionadaDe(area.id, valores, entidadesRelacionadas),
       });
     }
     case "notificacion": {
@@ -418,4 +459,9 @@ export function payloadDeArea(
       // Facturación es de consulta; las demás áreas aún no se guardan aquí.
       return null;
   }
+}
+
+/** «Completar» (cliente): la carta tal cual está guardada, para guardarla con estado Completada. */
+export function payloadCompletar(fuente: FuenteCarta): CartaJsonPayload {
+  return buildCartaJson({ originals: originalesDe(fuente) });
 }

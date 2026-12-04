@@ -1,5 +1,5 @@
 /* ==========================================================================
- * CATÁLOGOS DE LA CARTA DE INSTRUCCIONES (OPERADOR, #385)
+ * CATÁLOGOS DE LA CARTA DE INSTRUCCIONES (OPERADOR Y CLIENTE, #385)
  *
  * Funciones puras: opciones de los selects, llenado automático y CW. Los
  * catálogos y lo que se guarda son los del módulo actual (mismo valor en v1 y
@@ -13,8 +13,11 @@
  *   - Detalles: tipo de pago, tipo de carga y servicio guardan la etiqueta
  *     (`buildCatalogOptions`); incoterm y clasificación, el id.
  *   - Producto: unidad de medida de la calculadora corporativa
- *     (`useUnidadesEmbarque`), país, embalaje y régimen aduanal; el CW pasa las
+ *     (`useUnidadesEmbarque`; en la vista del cliente, la de
+ *     `useCatalogosPdfCargas`), país, embalaje y régimen aduanal; el CW pasa las
  *     medidas a cm con `convertirLongitud`.
+ * Los catálogos de cada vista (privados o públicos) los consulta
+ * `CatalogosCarta` (`v2/shared/components/instrucciones/catalogos-carta.tsx`).
  * ========================================================================== */
 
 import { construirParcheCambioCampo } from "@/features/embarques/components/public/secciones/entidad-public-form/autofill";
@@ -23,9 +26,9 @@ import {
   resolveEntidadNombre,
 } from "@/features/embarques/components/public/secciones/entidad-public-form/model";
 import { convertirLongitud, NOMBRE_UNIDAD, normalizarNombre } from "@/features/pricing/shared";
-import { SEPARADOR_CASILLAS } from "../../shared/components/campos";
-import { calcularCw } from "../../shared/lib/instrucciones/producto";
-import type { AlCambiarCampo, OpcionCatalogoCampo } from "../../shared/lib/instrucciones/tipos";
+import { SEPARADOR_CASILLAS } from "../../components/campos";
+import { calcularCw } from "./producto";
+import type { AlCambiarCampo, OpcionCatalogoCampo } from "./tipos";
 
 type JsonRecord = Record<string, unknown>;
 

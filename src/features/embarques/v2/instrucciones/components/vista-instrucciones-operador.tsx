@@ -4,9 +4,12 @@ import { Link, PlusCircle } from "lucide-react";
 import { BannerInformativo } from "@/shared/components/banner-informativo";
 import { Button } from "@/shared/components/ui/button";
 import { Skeleton } from "@/shared/components/ui/skeleton";
+import {
+  CatalogosCarta,
+  ProveedorCatalogos,
+} from "../../shared/components/instrucciones/catalogos-carta";
 import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
 import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
-import { CatalogosOperador, ProveedorCatalogos } from "./catalogos-operador";
 import { DialogoLinkCliente } from "./dialogo-link-cliente";
 import { TablaGastos } from "./tabla-gastos";
 import { TablaRutas } from "./tabla-rutas";
@@ -19,7 +22,7 @@ import { TablaRutas } from "./tabla-rutas";
  * Con `embarqueId` lee y guarda la carta real (#385: Shipper, Consignatario,
  * Notificación, Producto, Facturación, Detalles y Fechas); lo demás sigue con
  * datos de ejemplo. Los selects usan los catálogos del módulo actual
- * (`CatalogosOperador`, con llenado automático). «Link cliente» genera el link de
+ * (`CatalogosCarta`, con llenado automático). «Link cliente» genera el link de
  * la vista del cliente de v2 (`DialogoLinkCliente`); «Crear coordinación» sigue
  * deshabilitado. Sin `embarqueId`, maqueta.
  */
@@ -50,7 +53,7 @@ export function VistaInstruccionesOperador({
         actor="operador"
         {...(embarqueId == null || datos == null
           ? {}
-          : { datos, onGuardar: guardar, guardando, ConCatalogos: CatalogosOperador })}
+          : { datos, onGuardar: guardar, guardando, ConCatalogos: CatalogosCarta })}
         contenido={{ gastos: <TablaGastos />, rutas: <TablaRutas /> }}
         acciones={
           <>

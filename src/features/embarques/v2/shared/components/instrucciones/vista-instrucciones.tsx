@@ -84,7 +84,11 @@ export function VistaInstrucciones({
   ConCatalogos,
 }: {
   actor: ActorInstrucciones;
-  acciones: React.ReactNode;
+  /**
+   * Botones del encabezado. Como función recibe las áreas reales que aún no
+   * están completas (`pendientes`, títulos): «Completar» del cliente.
+   */
+  acciones: React.ReactNode | ((carta: { pendientes: readonly string[] }) => React.ReactNode);
   /**
    * Contenido propio de un área en lugar de sus campos (ej. tablas de Gastos y
    * Rutas del operador). Lo pasa cada vista: `shared` no importa de ellas.
@@ -197,6 +201,13 @@ export function VistaInstrucciones({
       estados[area.id] = estadoDocumentos(actor, carta.condiciones, DOCUMENTOS_MAQUETA);
     }
   }
+  /** Áreas reales (`AREAS_CARTA_REAL`) que aún no están completas. */
+  const pendientes = areas
+    .filter((area) => {
+      const estado = estados[area.id];
+      return AREAS_CARTA_REAL.includes(area.id) && estado != null && estado.estado !== "completa";
+    })
+    .map((area) => area.titulo);
 
   return (
     <TooltipProvider>
@@ -212,7 +223,7 @@ export function VistaInstrucciones({
                   Bitácora
                 </Button>
               ) : null}
-              {acciones}
+              {typeof acciones === "function" ? acciones({ pendientes }) : acciones}
             </>
           }
         />
