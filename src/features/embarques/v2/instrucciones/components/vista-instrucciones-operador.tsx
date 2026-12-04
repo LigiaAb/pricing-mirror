@@ -7,9 +7,9 @@ import { TablaGastos } from "./tabla-gastos";
 import { TablaRutas } from "./tabla-rutas";
 
 /**
- * Vista del operador: las áreas del cliente (en solo consulta, salvo lo que el
- * operador edita) más Gastos, Rutas y Seguimiento. Maqueta: sin API, botones
- * deshabilitados.
+ * Vista del operador: las áreas del cliente (edita lo mismo que el cliente mientras
+ * la carta no está Completada, #416; Facturación en solo consulta) más Gastos,
+ * Rutas y Seguimiento. Maqueta: sin API, botones deshabilitados.
  */
 export function VistaInstruccionesOperador() {
   return (

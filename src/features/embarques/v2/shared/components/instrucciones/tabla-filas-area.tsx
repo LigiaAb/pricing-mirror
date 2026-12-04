@@ -56,11 +56,14 @@ export function TablaFilasArea({
   actor,
   filas,
   onFilas,
+  cartaCompletada = false,
 }: {
   area: AreaInstruccion;
   actor: ActorInstrucciones;
   filas: readonly ValoresArea[];
   onFilas: (filas: readonly ValoresArea[]) => void;
+  /** Carta Completada: lo que solo se edita hasta completar queda en solo consulta. */
+  cartaCompletada?: boolean | undefined;
 }) {
   /** Fila abierta en el diálogo: índice, o `"nueva"`. */
   const [abierta, setAbierta] = useState<number | "nueva" | null>(null);
@@ -74,7 +77,7 @@ export function TablaFilasArea({
     return campo ? [campo] : [];
   });
   const singular = area.filas?.singular ?? "fila";
-  const edita = campos.some((campo) => editaCampo(campo, actor));
+  const edita = campos.some((campo) => editaCampo(campo, actor, cartaCompletada));
   const cwTotal = filas.reduce((suma, fila) => suma + calcularCw(fila), 0);
 
   const abrir = (fila: number | "nueva") => {
@@ -269,6 +272,7 @@ export function TablaFilasArea({
             onValores={setBorrador}
             onNuevos={() => undefined}
             conGuardar={false}
+            cartaCompletada={cartaCompletada}
           />
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <Dato label="CW" valor={`${numero.format(calcularCw(borrador))} kg`} />

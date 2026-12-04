@@ -75,7 +75,7 @@ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de
 | `agregar`       | Actores que ven «Agregar» junto al campo vacío (alta rápida en el maestro)              |
 | `condicion`     | Condición de la carta (`CARTA_MAQUETA.condiciones`): si no se cumple, el campo no va    |
 | `avisoVacio`    | Aviso ámbar arriba del área mientras el campo está vacío, para quien lo edita           |
-| `hastaCompletar` | Actores que lo editan solo mientras la carta no está Completada (Fechas: el operador) |
+| `hastaCompletar` | Actores que lo editan solo mientras la carta no está Completada (el operador, en todo lo que llena el cliente, #416) |
 | `botones`       | Botones deshabilitados junto al campo (Seguimiento: «Editar» y «Nuevo» contacto)        |
 
 Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
