@@ -1,6 +1,6 @@
 "use client";
 
-import { format } from "date-fns";
+import { addHours, format, startOfDay } from "date-fns";
 import { es } from "date-fns/locale";
 import { CalendarIcon, UploadCloud, X } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
+import { quitarZonaHoraria } from "@/shared/lib/date";
 import { cn } from "@/shared/lib/utils";
 import type { CampoGestion } from "../lib/interacciones";
 
@@ -320,7 +321,46 @@ export function CampoCasillas({
   );
 }
 
-/** Fecha (y hora, con `conHora`) con el calendario del proyecto. */
+/**
+ * Formato en que se guardan fecha y fecha-hora: hora local sin zona, como CRM
+ * (`actividad-form.tsx`). Con zona («Z») el back y el navegador la corren 6 h.
+ */
+const FORMATO_FECHA_API = "yyyy-MM-dd'T'HH:mm:ss";
+
+/**
+ * Fecha guardada → `Date`. Como CRM (`quitarZonaHoraria`), la zona que agregue
+ * el back no se aplica: se lee la hora tal cual. «AAAA-MM-DD» es ese día.
+ */
+function fechaDeValor(guardado: string | undefined): Date | undefined {
+  if (!guardado) return undefined;
+  const valor = quitarZonaHoraria(guardado);
+  const soloDia = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
+  const fecha = soloDia
+    ? new Date(Number(soloDia[1]), Number(soloDia[2]) - 1, Number(soloDia[3]))
+    : new Date(valor);
+  return Number.isNaN(fecha.getTime()) ? undefined : fecha;
+}
+
+/** Hora «HH:mm» de lo guardado; vacía si solo trae el día. */
+function horaDeValor(valor: string | undefined): string {
+  const fecha = fechaDeValor(valor);
+  return fecha == null || /^\d{4}-\d{2}-\d{2}$/.test(valor ?? "") ? "" : format(fecha, "HH:mm");
+}
+
+/** Fecha con la hora «HH:mm» (local). */
+function conHoraLocal(fecha: Date, hora: string): Date {
+  const [h = 0, m = 0] = hora.split(":").map(Number);
+  const resultado = new Date(fecha);
+  resultado.setHours(h, m, 0, 0);
+  return resultado;
+}
+
+/**
+ * Fecha (y hora, con `conHora`) con el calendario del proyecto. Con `conHora`,
+ * una fecha sin hora no se acepta (avisa `undefined` y lo indica). Con
+ * `minimoHoras`, lo anterior a ahora + esas horas tampoco (el calendario no deja
+ * elegir días anteriores); no hay máximo.
+ */
 export function CampoFecha({
   id,
   label,
@@ -328,19 +368,50 @@ export function CampoFecha({
   soloLectura,
   className,
   valor,
+  horaInicial = "",
   conHora = false,
+  minimoHoras,
   onCambio,
 }: BaseCampo & {
   valor?: Date | undefined;
+  /** Hora de `valor` («HH:mm»); vacía si lo guardado no la trae. */
+  horaInicial?: string | undefined;
   conHora?: boolean | undefined;
+  minimoHoras?: number | undefined;
   onCambio?: ((valor: Date | undefined) => void) | undefined;
 }) {
   const [fecha, setFechaLocal] = useState<Date | undefined>(valor);
+  const [hora, setHoraLocal] = useState(conHora ? horaInicial : "");
+  const [tocado, setTocado] = useState(false);
+  const minimo = minimoHoras == null ? undefined : addHours(new Date(), minimoHoras);
+  /** Lo elegido, o `undefined` si falta la hora o es antes del mínimo. */
+  const valido = (f: Date | undefined, h: string): Date | undefined => {
+    if (f == null || (conHora && h === "")) return undefined;
+    const completa = conHora ? conHoraLocal(f, h) : f;
+    return minimo != null && completa < (conHora ? minimo : startOfDay(minimo))
+      ? undefined
+      : completa;
+  };
+  const avisar = (f: Date | undefined, h: string) => {
+    setTocado(true);
+    onCambio?.(valido(f, h));
+  };
   const setFecha = (nueva: Date | undefined) => {
     setFechaLocal(nueva);
-    onCambio?.(nueva);
+    avisar(nueva, hora);
   };
-  const [hora, setHora] = useState("");
+  const setHora = (nueva: string) => {
+    setHoraLocal(nueva);
+    avisar(fecha, nueva);
+  };
+  const error =
+    !tocado || soloLectura || fecha == null
+      ? null
+      : conHora && hora === ""
+        ? "Indique la hora."
+        : valido(fecha, hora) == null && minimo != null
+          ? `Debe ser a partir del ${format(minimo, conHora ? "PPP p" : "PPP", { locale: es })} (mínimo ${minimoHoras} h desde ahora).`
+          : null;
   const [abierto, setAbierto] = useState(false);
   const puedeLimpiar = fecha !== undefined && !soloLectura;
   return (
@@ -371,6 +442,7 @@ export function CampoFecha({
               <Calendar
                 mode="single"
                 selected={fecha}
+                {...(minimo == null ? {} : { disabled: (dia: Date) => dia < startOfDay(minimo) })}
                 onSelect={(nueva: Date | undefined) => {
                   setFecha(nueva);
                   setAbierto(false);
@@ -402,6 +474,7 @@ export function CampoFecha({
           </InputGroup>
         ) : null}
       </div>
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
     </Field>
   );
 }
@@ -550,8 +623,9 @@ export function CampoPorTipo({
       return (
         <CampoFecha
           {...base}
-          valor={valor ? new Date(valor) : undefined}
-          onCambio={onCambio && ((v) => onCambio(v ? v.toISOString() : ""))}
+          valor={fechaDeValor(valor)}
+          minimoHoras={campo.minimoHoras}
+          onCambio={onCambio && ((v) => onCambio(v ? format(v, FORMATO_FECHA_API) : ""))}
         />
       );
     case "fecha-hora":
@@ -559,8 +633,10 @@ export function CampoPorTipo({
         <CampoFecha
           {...base}
           conHora
-          valor={valor ? new Date(valor) : undefined}
-          onCambio={onCambio && ((v) => onCambio(v ? v.toISOString() : ""))}
+          valor={fechaDeValor(valor)}
+          horaInicial={horaDeValor(valor)}
+          minimoHoras={campo.minimoHoras}
+          onCambio={onCambio && ((v) => onCambio(v ? format(v, FORMATO_FECHA_API) : ""))}
           className="sm:col-span-2"
         />
       );

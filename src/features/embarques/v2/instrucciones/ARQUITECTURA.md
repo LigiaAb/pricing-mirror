@@ -2,8 +2,9 @@
 
 **Estado: conectando** (#385). Es la vista interna de la carta de instrucciones. Con `embarqueId` lee y guarda
 la carta real (Shipper, Consignatario, Notificación, Producto, Facturación en consulta, Detalles y Fechas) con
-`useCartaInstrucciones`, y los documentos de la coordinación (`useDocumentosOperador`); Gastos, Rutas y
-Seguimiento siguen con datos de ejemplo, y los botones de
+`useCartaInstrucciones`, los documentos de la coordinación (`useDocumentosOperador`), los Gastos
+(`useGastosOperador`) y las Rutas (`useRutasOperador`), que el back copia de la cotización al crear la
+coordinación; Seguimiento sigue con datos de ejemplo, y los botones de
 acción, deshabilitados. Sin `embarqueId`, maqueta.
 
 - Muestra las áreas de `areasDe("operador")` (`v2/shared/lib/instrucciones/areas.ts`): las del cliente más
@@ -29,8 +30,8 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
 | `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                  | `hooks/use-lista-instrucciones.ts`            |
 | `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)                                                      | `hooks/use-carta-instrucciones.ts`            |
 | `useDocumentosOperador`: documentos de la coordinación con los endpoints privados (`useAccionesDocumentos`), como `use-documentos-coordinacion.ts` del módulo actual | `hooks/use-documentos-operador.ts` |
-| Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar)                                          | `components/tabla-gastos.tsx`                 |
-| Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar»; lápiz «Editar Ruta» que actualiza la tabla                                                                                        | `components/tabla-rutas.tsx`                  |
+| Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar). Con embarque, los de la última versión de la coordinación (el back los copia de `COTIZACION_DETALLE_RUBRO`), con las consultas y catálogos de `useGastosCoordinacion` | `components/tabla-gastos.tsx`, `hooks/use-gastos-operador.ts` |
+| Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar». Con embarque, los tramos migrados a la coordinación (`useCoordinacionLegs`; el back los copia del Scalling de la cotización); sin tramos, «Sin datos»; el lápiz inserta o actualiza el tramo (`useRutasOperador`, `lib/rutas.ts`) | `components/tabla-rutas.tsx`, `hooks/use-rutas-operador.ts`, `lib/rutas.ts` |
 | Gastos guardados → Due Agent / Due Carrier (por `COD_ENTIDAD_DUE_AGENT` de `pricing/shared`), nombres de catálogos y TOTAL por moneda, como el módulo actual (#373)                                           | `lib/gastos.ts`                               |
 | Datos de ejemplo de Gastos (forma de los gastos guardados y sus catálogos) y Rutas                                                                                                                            | `lib/datos-maqueta.ts`                        |
 

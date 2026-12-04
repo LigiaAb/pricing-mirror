@@ -107,13 +107,22 @@ export function useCartaCliente({
       apiMode: "public",
       tokenReady,
       entidadIdCliente: cliInfo.entidad_id,
+      entidadIdFacturacion: publica.entidadIdClienteCoord,
+      contactoIdFacturacion: publica.contactoIdClienteCoord,
       catalogos: publica.catalogos,
       modificadosEntidad: {
         shipper: publica.entidadesPublicas.exportador._modificados,
         consignatario: publica.entidadesPublicas.consignatario._modificados,
       },
     }),
-    [tokenReady, cliInfo.entidad_id, publica.catalogos, publica.entidadesPublicas],
+    [
+      tokenReady,
+      cliInfo.entidad_id,
+      publica.entidadIdClienteCoord,
+      publica.contactoIdClienteCoord,
+      publica.catalogos,
+      publica.entidadesPublicas,
+    ],
   );
 
   /** El back responde HTTP 200 con `success: false` si no guardó; 1002 no es error. */

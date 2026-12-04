@@ -381,6 +381,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
             fecha_recoleccion: {
               label: "Fecha y hora de recolección",
               tipo: "fecha-hora",
+              // Al menos 24 h desde ahora, sin máximo; sin hora no se acepta.
+              minimoHoras: 24,
               hastaCompletar: ["operador"],
             },
           },

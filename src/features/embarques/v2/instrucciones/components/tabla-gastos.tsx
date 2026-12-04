@@ -12,20 +12,23 @@ import {
   TableRow,
 } from "@/shared/components/ui/table";
 import { SoloConsulta } from "../../shared/components/utils";
+import type { GastosOperador } from "../hooks/use-gastos-operador";
 import { CATALOGOS_GASTOS_MAQUETA, GASTOS_MAQUETA } from "../lib/datos-maqueta";
 import { type FilaGasto, type SeccionGastos, seccionesDeGastos } from "../lib/gastos";
 
 /* ==========================================================================
- * GASTOS DEL EMBARQUE (MAQUETA, SOLO OPERADOR)
+ * GASTOS DEL EMBARQUE (SOLO OPERADOR)
  *
  * Mismo formato que Due Agent y Due Carrier de Cotizaciones en lectura
  * (pricing/cotizacion/calculo/components/due-agent.tsx y due-carrier.tsx):
  * barra lateral con el título en vertical, entidad y descripción arriba. Las
  * columnas son las del módulo actual (`TablaDue` en `tabla-gastos-coordinacion.tsx`):
  * Rubro, Tipo (de pago), Costo, Venta y Detalle, con el TOTAL de costo y venta
- * por moneda, y «Recargar datos» (deshabilitado en la maqueta). Solo consulta:
+ * por moneda, y «Recargar datos». Solo consulta:
  * sin «Añadir» servicio, como en la carta (`mostrarAgregarServicio={false}`).
- * Los gastos guardados se separan y suman en `lib/gastos.ts` (#373).
+ * Los gastos guardados se separan y suman en `lib/gastos.ts` (#373). Con
+ * `gastos` (`useGastosOperador`), los de la coordinación (copiados de la
+ * cotización); sin ellos (maqueta), datos de ejemplo.
  * ========================================================================== */
 
 const numero = new Intl.NumberFormat("es-GT", {
@@ -51,9 +54,12 @@ function Detalles({ detalles }: { detalles: FilaGasto["detalles"] }) {
 function SeccionDue({
   titulo,
   seccion: { entidad, filas: gastos, totales },
+  recargar,
 }: {
   titulo: string;
   seccion: SeccionGastos;
+  /** «Recargar datos»; sin él, deshabilitado (maqueta). */
+  recargar?: (() => void) | undefined;
 }) {
   return (
     <section className="flex flex-row overflow-hidden rounded-lg border">
@@ -73,7 +79,8 @@ function SeccionDue({
               className="size-7"
               aria-label="Recargar datos"
               title="Recargar datos"
-              disabled
+              disabled={recargar == null}
+              onClick={recargar}
             >
               <RefreshCcw className="size-4" />
             </Button>
@@ -144,13 +151,18 @@ function SeccionDue({
   );
 }
 
-export function TablaGastos() {
-  const { dueAgent, dueCarrier } = seccionesDeGastos(GASTOS_MAQUETA, CATALOGOS_GASTOS_MAQUETA);
+export function TablaGastos({ gastos }: { gastos?: GastosOperador | undefined }) {
+  const { dueAgent, dueCarrier } =
+    gastos ?? seccionesDeGastos(GASTOS_MAQUETA, CATALOGOS_GASTOS_MAQUETA);
+  const recargar = gastos == null ? undefined : () => void gastos.recargar();
+  if (gastos?.cargando) {
+    return <p className="text-sm text-muted-foreground">Cargando gastos…</p>;
+  }
   return (
     <div className="flex flex-col gap-4">
       <SoloConsulta className="self-start" />
-      <SeccionDue titulo="Due Agent" seccion={dueAgent} />
-      <SeccionDue titulo="Due Carrier" seccion={dueCarrier} />
+      <SeccionDue titulo="Due Agent" seccion={dueAgent} recargar={recargar} />
+      <SeccionDue titulo="Due Carrier" seccion={dueCarrier} recargar={recargar} />
     </div>
   );
 }

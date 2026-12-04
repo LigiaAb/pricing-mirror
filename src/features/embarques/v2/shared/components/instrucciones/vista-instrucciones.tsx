@@ -338,6 +338,8 @@ export function VistaInstrucciones({
                         guardando={guardando}
                         opciones={catalogos?.opciones}
                         alCambiar={catalogos?.alCambiar}
+                        recargar={catalogos?.recargar}
+                        agregar={catalogos?.agregar}
                       />
                     ),
                   )}

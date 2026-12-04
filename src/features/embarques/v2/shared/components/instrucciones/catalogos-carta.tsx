@@ -1,6 +1,15 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { normalizeKeys } from "@/features/carta-instrucciones";
 import { paises, paisesPublico, tipos } from "@/features/catalogos";
 import { useEntidadFallback } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-fallback";
@@ -8,14 +17,23 @@ import { useEntidadPublicCatalogos } from "@/features/embarques/components/publi
 import { useCatalogosPdfCargas } from "@/features/embarques/components/public/use-catalogos-pdf-cargas";
 import { TIPO_ENTIDAD } from "@/features/embarques/lib/constantes";
 import {
+  NuevaDireccionEntidad,
+  NuevaIdentificacionEntidad,
+  NuevoContactoEntidad,
+  useFetchDatosEntidadPrivado,
+  useFetchDatosEntidadPublico,
   useFetchDatosEntidadRelacionadaPrivado,
   useFetchDatosEntidadRelacionadaPublico,
+  useFetchEntidades,
 } from "@/features/entidades";
 import { useUnidadesEmbarque } from "@/features/pricing/shared";
+import { DialogComponent } from "@/shared/components/dialog-component";
 import {
   alCambiarEntidad,
   cwConUnidad,
+  detallesResueltos,
   entidadesDeRol,
+  facturacionDelMaestro,
   opcionesContactos,
   opcionesDe,
   opcionesEntidades,
@@ -24,6 +42,7 @@ import {
   opcionesTipo,
   type RolEntidad,
   rellenoEntidad,
+  shipperPorDefecto,
 } from "../../lib/instrucciones/catalogos";
 import type { PropsConCatalogos } from "./vista-instrucciones";
 
@@ -40,6 +59,12 @@ export type FuenteCatalogos = {
   tokenReady: boolean;
   /** Entidad cliente del embarque (dueña de las entidades relacionadas). */
   entidadIdCliente: unknown;
+  /**
+   * Entidad de facturación (la cliente de la coordinación) y su contacto, como
+   * `selectedEntidadId` / `contactoIdCliente` de `facturacion-publica.tsx`.
+   */
+  entidadIdFacturacion?: unknown;
+  contactoIdFacturacion?: unknown;
   /** Catálogos de Detalles (`useCatalogosCartaPrivada`). */
   catalogos: {
     tipoPago?: readonly unknown[];
@@ -137,6 +162,18 @@ function CatalogosEntidad({
       (modificados ?? []).filter((clave) => rol !== "shipper" || clave === "entidadcontacto_id"),
     [modificados, rol],
   );
+  // Shipper sin entidad guardada: la misma preselección que la vista del
+  // cliente (`entidadIdShipperCoord` del módulo actual), una sola vez al
+  // llegar las entidades; si el usuario la quitó a propósito, no.
+  const preseleccion = useRef(false);
+  useEffect(() => {
+    if (preseleccion.current || rellenar == null || rol !== "shipper" || relacion == null) return;
+    preseleccion.current = true;
+    if (valores.entidad_id || modificados?.includes("entidad_id")) return;
+    const id = shipperPorDefecto(entidades, valores.entidad_nombre);
+    if (id != null) rellenar(area.id, { entidad_id: id });
+  }, [rellenar, rol, relacion, entidades, valores, modificados, area.id]);
+
   const llenado = useRef<string | null>(null);
   useEffect(() => {
     if (rellenar == null || actual == null) return;
@@ -178,8 +215,14 @@ function CatalogosEntidad({
   return children({ opciones, alCambiar: alCambiarEntidad(buscar, actual) });
 }
 
-function CatalogosDetalles({ children }: PropsConCatalogos) {
+function CatalogosDetalles({ area, valores, children, rellenar }: PropsConCatalogos) {
   const { catalogos } = useContext(ContextoFuente);
+  // Lo guardado como id (tipo de pago, carga, servicio) o código de incoterm
+  // pasa al valor del select al llegar los catálogos, como `buildInitValues`.
+  const resueltos = useMemo(() => detallesResueltos(valores, catalogos), [valores, catalogos]);
+  useEffect(() => {
+    if (rellenar != null && resueltos != null) rellenar(area.id, resueltos);
+  }, [rellenar, resueltos, area.id]);
   const opciones = useMemo(
     () => ({
       tipoPago: opcionesPorEtiqueta(catalogos.tipoPago),
@@ -191,6 +234,98 @@ function CatalogosDetalles({ children }: PropsConCatalogos) {
     [catalogos],
   );
   return children({ opciones });
+}
+
+/** Tipo de entidad pre-cliente / cliente (`facturacion-publica.tsx`). */
+const COD_TIPO_PRE_CLIENTE = 5;
+const COD_TIPO_CLIENTE = 3;
+
+type DialogoFacturacion = "nit" | "direccion" | "contacto";
+
+/**
+ * Facturación: siempre el maestro de la entidad cliente (`recuperar-datos-entidad`),
+ * como `facturacion-publica.tsx`; en el operador, consultado con su `cod_tipo`
+ * (5 si es pre-cliente). El operador tiene «Recargar» y «Agregar» NIT, dirección
+ * fiscal y contacto en el maestro, como `FacturacionSection` del módulo actual.
+ */
+function CatalogosFacturacion({ area, children, rellenar }: PropsConCatalogos) {
+  const { apiMode, tokenReady, entidadIdCliente, entidadIdFacturacion, contactoIdFacturacion } =
+    useContext(ContextoFuente);
+  const privado = apiMode === "private";
+  const entidadId = entidadIdFacturacion ?? entidadIdCliente;
+  const hayEntidad = entidadId != null && entidadId !== "";
+
+  const { data: clienteEntidades = [], isSuccess: clienteConsultado } = useFetchEntidades(
+    { tipo_entidad: "CLIENTE", entidad_id: entidadId },
+    { enabled: privado && hayEntidad },
+  );
+  const codTipo: unknown =
+    clienteEntidades[0]?.cod_tipo ??
+    (clienteConsultado && clienteEntidades.length === 0 ? COD_TIPO_PRE_CLIENTE : COD_TIPO_CLIENTE);
+  const maestroPrivado = useFetchDatosEntidadPrivado(
+    { entidad_id: entidadId, cod_tipo: codTipo },
+    { enabled: privado && hayEntidad && clienteConsultado },
+  );
+  const maestroPublico = useFetchDatosEntidadPublico(
+    { entidad_id: entidadId },
+    { enabled: !privado && tokenReady && hayEntidad },
+  );
+  const maestro: unknown = (privado ? maestroPrivado : maestroPublico).data;
+
+  // Lo del maestro reemplaza lo de la carta (cada vez que se vuelve a leer).
+  const parche = useMemo(
+    () => facturacionDelMaestro(maestro, contactoIdFacturacion),
+    [maestro, contactoIdFacturacion],
+  );
+  const llenado = useRef<string | null>(null);
+  useEffect(() => {
+    if (rellenar == null || parche == null) return;
+    const firma = JSON.stringify(parche);
+    if (llenado.current === firma) return;
+    llenado.current = firma;
+    rellenar(area.id, parche);
+  }, [rellenar, parche, area.id]);
+
+  const queryClient = useQueryClient();
+  const recargar = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["datos-entidad"] });
+  }, [queryClient]);
+  const [dialogo, setDialogo] = useState<DialogoFacturacion | null>(null);
+  const cerrar = () => {
+    setDialogo(null);
+    recargar();
+  };
+
+  if (!privado || !hayEntidad) return children({ opciones: {} });
+  const id = Number(entidadId);
+  return (
+    <>
+      {children({
+        opciones: {},
+        recargar,
+        agregar: {
+          numero: () => setDialogo("nit"),
+          direccionFiscal: () => setDialogo("direccion"),
+          clienteContacto: () => setDialogo("contacto"),
+        },
+      })}
+      <DialogComponent open={dialogo === "nit"} titulo="NIT" onClose={cerrar}>
+        <NuevaIdentificacionEntidad
+          entidadId={id}
+          codTipo={codTipo}
+          codIdentificacion={3}
+          identificacion="NIT"
+          readOnly={false}
+        />
+      </DialogComponent>
+      <DialogComponent open={dialogo === "direccion"} titulo="Dirección fiscal" onClose={cerrar}>
+        <NuevaDireccionEntidad entidadId={id} tipo={codTipo} />
+      </DialogComponent>
+      <DialogComponent open={dialogo === "contacto"} titulo="Contacto" onClose={cerrar}>
+        <NuevoContactoEntidad entidadId={id} codTipo={codTipo} />
+      </DialogComponent>
+    </>
+  );
 }
 
 /** Producto en la vista del operador: unidades de la calculadora corporativa. */
@@ -267,6 +402,8 @@ export function CatalogosCarta(props: PropsConCatalogos) {
       return <CatalogosEntidad {...props} rol={props.area.id} />;
     case "detalles":
       return <CatalogosDetalles {...props} />;
+    case "facturacion":
+      return <CatalogosFacturacion {...props} />;
     case "producto":
       return <CatalogosProducto {...props} />;
     default:

@@ -52,6 +52,11 @@ export type CampoGestion = {
   /** `archivo`: tipos aceptados (`accept`), ej. `"image/*"`. */
   acepta?: string;
   /**
+   * `fecha` y `fecha-hora`: horas mínimas desde ahora (ej. 24); sin máximo. Lo
+   * anterior no se acepta (el calendario no lo deja elegir).
+   */
+  minimoHoras?: number;
+  /**
    * Dato del embarque que registra o usa, como `"<sección>.<key>"` de
    * `InformacionEmbarque` y `campos-embarque.ts` (ej. `"cargas.pesoTotal"`).
    * Es el mismo dato que en Información: se consulta si ya se ingresó.

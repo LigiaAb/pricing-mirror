@@ -45,7 +45,9 @@ operador: tablas de Gastos y Rutas). Con `ConCatalogos` (componente con render p
 área activa (`CatalogosArea` de `tipos.ts`: opciones por clave, `alCambiar` para llenar o limpiar campos y `cw`
 de Producto); sin él, los selects muestran el valor guardado. Shipper y Consignatario llenan al cargar sus campos
 vacíos con la entidad elegida (`rellenoEntidad`, como el módulo actual, #426 y #428) con `rellenar` de `PropsConCatalogos`:
-lo llenado cuenta como guardado; no se llena lo que el usuario vació a propósito (`modificadosEntidad` de `FuenteCatalogos`). Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
+lo llenado cuenta como guardado; no se llena lo que el usuario vació a propósito (`modificadosEntidad` de `FuenteCatalogos`). Si la carta no trae shipper
+guardado, se preselecciona el mismo que ve el cliente (`shipperPorDefecto`: por el nombre guardado o la primera entidad shipper
+relacionada) y, al guardar, la entidad se compara contra la guardada en la carta (no contra la preselección), así la preselección también se guarda. Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
 
 Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fechas salen de `campos-embarque.ts`
 (`camposDe` en `areas.ts`); quién los edita es el punto de partida de #336 y se valida área por área en el paso 5.
@@ -60,10 +62,20 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
 - `aplica`: cuándo se muestra, si no es siempre (Documentos y Fechas);
 - `grupos`: grupos de campos (`titulo` opcional).
 - `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
-- `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador);
+- `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador). Facturación muestra siempre el
+  maestro de la entidad cliente (`recuperar-datos-entidad`, `facturacionDelMaestro`), como `facturacion-publica.tsx`;
+  «Recargar» lo vuelve a leer y «Agregar» (`campo.agregar`) abre el alta de NIT, dirección fiscal o contacto en el
+  maestro (`CatalogosFacturacion`). Nadie la edita en la carta;
 - `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);
 - `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
   (Detalles y Fechas: el cliente);
+  En Fechas, la fecha y hora de recolección (`minimoHoras: 24`) debe ser al menos 24 h desde ahora, sin máximo, y sin
+  hora no se acepta: `CampoFecha` avisa el valor vacío (el área queda incompleta) y muestra por qué. Como CRM, se guarda en hora
+  local sin zona («AAAA-MM-DDTHH:mm:ss») y al leer se quita la zona que agregue el back (`quitarZonaHoraria`), para
+  que no se corra 6 h; las fechas sin hora usan el mismo formato;
+  En Detalles, lo guardado como id (tipo de pago, carga, servicio; en el catálogo público de servicios se busca también
+  por `codTipo`, porque su `value` es el id de la relación) o código de incoterm pasa a la opción del select al
+  llegar los catálogos (`detallesResueltos`, como `buildInitValues` del módulo actual);
 - `documentos`: área de documentos (tarjetas para subir PDF) en lugar de campos;
 - `registro`: área de registro (Seguimiento): formulario de un registro nuevo e historial (`AreaRegistro`);
 - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y

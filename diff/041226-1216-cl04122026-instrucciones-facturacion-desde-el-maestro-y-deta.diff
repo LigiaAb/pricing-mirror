@@ -1,0 +1,454 @@
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+index 18cdece..0d2b535 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+@@ -62,19 +62,33 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+     [fuente, mutateAsync, refetchCartaCliente],
+   );
+ 
+-  const { entidadIdCliente, catalogos, entidadesPublicas } = fuente;
++  const {
++    entidadIdCliente,
++    entidadIdClienteFacturacion,
++    contactoIdCliente,
++    catalogos,
++    entidadesPublicas,
++  } = fuente;
+   const fuenteCatalogos = useMemo<FuenteCatalogos>(
+     () => ({
+       apiMode: "private",
+       tokenReady: true,
+       entidadIdCliente,
++      entidadIdFacturacion: entidadIdClienteFacturacion,
++      contactoIdFacturacion: contactoIdCliente,
+       catalogos,
+       modificadosEntidad: {
+         shipper: entidadesPublicas.exportador._modificados,
+         consignatario: entidadesPublicas.consignatario._modificados,
+       },
+     }),
+-    [entidadIdCliente, catalogos, entidadesPublicas],
++    [
++      entidadIdCliente,
++      entidadIdClienteFacturacion,
++      contactoIdCliente,
++      catalogos,
++      entidadesPublicas,
++    ],
+   );
+ 
+   const link = useLinkCliente(fuente, embarqueId);
+diff --git a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+index 6915073..28fad49 100644
+--- a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
++++ b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+@@ -107,13 +107,22 @@ export function useCartaCliente({
+       apiMode: "public",
+       tokenReady,
+       entidadIdCliente: cliInfo.entidad_id,
++      entidadIdFacturacion: publica.entidadIdClienteCoord,
++      contactoIdFacturacion: publica.contactoIdClienteCoord,
+       catalogos: publica.catalogos,
+       modificadosEntidad: {
+         shipper: publica.entidadesPublicas.exportador._modificados,
+         consignatario: publica.entidadesPublicas.consignatario._modificados,
+       },
+     }),
+-    [tokenReady, cliInfo.entidad_id, publica.catalogos, publica.entidadesPublicas],
++    [
++      tokenReady,
++      cliInfo.entidad_id,
++      publica.entidadIdClienteCoord,
++      publica.contactoIdClienteCoord,
++      publica.catalogos,
++      publica.entidadesPublicas,
++    ],
+   );
+ 
+   /** El back responde HTTP 200 con `success: false` si no guardó; 1002 no es error. */
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+index 0411bde..fe0b96f 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+@@ -1,6 +1,15 @@
+ "use client";
+ 
+-import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
++import { useQueryClient } from "@tanstack/react-query";
++import {
++  createContext,
++  useCallback,
++  useContext,
++  useEffect,
++  useMemo,
++  useRef,
++  useState,
++} from "react";
+ import { normalizeKeys } from "@/features/carta-instrucciones";
+ import { paises, paisesPublico, tipos } from "@/features/catalogos";
+ import { useEntidadFallback } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-fallback";
+@@ -8,14 +17,23 @@ import { useEntidadPublicCatalogos } from "@/features/embarques/components/publi
+ import { useCatalogosPdfCargas } from "@/features/embarques/components/public/use-catalogos-pdf-cargas";
+ import { TIPO_ENTIDAD } from "@/features/embarques/lib/constantes";
+ import {
++  NuevaDireccionEntidad,
++  NuevaIdentificacionEntidad,
++  NuevoContactoEntidad,
++  useFetchDatosEntidadPrivado,
++  useFetchDatosEntidadPublico,
+   useFetchDatosEntidadRelacionadaPrivado,
+   useFetchDatosEntidadRelacionadaPublico,
++  useFetchEntidades,
+ } from "@/features/entidades";
+ import { useUnidadesEmbarque } from "@/features/pricing/shared";
++import { DialogComponent } from "@/shared/components/dialog-component";
+ import {
+   alCambiarEntidad,
+   cwConUnidad,
++  detallesResueltos,
+   entidadesDeRol,
++  facturacionDelMaestro,
+   opcionesContactos,
+   opcionesDe,
+   opcionesEntidades,
+@@ -41,6 +59,12 @@ export type FuenteCatalogos = {
+   tokenReady: boolean;
+   /** Entidad cliente del embarque (dueña de las entidades relacionadas). */
+   entidadIdCliente: unknown;
++  /**
++   * Entidad de facturación (la cliente de la coordinación) y su contacto, como
++   * `selectedEntidadId` / `contactoIdCliente` de `facturacion-publica.tsx`.
++   */
++  entidadIdFacturacion?: unknown;
++  contactoIdFacturacion?: unknown;
+   /** Catálogos de Detalles (`useCatalogosCartaPrivada`). */
+   catalogos: {
+     tipoPago?: readonly unknown[];
+@@ -191,8 +215,14 @@ function CatalogosEntidad({
+   return children({ opciones, alCambiar: alCambiarEntidad(buscar, actual) });
+ }
+ 
+-function CatalogosDetalles({ children }: PropsConCatalogos) {
++function CatalogosDetalles({ area, valores, children, rellenar }: PropsConCatalogos) {
+   const { catalogos } = useContext(ContextoFuente);
++  // Lo guardado como id (tipo de pago, carga, servicio) o código de incoterm
++  // pasa al valor del select al llegar los catálogos, como `buildInitValues`.
++  const resueltos = useMemo(() => detallesResueltos(valores, catalogos), [valores, catalogos]);
++  useEffect(() => {
++    if (rellenar != null && resueltos != null) rellenar(area.id, resueltos);
++  }, [rellenar, resueltos, area.id]);
+   const opciones = useMemo(
+     () => ({
+       tipoPago: opcionesPorEtiqueta(catalogos.tipoPago),
+@@ -206,6 +236,98 @@ function CatalogosDetalles({ children }: PropsConCatalogos) {
+   return children({ opciones });
+ }
+ 
++/** Tipo de entidad pre-cliente / cliente (`facturacion-publica.tsx`). */
++const COD_TIPO_PRE_CLIENTE = 5;
++const COD_TIPO_CLIENTE = 3;
++
++type DialogoFacturacion = "nit" | "direccion" | "contacto";
++
++/**
++ * Facturación: siempre el maestro de la entidad cliente (`recuperar-datos-entidad`),
++ * como `facturacion-publica.tsx`; en el operador, consultado con su `cod_tipo`
++ * (5 si es pre-cliente). El operador tiene «Recargar» y «Agregar» NIT, dirección
++ * fiscal y contacto en el maestro, como `FacturacionSection` del módulo actual.
++ */
++function CatalogosFacturacion({ area, children, rellenar }: PropsConCatalogos) {
++  const { apiMode, tokenReady, entidadIdCliente, entidadIdFacturacion, contactoIdFacturacion } =
++    useContext(ContextoFuente);
++  const privado = apiMode === "private";
++  const entidadId = entidadIdFacturacion ?? entidadIdCliente;
++  const hayEntidad = entidadId != null && entidadId !== "";
++
++  const { data: clienteEntidades = [], isSuccess: clienteConsultado } = useFetchEntidades(
++    { tipo_entidad: "CLIENTE", entidad_id: entidadId },
++    { enabled: privado && hayEntidad },
++  );
++  const codTipo: unknown =
++    clienteEntidades[0]?.cod_tipo ??
++    (clienteConsultado && clienteEntidades.length === 0 ? COD_TIPO_PRE_CLIENTE : COD_TIPO_CLIENTE);
++  const maestroPrivado = useFetchDatosEntidadPrivado(
++    { entidad_id: entidadId, cod_tipo: codTipo },
++    { enabled: privado && hayEntidad && clienteConsultado },
++  );
++  const maestroPublico = useFetchDatosEntidadPublico(
++    { entidad_id: entidadId },
++    { enabled: !privado && tokenReady && hayEntidad },
++  );
++  const maestro: unknown = (privado ? maestroPrivado : maestroPublico).data;
++
++  // Lo del maestro reemplaza lo de la carta (cada vez que se vuelve a leer).
++  const parche = useMemo(
++    () => facturacionDelMaestro(maestro, contactoIdFacturacion),
++    [maestro, contactoIdFacturacion],
++  );
++  const llenado = useRef<string | null>(null);
++  useEffect(() => {
++    if (rellenar == null || parche == null) return;
++    const firma = JSON.stringify(parche);
++    if (llenado.current === firma) return;
++    llenado.current = firma;
++    rellenar(area.id, parche);
++  }, [rellenar, parche, area.id]);
++
++  const queryClient = useQueryClient();
++  const recargar = useCallback(() => {
++    void queryClient.invalidateQueries({ queryKey: ["datos-entidad"] });
++  }, [queryClient]);
++  const [dialogo, setDialogo] = useState<DialogoFacturacion | null>(null);
++  const cerrar = () => {
++    setDialogo(null);
++    recargar();
++  };
++
++  if (!privado || !hayEntidad) return children({ opciones: {} });
++  const id = Number(entidadId);
++  return (
++    <>
++      {children({
++        opciones: {},
++        recargar,
++        agregar: {
++          numero: () => setDialogo("nit"),
++          direccionFiscal: () => setDialogo("direccion"),
++          clienteContacto: () => setDialogo("contacto"),
++        },
++      })}
++      <DialogComponent open={dialogo === "nit"} titulo="NIT" onClose={cerrar}>
++        <NuevaIdentificacionEntidad
++          entidadId={id}
++          codTipo={codTipo}
++          codIdentificacion={3}
++          identificacion="NIT"
++          readOnly={false}
++        />
++      </DialogComponent>
++      <DialogComponent open={dialogo === "direccion"} titulo="Dirección fiscal" onClose={cerrar}>
++        <NuevaDireccionEntidad entidadId={id} tipo={codTipo} />
++      </DialogComponent>
++      <DialogComponent open={dialogo === "contacto"} titulo="Contacto" onClose={cerrar}>
++        <NuevoContactoEntidad entidadId={id} codTipo={codTipo} />
++      </DialogComponent>
++    </>
++  );
++}
++
+ /** Producto en la vista del operador: unidades de la calculadora corporativa. */
+ function CatalogosProductoPrivado({ children }: PropsConCatalogos) {
+   const { catalogos } = useContext(ContextoFuente);
+@@ -280,6 +402,8 @@ export function CatalogosCarta(props: PropsConCatalogos) {
+       return <CatalogosEntidad {...props} rol={props.area.id} />;
+     case "detalles":
+       return <CatalogosDetalles {...props} />;
++    case "facturacion":
++      return <CatalogosFacturacion {...props} />;
+     case "producto":
+       return <CatalogosProducto {...props} />;
+     default:
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index 212e5b7..2d16971 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -43,7 +43,8 @@ import { Pendiente, SoloConsulta } from "../utils";
+  *
+  * `area.recargar` y `campo.agregar` (Facturación del operador): «Recargar» del
+  * área y «Agregar» junto a un campo vacío (alta rápida en el maestro), como
+- * `facturacion-publica.tsx`. Deshabilitados en la maqueta.
++ * `facturacion-publica.tsx`. Funcionan con `recargar` / `agregar` (los da
++ * `CatalogosCarta`); sin ellos, deshabilitados (maqueta).
+  *
+  * Avisos arriba del área, como `detalles-publica.tsx`: azul «Aún no se ha
+  * guardado» (`area.avisoSinGuardar`) mientras faltan campos o hay cambios, y
+@@ -83,6 +84,8 @@ export function FormularioArea({
+   guardando = false,
+   opciones = {},
+   alCambiar,
++  recargar,
++  agregar = {},
+ }: {
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+@@ -114,6 +117,10 @@ export function FormularioArea({
+    * llena sus datos del maestro; cambiar el país limpia el departamento).
+    */
+   alCambiar?: AlCambiarCampo | undefined;
++  /** Acción de «Recargar» (`area.recargar`); sin ella, deshabilitado. */
++  recargar?: (() => void) | undefined;
++  /** Acción de «Agregar» por clave (`campo.agregar`); sin ella, deshabilitado. */
++  agregar?: Partial<Record<string, () => void>> | undefined;
+ }) {
+   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
+   const [version, setVersion] = useState(0);
+@@ -203,7 +210,8 @@ export function FormularioArea({
+               size="icon"
+               aria-label="Recargar"
+               title="Recargar"
+-              disabled
++              disabled={recargar == null}
++              onClick={recargar}
+             >
+               <RefreshCw className="size-4" />
+             </Button>
+@@ -270,7 +278,12 @@ export function FormularioArea({
+                       </Button>
+                     ) : null}
+                     {conAgregar ? (
+-                      <Button type="button" variant="outline" disabled>
++                      <Button
++                        type="button"
++                        variant="outline"
++                        disabled={agregar[campo.key] == null}
++                        onClick={agregar[campo.key]}
++                      >
+                         <Plus />
+                         Agregar
+                       </Button>
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 905665f..389aeaf 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -338,6 +338,8 @@ export function VistaInstrucciones({
+                         guardando={guardando}
+                         opciones={catalogos?.opciones}
+                         alCambiar={catalogos?.alCambiar}
++                        recargar={catalogos?.recargar}
++                        agregar={catalogos?.agregar}
+                       />
+                     ),
+                   )}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index cc208aa..75c7fd0 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -62,10 +62,15 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ - `aplica`: cuándo se muestra, si no es siempre (Documentos y Fechas);
+ - `grupos`: grupos de campos (`titulo` opcional).
+ - `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
+-- `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador);
++- `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador). Facturación muestra siempre el
++  maestro de la entidad cliente (`recuperar-datos-entidad`, `facturacionDelMaestro`), como `facturacion-publica.tsx`;
++  «Recargar» lo vuelve a leer y «Agregar» (`campo.agregar`) abre el alta de NIT, dirección fiscal o contacto en el
++  maestro (`CatalogosFacturacion`). Nadie la edita en la carta;
+ - `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);
+ - `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
+   (Detalles y Fechas: el cliente);
++  En Detalles, lo guardado como id (tipo de pago, carga, servicio) o código de incoterm pasa a la opción del select al
++  llegar los catálogos (`detallesResueltos`, como `buildInitValues` del módulo actual);
+ - `documentos`: área de documentos (tarjetas para subir PDF) en lugar de campos;
+ - `registro`: área de registro (Seguimiento): formulario de un registro nuevo e historial (`AreaRegistro`);
+ - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+index 8590395..5227669 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+@@ -13,7 +13,12 @@
+  *     Al cargar, los dos llenan sus campos vacíos con la entidad elegida
+  *     (`rellenoEntidad`, como el módulo actual).
+  *   - Detalles: tipo de pago, tipo de carga y servicio guardan la etiqueta
+- *     (`buildCatalogOptions`); incoterm y clasificación, el id.
++ *     (`buildCatalogOptions`); incoterm y clasificación, el id. Lo guardado
++ *     como id (o código de incoterm) se pasa al valor del select al cargar
++ *     (`detallesResueltos`, como `buildInitValues` del módulo actual).
++ *   - Facturación: siempre lo del maestro de la entidad cliente
++ *     (`recuperar-datos-entidad`), como `facturacion-publica.tsx`
++ *     (`facturacionDelMaestro`).
+  *   - Producto: unidad de medida de la calculadora corporativa
+  *     (`useUnidadesEmbarque`; en la vista del cliente, la de
+  *     `useCatalogosPdfCargas`), país, embalaje y régimen aduanal; el CW pasa las
+@@ -22,7 +27,15 @@
+  * `CatalogosCarta` (`v2/shared/components/instrucciones/catalogos-carta.tsx`).
+  * ========================================================================== */
+ 
+-import { encontrarShipperFallbackId } from "@/features/embarques/components/public/entidad-resolvers";
++import {
++  encontrarShipperFallbackId,
++  resolverFacturacionEntidad,
++} from "@/features/embarques/components/public/entidad-resolvers";
++import {
++  type OpcionCatalogo,
++  resolveIncotermValue,
++  resolveToLabel,
++} from "@/features/embarques/components/public/secciones/detalles-publica-model";
+ import {
+   construirAutofillPatch,
+   construirParcheCambioCampo,
+@@ -178,6 +191,63 @@ export function shipperPorDefecto(
+   return id === "" ? null : id;
+ }
+ 
++/** Catálogos de Detalles tal como llegan (`useCatalogosCartaPrivada` / pública). */
++export type CatalogosDetallesCarta = {
++  tipoPago?: readonly unknown[] | undefined;
++  tipoCarga?: readonly unknown[] | undefined;
++  servicios?: readonly unknown[] | undefined;
++  incoterm?: readonly unknown[] | undefined;
++};
++
++/**
++ * Detalles guardados como id (la coordinación guarda el id del tipo de pago,
++ * carga y servicio; el incoterm puede venir como código «FOB»): el valor que
++ * usa cada select, como `buildInitValues` del módulo actual. Solo las claves
++ * que cambian y con su catálogo ya cargado; `null` si no hay nada que cambiar.
++ */
++export function detallesResueltos(
++  valores: Readonly<Record<string, string>>,
++  catalogos: CatalogosDetallesCarta,
++): Record<string, string> | null {
++  const resolver: readonly [string, readonly unknown[] | undefined, typeof resolveToLabel][] = [
++    ["tipoPago", catalogos.tipoPago, resolveToLabel],
++    ["tipoCarga", catalogos.tipoCarga, resolveToLabel],
++    ["servicio", catalogos.servicios, resolveToLabel],
++    ["incoterm", catalogos.incoterm, resolveIncotermValue],
++  ];
++  const parche = Object.fromEntries(
++    resolver.flatMap(([clave, catalogo, resolverValor]) => {
++      const actual = valores[clave] ?? "";
++      if (actual === "" || catalogo == null || catalogo.length === 0) return [];
++      const resuelto = resolverValor(actual, catalogo as OpcionCatalogo[]);
++      return resuelto === actual ? [] : [[clave, resuelto]];
++    }),
++  );
++  return Object.keys(parche).length === 0 ? null : parche;
++}
++
++/**
++ * Facturación desde el maestro de la entidad cliente (respuesta de
++ * `recuperar-datos-entidad`): nombre, dirección fiscal (facturación → fiscal),
++ * contacto (el de la coordinación o el primero) y NIT. `null` sin entidad.
++ */
++export function facturacionDelMaestro(
++  maestro: unknown,
++  contactoId: unknown,
++): Record<string, string> | null {
++  const datos = (maestro ?? null) as Parameters<typeof resolverFacturacionEntidad>[0];
++  if (datos?.data_entidad?.[0] == null) return null;
++  const { nit, direccionFiscal, nombre, contacto } = resolverFacturacionEntidad(datos, contactoId);
++  return {
++    cliente: nombre,
++    direccionFiscal,
++    clienteContacto: contacto.nombre,
++    clienteContactoEmail: contacto.email,
++    clienteContactoTelefono: contacto.telefono,
++    numero: nit,
++  };
++}
++
+ /** Unidad de medida de la calculadora (`useUnidadesEmbarque`). */
+ export type UnidadMedida = {
+   value: string | number;
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index 3949d80..6b3da63 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -184,4 +184,8 @@ export type CatalogosArea = {
+   opciones: OpcionesArea;
+   alCambiar?: AlCambiarCampo | undefined;
+   cw?: ((fila: Readonly<Record<string, string>>) => number) | undefined;
++  /** «Recargar» del área (`area.recargar`): vuelve a leer el origen de sus datos. */
++  recargar?: (() => void) | undefined;
++  /** «Agregar» junto al campo vacío (`campo.agregar`), por clave del campo. */
++  agregar?: Partial<Record<string, () => void>> | undefined;
+ };
