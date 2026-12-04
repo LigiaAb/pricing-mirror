@@ -1,0 +1,933 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index 90dda19..c9464aa 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -18,16 +18,18 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ 
+ ## Archivos
+ 
+-| Qué                                                                                                                                                                  | Dónde                                         |
+-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+-| `VistaInstruccionesOperador({ embarqueId })`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»; carga y «sin carta»                   | `components/vista-instrucciones-operador.tsx` |
+-| `ListaInstrucciones` (#419): embarques en CTS con su carta en tabs Incompletas (incluye «Sin carta») / Completas; «Ver» abre la carta aquí mismo con «Volver a la lista». **Es lo que se monta en la página** | `components/lista-instrucciones.tsx` |
+-| `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual | `hooks/use-lista-instrucciones.ts` |
+-| `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)          | `hooks/use-carta-instrucciones.ts`            |
+-| Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar) | `components/tabla-gastos.tsx`                 |
+-| Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar»; lápiz «Editar Ruta» que actualiza la tabla                                               | `components/tabla-rutas.tsx`                  |
+-| Gastos guardados → Due Agent / Due Carrier (por `COD_ENTIDAD_DUE_AGENT` de `pricing/shared`), nombres de catálogos y TOTAL por moneda, como el módulo actual (#373)  | `lib/gastos.ts`                               |
+-| Datos de ejemplo de Gastos (forma de los gastos guardados y sus catálogos) y Rutas                                                                                   | `lib/datos-maqueta.ts`                        |
++| Qué                                                                                                                                                                                                           | Dónde                                         |
++| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
++| `VistaInstruccionesOperador({ embarqueId })`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»; carga y «sin carta»                                                                 | `components/vista-instrucciones-operador.tsx` |
++| `ListaInstrucciones` (#419): embarques en CTS con su carta en tabs Incompletas (incluye «Sin carta») / Completas; «Ver» abre la carta aquí mismo con «Volver a la lista». **Es lo que se monta en la página** | `components/lista-instrucciones.tsx`          |
++| `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                  | `hooks/use-lista-instrucciones.ts`            |
++| `CatalogosOperador` + `ProveedorCatalogos`: catálogos de cada área (`ConCatalogos` de `VistaInstrucciones`): Shipper/Consignatario (entidades por rol, geografía, industria, contactos y tipos, con llenado automático), Detalles y Producto | `components/catalogos-operador.tsx` |
++| Catálogos (#385): opciones de los selects, filtro de entidades por rol, llenado automático (`autofill.ts` del módulo actual) y CW con la unidad de medida de la calculadora (`convertirLongitud`); origen de cada catálogo en el encabezado | `lib/catalogos.ts` |
++| `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)                                                      | `hooks/use-carta-instrucciones.ts`            |
++| Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar)                                          | `components/tabla-gastos.tsx`                 |
++| Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar»; lápiz «Editar Ruta» que actualiza la tabla                                                                                        | `components/tabla-rutas.tsx`                  |
++| Gastos guardados → Due Agent / Due Carrier (por `COD_ENTIDAD_DUE_AGENT` de `pricing/shared`), nombres de catálogos y TOTAL por moneda, como el módulo actual (#373)                                           | `lib/gastos.ts`                               |
++| Datos de ejemplo de Gastos (forma de los gastos guardados y sus catálogos) y Rutas                                                                                                                            | `lib/datos-maqueta.ts`                        |
+ 
+ Gastos y Rutas se pasan a `VistaInstrucciones` con `contenido` (en lugar de los campos del área). Seguimiento
+ usa los campos de `areas.ts` (descripción, contacto y fecha; los llena el operador) con su «Guardar».
+diff --git a/src/features/embarques/v2/instrucciones/components/catalogos-operador.tsx b/src/features/embarques/v2/instrucciones/components/catalogos-operador.tsx
+new file mode 100644
+index 0000000..f910654
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/components/catalogos-operador.tsx
+@@ -0,0 +1,177 @@
++"use client";
++
++import { createContext, useCallback, useContext, useMemo } from "react";
++import { normalizeKeys } from "@/features/carta-instrucciones";
++import { paises, tipos } from "@/features/catalogos";
++import { useEntidadFallback } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-fallback";
++import { useEntidadPublicCatalogos } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-catalogos";
++import { TIPO_ENTIDAD } from "@/features/embarques/lib/constantes";
++import { useFetchDatosEntidadRelacionadaPrivado } from "@/features/entidades";
++import { useUnidadesEmbarque } from "@/features/pricing/shared";
++import type { PropsConCatalogos } from "../../shared/components/instrucciones/vista-instrucciones";
++import {
++  alCambiarEntidad,
++  cwConUnidad,
++  entidadesDeRol,
++  opcionesContactos,
++  opcionesDe,
++  opcionesEntidades,
++  opcionesPorEtiqueta,
++  opcionesPorId,
++  opcionesTipo,
++  type RolEntidad,
++} from "../lib/catalogos";
++
++type JsonRecord = Record<string, unknown>;
++
++/** Lo que los catálogos toman de la carta ya cargada (`useDatosCartaPrivada`). */
++export type FuenteCatalogos = {
++  /** Entidad cliente del embarque (dueña de las entidades relacionadas). */
++  entidadIdCliente: unknown;
++  /** Catálogos de Detalles (`useCatalogosCartaPrivada`). */
++  catalogos: {
++    tipoPago?: readonly unknown[];
++    tipoCarga?: readonly unknown[];
++    servicios?: readonly unknown[];
++    incoterm?: readonly unknown[];
++    clasificacionCarga?: readonly unknown[];
++    embalaje?: readonly unknown[];
++  };
++};
++
++const ContextoFuente = createContext<FuenteCatalogos>({ entidadIdCliente: null, catalogos: {} });
++
++/** Da a `CatalogosOperador` los datos de la carta del embarque abierto. */
++export const ProveedorCatalogos = ContextoFuente.Provider;
++
++/**
++ * Entidades relacionadas del rol, como `useEntidadPublicForm`: el shipper con la
++ * relación 155 (fuente autoritativa del shipper); el consignatario con la del
++ * cliente (3).
++ */
++const COD_TIPO_RELACION: Record<RolEntidad, number> = {
++  shipper: TIPO_ENTIDAD.shipper,
++  consignatario: TIPO_ENTIDAD.cliente,
++};
++
++function CatalogosEntidad({ valores, children, rol }: PropsConCatalogos & { rol: RolEntidad }) {
++  const { entidadIdCliente } = useContext(ContextoFuente);
++  const { data: relacion } = useFetchDatosEntidadRelacionadaPrivado(
++    { entidad_id: entidadIdCliente, cod_tipo: COD_TIPO_RELACION[rol], cod_estado: 1 },
++    { enabled: Boolean(entidadIdCliente) },
++  );
++  const entidades = useMemo(
++    () =>
++      entidadesDeRol(
++        (relacion?.data ?? []).map((e: JsonRecord) => normalizeKeys(e)),
++        rol,
++      ),
++    [relacion, rol],
++  );
++
++  // Ficha de la entidad elegida: solo el consignatario (`useEntidadFallback: false` en el shipper).
++  const detalle = useEntidadFallback({
++    apiMode: "private",
++    entidadSeleccionadaId: valores.entidad_id,
++    codTipo: rol === "shipper" ? TIPO_ENTIDAD.shipper : TIPO_ENTIDAD.consignatario,
++    tokenReady: true,
++    enabled: rol === "consignatario",
++  });
++  const buscar = useCallback(
++    (id: string): JsonRecord | null => {
++      if (id === "") return null;
++      const relacionada = entidades.find((e) => String(e.entidad_id) === id) ?? null;
++      return detalle && String(detalle.entidad_id) === id
++        ? { ...(relacionada ?? {}), ...detalle }
++        : relacionada;
++    },
++    [entidades, detalle],
++  );
++  const actual = buscar(valores.entidad_id ?? "");
++
++  const geo = useEntidadPublicCatalogos({
++    apiMode: "private",
++    tokenReady: true,
++    codPaisInfo: valores.entidad_pais ?? "",
++    codPaisDir: valores.direccion_recoleccion_pais ?? "",
++    codDepto: valores.direccion_recoleccion_depto ?? "",
++    masterCodPais: "",
++    masterCodDepto: "",
++  });
++
++  const opciones = useMemo(() => {
++    const paisesOpciones = opcionesPorId(geo.paisOptions);
++    return {
++      entidad_id: opcionesEntidades(
++        // La entidad guardada siempre se ve, aunque su clasificación no sea del rol.
++        actual && !entidades.includes(actual) ? [actual, ...entidades] : entidades,
++      ),
++      entidad_pais: paisesOpciones,
++      direccion_recoleccion_pais: paisesOpciones,
++      direccion_recoleccion_ciudad: opcionesPorId(geo.ciudadOptions),
++      direccion_recoleccion_depto: opcionesPorId(geo.departamentoOptions),
++      direccion_recoleccion_muni: opcionesPorId(geo.municipioOptions),
++      entidad_industria: opcionesPorId(geo.industriaOptions),
++      entidadcontacto_id: opcionesContactos(actual),
++      _contacto_tipo_list: opcionesPorId(geo.tiposContactoOptions),
++    };
++  }, [geo, entidades, actual]);
++
++  return children({ opciones, alCambiar: alCambiarEntidad(buscar, actual) });
++}
++
++function CatalogosDetalles({ children }: PropsConCatalogos) {
++  const { catalogos } = useContext(ContextoFuente);
++  const opciones = useMemo(
++    () => ({
++      tipoPago: opcionesPorEtiqueta(catalogos.tipoPago),
++      tipoCarga: opcionesPorEtiqueta(catalogos.tipoCarga),
++      servicio: opcionesPorEtiqueta(catalogos.servicios),
++      incoterm: opcionesPorId(catalogos.incoterm),
++      clasificacionCarga: opcionesPorId(catalogos.clasificacionCarga),
++    }),
++    [catalogos],
++  );
++  return children({ opciones });
++}
++
++function CatalogosProducto({ children }: PropsConCatalogos) {
++  const { catalogos } = useContext(ContextoFuente);
++  const { unidadesMedida } = useUnidadesEmbarque();
++  const { data: paisesLista } = paises.useLista({});
++  const { data: regimen } = tipos.useLista({ tipo_tabla: "REGIMEN_ADUANAL" });
++  const opciones = useMemo(
++    () => ({
++      unidadMedida: opcionesPorId(unidadesMedida),
++      paisOrigenId: opcionesDe(
++        paisesLista,
++        (p) => p.cod_pais,
++        (p) => p.nombre_pais,
++      ),
++      tipoEmbalaje: opcionesTipo(catalogos.embalaje),
++      regimenAduanal: opcionesTipo(regimen),
++    }),
++    [unidadesMedida, paisesLista, regimen, catalogos.embalaje],
++  );
++  const cw = useMemo(() => cwConUnidad(unidadesMedida), [unidadesMedida]);
++  return children({ opciones, cw });
++}
++
++/**
++ * Catálogos de cada área para la vista del operador (`ConCatalogos` de
++ * `VistaInstrucciones`). Funciones puras y origen de cada catálogo en
++ * `lib/catalogos.ts`. Las áreas sin selects reales no reciben nada.
++ */
++export function CatalogosOperador(props: PropsConCatalogos) {
++  switch (props.area.id) {
++    case "shipper":
++    case "consignatario":
++      return <CatalogosEntidad {...props} rol={props.area.id} />;
++    case "detalles":
++      return <CatalogosDetalles {...props} />;
++    case "producto":
++      return <CatalogosProducto {...props} />;
++    default:
++      return props.children(undefined);
++  }
++}
+diff --git a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+index 2bb5f64..614a3ae 100644
+--- a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
++++ b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+@@ -6,6 +6,7 @@ import { Button } from "@/shared/components/ui/button";
+ import { Skeleton } from "@/shared/components/ui/skeleton";
+ import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
+ import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
++import { CatalogosOperador, ProveedorCatalogos } from "./catalogos-operador";
+ import { TablaGastos } from "./tabla-gastos";
+ import { TablaRutas } from "./tabla-rutas";
+ 
+@@ -16,7 +17,8 @@ import { TablaRutas } from "./tabla-rutas";
+  *
+  * Con `embarqueId` lee y guarda la carta real (#385: Shipper, Consignatario,
+  * Notificación, Producto, Facturación, Detalles y Fechas); lo demás sigue con
+- * datos de ejemplo. Sin `embarqueId`, maqueta. «Link cliente» y «Crear
++ * datos de ejemplo. Los selects usan los catálogos del módulo actual
++ * (`CatalogosOperador`, con llenado automático). Sin `embarqueId`, maqueta. «Link cliente» y «Crear
+  * coordinación» siguen deshabilitados.
+  */
+ export function VistaInstruccionesOperador({
+@@ -24,7 +26,8 @@ export function VistaInstruccionesOperador({
+ }: {
+   embarqueId?: number | null | undefined;
+ }) {
+-  const { datos, sinCarta, cargando, guardar, guardando } = useCartaInstrucciones(embarqueId);
++  const { datos, fuenteCatalogos, sinCarta, cargando, guardar, guardando } =
++    useCartaInstrucciones(embarqueId);
+ 
+   if (embarqueId != null && sinCarta) {
+     return (
+@@ -40,22 +43,26 @@ export function VistaInstruccionesOperador({
+   }
+ 
+   return (
+-    <VistaInstrucciones
+-      actor="operador"
+-      {...(embarqueId == null || datos == null ? {} : { datos, onGuardar: guardar, guardando })}
+-      contenido={{ gastos: <TablaGastos />, rutas: <TablaRutas /> }}
+-      acciones={
+-        <>
+-          <Button type="button" variant="outline" disabled>
+-            <Link />
+-            Link cliente
+-          </Button>
+-          <Button type="button" variant="success" disabled>
+-            <PlusCircle />
+-            Crear coordinación
+-          </Button>
+-        </>
+-      }
+-    />
++    <ProveedorCatalogos value={fuenteCatalogos}>
++      <VistaInstrucciones
++        actor="operador"
++        {...(embarqueId == null || datos == null
++          ? {}
++          : { datos, onGuardar: guardar, guardando, ConCatalogos: CatalogosOperador })}
++        contenido={{ gastos: <TablaGastos />, rutas: <TablaRutas /> }}
++        acciones={
++          <>
++            <Button type="button" variant="outline" disabled>
++              <Link />
++              Link cliente
++            </Button>
++            <Button type="button" variant="success" disabled>
++              <PlusCircle />
++              Crear coordinación
++            </Button>
++          </>
++        }
++      />
++    </ProveedorCatalogos>
+   );
+ }
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+index 7501f19..e5f4e3e 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+@@ -14,6 +14,7 @@ import {
+   type GuardadoArea,
+   payloadDeArea,
+ } from "../../shared/lib/instrucciones/carta-real";
++import type { FuenteCatalogos } from "../components/catalogos-operador";
+ 
+ const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
+ 
+@@ -58,8 +59,16 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+     [fuente, mutateAsync, refetchCartaCliente],
+   );
+ 
++  const { entidadIdCliente, catalogos } = fuente;
++  const fuenteCatalogos = useMemo<FuenteCatalogos>(
++    () => ({ entidadIdCliente, catalogos }),
++    [entidadIdCliente, catalogos],
++  );
++
+   return {
+     datos,
++    /** Para `ProveedorCatalogos` (selects de la carta). */
++    fuenteCatalogos,
+     /** Sin cotización no hay carta que leer ni guardar. */
+     sinCarta: !fuente.loadingEmbarque && fuente.cotizacionCabeceraId == null,
+     cargando: fuente.seccionesLoading,
+diff --git a/src/features/embarques/v2/instrucciones/lib/catalogos.ts b/src/features/embarques/v2/instrucciones/lib/catalogos.ts
+new file mode 100644
+index 0000000..ef2c0fb
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/lib/catalogos.ts
+@@ -0,0 +1,155 @@
++/* ==========================================================================
++ * CATÁLOGOS DE LA CARTA DE INSTRUCCIONES (OPERADOR, #385)
++ *
++ * Funciones puras: opciones de los selects, llenado automático y CW. Los
++ * catálogos y lo que se guarda son los del módulo actual (mismo valor en v1 y
++ * v2: la carta es la misma):
++ *   - Shipper / Consignatario: entidades relacionadas al cliente, filtradas por
++ *     rol (`aliases` de `shipper-publicas.tsx` y `consignatario-publicas.tsx`);
++ *     país, ciudad, departamento, municipio, industria y tipos de contacto de
++ *     `useEntidadPublicCatalogos`; contactos de la entidad elegida. Elegir
++ *     entidad o contacto llena sus datos y cambiar país o departamento limpia
++ *     lo que depende de él (`construirParcheCambioCampo` de `autofill.ts`).
++ *   - Detalles: tipo de pago, tipo de carga y servicio guardan la etiqueta
++ *     (`buildCatalogOptions`); incoterm y clasificación, el id.
++ *   - Producto: unidad de medida de la calculadora corporativa
++ *     (`useUnidadesEmbarque`), país, embalaje y régimen aduanal; el CW pasa las
++ *     medidas a cm con `convertirLongitud`.
++ * ========================================================================== */
++
++import { construirParcheCambioCampo } from "@/features/embarques/components/public/secciones/entidad-public-form/autofill";
++import {
++  normalizeLabel,
++  resolveEntidadNombre,
++} from "@/features/embarques/components/public/secciones/entidad-public-form/model";
++import { convertirLongitud, NOMBRE_UNIDAD, normalizarNombre } from "@/features/pricing/shared";
++import { SEPARADOR_CASILLAS } from "../../shared/components/campos";
++import { calcularCw } from "../../shared/lib/instrucciones/producto";
++import type { AlCambiarCampo, OpcionCatalogoCampo } from "../../shared/lib/instrucciones/tipos";
++
++type JsonRecord = Record<string, unknown>;
++
++/** Roles de entidad: `aliases` de `SHIPPER_CONFIG` y `CONSIGNATARIO_CONFIG` del módulo actual. */
++export const ALIASES_ROL = {
++  shipper: new Set(["SHIPPER", "CONSIGNOR", "REMITENTE", "EXPORTADOR", "CLIENTE"]),
++  consignatario: new Set(["CONSIGNATARIO", "CONSIGNEE", "DESTINATARIO"]),
++} as const;
++
++export type RolEntidad = keyof typeof ALIASES_ROL;
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor);
++
++/** `{ value, label }` en texto, sin vacíos ni repetidos. */
++export function opcionesDe(
++  lista: readonly unknown[] | undefined,
++  value: (item: JsonRecord) => unknown,
++  label: (item: JsonRecord) => unknown,
++): OpcionCatalogoCampo[] {
++  const vistos = new Set<string>();
++  return (lista ?? []).flatMap((item) => {
++    const registro = (item ?? {}) as JsonRecord;
++    const opcion = { value: texto(value(registro)), label: texto(label(registro)) };
++    if (opcion.value === "" || vistos.has(opcion.value)) return [];
++    vistos.add(opcion.value);
++    return [{ ...opcion, label: opcion.label || opcion.value }];
++  });
++}
++
++/** Opciones `{ value, label }` de un catálogo ya mapeado (value = id). */
++export const opcionesPorId = (lista: readonly unknown[] | undefined) =>
++  opcionesDe(
++    lista,
++    (o) => o.value,
++    (o) => o.label,
++  );
++
++/** Opciones con la etiqueta como valor (lo que guarda Detalles en v1). */
++export const opcionesPorEtiqueta = (lista: readonly unknown[] | undefined) =>
++  opcionesDe(
++    lista,
++    (o) => o.label,
++    (o) => o.label,
++  );
++
++/** Catálogos de `tipos`/`relacionTipo` crudos o mapeados (mismas claves que `cargas-publicas.tsx`). */
++export const opcionesTipo = (lista: readonly unknown[] | undefined) =>
++  opcionesDe(
++    lista,
++    (t) => t.value ?? t.codTipo ?? t.cod_tipo,
++    (t) => t.label ?? t.nomTipo ?? t.nom_tipo ?? t.tipo_desc,
++  );
++
++/** Entidades relacionadas al cliente con ese rol (como `useEntidadPublicForm`). */
++export function entidadesDeRol(entidades: readonly JsonRecord[], rol: RolEntidad): JsonRecord[] {
++  const aliases: ReadonlySet<string> = ALIASES_ROL[rol];
++  return entidades.filter((entidad) => {
++    const clasificacion = normalizeLabel(entidad.entidad_clasificacion);
++    if (clasificacion) return aliases.has(clasificacion);
++    return aliases.has(normalizeLabel(entidad.descripcion_tipo_relacion));
++  });
++}
++
++export const opcionesEntidades = (entidades: readonly JsonRecord[]) =>
++  opcionesDe(
++    entidades,
++    (e) => e.entidad_id,
++    (e) => resolveEntidadNombre(e),
++  );
++
++export const opcionesContactos = (entidad: JsonRecord | null) =>
++  opcionesDe(
++    Array.isArray(entidad?.data_contactos) ? (entidad.data_contactos as JsonRecord[]) : [],
++    (c) => c.entidadcontacto_id,
++    (c) => c.entidadcontacto_nombre,
++  );
++
++/** Parche de `autofill.ts` → texto (las casillas van unidas con `SEPARADOR_CASILLAS`). */
++function aTexto(parche: JsonRecord): Record<string, string> {
++  return Object.fromEntries(
++    Object.entries(parche).map(([clave, valor]) => [
++      clave,
++      Array.isArray(valor) ? valor.map(String).join(SEPARADOR_CASILLAS) : texto(valor),
++    ]),
++  );
++}
++
++/**
++ * Llenado automático de Shipper / Consignatario: `buscar(id)` da la entidad
++ * (relación + detalle); `actual` es la entidad elegida ahora (sus contactos).
++ */
++export function alCambiarEntidad(
++  buscar: (id: string) => JsonRecord | null,
++  actual: JsonRecord | null,
++): AlCambiarCampo {
++  return (clave, valor) => {
++    const parche = construirParcheCambioCampo(
++      clave,
++      valor,
++      clave === "entidad_id" ? buscar(valor) : null,
++      actual,
++    );
++    return Object.keys(parche).length === 0 ? null : aTexto(parche);
++  };
++}
++
++/** Unidad de medida de la calculadora (`useUnidadesEmbarque`). */
++export type UnidadMedida = {
++  value: string | number;
++  label?: string | null;
++  tipo_desc?: string | null;
++};
++
++/** Factor a cm de la unidad (`convertirLongitud` de la calculadora); 1 si no se reconoce. */
++export function factorCm(unidades: readonly UnidadMedida[], codigo: string | undefined): number {
++  const unidad = unidades.find((u) => String(u.value) === String(codigo ?? ""));
++  const nombre = normalizarNombre(unidad?.tipo_desc ?? unidad?.label);
++  const factor = convertirLongitud(1, nombre, NOMBRE_UNIDAD.CENTIMETROS);
++  return factor > 0 ? factor : 1;
++}
++
++/** CW de una fila de Producto con su unidad de medida. */
++export const cwConUnidad =
++  (unidades: readonly UnidadMedida[]) =>
++  (fila: Readonly<Record<string, string>>): number =>
++    calcularCw(fila, factorCm(unidades, fila.unidadMedida));
+diff --git a/src/features/embarques/v2/shared/components/campos.tsx b/src/features/embarques/v2/shared/components/campos.tsx
+index 5dd762d..aec07d5 100644
+--- a/src/features/embarques/v2/shared/components/campos.tsx
++++ b/src/features/embarques/v2/shared/components/campos.tsx
+@@ -237,7 +237,11 @@ export function CampoCatalogo({
+   onCambio?: ((valor: string) => void) | undefined;
+ }) {
+   const [seleccion, setSeleccion] = useState(valor);
+-  const lista = opciones ?? (valor ? [{ value: valor, label: valor }] : []);
++  // Valor guardado que aún no está en las opciones (catálogo cargando): se ve tal cual.
++  const lista =
++    valor && !opciones?.some((opcion) => opcion.value === valor)
++      ? [{ value: valor, label: valor }, ...(opciones ?? [])]
++      : (opciones ?? []);
+   return (
+     <Field className={cn(className)}>
+       <Etiqueta id={id} label={label} requerido={requerido} />
+@@ -270,7 +274,8 @@ export function CampoCasillas({
+   valor = [],
+   onCambio,
+ }: BaseCampo & {
+-  opciones: readonly string[];
++  /** Texto (valor = etiqueta) u opción de catálogo (se marca el `value`). */
++  opciones: readonly (string | OpcionCampo)[];
+   valor?: readonly string[] | undefined;
+   onCambio?: ((valor: readonly string[]) => void) | undefined;
+ }) {
+@@ -284,21 +289,26 @@ export function CampoCasillas({
+     <Field className={cn(className)}>
+       <Etiqueta id={id} label={label} requerido={requerido} />
+       <div id={id} className="flex flex-wrap gap-3 pt-1">
+-        {opciones.map((opcion) => (
+-          // biome-ignore lint/a11y/noLabelWithoutControl: Checkbox envuelve un input nativo.
+-          <label key={opcion} className="flex items-center gap-2 text-sm">
+-            <Checkbox
+-              checked={marcadas.includes(opcion)}
+-              disabled={soloLectura}
+-              onCheckedChange={(c: boolean | "indeterminate") =>
+-                setMarcadas((previas) =>
+-                  c === true ? [...previas, opcion] : previas.filter((p) => p !== opcion),
+-                )
+-              }
+-            />
+-            {opcion}
+-          </label>
+-        ))}
++        {opciones.map((o) => {
++          const opcion = typeof o === "string" ? { value: o, label: o } : o;
++          return (
++            // biome-ignore lint/a11y/noLabelWithoutControl: Checkbox envuelve un input nativo.
++            <label key={opcion.value} className="flex items-center gap-2 text-sm">
++              <Checkbox
++                checked={marcadas.includes(opcion.value)}
++                disabled={soloLectura}
++                onCheckedChange={(c: boolean | "indeterminate") =>
++                  setMarcadas((previas) =>
++                    c === true
++                      ? [...previas, opcion.value]
++                      : previas.filter((p) => p !== opcion.value),
++                  )
++                }
++              />
++              {opcion.label}
++            </label>
++          );
++        })}
+       </div>
+     </Field>
+   );
+@@ -496,12 +506,15 @@ export function CampoPorTipo({
+   soloLectura,
+   valor,
+   onCambio,
++  opcionesCatalogo,
+ }: {
+   id: string;
+   campo: CampoGestion;
+   soloLectura?: boolean | undefined;
+   /** Valor actual (texto, número y catálogo). */
+   valor?: string | undefined;
++  /** Opciones de catálogo (`value` ≠ etiqueta) para `catalogo` y `casillas`. */
++  opcionesCatalogo?: readonly OpcionCampo[] | undefined;
+   /**
+    * Avisa el valor como texto: casillas separadas por `SEPARADOR_CASILLAS` y
+    * fechas en ISO. `valor` usa el mismo formato.
+@@ -521,7 +534,7 @@ export function CampoPorTipo({
+       return (
+         <CampoCasillas
+           {...base}
+-          opciones={opciones}
++          opciones={opcionesCatalogo ?? opciones}
+           valor={valor ? valor.split(SEPARADOR_CASILLAS) : []}
+           onCambio={onCambio && ((v) => onCambio(v.join(SEPARADOR_CASILLAS)))}
+           className="sm:col-span-2"
+@@ -552,7 +565,9 @@ export function CampoPorTipo({
+         <CampoCatalogo {...base} valor={valor} onCambio={onCambio} />
+       );
+     case "catalogo":
+-      return <CampoCatalogo {...base} valor={valor} onCambio={onCambio} />;
++      return (
++        <CampoCatalogo {...base} valor={valor} onCambio={onCambio} opciones={opcionesCatalogo} />
++      );
+     case "numero":
+       return <CampoTexto {...base} {...texto} tipo="number" />;
+     case "texto":
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index 991cbbb..212e5b7 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -9,9 +9,11 @@ import { editaCampo } from "../../lib/instrucciones/areas";
+ import { campoVisible, estadoArea, type ValoresArea } from "../../lib/instrucciones/estado";
+ import type {
+   ActorInstrucciones,
++  AlCambiarCampo,
+   AreaInstruccion,
+   CampoInstruccion,
+   CondicionInstruccion,
++  OpcionesArea,
+ } from "../../lib/instrucciones/tipos";
+ import type { CampoGestion, TipoCampo } from "../../lib/interacciones";
+ import { CampoPorTipo } from "../campos";
+@@ -79,6 +81,8 @@ export function FormularioArea({
+   cartaCompletada = false,
+   onGuardar,
+   guardando = false,
++  opciones = {},
++  alCambiar,
+ }: {
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+@@ -103,6 +107,13 @@ export function FormularioArea({
+    */
+   onGuardar?: (() => Promise<void> | undefined) | undefined;
+   guardando?: boolean | undefined;
++  /** Opciones de catálogo por clave (#385). Sin ellas, el campo muestra el valor guardado. */
++  opciones?: OpcionesArea | undefined;
++  /**
++   * Al cambiar un campo: otros campos a llenar o limpiar (ej. elegir la entidad
++   * llena sus datos del maestro; cambiar el país limpia el departamento).
++   */
++  alCambiar?: AlCambiarCampo | undefined;
+ }) {
+   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
+   const [version, setVersion] = useState(0);
+@@ -240,7 +251,12 @@ export function FormularioArea({
+                         campo={aCampoGestion(campo)}
+                         soloLectura={!editable}
+                         valor={valores[campo.key]}
+-                        onCambio={(valor) => onValores({ ...valores, [campo.key]: valor })}
++                        opcionesCatalogo={opciones[campo.key]}
++                        onCambio={(valor) => {
++                          const parche = alCambiar?.(campo.key, valor, valores);
++                          if (parche == null) onValores({ ...valores, [campo.key]: valor });
++                          else reemplazar({ [campo.key]: valor, ...parche });
++                        }}
+                       />
+                     </div>
+                     {conNuevo ? (
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+index 072b710..0166747 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+@@ -32,7 +32,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/
+ import { editaCampo } from "../../lib/instrucciones/areas";
+ import { faltantes, type ValoresArea } from "../../lib/instrucciones/estado";
+ import { calcularCw } from "../../lib/instrucciones/producto";
+-import type { ActorInstrucciones, AreaInstruccion } from "../../lib/instrucciones/tipos";
++import type {
++  ActorInstrucciones,
++  AreaInstruccion,
++  CatalogosArea,
++} from "../../lib/instrucciones/tipos";
+ import { Dato, SoloConsulta } from "../utils";
+ import { FormularioArea } from "./formulario-area";
+ 
+@@ -57,6 +61,7 @@ export function TablaFilasArea({
+   filas,
+   onFilas,
+   cartaCompletada = false,
++  catalogos,
+ }: {
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+@@ -64,7 +69,10 @@ export function TablaFilasArea({
+   onFilas: (filas: readonly ValoresArea[]) => void;
+   /** Carta Completada: lo que solo se edita hasta completar queda en solo consulta. */
+   cartaCompletada?: boolean | undefined;
++  /** Opciones de los campos de la fila y CW con su unidad de medida (#385). Sin ellos, CW en cm. */
++  catalogos?: CatalogosArea | undefined;
+ }) {
++  const cwDe = catalogos?.cw ?? ((fila: ValoresArea) => calcularCw(fila));
+   /** Fila abierta en el diálogo: índice, o `"nueva"`. */
+   const [abierta, setAbierta] = useState<number | "nueva" | null>(null);
+   const [borrador, setBorrador] = useState<ValoresArea>({});
+@@ -78,7 +86,7 @@ export function TablaFilasArea({
+   });
+   const singular = area.filas?.singular ?? "fila";
+   const edita = campos.some((campo) => editaCampo(campo, actor, cartaCompletada));
+-  const cwTotal = filas.reduce((suma, fila) => suma + calcularCw(fila), 0);
++  const cwTotal = filas.reduce((suma, fila) => suma + cwDe(fila), 0);
+ 
+   const abrir = (fila: number | "nueva") => {
+     setBorrador(fila === "nueva" ? {} : (filas[fila] ?? {}));
+@@ -214,7 +222,7 @@ export function TablaFilasArea({
+                       </TableCell>
+                     ))}
+                     <TableCell className="text-right tabular-nums">
+-                      {numero.format(calcularCw(fila))}
++                      {numero.format(cwDe(fila))}
+                     </TableCell>
+                   </TableRow>
+                 );
+@@ -273,9 +281,11 @@ export function TablaFilasArea({
+             onNuevos={() => undefined}
+             conGuardar={false}
+             cartaCompletada={cartaCompletada}
++            opciones={catalogos?.opciones}
++            alCambiar={catalogos?.alCambiar}
+           />
+           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+-            <Dato label="CW" valor={`${numero.format(calcularCw(borrador))} kg`} />
++            <Dato label="CW" valor={`${numero.format(cwDe(borrador))} kg`} />
+           </div>
+           <DialogFooter>
+             <Button type="button" variant="outline" onClick={() => setAbierta(null)}>
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 074f198..3d62d89 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -27,6 +27,7 @@ import { estadoArea, type ResultadoEstado, type ValoresArea } from "../../lib/in
+ import type {
+   ActorInstrucciones,
+   AreaInstruccion,
++  CatalogosArea,
+   IdAreaInstruccion,
+ } from "../../lib/instrucciones/tipos";
+ import { SEPARADOR_CASILLAS } from "../campos";
+@@ -65,6 +66,14 @@ import { TablaFilasArea } from "./tabla-filas-area";
+ 
+ type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
+ 
++/** Props del componente que da los catálogos de un área (`ConCatalogos`). */
++export type PropsConCatalogos = {
++  area: AreaInstruccion;
++  /** Valores en pantalla del área (Producto: los de la carta; el diálogo usa los mismos catálogos). */
++  valores: ValoresArea;
++  children: (catalogos: CatalogosArea | undefined) => React.ReactNode;
++};
++
+ export function VistaInstrucciones({
+   actor,
+   acciones,
+@@ -72,6 +81,7 @@ export function VistaInstrucciones({
+   datos,
+   onGuardar,
+   guardando = false,
++  ConCatalogos,
+ }: {
+   actor: ActorInstrucciones;
+   acciones: React.ReactNode;
+@@ -85,8 +95,26 @@ export function VistaInstrucciones({
+   /** Guarda un área en la carta. Sin él, «Guardar» deshabilitado (maqueta). */
+   onGuardar?: ((guardado: GuardadoArea) => Promise<void>) | undefined;
+   guardando?: boolean | undefined;
++  /**
++   * Da los catálogos del área activa (opciones, llenado automático y CW) a sus
++   * campos (#385). Es un componente para que pueda consultar según los valores
++   * en pantalla (ej. departamentos del país elegido). Sin él, maqueta.
++   */
++  ConCatalogos?: React.ComponentType<PropsConCatalogos> | undefined;
+ }) {
+   const carta = datos?.carta ?? CARTA_MAQUETA;
++  /** Dibuja el área con sus catálogos, si la vista los da. */
++  const conCatalogos = (
++    area: AreaInstruccion,
++    dibujar: (catalogos: CatalogosArea | undefined) => React.ReactNode,
++  ) =>
++    ConCatalogos ? (
++      <ConCatalogos area={area} valores={valores[area.id] ?? {}}>
++        {dibujar}
++      </ConCatalogos>
++    ) : (
++      dibujar(undefined)
++    );
+   const guardadosDe = (id: IdAreaInstruccion): ValoresArea =>
+     datos?.guardados[id] ?? VALORES_MAQUETA[id] ?? {};
+   const filasGuardadas: PorArea<readonly ValoresArea[]> = { ...FILAS_MAQUETA, ...datos?.filas };
+@@ -237,42 +265,47 @@ export function VistaInstrucciones({
+                   mensaje="El pre-cliente debe convertirse en cliente."
+                 />
+                 {contenidoDe(area) ??
+-                  (area.filas ? (
+-                    <TablaFilasArea
+-                      area={area}
+-                      actor={actor}
+-                      filas={filas[area.id] ?? []}
+-                      onFilas={(f) => {
+-                        setFilas((previas) => ({ ...previas, [area.id]: f }));
+-                        // Cada fila guardada o eliminada se guarda en la carta.
+-                        void guardarDe(area)?.({ area, valores: {}, guardados: {}, filas: f });
+-                      }}
+-                      cartaCompletada={carta.estado === "completada"}
+-                    />
+-                  ) : (
+-                    <FormularioArea
+-                      area={area}
+-                      actor={actor}
+-                      valores={valores[area.id] ?? {}}
+-                      guardados={guardadosDe(area.id)}
+-                      nuevos={nuevos[area.id] ?? []}
+-                      origenCopia={area.copiar ? valores[area.copiar.de] : undefined}
+-                      onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
+-                      onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
+-                      condiciones={carta.condiciones}
+-                      cartaCompletada={carta.estado === "completada"}
+-                      onGuardar={
+-                        guardarDe(area) &&
+-                        (() =>
+-                          guardarDe(area)?.({
+-                            area,
+-                            valores: valores[area.id] ?? {},
+-                            guardados: guardadosDe(area.id),
+-                          }))
+-                      }
+-                      guardando={guardando}
+-                    />
+-                  ))}
++                  conCatalogos(area, (catalogos) =>
++                    area.filas ? (
++                      <TablaFilasArea
++                        area={area}
++                        actor={actor}
++                        filas={filas[area.id] ?? []}
++                        onFilas={(f) => {
++                          setFilas((previas) => ({ ...previas, [area.id]: f }));
++                          // Cada fila guardada o eliminada se guarda en la carta.
++                          void guardarDe(area)?.({ area, valores: {}, guardados: {}, filas: f });
++                        }}
++                        cartaCompletada={carta.estado === "completada"}
++                        catalogos={catalogos}
++                      />
++                    ) : (
++                      <FormularioArea
++                        area={area}
++                        actor={actor}
++                        valores={valores[area.id] ?? {}}
++                        guardados={guardadosDe(area.id)}
++                        nuevos={nuevos[area.id] ?? []}
++                        origenCopia={area.copiar ? valores[area.copiar.de] : undefined}
++                        onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
++                        onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
++                        condiciones={carta.condiciones}
++                        cartaCompletada={carta.estado === "completada"}
++                        onGuardar={
++                          guardarDe(area) &&
++                          (() =>
++                            guardarDe(area)?.({
++                              area,
++                              valores: valores[area.id] ?? {},
++                              guardados: guardadosDe(area.id),
++                            }))
++                        }
++                        guardando={guardando}
++                        opciones={catalogos?.opciones}
++                        alCambiar={catalogos?.alCambiar}
++                      />
++                    ),
++                  )}
+               </TabsContent>
+             ))}
+           </Tabs>
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 7e9b067..a4d9839 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -37,7 +37,9 @@ pasar el mouse por toda la tab (no solo por la marca), leyenda de colores (`Leye
+ La marca roja («Aún es Pre-Cliente») es solo de Facturación en la vista del operador, como en el módulo actual.
+ 
+ Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
+-operador: tablas de Gastos y Rutas). Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
++operador: tablas de Gastos y Rutas). Con `ConCatalogos` (componente con render prop, #385) cada vista da los catálogos del
++área activa (`CatalogosArea` de `tipos.ts`: opciones por clave, `alCambiar` para llenar o limpiar campos y `cw`
++de Producto); sin él, los selects muestran el valor guardado. Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
+ 
+ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fechas salen de `campos-embarque.ts`
+ (`camposDe` en `areas.ts`); quién los edita es el punto de partida de #336 y se valida área por área en el paso 5.
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/producto.ts b/src/features/embarques/v2/shared/lib/instrucciones/producto.ts
+index e375b01..a4bfaf5 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/producto.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/producto.ts
+@@ -4,8 +4,8 @@
+  * Misma regla que `computeCW` y `computePesoVolumetrico` del módulo actual
+  * (lib/cargas-calculos.ts): CW = el mayor entre el peso y el peso
+  * volumétrico ((largo × alto × ancho × bultos) / 6000, en cm), cada uno
+- * redondeado hacia arriba (`iataRoundKg`). En la maqueta las medidas van en cm
+- * (el factor por unidad de medida se agrega al conectar el catálogo).
++ * redondeado hacia arriba (`iataRoundKg`). Las medidas se pasan a cm con
++ * `factorCm` (unidad de medida de la carga; sin unidad conocida, ya están en cm).
+  * ========================================================================== */
+ 
+ import type { ValoresArea } from "./estado";
+@@ -17,10 +17,14 @@ const numero = (texto: string | undefined) => {
+   return Number.isFinite(valor) && valor > 0 ? valor : 0;
+ };
+ 
+-export function calcularCw(carga: ValoresArea): number {
++export function calcularCw(carga: ValoresArea, factorCm = 1): number {
+   const peso = Math.ceil(numero(carga.pesoTotal));
+   const volumetrico = Math.ceil(
+-    (numero(carga.largo) * numero(carga.alto) * numero(carga.ancho) * numero(carga.cantidad)) /
++    (numero(carga.largo) *
++      numero(carga.alto) *
++      numero(carga.ancho) *
++      factorCm ** 3 *
++      numero(carga.cantidad)) /
+       DIVISOR_VOLUMETRICO_CM,
+   );
+   return Math.max(peso, volumetrico);
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index 4a7f330..3949d80 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -160,3 +160,28 @@ export type AreaInstruccion = {
+   avisoSinGuardar?: readonly ActorInstrucciones[];
+   grupos: readonly GrupoCamposInstruccion[];
+ };
++
++/* ------------------------- Catálogos de los campos ------------------------- */
++
++/** Opción de un catálogo: `value` es lo que se guarda (`OpcionCampo` de `campos.tsx`). */
++export type OpcionCatalogoCampo = { value: string; label: string };
++
++/** Opciones de catálogo por clave de campo (#385). */
++export type OpcionesArea = Readonly<Partial<Record<string, readonly OpcionCatalogoCampo[]>>>;
++
++/**
++ * Al cambiar un campo: los demás campos que cambian con él (llenar desde el
++ * maestro o limpiar dependientes), o `null` si no cambia nada más.
++ */
++export type AlCambiarCampo = (
++  clave: string,
++  valor: string,
++  valores: Readonly<Record<string, string>>,
++) => Readonly<Record<string, string>> | null;
++
++/** Catálogos de un área: opciones, llenado automático y CW de una fila (Producto). */
++export type CatalogosArea = {
++  opciones: OpcionesArea;
++  alCambiar?: AlCambiarCampo | undefined;
++  cw?: ((fila: Readonly<Record<string, string>>) => number) | undefined;
++};

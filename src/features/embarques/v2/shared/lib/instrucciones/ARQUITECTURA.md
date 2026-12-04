@@ -37,7 +37,9 @@ pasar el mouse por toda la tab (no solo por la marca), leyenda de colores (`Leye
 La marca roja («Aún es Pre-Cliente») es solo de Facturación en la vista del operador, como en el módulo actual.
 
 Cada vista pasa a `VistaInstrucciones` su actor, sus botones y, si hace falta, `contenido` propio por área (el
-operador: tablas de Gastos y Rutas). Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
+operador: tablas de Gastos y Rutas). Con `ConCatalogos` (componente con render prop, #385) cada vista da los catálogos del
+área activa (`CatalogosArea` de `tipos.ts`: opciones por clave, `alCambiar` para llenar o limpiar campos y `cw`
+de Producto); sin él, los selects muestran el valor guardado. Documentos (`area.documentos`) lo dibuja `DocumentosArea`.
 
 Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fechas salen de `campos-embarque.ts`
 (`camposDe` en `areas.ts`); quién los edita es el punto de partida de #336 y se valida área por área en el paso 5.

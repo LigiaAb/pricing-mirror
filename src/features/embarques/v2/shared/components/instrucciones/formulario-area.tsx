@@ -9,9 +9,11 @@ import { editaCampo } from "../../lib/instrucciones/areas";
 import { campoVisible, estadoArea, type ValoresArea } from "../../lib/instrucciones/estado";
 import type {
   ActorInstrucciones,
+  AlCambiarCampo,
   AreaInstruccion,
   CampoInstruccion,
   CondicionInstruccion,
+  OpcionesArea,
 } from "../../lib/instrucciones/tipos";
 import type { CampoGestion, TipoCampo } from "../../lib/interacciones";
 import { CampoPorTipo } from "../campos";
@@ -79,6 +81,8 @@ export function FormularioArea({
   cartaCompletada = false,
   onGuardar,
   guardando = false,
+  opciones = {},
+  alCambiar,
 }: {
   area: AreaInstruccion;
   actor: ActorInstrucciones;
@@ -103,6 +107,13 @@ export function FormularioArea({
    */
   onGuardar?: (() => Promise<void> | undefined) | undefined;
   guardando?: boolean | undefined;
+  /** Opciones de catálogo por clave (#385). Sin ellas, el campo muestra el valor guardado. */
+  opciones?: OpcionesArea | undefined;
+  /**
+   * Al cambiar un campo: otros campos a llenar o limpiar (ej. elegir la entidad
+   * llena sus datos del maestro; cambiar el país limpia el departamento).
+   */
+  alCambiar?: AlCambiarCampo | undefined;
 }) {
   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
   const [version, setVersion] = useState(0);
@@ -240,7 +251,12 @@ export function FormularioArea({
                         campo={aCampoGestion(campo)}
                         soloLectura={!editable}
                         valor={valores[campo.key]}
-                        onCambio={(valor) => onValores({ ...valores, [campo.key]: valor })}
+                        opcionesCatalogo={opciones[campo.key]}
+                        onCambio={(valor) => {
+                          const parche = alCambiar?.(campo.key, valor, valores);
+                          if (parche == null) onValores({ ...valores, [campo.key]: valor });
+                          else reemplazar({ [campo.key]: valor, ...parche });
+                        }}
                       />
                     </div>
                     {conNuevo ? (

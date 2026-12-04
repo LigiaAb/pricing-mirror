@@ -32,7 +32,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/
 import { editaCampo } from "../../lib/instrucciones/areas";
 import { faltantes, type ValoresArea } from "../../lib/instrucciones/estado";
 import { calcularCw } from "../../lib/instrucciones/producto";
-import type { ActorInstrucciones, AreaInstruccion } from "../../lib/instrucciones/tipos";
+import type {
+  ActorInstrucciones,
+  AreaInstruccion,
+  CatalogosArea,
+} from "../../lib/instrucciones/tipos";
 import { Dato, SoloConsulta } from "../utils";
 import { FormularioArea } from "./formulario-area";
 
@@ -57,6 +61,7 @@ export function TablaFilasArea({
   filas,
   onFilas,
   cartaCompletada = false,
+  catalogos,
 }: {
   area: AreaInstruccion;
   actor: ActorInstrucciones;
@@ -64,7 +69,10 @@ export function TablaFilasArea({
   onFilas: (filas: readonly ValoresArea[]) => void;
   /** Carta Completada: lo que solo se edita hasta completar queda en solo consulta. */
   cartaCompletada?: boolean | undefined;
+  /** Opciones de los campos de la fila y CW con su unidad de medida (#385). Sin ellos, CW en cm. */
+  catalogos?: CatalogosArea | undefined;
 }) {
+  const cwDe = catalogos?.cw ?? ((fila: ValoresArea) => calcularCw(fila));
   /** Fila abierta en el diálogo: índice, o `"nueva"`. */
   const [abierta, setAbierta] = useState<number | "nueva" | null>(null);
   const [borrador, setBorrador] = useState<ValoresArea>({});
@@ -78,7 +86,7 @@ export function TablaFilasArea({
   });
   const singular = area.filas?.singular ?? "fila";
   const edita = campos.some((campo) => editaCampo(campo, actor, cartaCompletada));
-  const cwTotal = filas.reduce((suma, fila) => suma + calcularCw(fila), 0);
+  const cwTotal = filas.reduce((suma, fila) => suma + cwDe(fila), 0);
 
   const abrir = (fila: number | "nueva") => {
     setBorrador(fila === "nueva" ? {} : (filas[fila] ?? {}));
@@ -214,7 +222,7 @@ export function TablaFilasArea({
                       </TableCell>
                     ))}
                     <TableCell className="text-right tabular-nums">
-                      {numero.format(calcularCw(fila))}
+                      {numero.format(cwDe(fila))}
                     </TableCell>
                   </TableRow>
                 );
@@ -273,9 +281,11 @@ export function TablaFilasArea({
             onNuevos={() => undefined}
             conGuardar={false}
             cartaCompletada={cartaCompletada}
+            opciones={catalogos?.opciones}
+            alCambiar={catalogos?.alCambiar}
           />
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <Dato label="CW" valor={`${numero.format(calcularCw(borrador))} kg`} />
+            <Dato label="CW" valor={`${numero.format(cwDe(borrador))} kg`} />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setAbierta(null)}>

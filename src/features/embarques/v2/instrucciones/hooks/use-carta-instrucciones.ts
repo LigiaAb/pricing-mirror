@@ -14,6 +14,7 @@ import {
   type GuardadoArea,
   payloadDeArea,
 } from "../../shared/lib/instrucciones/carta-real";
+import type { FuenteCatalogos } from "../components/catalogos-operador";
 
 const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
 
@@ -58,8 +59,16 @@ export function useCartaInstrucciones(embarqueId: number | null) {
     [fuente, mutateAsync, refetchCartaCliente],
   );
 
+  const { entidadIdCliente, catalogos } = fuente;
+  const fuenteCatalogos = useMemo<FuenteCatalogos>(
+    () => ({ entidadIdCliente, catalogos }),
+    [entidadIdCliente, catalogos],
+  );
+
   return {
     datos,
+    /** Para `ProveedorCatalogos` (selects de la carta). */
+    fuenteCatalogos,
     /** Sin cotización no hay carta que leer ni guardar. */
     sinCarta: !fuente.loadingEmbarque && fuente.cotizacionCabeceraId == null,
     cargando: fuente.seccionesLoading,
