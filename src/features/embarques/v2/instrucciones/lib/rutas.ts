@@ -5,11 +5,8 @@
  * back copia los legs del Scalling de la versión activa (`COTIZACION_LEGS` →
  * `COORDINACION_LEGS`, `copiar_datos_cotizacion_embarque`). Se leen y guardan
  * con los mismos hooks que `RutasSection` del módulo actual
- * (`useCoordinacionLegs`, insertar / actualizar).
- *
- * Sin tramos (cotización sin Scalling): un tramo con el origen y destino de la
- * cotización (los de la coordinación), marcado «de la cotización»; al
- * guardarlo con el lápiz se inserta como tramo del embarque.
+ * (`useCoordinacionLegs`: la API de las rutas ya migradas al embarque),
+ * insertar / actualizar. Sin tramos migrados, la tabla queda «Sin datos».
  * ========================================================================== */
 
 type JsonRecord = Record<string, unknown>;
@@ -34,8 +31,6 @@ export type FilaRuta = {
   valores: ValoresRuta;
   /** Nombres que trae el registro (por si el catálogo aún no carga). */
   nombres: ValoresRuta;
-  /** Tramo armado con el origen y destino de la cotización (sin guardar). */
-  deCotizacion: boolean;
 };
 
 /** Un tramo guardado (`lista-coordinacion-legs`) → fila. */
@@ -57,48 +52,12 @@ function filaDeLeg(leg: JsonRecord): FilaRuta {
       codPaisDestino: texto(leg.nombrePaisDestino),
       puertoIdDestino: primero(leg.puntoenlaceNombreDestino, leg.puntoenlaceNombreeDestino),
     },
-    deCotizacion: false,
   };
 }
 
-/**
- * Tramos del embarque en orden; sin tramos, el de origen → destino de la
- * cotización (si la coordinación lo trae).
- */
-export function filasRutas(
-  legs: readonly JsonRecord[],
-  coordinacion: JsonRecord | null | undefined,
-): FilaRuta[] {
-  if (legs.length > 0) {
-    return [...legs].sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0)).map(filaDeLeg);
-  }
-  const c = coordinacion ?? {};
-  const valores = {
-    codEntidadProv: "",
-    codPaisOrigen: primero(c.paisIdOrigen, c.pais_id_origen),
-    puertoIdOrigen: primero(c.puntoenlaceIdOrigen, c.puntoenlace_id_origen),
-    codPaisDestino: primero(c.paisIdDestino, c.pais_id_destino),
-    puertoIdDestino: primero(c.puntoenlaceIdDestino, c.puntoenlace_id_destino),
-    flightNumber: "",
-  };
-  if (Object.values(valores).every((valor) => valor === "")) return [];
-  return [
-    {
-      id: null,
-      valores,
-      nombres: {
-        codPaisOrigen: texto(c.nombrePaisOrigen),
-        puertoIdOrigen: primero(c.puntoenlaceNombreOrigen, c.puntoEnlaceOrigen),
-        codPaisDestino: texto(c.nombrePaisDestino),
-        puertoIdDestino: primero(
-          c.puntoenlaceNombreDestino,
-          c.puntoenlaceNombreeDestino,
-          c.puntoEnlaceDestino,
-        ),
-      },
-      deCotizacion: true,
-    },
-  ];
+/** Tramos migrados al embarque (`lista-coordinacion-legs`), en orden. */
+export function filasRutas(legs: readonly JsonRecord[]): FilaRuta[] {
+  return [...legs].sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0)).map(filaDeLeg);
 }
 
 const decimal = (valor: unknown): number => {

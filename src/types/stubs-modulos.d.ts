@@ -39,6 +39,23 @@ declare module "@/features/archivos" {
   export const useRecuperarArchivo: any;
   export const useRecuperarArchivoPublico: any;
 }
+/** STUB (sin código real en el espejo): gastos de la coordinación, todo `any`. */
+declare module "@/features/gastos" {
+  export type CalcularTarifaParams = any;
+  export type CoordinacionGasto = any;
+  export type Rubro = any;
+  export type RubroServicio = any;
+  export const DUE_AGENT_ENTIDAD_ID: any;
+  export const fetchCoordinacionGastosCriterio: any;
+  export const fetchUltimaVersionCoordinacionGastos: any;
+  export const mapCriteriosConValor: any;
+  export const recalcularEmbarque: any;
+  export const useCalcularTarifa: any;
+  export const useInsertarCoordinacionGasto: any;
+  export const useListarCoordinacionGastos: any;
+  export const useListarCoordinacionGastosCriterio: any;
+  export const useObtenerUltimaVersionCoordinacionGastos: any;
+}
 declare module "@/features/entidades";
 declare module "@/features/entidades/*";
 declare module "@/features/entidades/api/use-busqueda-entidad-criterio" {

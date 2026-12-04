@@ -20,9 +20,9 @@ const CONFIGURACION_AEROLINEAS = 8;
 export type OpcionPuerto = OpcionCatalogoCampo & { codPais: string };
 
 /**
- * Rutas del embarque para la vista del operador: los tramos de la coordinación
- * (copiados del Scalling de la cotización) o, sin tramos, el origen → destino de
- * la cotización; catálogos de aerolíneas, países y aeropuertos; `guardar`
+ * Rutas del embarque para la vista del operador: los tramos migrados a la
+ * coordinación (copiados del Scalling de la cotización, `useCoordinacionLegs`);
+ * catálogos de aerolíneas, países y aeropuertos; `guardar`
  * inserta o actualiza el tramo, como `RutasSection` del módulo actual.
  */
 export function useRutasOperador(embarqueId: number | null) {
@@ -70,7 +70,7 @@ export function useRutasOperador(embarqueId: number | null) {
   );
 
   const guardados = legs as JsonRecord[];
-  const filas = useMemo(() => filasRutas(guardados, c), [guardados, c]);
+  const filas = useMemo(() => filasRutas(guardados), [guardados]);
 
   const guardar = useCallback(
     async (fila: FilaRuta, indice: number, valores: ValoresRuta): Promise<boolean> => {
