@@ -27,11 +27,12 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
 | Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`)                 | `shared/components/instrucciones/formulario-area.tsx`          |
 | Estado de cada área (`estadoArea`, `mensajeEstado`): completa, sin guardar, faltan campos o aún es Pre-Cliente, con lo que falta para el tooltip | `shared/lib/instrucciones/estado.ts`                           |
 | CW de una carga (`calcularCw`, misma regla que `computeCW` del módulo actual)                                                                    | `shared/lib/instrucciones/producto.ts`                         |
-| Documentos de la carta (`DOCUMENTOS_CARTA`), qué ve cada actor (`documentosDe`) y su marca (`estadoDocumentos`)                                   | `shared/lib/instrucciones/documentos.ts`                       |
+| Documentos de la carta (`DOCUMENTOS_CARTA`), qué ve cada actor (`documentosDe`), su marca (`estadoDocumentos`) y los del servidor (`subidosDesdeServidor`) | `shared/lib/instrucciones/documentos.ts`                       |
 | Bitácora de cambios: entradas de ejemplo, solo el operador (`VE_BITACORA`, `bitacoraDe`)                                                 | `shared/lib/instrucciones/bitacora.ts`                         |
 | Bitácora: Sheet con filtro por área y, el operador, por quién; se abre desde el encabezado o desde cada área, solo el operador (`BitacoraSheet`)                   | `shared/components/instrucciones/bitacora-sheet.tsx`           |
 | Área de registro (Seguimiento): formulario «Registrar Seguimiento», avisos e historial (`AreaRegistro`)                                          | `shared/components/instrucciones/area-registro.tsx`            |
-| Área de Documentos: tarjetas del cliente o secciones Subidos / Obligatorios / CROPA del operador (`DocumentosArea`)                              | `shared/components/instrucciones/documentos-area.tsx`          |
+| Área de Documentos: tarjetas del cliente o secciones Subidos / Obligatorios / CROPA del operador (`DocumentosArea`); con `acciones`, Guardar, Ver PDF, Editar y Recargar usan el servidor | `shared/components/instrucciones/documentos-area.tsx`          |
+| Guardar (subir → crear o actualizar el documento → releer) y Ver PDF; cada vista pasa sus endpoints privados o públicos (`useAccionesDocumentos`) | `shared/hooks/instrucciones/use-acciones-documentos.ts`        |
 | Área de filas (Producto): tabla con Editar/Eliminar (con confirmación) o Ver, marca por fila, CW total y diálogo de una fila (`TablaFilasArea`)  | `shared/components/instrucciones/tabla-filas-area.tsx`         |
 
 `VistaInstrucciones` guarda los valores y el modo «Nuevo» de todas las áreas (sobreviven al cambio de tab) y

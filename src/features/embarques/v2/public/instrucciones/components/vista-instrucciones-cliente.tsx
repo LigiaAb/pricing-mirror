@@ -7,14 +7,17 @@ import {
   type FuenteCatalogos,
   ProveedorCatalogos,
 } from "../../../shared/components/instrucciones/catalogos-carta";
+import type { AccionesDocumentos } from "../../../shared/components/instrucciones/documentos-area";
 import { VistaInstrucciones } from "../../../shared/components/instrucciones/vista-instrucciones";
 import type { CartaReal, GuardadoArea } from "../../../shared/lib/instrucciones/carta-real";
+import type { DocumentosSubidos } from "../../../shared/lib/instrucciones/documentos";
 import { DialogoCompletar } from "./dialogo-completar";
 
 /**
  * Vista del cliente (la que abre con el link). Con `carta` (#385) lee y guarda
  * la carta real con los catálogos públicos y «Completar» (con el instructivo
- * firmado) la cierra; sin ella, maqueta (datos de ejemplo, botones deshabilitados).
+ * firmado) la cierra, con los documentos del servidor; sin ella, maqueta (datos
+ * de ejemplo, botones deshabilitados).
  */
 export function VistaInstruccionesCliente({
   carta,
@@ -29,6 +32,7 @@ export function VistaInstruccionesCliente({
         completando: boolean;
         descargarPdf: (borrador: boolean) => Promise<void>;
         generandoPdf: boolean;
+        documentos: { subidos: DocumentosSubidos; acciones: AccionesDocumentos };
       }
     | undefined;
 }) {
@@ -53,6 +57,7 @@ export function VistaInstruccionesCliente({
         onGuardar={carta.guardar}
         guardando={carta.guardando}
         ConCatalogos={CatalogosCarta}
+        documentos={carta.documentos}
         acciones={({ pendientes }) => (
           <DialogoCompletar
             pendientes={pendientes}

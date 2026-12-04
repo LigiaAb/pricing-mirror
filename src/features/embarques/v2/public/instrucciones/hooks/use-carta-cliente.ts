@@ -27,6 +27,7 @@ import {
   payloadDeArea,
 } from "../../../shared/lib/instrucciones/carta-real";
 import { ESTADOS_CARTA } from "../../../shared/lib/instrucciones/datos-maqueta";
+import { useDocumentosCliente } from "./use-documentos-cliente";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -51,7 +52,8 @@ function mensajeCulminada(respuesta: unknown): string | null {
  * (`actualizar-json-link`) y el payload de `payloadDeArea` (más la entidad
  * relacionada, como v1); `completar` sube el instructivo firmado y guarda la
  * carta tal cual con estado Completada (83); `descargarPdf` da el formulario
- * para firmar (el de v1, `useInformacionPdfPublico`). Como v1: el back responde 1002 si la carta ya se completó
+ * para firmar (el de v1, `useInformacionPdfPublico`); `documentos`, los de la
+ * coordinación (área Documentos). Como v1: el back responde 1002 si la carta ya se completó
  * (pantalla «Formulario registrado») y, tras guardar, se escribe la carta
  * nueva en la caché (el back puede tardar en reflejarla al releer).
  */
@@ -234,6 +236,8 @@ export function useCartaCliente({
     [subirArchivo, crearDocumento, embarqueId, codFile, enviar, completarJson, fuente],
   );
 
+  const documentos = useDocumentosCliente(embarqueId, codFile, tokenReady);
+
   // Formulario para firmar: solo lo guardado (cada «Guardar» ya vuelve a leer la carta).
   const pdf = useInformacionPdfPublico({
     cartaPublicaData: publica.cartaPublicaData,
@@ -265,5 +269,6 @@ export function useCartaCliente({
     completando: subiendoArchivo || registrandoDocumento || completado.isPending,
     descargarPdf,
     generandoPdf: pdf.isGeneratingPdf,
+    documentos,
   };
 }

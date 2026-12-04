@@ -36,6 +36,7 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { cn } from "@/shared/lib/utils";
 import {
   type DocumentoCarta,
+  type DocumentoSubido,
   type DocumentosSubidos,
   documentosDe,
   documentosFaltantes,
@@ -57,9 +58,45 @@ import type { ActorInstrucciones, CondicionInstruccion } from "../../lib/instruc
  *     (`documento-subido-card.tsx`: Ver PDF y «Editar documento»), «Documentos
  *     Obligatorios» y «Documentos Pendientes» de CROPA
  *     (`documento-pendiente-card.tsx`: descripción, zona para el PDF y Guardar).
- * Elegir un PDF solo lo muestra en la tarjeta; Guardar, Ver PDF y Recargar
- * están deshabilitados en la maqueta.
+ * Con `acciones` (#385, carta real: `useAccionesDocumentos`) Guardar, Ver PDF,
+ * Editar y Recargar usan el servidor; sin ellas (maqueta), elegir un PDF solo
+ * lo muestra en la tarjeta y esos botones están deshabilitados.
  * ========================================================================== */
+
+/** Lo que hace cada tarjeta con el servidor (#385). */
+export type AccionesDocumentos = {
+  /** Sube el PDF y lo registra como ese documento (o lo reemplaza); falla con excepción. */
+  guardar: (doc: DocumentoCarta, archivo: File, descripcion: string) => Promise<void>;
+  /** Abre el PDF guardado. */
+  ver: (urlArchivo: string) => Promise<void>;
+  recargar: () => Promise<unknown>;
+  cargando: boolean;
+};
+
+/** Guardar de una tarjeta: estado y mensaje de error propios (como `documento-requerido-card.tsx`). */
+function useGuardarDocumento(acciones: AccionesDocumentos | undefined, doc: DocumentoCarta) {
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState("");
+  const guardar = async (archivo: File, descripcion: string): Promise<boolean> => {
+    if (acciones == null) return false;
+    setGuardando(true);
+    setError("");
+    try {
+      await acciones.guardar(doc, archivo, descripcion);
+      return true;
+    } catch {
+      setError(`No se pudo guardar "${doc.nombreCliente ?? doc.nombre}". Intente nuevamente.`);
+      return false;
+    } finally {
+      setGuardando(false);
+    }
+  };
+  const ver = (urlArchivo: string) => {
+    setError("");
+    acciones?.ver(urlArchivo).catch(() => setError("No se pudo abrir el PDF."));
+  };
+  return { guardando, error, guardar, ver };
+}
 
 /** `MAX_FILE_SIZE_MB` del módulo actual. */
 const MAXIMO_MB = 10;
@@ -130,21 +167,30 @@ function DialogoEditar({
   descripcion,
   abierto,
   onAbierto,
+  acciones,
 }: {
   doc: DocumentoCarta;
   actor: ActorInstrucciones;
   descripcion: string;
   abierto: boolean;
   onAbierto: (abierto: boolean) => void;
+  acciones?: AccionesDocumentos | undefined;
 }) {
   const [archivo, setArchivo] = useState<File | null>(null);
   const [comentario, setComentario] = useState(descripcion);
   const cliente = actor === "cliente";
+  const { guardando, error, guardar } = useGuardarDocumento(acciones, doc);
+  const reemplazar = async () => {
+    if (archivo == null || !(await guardar(archivo, comentario))) return;
+    setArchivo(null);
+    onAbierto(false);
+  };
 
   return (
     <Dialog
       open={abierto}
       onOpenChange={(abrir) => {
+        if (guardando) return;
         setArchivo(null);
         setComentario(descripcion);
         onAbierto(abrir);
@@ -207,20 +253,35 @@ function DialogoEditar({
               />
             </div>
           )}
+          {error ? <p className="text-xs text-destructive">{error}</p> : null}
         </div>
         {cliente ? (
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onAbierto(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={guardando}
+              onClick={() => onAbierto(false)}
+            >
               Cancelar
             </Button>
-            <Button type="button" disabled>
-              Guardar cambios
+            <Button
+              type="button"
+              disabled={acciones == null || archivo == null || guardando}
+              onClick={reemplazar}
+            >
+              {guardando ? "Guardando..." : "Guardar cambios"}
             </Button>
           </DialogFooter>
         ) : archivo ? (
-          <Button type="button" className="w-full gap-2" disabled>
+          <Button
+            type="button"
+            className="w-full gap-2"
+            disabled={acciones == null || guardando}
+            onClick={reemplazar}
+          >
             <Save className="size-4" />
-            Reemplazar archivo
+            {guardando ? "Guardando..." : "Reemplazar archivo"}
           </Button>
         ) : null}
       </DialogContent>
@@ -232,13 +293,16 @@ function DialogoEditar({
 function TarjetaCliente({
   doc,
   subido,
+  acciones,
 }: {
   doc: DocumentoCarta;
-  subido?: { descripcion: string };
+  subido?: DocumentoSubido;
+  acciones?: AccionesDocumentos | undefined;
 }) {
   const [descripcion, setDescripcion] = useState("");
   const [archivo, setArchivo] = useState<File | null>(null);
   const [editar, setEditar] = useState(false);
+  const { guardando, error, guardar, ver } = useGuardarDocumento(acciones, doc);
 
   return (
     <div
@@ -285,7 +349,14 @@ function TarjetaCliente({
               <CheckCircle2 className="size-3.5" /> En Servidor
             </span>
             <div className="flex gap-1">
-              <Button type="button" variant="ghost" size="icon" title="Ver PDF" disabled>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                title="Ver PDF"
+                disabled={acciones == null || !subido.urlArchivo}
+                onClick={() => ver(subido.urlArchivo ?? "")}
+              >
                 <Eye className="size-4" />
               </Button>
               <Button
@@ -306,15 +377,23 @@ function TarjetaCliente({
               <span className="break-all text-xs">{archivo.name}</span>
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              <Button type="button" size="sm" disabled>
+              <Button
+                type="button"
+                size="sm"
+                disabled={acciones == null || guardando}
+                onClick={async () => {
+                  if (await guardar(archivo, descripcion)) setArchivo(null);
+                }}
+              >
                 <Upload className="size-4" />
-                Guardar
+                {guardando ? "Guardando..." : "Guardar"}
               </Button>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 title="Quitar archivo"
+                disabled={guardando}
                 onClick={() => setArchivo(null)}
               >
                 <X className="size-4" />
@@ -324,6 +403,7 @@ function TarjetaCliente({
         ) : (
           <ZonaPdf onArchivo={setArchivo} compacta />
         )}
+        {error ? <p className="text-xs text-destructive">{error}</p> : null}
       </div>
       {subido ? (
         <DialogoEditar
@@ -332,6 +412,7 @@ function TarjetaCliente({
           descripcion={subido.descripcion}
           abierto={editar}
           onAbierto={setEditar}
+          acciones={acciones}
         />
       ) : null}
     </div>
@@ -346,6 +427,7 @@ function SeccionDocumentos({
   fondoIcono,
   badge,
   children,
+  acciones,
 }: {
   titulo: string;
   subtitulo: string;
@@ -353,6 +435,7 @@ function SeccionDocumentos({
   fondoIcono: string;
   badge: React.ReactNode;
   children: React.ReactNode;
+  acciones?: AccionesDocumentos | undefined;
 }) {
   const [abierta, setAbierta] = useState(true);
 
@@ -385,9 +468,10 @@ function SeccionDocumentos({
           size="icon"
           className="size-8"
           aria-label="Refrescar"
-          disabled
+          disabled={acciones == null || acciones.cargando}
+          onClick={() => acciones?.recargar()}
         >
-          <RefreshCcw className="size-4" />
+          <RefreshCcw className={cn("size-4", acciones?.cargando && "animate-spin")} />
         </Button>
       </div>
       {abierta ? (
@@ -400,8 +484,18 @@ function SeccionDocumentos({
 }
 
 /** Documento en servidor, vista del operador (`documento-subido-card.tsx`). */
-function TarjetaSubido({ doc, descripcion }: { doc: DocumentoCarta; descripcion: string }) {
+function TarjetaSubido({
+  doc,
+  subido,
+  acciones,
+}: {
+  doc: DocumentoCarta;
+  subido: DocumentoSubido | undefined;
+  acciones?: AccionesDocumentos | undefined;
+}) {
   const [editar, setEditar] = useState(false);
+  const descripcion = subido?.descripcion ?? "";
+  const { error, ver } = useGuardarDocumento(acciones, doc);
 
   return (
     <div className="relative overflow-hidden rounded-xl border border-green-200 bg-card shadow-sm transition-all hover:shadow-md dark:border-green-900/50">
@@ -431,7 +525,8 @@ function TarjetaSubido({ doc, descripcion }: { doc: DocumentoCarta; descripcion:
           aria-label="Ver PDF"
           title="Ver PDF"
           className="size-7"
-          disabled
+          disabled={acciones == null || !subido?.urlArchivo}
+          onClick={() => ver(subido?.urlArchivo ?? "")}
         >
           <Eye className="size-3.5" />
         </Button>
@@ -446,6 +541,7 @@ function TarjetaSubido({ doc, descripcion }: { doc: DocumentoCarta; descripcion:
         >
           <Pencil className="size-3.5" />
         </Button>
+        {error ? <p className="text-xs text-destructive">{error}</p> : null}
       </div>
       <DialogoEditar
         doc={doc}
@@ -453,15 +549,25 @@ function TarjetaSubido({ doc, descripcion }: { doc: DocumentoCarta; descripcion:
         descripcion={descripcion}
         abierto={editar}
         onAbierto={setEditar}
+        acciones={acciones}
       />
     </div>
   );
 }
 
 /** Documento por subir, vista del operador (`documento-pendiente-card.tsx`). */
-function TarjetaPendiente({ doc, tipo }: { doc: DocumentoCarta; tipo: "obligatorio" | "cropa" }) {
+function TarjetaPendiente({
+  doc,
+  tipo,
+  acciones,
+}: {
+  doc: DocumentoCarta;
+  tipo: "obligatorio" | "cropa";
+  acciones?: AccionesDocumentos | undefined;
+}) {
   const [descripcion, setDescripcion] = useState("");
   const [archivo, setArchivo] = useState<File | null>(null);
+  const { guardando, error, guardar } = useGuardarDocumento(acciones, doc);
   const obligatorio = tipo === "obligatorio";
 
   return (
@@ -514,15 +620,24 @@ function TarjetaPendiente({ doc, tipo }: { doc: DocumentoCarta; tipo: "obligator
                 size="icon"
                 aria-label="Cambiar archivo"
                 title="Cambiar archivo"
+                disabled={guardando}
                 className="size-6 text-green-600 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300"
                 onClick={() => setArchivo(null)}
               >
                 <FileUp className="size-3.5" />
               </Button>
             </div>
-            <Button type="button" size="sm" className="w-full gap-1.5" disabled>
+            <Button
+              type="button"
+              size="sm"
+              className="w-full gap-1.5"
+              disabled={acciones == null || guardando}
+              onClick={async () => {
+                if (await guardar(archivo, descripcion)) setArchivo(null);
+              }}
+            >
               <Save className="size-3.5" />
-              Guardar
+              {guardando ? "Guardando..." : "Guardar"}
             </Button>
           </div>
         ) : (
@@ -531,6 +646,7 @@ function TarjetaPendiente({ doc, tipo }: { doc: DocumentoCarta; tipo: "obligator
             etiqueta="Arrastra un PDF aquí o haz clic para seleccionar"
           />
         )}
+        {error ? <p className="mt-2 text-xs text-destructive">{error}</p> : null}
       </div>
     </div>
   );
@@ -541,12 +657,15 @@ export function DocumentosArea({
   condiciones,
   subidos,
   cropaElegidos,
+  acciones,
 }: {
   actor: ActorInstrucciones;
   condiciones: readonly CondicionInstruccion[];
   subidos: DocumentosSubidos;
   /** Opciones marcadas en «Documentos CROPA» (Detalles). */
   cropaElegidos: readonly string[];
+  /** Carta real (#385). Sin ellas, maqueta. */
+  acciones?: AccionesDocumentos | undefined;
 }) {
   const secciones = documentosDe({ actor, condiciones, subidos, cropaElegidos });
   const faltan = documentosFaltantes(actor, condiciones, subidos);
@@ -569,6 +688,7 @@ export function DocumentosArea({
               key={doc.key}
               doc={doc}
               {...(subidos[doc.key] == null ? {} : { subido: subidos[doc.key] })}
+              acciones={acciones}
             />
           ))}
         </div>
@@ -593,6 +713,7 @@ export function DocumentosArea({
               subtitulo={`${enServidor.length} documento${enServidor.length === 1 ? "" : "s"} en servidor`}
               icono={CheckCircle2}
               fondoIcono="bg-green-600 dark:bg-green-700"
+              acciones={acciones}
               badge={
                 <Badge className="ml-2 bg-green-600 text-white hover:bg-green-700 dark:bg-green-700 dark:hover:bg-green-800">
                   {enServidor.length}
@@ -603,7 +724,8 @@ export function DocumentosArea({
                 <TarjetaSubido
                   key={doc.key}
                   doc={doc}
-                  descripcion={subidos[doc.key]?.descripcion ?? ""}
+                  subido={subidos[doc.key]}
+                  acciones={acciones}
                 />
               ))}
             </SeccionDocumentos>
@@ -615,6 +737,7 @@ export function DocumentosArea({
             subtitulo="Estos documentos son requeridos para continuar"
             icono={AlertCircle}
             fondoIcono="bg-destructive"
+            acciones={acciones}
             badge={
               <Badge variant="destructive" className="ml-2">
                 {obligatorios.length}
@@ -622,7 +745,7 @@ export function DocumentosArea({
             }
           >
             {obligatorios.map((doc) => (
-              <TarjetaPendiente key={doc.key} doc={doc} tipo="obligatorio" />
+              <TarjetaPendiente key={doc.key} doc={doc} tipo="obligatorio" acciones={acciones} />
             ))}
           </SeccionDocumentos>
         ) : null}
@@ -632,6 +755,7 @@ export function DocumentosArea({
             subtitulo="Documentos adicionales pendientes de subir"
             icono={Clock}
             fondoIcono="bg-amber-600 dark:bg-amber-700"
+            acciones={acciones}
             badge={
               <Badge variant="secondary" className="ml-2">
                 {cropa.length}
@@ -639,7 +763,7 @@ export function DocumentosArea({
             }
           >
             {cropa.map((doc) => (
-              <TarjetaPendiente key={doc.key} doc={doc} tipo="cropa" />
+              <TarjetaPendiente key={doc.key} doc={doc} tipo="cropa" acciones={acciones} />
             ))}
           </SeccionDocumentos>
         ) : null}

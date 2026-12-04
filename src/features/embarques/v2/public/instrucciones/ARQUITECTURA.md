@@ -2,7 +2,8 @@
 
 **Estado: conectando** (#385; maqueta en #336). Es la vista que abre el cliente con el link. Lee y guarda la
 carta real con los endpoints públicos (Shipper, Consignatario, Notificación, Producto, Facturación en consulta,
-Detalles y Fechas) y «Completar» la cierra (estado 83). Documentos sigue con datos de ejemplo.
+Detalles y Fechas) y «Completar» la cierra (estado 83). Documentos sube y reemplaza los PDF con los endpoints
+públicos (`useDocumentosCliente`) y cuenta para «Completar».
 
 - Muestra las áreas de `areasDe("cliente")` (`v2/shared/lib/instrucciones/areas.ts`): sin Gastos, Rutas ni
   Seguimiento.
@@ -24,6 +25,7 @@ Referencia del módulo actual (solo lectura): `components/public/`.
 | ----------------------------------------------------------------------------- | -------------------------------------------- |
 | `VistaInstruccionesCliente`: `VistaInstrucciones` de `shared` con los catálogos públicos (`CatalogosCarta`) y «Completar»; sin `carta`, maqueta | `components/vista-instrucciones-cliente.tsx` |
 | «Completar» (#385): descargar el formulario, subir el instructivo firmado y completar (como `SubirInstructivoModal` de v1) | `components/dialogo-completar.tsx` |
+| `useDocumentosCliente` (#385): documentos de la coordinación con los endpoints públicos (`useAccionesDocumentos`), como `documentos-publicas.tsx` del módulo actual | `hooks/use-documentos-cliente.ts` |
 | `useCartaCliente` (#385): lee con `useDatosCartaPublica` (módulo actual), guarda un área y completa con `actualizar-json-link` (token del link); 1002 → «Formulario registrado»; sube el instructivo firmado (`useGuardarArchivoPublico` + documento 256) y da el PDF (`useInformacionPdfPublico`) | `hooks/use-carta-cliente.ts` |
 | `PaginaInstruccionesCliente` (#385): página de `/public/cts-instrucciones?cli_inf=<token>` (sin lista); lee el token y muestra «Enlace inválido», «Formulario registrado» (carta Completada o recién completada), «Link expirado» o la carta | `components/pagina-instrucciones-cliente.tsx` |
 
