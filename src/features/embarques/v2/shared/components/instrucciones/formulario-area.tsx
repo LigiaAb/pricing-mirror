@@ -65,6 +65,7 @@ function aCampoGestion(campo: CampoInstruccion): CampoGestion {
     ...(campo.tipo == null ? {} : { tipo: campo.tipo }),
     ...(campo.opciones == null ? {} : { opciones: campo.opciones }),
     ...(campo.acepta == null ? {} : { acepta: campo.acepta }),
+    ...(campo.minimoHoras == null ? {} : { minimoHoras: campo.minimoHoras }),
   };
 }
 
