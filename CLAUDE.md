@@ -36,3 +36,14 @@ npm run diff:guardar          # ejecutar tras cada commit (genera diff/[DDMMYY-H
 ```
 
 **Regla de cierre:** Ningún cambio puede introducir errores nuevos en `npm run check:nuevos`.
+
+## Lectura económica (tokens)
+
+* **`CAMBIOS.md`:** al iniciar leer solo el último día (`awk '/^## /{n++} n<2' CAMBIOS.md`), nunca completo. Entradas de 2–3 líneas; el detalle va en el issue. Semanas anteriores en `docs/cambios/` (solo `grep`).
+* **Archivos grandes** (controladores de `backend/` de 80–90 KB, `GUIA.md`, `ARQUITECTURA.md`): buscar con `grep -n` y leer por rangos de líneas; no abrirlos completos.
+
+## Documentación (leer solo cuando aplique)
+
+* `docs/FLUJO.md`: ramas, commits, `diff:guardar`, aplicar diffs (`scripts/aplicar-diff.mjs`), bloque de cierre, `CAMBIOS.md`, issues y etiquetas. **Leer al cerrar cada iteración.**
+* `docs/MODULOS.md`: convenciones de pricing/embarques/tarifas y trampas conocidas (fechas + React Query, toasts de mutaciones).
+* `docs/DISENO-UI.md`: estándares de UI (shadcn/ui, Tailwind v4, App Router). Solo al construir interfaces.
