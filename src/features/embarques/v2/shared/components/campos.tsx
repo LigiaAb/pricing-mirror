@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
+import { quitarZonaHoraria } from "@/shared/lib/date";
 import { cn } from "@/shared/lib/utils";
 import type { CampoGestion } from "../lib/interacciones";
 
@@ -320,9 +321,19 @@ export function CampoCasillas({
   );
 }
 
-/** Fecha guardada → `Date`; «AAAA-MM-DD» (sin hora) es ese día en hora local. */
-function fechaDeValor(valor: string | undefined): Date | undefined {
-  if (!valor) return undefined;
+/**
+ * Formato en que se guardan fecha y fecha-hora: hora local sin zona, como CRM
+ * (`actividad-form.tsx`). Con zona («Z») el back y el navegador la corren 6 h.
+ */
+const FORMATO_FECHA_API = "yyyy-MM-dd'T'HH:mm:ss";
+
+/**
+ * Fecha guardada → `Date`. Como CRM (`quitarZonaHoraria`), la zona que agregue
+ * el back no se aplica: se lee la hora tal cual. «AAAA-MM-DD» es ese día.
+ */
+function fechaDeValor(guardado: string | undefined): Date | undefined {
+  if (!guardado) return undefined;
+  const valor = quitarZonaHoraria(guardado);
   const soloDia = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
   const fecha = soloDia
     ? new Date(Number(soloDia[1]), Number(soloDia[2]) - 1, Number(soloDia[3]))
@@ -614,7 +625,7 @@ export function CampoPorTipo({
           {...base}
           valor={fechaDeValor(valor)}
           minimoHoras={campo.minimoHoras}
-          onCambio={onCambio && ((v) => onCambio(v ? v.toISOString() : ""))}
+          onCambio={onCambio && ((v) => onCambio(v ? format(v, FORMATO_FECHA_API) : ""))}
         />
       );
     case "fecha-hora":
@@ -625,8 +636,7 @@ export function CampoPorTipo({
           valor={fechaDeValor(valor)}
           horaInicial={horaDeValor(valor)}
           minimoHoras={campo.minimoHoras}
-          // Hora local, sin zona: el día no cambia al leerlo (v1 toma «AAAA-MM-DD»).
-          onCambio={onCambio && ((v) => onCambio(v ? format(v, "yyyy-MM-dd'T'HH:mm:ss") : ""))}
+          onCambio={onCambio && ((v) => onCambio(v ? format(v, FORMATO_FECHA_API) : ""))}
           className="sm:col-span-2"
         />
       );

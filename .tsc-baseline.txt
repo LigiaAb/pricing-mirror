@@ -11,8 +11,6 @@ src/features/actividades/components/formulario/actividad-form.tsx: error TS7006:
 src/features/actividades/components/formulario/actividad-form.tsx: error TS7006: Parameter 'contacto' implicitly has an 'any' type.
 src/features/actividades/components/formulario/actividad-form.tsx: error TS7006: Parameter 'item' implicitly has an 'any' type.
 src/features/embarques/components/asignacion-cts/asignacion-cts-form.tsx: error TS7006: Parameter 'cliente' implicitly has an 'any' type.
-src/features/embarques/components/cca/utils.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
-src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
 src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
@@ -34,7 +32,6 @@ src/features/embarques/components/public/use-flags-carta-publica.ts: error TS700
 src/features/embarques/components/public/use-flags-carta-publica.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/components/reportes/reporte-contenedores.tsx: error TS2305: Module '"@/features/catalogos"' has no exported member 'opcionesDeTipo'.
 src/features/embarques/components/secciones/cca.tsx: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
-src/features/embarques/components/secciones/cca.tsx: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/components/secciones/cca.tsx: error TS2339: Property 'costoRubro' does not exist on type '{ codTipoPago?: unknown; }'.
 src/features/embarques/components/secciones/cca.tsx: error TS2339: Property 'costoRubro' does not exist on type '{ codTipoPago?: unknown; }'.
 src/features/embarques/components/secciones/cca.tsx: error TS2339: Property 'rateCosto' does not exist on type '{ codTipoPago?: unknown; }'.
@@ -56,7 +53,6 @@ src/features/embarques/components/secciones/rutas.tsx: error TS7006: Parameter '
 src/features/embarques/components/secciones/rutas.tsx: error TS7006: Parameter 'leg' implicitly has an 'any' type.
 src/features/embarques/components/secciones/rutas.tsx: error TS7006: Parameter 'leg' implicitly has an 'any' type.
 src/features/embarques/components/secciones/rutas.tsx: error TS7006: Parameter 'leg' implicitly has an 'any' type.
-src/features/embarques/components/tablas/tabla-gastos-criterio.tsx: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/components/tablas/tabla-gastos-criterio.tsx: error TS7006: Parameter 'c' implicitly has an 'any' type.
 src/features/embarques/components/tracking/tracking-embarques-table.tsx: error TS2339: Property 'filter' does not exist on type '{}'.
 src/features/embarques/components/tracking/tracking-embarques-table.tsx: error TS2339: Property 'find' does not exist on type '{}'.
@@ -67,22 +63,17 @@ src/features/embarques/components/tracking/tracking-vista.tsx: error TS2307: Can
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS2307: Cannot find module '@/features/tracking-embarques/api/mutations' or its corresponding type declarations.
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS7006: Parameter 'error' implicitly has an 'any' type.
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS7031: Binding element 'data' implicitly has an 'any' type.
-src/features/embarques/hooks/use-cargas-coordinacion.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/hooks/use-detalle-embarque.ts: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
-src/features/embarques/hooks/use-detalle-embarque.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/hooks/use-detalle-embarque.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/hooks/use-documentos-coordinacion.ts: error TS7006: Parameter 'doc' implicitly has an 'any' type.
 src/features/embarques/hooks/use-documentos-coordinacion.ts: error TS7006: Parameter 'doc' implicitly has an 'any' type.
 src/features/embarques/hooks/use-documentos-coordinacion.ts: error TS7006: Parameter 'sd' implicitly has an 'any' type.
-src/features/embarques/hooks/use-gastos-coordinacion.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/hooks/use-gastos-coordinacion.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
 src/features/embarques/hooks/use-pdf-embarque.ts: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
-src/features/embarques/hooks/use-pdf-embarque.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/hooks/use-pdf-embarque.ts: error TS7006: Parameter 'd' implicitly has an 'any' type.
 src/features/embarques/hooks/use-pdf-embarque.ts: error TS7006: Parameter 'd' implicitly has an 'any' type.
 src/features/embarques/hooks/use-pdf-embarque.ts: error TS7006: Parameter 'item' implicitly has an 'any' type.
 src/features/embarques/hooks/use-pdf-embarque.ts: error TS7006: Parameter 'r' implicitly has an 'any' type.
-src/features/embarques/lib/gastos-due.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/lib/pdf-generator-embarques.ts: error TS2345: Argument of type '(doc: jsPDF, barcodeValue: string, options?: Options | undefined) => jsPDF' is not assignable to parameter of type '(doc: jsPDF, value: string, options: Record<string, unknown>) => void'.
 src/features/embarques/lib/pdf-informacion-embarque/items-table.ts: error TS2339: Property 'lastAutoTable' does not exist on type 'jsPDF'.
 src/features/embarques/lib/pdf-informacion-embarque/items-table.ts: error TS2339: Property 'lastAutoTable' does not exist on type 'jsPDF'.

@@ -34,7 +34,6 @@ import {
 import {
   type OpcionCatalogo,
   resolveIncotermValue,
-  resolveToLabel,
 } from "@/features/embarques/components/public/secciones/detalles-publica-model";
 import {
   construirAutofillPatch,
@@ -209,20 +208,28 @@ export function detallesResueltos(
   valores: Readonly<Record<string, string>>,
   catalogos: CatalogosDetallesCarta,
 ): Record<string, string> | null {
-  const resolver: readonly [string, readonly unknown[] | undefined, typeof resolveToLabel][] = [
-    ["tipoPago", catalogos.tipoPago, resolveToLabel],
-    ["tipoCarga", catalogos.tipoCarga, resolveToLabel],
-    ["servicio", catalogos.servicios, resolveToLabel],
-    ["incoterm", catalogos.incoterm, resolveIncotermValue],
+  const porEtiqueta: readonly [string, readonly unknown[] | undefined][] = [
+    ["tipoPago", catalogos.tipoPago],
+    ["tipoCarga", catalogos.tipoCarga],
+    ["servicio", catalogos.servicios],
   ];
-  const parche = Object.fromEntries(
-    resolver.flatMap(([clave, catalogo, resolverValor]) => {
-      const actual = valores[clave] ?? "";
-      if (actual === "" || catalogo == null || catalogo.length === 0) return [];
-      const resuelto = resolverValor(actual, catalogo as OpcionCatalogo[]);
-      return resuelto === actual ? [] : [[clave, resuelto]];
-    }),
-  );
+  const parche: Record<string, string> = {};
+  for (const [clave, catalogo] of porEtiqueta) {
+    const actual = valores[clave] ?? "";
+    if (actual === "" || catalogo == null) continue;
+    // El servicio público (`relacionTipoPublico`) usa el id de la relación como
+    // `value`; lo guardado es el `cod_tipo` (el mismo de la cotización).
+    const opcion = (catalogo as JsonRecord[]).find((o) =>
+      [o.value, o.codTipo, o.cod_tipo].some((id) => id != null && String(id) === actual),
+    );
+    const etiqueta = texto(opcion?.label);
+    if (etiqueta !== "" && etiqueta !== actual) parche[clave] = etiqueta;
+  }
+  const incoterm = valores.incoterm ?? "";
+  if (incoterm !== "" && catalogos.incoterm != null && catalogos.incoterm.length > 0) {
+    const resuelto = resolveIncotermValue(incoterm, catalogos.incoterm as OpcionCatalogo[]);
+    if (resuelto !== incoterm) parche.incoterm = resuelto;
+  }
   return Object.keys(parche).length === 0 ? null : parche;
 }
 

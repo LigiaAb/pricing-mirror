@@ -2,7 +2,6 @@
 
 import { Pencil, Save } from "lucide-react";
 import { useState } from "react";
-import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -35,8 +34,8 @@ import type { FilaRuta } from "../lib/rutas";
  * Aeropuerto Origen, País Destino, Aeropuerto Destino y Vuelo. El lápiz abre
  * «Editar Ruta» (`ruta-dialog.tsx`) con los campos de `CAMPOS_RUTA`.
  *
- * Con `rutas` (`useRutasOperador`): los tramos del embarque, que son los del
- * Scalling de la cotización (o su origen → destino si no tiene), y «Guardar»
+ * Con `rutas` (`useRutasOperador`): los tramos migrados al embarque (los del
+ * Scalling de la cotización), y «Guardar»
  * inserta o actualiza el tramo. Sin `rutas` (maqueta): datos de ejemplo y
  * «Guardar» solo actualiza la tabla en pantalla.
  * ========================================================================== */
@@ -48,7 +47,6 @@ const FILAS_MAQUETA: readonly FilaRuta[] = RUTAS_MAQUETA.map((valores) => ({
   id: null,
   valores: { ...valores },
   nombres: { ...valores },
-  deCotizacion: false,
 }));
 
 /** Columnas de detalle (todas menos la aerolínea, que va en la primera columna). */
@@ -178,14 +176,7 @@ export function TablaRutas({ rutas: reales }: { rutas?: RutasOperador | undefine
                       </Button>
                     </TableCell>
                     <TableCell className="text-sm font-medium text-primary">
-                      <div className="flex flex-col items-start gap-1">
-                        {nombre(ruta, "codEntidadProv") || `Leg ${indice + 1}`}
-                        {ruta.deCotizacion ? (
-                          <Badge variant="outline" title="Origen y destino de la cotización">
-                            De la cotización
-                          </Badge>
-                        ) : null}
-                      </div>
+                      {nombre(ruta, "codEntidadProv") || `Leg ${indice + 1}`}
                     </TableCell>
                     {COLUMNAS.map((campo) => (
                       <TableCell key={campo.key} className="text-right text-xs font-medium">

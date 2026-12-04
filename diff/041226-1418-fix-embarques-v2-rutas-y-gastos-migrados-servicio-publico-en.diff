@@ -1,0 +1,529 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index de5f534..b6dc1a9 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -2,8 +2,9 @@
+ 
+ **Estado: conectando** (#385). Es la vista interna de la carta de instrucciones. Con `embarqueId` lee y guarda
+ la carta real (Shipper, Consignatario, Notificación, Producto, Facturación en consulta, Detalles y Fechas) con
+-`useCartaInstrucciones`, y los documentos de la coordinación (`useDocumentosOperador`); Gastos, Rutas y
+-Seguimiento siguen con datos de ejemplo, y los botones de
++`useCartaInstrucciones`, los documentos de la coordinación (`useDocumentosOperador`), los Gastos
++(`useGastosOperador`) y las Rutas (`useRutasOperador`), que el back copia de la cotización al crear la
++coordinación; Seguimiento sigue con datos de ejemplo, y los botones de
+ acción, deshabilitados. Sin `embarqueId`, maqueta.
+ 
+ - Muestra las áreas de `areasDe("operador")` (`v2/shared/lib/instrucciones/areas.ts`): las del cliente más
+@@ -29,8 +30,8 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                  | `hooks/use-lista-instrucciones.ts`            |
+ | `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)                                                      | `hooks/use-carta-instrucciones.ts`            |
+ | `useDocumentosOperador`: documentos de la coordinación con los endpoints privados (`useAccionesDocumentos`), como `use-documentos-coordinacion.ts` del módulo actual | `hooks/use-documentos-operador.ts` |
+-| Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar)                                          | `components/tabla-gastos.tsx`                 |
+-| Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar». Con embarque, los tramos de la coordinación (el back los copia del Scalling de la cotización) o, sin tramos, origen → destino de la cotización («De la cotización»); el lápiz inserta o actualiza el tramo (`useRutasOperador`, `lib/rutas.ts`) | `components/tabla-rutas.tsx`, `hooks/use-rutas-operador.ts`, `lib/rutas.ts` |
++| Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar). Con embarque, los de la última versión de la coordinación (el back los copia de `COTIZACION_DETALLE_RUBRO`), con las consultas y catálogos de `useGastosCoordinacion` | `components/tabla-gastos.tsx`, `hooks/use-gastos-operador.ts` |
++| Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar». Con embarque, los tramos migrados a la coordinación (`useCoordinacionLegs`; el back los copia del Scalling de la cotización); sin tramos, «Sin datos»; el lápiz inserta o actualiza el tramo (`useRutasOperador`, `lib/rutas.ts`) | `components/tabla-rutas.tsx`, `hooks/use-rutas-operador.ts`, `lib/rutas.ts` |
+ | Gastos guardados → Due Agent / Due Carrier (por `COD_ENTIDAD_DUE_AGENT` de `pricing/shared`), nombres de catálogos y TOTAL por moneda, como el módulo actual (#373)                                           | `lib/gastos.ts`                               |
+ | Datos de ejemplo de Gastos (forma de los gastos guardados y sus catálogos) y Rutas                                                                                                                            | `lib/datos-maqueta.ts`                        |
+ 
+diff --git a/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx b/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
+index 183127c..ba13e84 100644
+--- a/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
++++ b/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
+@@ -12,20 +12,23 @@ import {
+   TableRow,
+ } from "@/shared/components/ui/table";
+ import { SoloConsulta } from "../../shared/components/utils";
++import type { GastosOperador } from "../hooks/use-gastos-operador";
+ import { CATALOGOS_GASTOS_MAQUETA, GASTOS_MAQUETA } from "../lib/datos-maqueta";
+ import { type FilaGasto, type SeccionGastos, seccionesDeGastos } from "../lib/gastos";
+ 
+ /* ==========================================================================
+- * GASTOS DEL EMBARQUE (MAQUETA, SOLO OPERADOR)
++ * GASTOS DEL EMBARQUE (SOLO OPERADOR)
+  *
+  * Mismo formato que Due Agent y Due Carrier de Cotizaciones en lectura
+  * (pricing/cotizacion/calculo/components/due-agent.tsx y due-carrier.tsx):
+  * barra lateral con el título en vertical, entidad y descripción arriba. Las
+  * columnas son las del módulo actual (`TablaDue` en `tabla-gastos-coordinacion.tsx`):
+  * Rubro, Tipo (de pago), Costo, Venta y Detalle, con el TOTAL de costo y venta
+- * por moneda, y «Recargar datos» (deshabilitado en la maqueta). Solo consulta:
++ * por moneda, y «Recargar datos». Solo consulta:
+  * sin «Añadir» servicio, como en la carta (`mostrarAgregarServicio={false}`).
+- * Los gastos guardados se separan y suman en `lib/gastos.ts` (#373).
++ * Los gastos guardados se separan y suman en `lib/gastos.ts` (#373). Con
++ * `gastos` (`useGastosOperador`), los de la coordinación (copiados de la
++ * cotización); sin ellos (maqueta), datos de ejemplo.
+  * ========================================================================== */
+ 
+ const numero = new Intl.NumberFormat("es-GT", {
+@@ -51,9 +54,12 @@ function Detalles({ detalles }: { detalles: FilaGasto["detalles"] }) {
+ function SeccionDue({
+   titulo,
+   seccion: { entidad, filas: gastos, totales },
++  recargar,
+ }: {
+   titulo: string;
+   seccion: SeccionGastos;
++  /** «Recargar datos»; sin él, deshabilitado (maqueta). */
++  recargar?: (() => void) | undefined;
+ }) {
+   return (
+     <section className="flex flex-row overflow-hidden rounded-lg border">
+@@ -73,7 +79,8 @@ function SeccionDue({
+               className="size-7"
+               aria-label="Recargar datos"
+               title="Recargar datos"
+-              disabled
++              disabled={recargar == null}
++              onClick={recargar}
+             >
+               <RefreshCcw className="size-4" />
+             </Button>
+@@ -144,13 +151,18 @@ function SeccionDue({
+   );
+ }
+ 
+-export function TablaGastos() {
+-  const { dueAgent, dueCarrier } = seccionesDeGastos(GASTOS_MAQUETA, CATALOGOS_GASTOS_MAQUETA);
++export function TablaGastos({ gastos }: { gastos?: GastosOperador | undefined }) {
++  const { dueAgent, dueCarrier } =
++    gastos ?? seccionesDeGastos(GASTOS_MAQUETA, CATALOGOS_GASTOS_MAQUETA);
++  const recargar = gastos == null ? undefined : () => void gastos.recargar();
++  if (gastos?.cargando) {
++    return <p className="text-sm text-muted-foreground">Cargando gastos…</p>;
++  }
+   return (
+     <div className="flex flex-col gap-4">
+       <SoloConsulta className="self-start" />
+-      <SeccionDue titulo="Due Agent" seccion={dueAgent} />
+-      <SeccionDue titulo="Due Carrier" seccion={dueCarrier} />
++      <SeccionDue titulo="Due Agent" seccion={dueAgent} recargar={recargar} />
++      <SeccionDue titulo="Due Carrier" seccion={dueCarrier} recargar={recargar} />
+     </div>
+   );
+ }
+diff --git a/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx b/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx
+index 8da6152..9d99d59 100644
+--- a/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx
++++ b/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx
+@@ -2,7 +2,6 @@
+ 
+ import { Pencil, Save } from "lucide-react";
+ import { useState } from "react";
+-import { Badge } from "@/shared/components/ui/badge";
+ import { Button } from "@/shared/components/ui/button";
+ import {
+   Dialog,
+@@ -35,8 +34,8 @@ import type { FilaRuta } from "../lib/rutas";
+  * Aeropuerto Origen, País Destino, Aeropuerto Destino y Vuelo. El lápiz abre
+  * «Editar Ruta» (`ruta-dialog.tsx`) con los campos de `CAMPOS_RUTA`.
+  *
+- * Con `rutas` (`useRutasOperador`): los tramos del embarque, que son los del
+- * Scalling de la cotización (o su origen → destino si no tiene), y «Guardar»
++ * Con `rutas` (`useRutasOperador`): los tramos migrados al embarque (los del
++ * Scalling de la cotización), y «Guardar»
+  * inserta o actualiza el tramo. Sin `rutas` (maqueta): datos de ejemplo y
+  * «Guardar» solo actualiza la tabla en pantalla.
+  * ========================================================================== */
+@@ -48,7 +47,6 @@ const FILAS_MAQUETA: readonly FilaRuta[] = RUTAS_MAQUETA.map((valores) => ({
+   id: null,
+   valores: { ...valores },
+   nombres: { ...valores },
+-  deCotizacion: false,
+ }));
+ 
+ /** Columnas de detalle (todas menos la aerolínea, que va en la primera columna). */
+@@ -178,14 +176,7 @@ export function TablaRutas({ rutas: reales }: { rutas?: RutasOperador | undefine
+                       </Button>
+                     </TableCell>
+                     <TableCell className="text-sm font-medium text-primary">
+-                      <div className="flex flex-col items-start gap-1">
+-                        {nombre(ruta, "codEntidadProv") || `Leg ${indice + 1}`}
+-                        {ruta.deCotizacion ? (
+-                          <Badge variant="outline" title="Origen y destino de la cotización">
+-                            De la cotización
+-                          </Badge>
+-                        ) : null}
+-                      </div>
++                      {nombre(ruta, "codEntidadProv") || `Leg ${indice + 1}`}
+                     </TableCell>
+                     {COLUMNAS.map((campo) => (
+                       <TableCell key={campo.key} className="text-right text-xs font-medium">
+diff --git a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+index 6f5c946..1372450 100644
+--- a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
++++ b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+@@ -10,6 +10,7 @@ import {
+ } from "../../shared/components/instrucciones/catalogos-carta";
+ import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
+ import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
++import { useGastosOperador } from "../hooks/use-gastos-operador";
+ import { useRutasOperador } from "../hooks/use-rutas-operador";
+ import { DialogoLinkCliente } from "./dialogo-link-cliente";
+ import { TablaGastos } from "./tabla-gastos";
+@@ -22,8 +23,9 @@ import { TablaRutas } from "./tabla-rutas";
+  *
+  * Con `embarqueId` lee y guarda la carta real (#385: Shipper, Consignatario,
+  * Notificación, Producto, Facturación, Detalles y Fechas) y las Rutas del
+- * embarque (`useRutasOperador`: las del Scalling de la cotización); lo demás
+- * sigue con datos de ejemplo. Los selects usan los catálogos del módulo actual
++ * embarque (`useRutasOperador`: las del Scalling de la cotización) y sus
++ * Gastos (`useGastosOperador`: copiados de la cotización); lo demás sigue con
++ * datos de ejemplo. Los selects usan los catálogos del módulo actual
+  * (`CatalogosCarta`, con llenado automático). «Link cliente» genera el link de
+  * la vista del cliente de v2 (`DialogoLinkCliente`); «Crear coordinación» sigue
+  * deshabilitado. Sin `embarqueId`, maqueta.
+@@ -36,6 +38,7 @@ export function VistaInstruccionesOperador({
+   const { datos, fuenteCatalogos, link, sinCarta, cargando, guardar, guardando, documentos } =
+     useCartaInstrucciones(embarqueId);
+   const rutas = useRutasOperador(embarqueId);
++  const gastos = useGastosOperador(embarqueId);
+ 
+   if (embarqueId != null && sinCarta) {
+     return (
+@@ -58,7 +61,7 @@ export function VistaInstruccionesOperador({
+           ? {}
+           : { datos, onGuardar: guardar, guardando, ConCatalogos: CatalogosCarta, documentos })}
+         contenido={{
+-          gastos: <TablaGastos />,
++          gastos: <TablaGastos gastos={embarqueId == null ? undefined : gastos} />,
+           rutas: <TablaRutas rutas={embarqueId == null ? undefined : rutas} />,
+         }}
+         acciones={
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-gastos-operador.ts b/src/features/embarques/v2/instrucciones/hooks/use-gastos-operador.ts
+new file mode 100644
+index 0000000..7a1eed9
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/hooks/use-gastos-operador.ts
+@@ -0,0 +1,99 @@
++"use client";
++
++import { useQueryClient } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { monedas, servicios, tipos } from "@/features/catalogos";
++import { useFetchEntidades } from "@/features/entidades";
++import {
++  useListarCoordinacionGastos,
++  useObtenerUltimaVersionCoordinacionGastos,
++} from "@/features/gastos";
++import type { CatalogosGastosMaqueta, GastoMaqueta } from "../lib/datos-maqueta";
++import { seccionesDeGastos } from "../lib/gastos";
++
++type JsonRecord = Record<string, unknown>;
++
++const numero = (valor: unknown): number => {
++  const n = Number(valor);
++  return Number.isFinite(n) ? n : 0;
++};
++
++/**
++ * Gastos del embarque para la vista del operador: los de la última versión de la
++ * coordinación, que el back copia de la cotización al crearla
++ * (`COTIZACION_DETALLE_RUBRO` → `COORDINACION_GASTOS`,
++ * `copiar_datos_cotizacion_embarque`). Mismas consultas y catálogos que
++ * `useGastosCoordinacion` del módulo actual (solo lectura: sin «Añadir»).
++ */
++export function useGastosOperador(embarqueId: number | null) {
++  const { data: ultimaVersion, isLoading: cargandoVersion } =
++    useObtenerUltimaVersionCoordinacionGastos(embarqueId ?? undefined);
++  const version = (ultimaVersion?.embarque_version ?? null) as number | null;
++  const conVersion = embarqueId != null && version != null;
++  const { data: gastos = [], isLoading: cargandoGastos } = useListarCoordinacionGastos({
++    embarque_id: embarqueId ?? 0,
++    embarque_version: version ?? 0,
++    enabled: conVersion,
++  });
++
++  const { data: listaMonedas = [] } = monedas.useLista({ es_operativa: true });
++  const { data: listaServicios = [] } = servicios.useLista();
++  const { data: tiposPago = [] } = tipos.useLista({ tipo_tabla: "PAGO" });
++  const { data: entidades = [] } = useFetchEntidades(
++    { tipo_entidad: "PROVEEDOR" },
++    { enabled: embarqueId != null },
++  );
++
++  const secciones = useMemo(() => {
++    const catalogos: CatalogosGastosMaqueta = {
++      monedas: listaMonedas.map((m) => ({
++        cod_moneda: Number(m.cod_moneda),
++        simbolo_moneda: m.simbolo_moneda,
++      })),
++      servicios: listaServicios.map((s) => ({
++        cod_servicio: Number(s.cod_servicio),
++        nombre: s.label || s.descripcion,
++        siglas: s.siglas,
++      })),
++      tiposPago: tiposPago.map((t) => ({ value: Number(t.value), label: t.label })),
++      entidades: (entidades as JsonRecord[]).map((e) => ({
++        entidad_id: Number(e.entidad_id),
++        entidad_nombre: String(e.entidad_nombre ?? ""),
++      })),
++    };
++    const filas: GastoMaqueta[] = (Array.isArray(gastos) ? (gastos as JsonRecord[]) : []).map(
++      (g) => ({
++        embGastoId: numero(g.embGastoId),
++        gruporubroNombre: String(g.gruporubroNombre ?? ""),
++        codServicio: numero(g.codServicio),
++        entidadId: numero(g.entidadId),
++        codTipoPago: numero(g.codTipoPago),
++        codMonedaCosto: numero(g.codMonedaCosto),
++        codMonedaVenta: numero(g.codMonedaVenta),
++        costoRubro: numero(g.costoRubro),
++        ventaRubro: numero(g.ventaRubro),
++        // El módulo actual no muestra detalle por gasto (`mapGastoToDueItem`).
++        detalles: [],
++      }),
++    );
++    return seccionesDeGastos(filas, catalogos);
++  }, [gastos, listaMonedas, listaServicios, tiposPago, entidades]);
++
++  const queryClient = useQueryClient();
++  /** «Recargar datos», como `handleRefresh` del módulo actual. */
++  const recargar = useCallback(async () => {
++    if (embarqueId == null) return;
++    await queryClient.invalidateQueries({
++      queryKey: ["ultima-version-coordinacion-gastos", embarqueId],
++    });
++    await queryClient.invalidateQueries({ queryKey: ["coordinacion-gastos", embarqueId] });
++  }, [queryClient, embarqueId]);
++
++  return {
++    ...secciones,
++    cargando: embarqueId != null && (cargandoVersion || (conVersion && cargandoGastos)),
++    recargar,
++  };
++}
++
++export type GastosOperador = ReturnType<typeof useGastosOperador>;
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts b/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts
+index 532b2fd..f3d23c5 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts
+@@ -20,9 +20,9 @@ const CONFIGURACION_AEROLINEAS = 8;
+ export type OpcionPuerto = OpcionCatalogoCampo & { codPais: string };
+ 
+ /**
+- * Rutas del embarque para la vista del operador: los tramos de la coordinación
+- * (copiados del Scalling de la cotización) o, sin tramos, el origen → destino de
+- * la cotización; catálogos de aerolíneas, países y aeropuertos; `guardar`
++ * Rutas del embarque para la vista del operador: los tramos migrados a la
++ * coordinación (copiados del Scalling de la cotización, `useCoordinacionLegs`);
++ * catálogos de aerolíneas, países y aeropuertos; `guardar`
+  * inserta o actualiza el tramo, como `RutasSection` del módulo actual.
+  */
+ export function useRutasOperador(embarqueId: number | null) {
+@@ -70,7 +70,7 @@ export function useRutasOperador(embarqueId: number | null) {
+   );
+ 
+   const guardados = legs as JsonRecord[];
+-  const filas = useMemo(() => filasRutas(guardados, c), [guardados, c]);
++  const filas = useMemo(() => filasRutas(guardados), [guardados]);
+ 
+   const guardar = useCallback(
+     async (fila: FilaRuta, indice: number, valores: ValoresRuta): Promise<boolean> => {
+diff --git a/src/features/embarques/v2/instrucciones/lib/rutas.ts b/src/features/embarques/v2/instrucciones/lib/rutas.ts
+index 0f7d46c..7990189 100644
+--- a/src/features/embarques/v2/instrucciones/lib/rutas.ts
++++ b/src/features/embarques/v2/instrucciones/lib/rutas.ts
+@@ -5,11 +5,8 @@
+  * back copia los legs del Scalling de la versión activa (`COTIZACION_LEGS` →
+  * `COORDINACION_LEGS`, `copiar_datos_cotizacion_embarque`). Se leen y guardan
+  * con los mismos hooks que `RutasSection` del módulo actual
+- * (`useCoordinacionLegs`, insertar / actualizar).
+- *
+- * Sin tramos (cotización sin Scalling): un tramo con el origen y destino de la
+- * cotización (los de la coordinación), marcado «de la cotización»; al
+- * guardarlo con el lápiz se inserta como tramo del embarque.
++ * (`useCoordinacionLegs`: la API de las rutas ya migradas al embarque),
++ * insertar / actualizar. Sin tramos migrados, la tabla queda «Sin datos».
+  * ========================================================================== */
+ 
+ type JsonRecord = Record<string, unknown>;
+@@ -34,8 +31,6 @@ export type FilaRuta = {
+   valores: ValoresRuta;
+   /** Nombres que trae el registro (por si el catálogo aún no carga). */
+   nombres: ValoresRuta;
+-  /** Tramo armado con el origen y destino de la cotización (sin guardar). */
+-  deCotizacion: boolean;
+ };
+ 
+ /** Un tramo guardado (`lista-coordinacion-legs`) → fila. */
+@@ -57,48 +52,12 @@ function filaDeLeg(leg: JsonRecord): FilaRuta {
+       codPaisDestino: texto(leg.nombrePaisDestino),
+       puertoIdDestino: primero(leg.puntoenlaceNombreDestino, leg.puntoenlaceNombreeDestino),
+     },
+-    deCotizacion: false,
+   };
+ }
+ 
+-/**
+- * Tramos del embarque en orden; sin tramos, el de origen → destino de la
+- * cotización (si la coordinación lo trae).
+- */
+-export function filasRutas(
+-  legs: readonly JsonRecord[],
+-  coordinacion: JsonRecord | null | undefined,
+-): FilaRuta[] {
+-  if (legs.length > 0) {
+-    return [...legs].sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0)).map(filaDeLeg);
+-  }
+-  const c = coordinacion ?? {};
+-  const valores = {
+-    codEntidadProv: "",
+-    codPaisOrigen: primero(c.paisIdOrigen, c.pais_id_origen),
+-    puertoIdOrigen: primero(c.puntoenlaceIdOrigen, c.puntoenlace_id_origen),
+-    codPaisDestino: primero(c.paisIdDestino, c.pais_id_destino),
+-    puertoIdDestino: primero(c.puntoenlaceIdDestino, c.puntoenlace_id_destino),
+-    flightNumber: "",
+-  };
+-  if (Object.values(valores).every((valor) => valor === "")) return [];
+-  return [
+-    {
+-      id: null,
+-      valores,
+-      nombres: {
+-        codPaisOrigen: texto(c.nombrePaisOrigen),
+-        puertoIdOrigen: primero(c.puntoenlaceNombreOrigen, c.puntoEnlaceOrigen),
+-        codPaisDestino: texto(c.nombrePaisDestino),
+-        puertoIdDestino: primero(
+-          c.puntoenlaceNombreDestino,
+-          c.puntoenlaceNombreeDestino,
+-          c.puntoEnlaceDestino,
+-        ),
+-      },
+-      deCotizacion: true,
+-    },
+-  ];
++/** Tramos migrados al embarque (`lista-coordinacion-legs`), en orden. */
++export function filasRutas(legs: readonly JsonRecord[]): FilaRuta[] {
++  return [...legs].sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0)).map(filaDeLeg);
+ }
+ 
+ const decimal = (valor: unknown): number => {
+diff --git a/src/features/embarques/v2/shared/components/campos.tsx b/src/features/embarques/v2/shared/components/campos.tsx
+index 8066568..c303080 100644
+--- a/src/features/embarques/v2/shared/components/campos.tsx
++++ b/src/features/embarques/v2/shared/components/campos.tsx
+@@ -19,6 +19,7 @@ import {
+   SelectValue,
+ } from "@/shared/components/ui/select";
+ import { Textarea } from "@/shared/components/ui/textarea";
++import { quitarZonaHoraria } from "@/shared/lib/date";
+ import { cn } from "@/shared/lib/utils";
+ import type { CampoGestion } from "../lib/interacciones";
+ 
+@@ -320,9 +321,19 @@ export function CampoCasillas({
+   );
+ }
+ 
+-/** Fecha guardada → `Date`; «AAAA-MM-DD» (sin hora) es ese día en hora local. */
+-function fechaDeValor(valor: string | undefined): Date | undefined {
+-  if (!valor) return undefined;
++/**
++ * Formato en que se guardan fecha y fecha-hora: hora local sin zona, como CRM
++ * (`actividad-form.tsx`). Con zona («Z») el back y el navegador la corren 6 h.
++ */
++const FORMATO_FECHA_API = "yyyy-MM-dd'T'HH:mm:ss";
++
++/**
++ * Fecha guardada → `Date`. Como CRM (`quitarZonaHoraria`), la zona que agregue
++ * el back no se aplica: se lee la hora tal cual. «AAAA-MM-DD» es ese día.
++ */
++function fechaDeValor(guardado: string | undefined): Date | undefined {
++  if (!guardado) return undefined;
++  const valor = quitarZonaHoraria(guardado);
+   const soloDia = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
+   const fecha = soloDia
+     ? new Date(Number(soloDia[1]), Number(soloDia[2]) - 1, Number(soloDia[3]))
+@@ -614,7 +625,7 @@ export function CampoPorTipo({
+           {...base}
+           valor={fechaDeValor(valor)}
+           minimoHoras={campo.minimoHoras}
+-          onCambio={onCambio && ((v) => onCambio(v ? v.toISOString() : ""))}
++          onCambio={onCambio && ((v) => onCambio(v ? format(v, FORMATO_FECHA_API) : ""))}
+         />
+       );
+     case "fecha-hora":
+@@ -625,8 +636,7 @@ export function CampoPorTipo({
+           valor={fechaDeValor(valor)}
+           horaInicial={horaDeValor(valor)}
+           minimoHoras={campo.minimoHoras}
+-          // Hora local, sin zona: el día no cambia al leerlo (v1 toma «AAAA-MM-DD»).
+-          onCambio={onCambio && ((v) => onCambio(v ? format(v, "yyyy-MM-dd'T'HH:mm:ss") : ""))}
++          onCambio={onCambio && ((v) => onCambio(v ? format(v, FORMATO_FECHA_API) : ""))}
+           className="sm:col-span-2"
+         />
+       );
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index f5707a4..3c2637d 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -70,9 +70,11 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ - `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
+   (Detalles y Fechas: el cliente);
+   En Fechas, la fecha y hora de recolección (`minimoHoras: 24`) debe ser al menos 24 h desde ahora, sin máximo, y sin
+-  hora no se acepta: `CampoFecha` avisa el valor vacío (el área queda incompleta) y muestra por qué. Se guarda en hora
+-  local («AAAA-MM-DDTHH:mm:ss»);
+-  En Detalles, lo guardado como id (tipo de pago, carga, servicio) o código de incoterm pasa a la opción del select al
++  hora no se acepta: `CampoFecha` avisa el valor vacío (el área queda incompleta) y muestra por qué. Como CRM, se guarda en hora
++  local sin zona («AAAA-MM-DDTHH:mm:ss») y al leer se quita la zona que agregue el back (`quitarZonaHoraria`), para
++  que no se corra 6 h; las fechas sin hora usan el mismo formato;
++  En Detalles, lo guardado como id (tipo de pago, carga, servicio; en el catálogo público de servicios se busca también
++  por `codTipo`, porque su `value` es el id de la relación) o código de incoterm pasa a la opción del select al
+   llegar los catálogos (`detallesResueltos`, como `buildInitValues` del módulo actual);
+ - `documentos`: área de documentos (tarjetas para subir PDF) en lugar de campos;
+ - `registro`: área de registro (Seguimiento): formulario de un registro nuevo e historial (`AreaRegistro`);
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+index 5227669..b94d446 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+@@ -34,7 +34,6 @@ import {
+ import {
+   type OpcionCatalogo,
+   resolveIncotermValue,
+-  resolveToLabel,
+ } from "@/features/embarques/components/public/secciones/detalles-publica-model";
+ import {
+   construirAutofillPatch,
+@@ -209,20 +208,28 @@ export function detallesResueltos(
+   valores: Readonly<Record<string, string>>,
+   catalogos: CatalogosDetallesCarta,
+ ): Record<string, string> | null {
+-  const resolver: readonly [string, readonly unknown[] | undefined, typeof resolveToLabel][] = [
+-    ["tipoPago", catalogos.tipoPago, resolveToLabel],
+-    ["tipoCarga", catalogos.tipoCarga, resolveToLabel],
+-    ["servicio", catalogos.servicios, resolveToLabel],
+-    ["incoterm", catalogos.incoterm, resolveIncotermValue],
++  const porEtiqueta: readonly [string, readonly unknown[] | undefined][] = [
++    ["tipoPago", catalogos.tipoPago],
++    ["tipoCarga", catalogos.tipoCarga],
++    ["servicio", catalogos.servicios],
+   ];
+-  const parche = Object.fromEntries(
+-    resolver.flatMap(([clave, catalogo, resolverValor]) => {
+-      const actual = valores[clave] ?? "";
+-      if (actual === "" || catalogo == null || catalogo.length === 0) return [];
+-      const resuelto = resolverValor(actual, catalogo as OpcionCatalogo[]);
+-      return resuelto === actual ? [] : [[clave, resuelto]];
+-    }),
+-  );
++  const parche: Record<string, string> = {};
++  for (const [clave, catalogo] of porEtiqueta) {
++    const actual = valores[clave] ?? "";
++    if (actual === "" || catalogo == null) continue;
++    // El servicio público (`relacionTipoPublico`) usa el id de la relación como
++    // `value`; lo guardado es el `cod_tipo` (el mismo de la cotización).
++    const opcion = (catalogo as JsonRecord[]).find((o) =>
++      [o.value, o.codTipo, o.cod_tipo].some((id) => id != null && String(id) === actual),
++    );
++    const etiqueta = texto(opcion?.label);
++    if (etiqueta !== "" && etiqueta !== actual) parche[clave] = etiqueta;
++  }
++  const incoterm = valores.incoterm ?? "";
++  if (incoterm !== "" && catalogos.incoterm != null && catalogos.incoterm.length > 0) {
++    const resuelto = resolveIncotermValue(incoterm, catalogos.incoterm as OpcionCatalogo[]);
++    if (resuelto !== incoterm) parche.incoterm = resuelto;
++  }
+   return Object.keys(parche).length === 0 ? null : parche;
+ }
+ 
