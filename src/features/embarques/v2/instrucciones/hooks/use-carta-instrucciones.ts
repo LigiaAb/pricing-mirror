@@ -1,0 +1,69 @@
+"use client";
+
+import { useCallback, useMemo } from "react";
+import {
+  actualizarJsonCartaInstruccionesPrivado,
+  useActualizarJsonCartaInstruccionesPrivado,
+} from "@/features/carta-instrucciones";
+import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detalle/use-datos-carta-privada";
+import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+import { areasDe } from "../../shared/lib/instrucciones/areas";
+import {
+  type CartaReal,
+  cartaDesdeFuente,
+  type GuardadoArea,
+  payloadDeArea,
+} from "../../shared/lib/instrucciones/carta-real";
+
+const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
+
+/**
+ * Carta de instrucciones real del embarque para la vista del operador (#385).
+ *
+ * Lee con `useDatosCartaPrivada` (el mismo camino que el detalle CTS del
+ * módulo actual: coordinación + carta del cliente) y la traduce a las áreas de
+ * v2 (`cartaDesdeFuente`). `guardar` escribe un área en la carta con el mismo
+ * endpoint privado y payload que el módulo actual, y vuelve a leerla.
+ */
+export function useCartaInstrucciones(embarqueId: number | null) {
+  const fuente = useDatosCartaPrivada({ embarqueId });
+  const { mutateAsync, isPending } = useActualizarJsonCartaInstruccionesPrivado({
+    // El backend responde HTTP 200 con `success: false` si no guardó.
+    mutationFn: async (payload) => {
+      const respuesta = await actualizarJsonCartaInstruccionesPrivado(payload);
+      exigirExitoDeMutacion(respuesta, "Guardar instrucciones");
+      return respuesta;
+    },
+    meta: { successMessage: "Instrucciones guardadas" },
+  });
+
+  const datos = useMemo<CartaReal | null>(
+    () => (fuente.seccionesLoading ? null : cartaDesdeFuente(fuente, AREA_PRODUCTO)),
+    [fuente],
+  );
+
+  const { refetchCartaCliente } = fuente;
+  const guardar = useCallback(
+    async (guardado: GuardadoArea) => {
+      const payload = payloadDeArea(fuente, guardado);
+      if (payload == null) return;
+      try {
+        await mutateAsync({ ...payload, cod_cotizacion_cabecera: fuente.cotizacionCabeceraId });
+      } catch {
+        // El toast de error lo pone el QueryClient; lo escrito queda en pantalla.
+        return;
+      }
+      await refetchCartaCliente();
+    },
+    [fuente, mutateAsync, refetchCartaCliente],
+  );
+
+  return {
+    datos,
+    /** Sin cotización no hay carta que leer ni guardar. */
+    sinCarta: !fuente.loadingEmbarque && fuente.cotizacionCabeceraId == null,
+    cargando: fuente.seccionesLoading,
+    guardar,
+    guardando: isPending,
+  };
+}

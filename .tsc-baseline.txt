@@ -13,23 +13,18 @@ src/features/actividades/components/formulario/actividad-form.tsx: error TS7006:
 src/features/actividades/components/formulario/actividad-form.tsx: error TS7006: Parameter 'item' implicitly has an 'any' type.
 src/features/embarques/components/asignacion-cts/asignacion-cts-form.tsx: error TS7006: Parameter 'cliente' implicitly has an 'any' type.
 src/features/embarques/components/cca/utils.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
-src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
 src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
 src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
-src/features/embarques/components/cts-detalle/use-guardar-seccion-privada.ts: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
-src/features/embarques/components/cts-detalle/use-link-cliente-cts.ts: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
 src/features/embarques/components/cts-detalle/use-link-cliente-cts.ts: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/cts-detalle/use-link-cliente-cts.ts: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
-src/features/embarques/components/cts-detalle/use-link-cliente-cts.ts: error TS7006: Parameter 'data' implicitly has an 'any' type.
 src/features/embarques/components/modales/crear-coordinacion-modal.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/modales/crear-coordinacion-modal.tsx: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
 src/features/embarques/components/modales/seleccionar-destino/use-seleccionar-destino.ts: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/modales/seleccionar-destino/use-seleccionar-destino.ts: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
 src/features/embarques/components/modales/seleccionar-destino/use-seleccionar-destino.ts: error TS7006: Parameter 'f' implicitly has an 'any' type.
-src/features/embarques/components/pages/client-cts-page.tsx: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
 src/features/embarques/components/pages/client-cts-page.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/pages/client-cts-page.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/pages/client-cts-page.tsx: error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'number'.
@@ -47,14 +42,9 @@ src/features/embarques/components/pages/coordinaciones-columns-base.tsx: error T
 src/features/embarques/components/pages/coordinaciones-columns.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/pages/coordinaciones-list.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/pages/cts-columns.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
-src/features/embarques/components/public/carta-publica-data.ts: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
-src/features/embarques/components/public/entidad-resolvers.ts: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
-src/features/embarques/components/public/guardar-seccion-publica-payload.ts: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
 src/features/embarques/components/public/secciones/documento-requerido-card.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/public/secciones/documentos-publicas.tsx: error TS2307: Cannot find module '@/features/archivos' or its corresponding type declarations.
 src/features/embarques/components/public/secciones/documentos-publicas.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
-src/features/embarques/components/public/secciones/entidad-public-form/cambios-cliente.ts: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
-src/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-form.ts: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
 src/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-form.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
 src/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-form.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
 src/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-form.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
@@ -62,13 +52,11 @@ src/features/embarques/components/public/secciones/facturacion-publica.tsx: erro
 src/features/embarques/components/public/subir-instructivo-modal.tsx: error TS2307: Cannot find module '@/features/archivos' or its corresponding type declarations.
 src/features/embarques/components/public/subir-instructivo-modal.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/public/use-carta-publica-pdf-payload.ts: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
-src/features/embarques/components/public/use-datos-carta-publica.ts: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
 src/features/embarques/components/public/use-datos-carta-publica.ts: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/public/use-datos-carta-publica.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
 src/features/embarques/components/public/use-flags-carta-publica.ts: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/public/use-flags-carta-publica.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/components/public/use-flags-carta-publica.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
-src/features/embarques/components/public/use-guardar-seccion-publica.ts: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
 src/features/embarques/components/reportes/reporte-contenedores.tsx: error TS2305: Module '"@/features/catalogos"' has no exported member 'opcionesDeTipo'.
 src/features/embarques/components/secciones/cca.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/secciones/cca.tsx: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
@@ -84,7 +72,6 @@ src/features/embarques/components/secciones/cca.tsx: error TS7006: Parameter 'ro
 src/features/embarques/components/secciones/cca.tsx: error TS7006: Parameter 'row' implicitly has an 'any' type.
 src/features/embarques/components/secciones/cca.tsx: error TS7006: Parameter 'row' implicitly has an 'any' type.
 src/features/embarques/components/secciones/cca.tsx: error TS7006: Parameter 'row' implicitly has an 'any' type.
-src/features/embarques/components/secciones/consignatario.tsx: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
 src/features/embarques/components/secciones/consignatario.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/secciones/detalles.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/secciones/facturacion.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
@@ -100,7 +87,6 @@ src/features/embarques/components/secciones/rutas.tsx: error TS7006: Parameter '
 src/features/embarques/components/secciones/rutas.tsx: error TS7006: Parameter 'leg' implicitly has an 'any' type.
 src/features/embarques/components/secciones/rutas.tsx: error TS7006: Parameter 'leg' implicitly has an 'any' type.
 src/features/embarques/components/secciones/rutas.tsx: error TS7006: Parameter 'leg' implicitly has an 'any' type.
-src/features/embarques/components/secciones/shipper.tsx: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
 src/features/embarques/components/secciones/shipper.tsx: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/components/tablas/tabla-gastos-criterio.tsx: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/components/tablas/tabla-gastos-criterio.tsx: error TS7006: Parameter 'c' implicitly has an 'any' type.
@@ -117,7 +103,6 @@ src/features/embarques/components/tracking/tracking-vista.tsx: error TS7006: Par
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS7031: Binding element 'data' implicitly has an 'any' type.
 src/features/embarques/hooks/use-cargas-coordinacion.ts: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/hooks/use-cargas-coordinacion.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
-src/features/embarques/hooks/use-commit-pending-changes.ts: error TS2307: Cannot find module '@/features/carta-instrucciones' or its corresponding type declarations.
 src/features/embarques/hooks/use-detalle-embarque.ts: error TS2307: Cannot find module '@/features/coordinaciones' or its corresponding type declarations.
 src/features/embarques/hooks/use-detalle-embarque.ts: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
 src/features/embarques/hooks/use-detalle-embarque.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
