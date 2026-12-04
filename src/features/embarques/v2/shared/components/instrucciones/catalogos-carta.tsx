@@ -49,6 +49,11 @@ export type FuenteCatalogos = {
     clasificacionCarga?: readonly unknown[];
     embalaje?: readonly unknown[];
   };
+  /**
+   * Campos de Shipper / Consignatario que el usuario cambió (`_modificados` de la
+   * carta): al cargar no se llenan con la entidad si los dejó vacíos, como v1.
+   */
+  modificadosEntidad?: Partial<Record<RolEntidad, readonly string[]>> | undefined;
 };
 
 const ContextoFuente = createContext<FuenteCatalogos>({
@@ -78,7 +83,7 @@ function CatalogosEntidad({
   rellenar,
   rol,
 }: PropsConCatalogos & { rol: RolEntidad }) {
-  const { apiMode, tokenReady, entidadIdCliente } = useContext(ContextoFuente);
+  const { apiMode, tokenReady, entidadIdCliente, modificadosEntidad } = useContext(ContextoFuente);
   const privado = apiMode === "private";
   const parametros = {
     entidad_id: entidadIdCliente,
@@ -121,18 +126,26 @@ function CatalogosEntidad({
   );
   const actual = useMemo(() => buscar(valores.entidad_id ?? ""), [buscar, valores.entidad_id]);
 
-  // Shipper: al cargar (y cuando llegan los datos de la entidad) llena los campos
-  // vacíos con la entidad elegida, como `useEntidadPublicForm` del módulo actual.
+  // Al cargar (y cuando llegan los datos de la entidad) llena los campos vacíos
+  // con la entidad elegida, como `useEntidadPublicForm` del módulo actual.
   // Una vez por entidad y datos: lo que se borre después no se vuelve a llenar.
+  // No llena lo que el usuario vació a propósito (`_modificados`); en el Shipper
+  // solo cuenta el contacto: sus demás datos son de consulta y siempre se llenan.
+  const modificados = modificadosEntidad?.[rol];
+  const excluir = useMemo(
+    () =>
+      (modificados ?? []).filter((clave) => rol !== "shipper" || clave === "entidadcontacto_id"),
+    [modificados, rol],
+  );
   const llenado = useRef<string | null>(null);
   useEffect(() => {
-    if (rol !== "shipper" || rellenar == null || actual == null) return;
+    if (rellenar == null || actual == null) return;
     const firma = JSON.stringify(actual);
     if (llenado.current === firma) return;
     llenado.current = firma;
-    const parche = rellenoEntidad(valores, actual);
+    const parche = rellenoEntidad(valores, actual, excluir);
     if (parche != null) rellenar(area.id, parche);
-  }, [rol, rellenar, actual, valores, area.id]);
+  }, [rellenar, actual, valores, excluir, area.id]);
 
   const geo = useEntidadPublicCatalogos({
     apiMode,

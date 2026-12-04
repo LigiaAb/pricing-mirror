@@ -256,7 +256,13 @@ export function CampoCatalogo({
         options={lista}
         placeholder="Seleccionar..."
         searchPlaceholder={`Buscar ${label.toLowerCase()}...`}
-        emptyMessage="Catálogo pendiente de conectar"
+        emptyMessage={
+          opciones == null
+            ? "Catálogo pendiente de conectar"
+            : lista.length === 0
+              ? "No hay opciones disponibles"
+              : "Sin resultados"
+        }
         disabled={soloLectura}
       />
     </Field>

@@ -62,10 +62,19 @@ export function useCartaInstrucciones(embarqueId: number | null) {
     [fuente, mutateAsync, refetchCartaCliente],
   );
 
-  const { entidadIdCliente, catalogos } = fuente;
+  const { entidadIdCliente, catalogos, entidadesPublicas } = fuente;
   const fuenteCatalogos = useMemo<FuenteCatalogos>(
-    () => ({ apiMode: "private", tokenReady: true, entidadIdCliente, catalogos }),
-    [entidadIdCliente, catalogos],
+    () => ({
+      apiMode: "private",
+      tokenReady: true,
+      entidadIdCliente,
+      catalogos,
+      modificadosEntidad: {
+        shipper: entidadesPublicas.exportador._modificados,
+        consignatario: entidadesPublicas.consignatario._modificados,
+      },
+    }),
+    [entidadIdCliente, catalogos, entidadesPublicas],
   );
 
   const link = useLinkCliente(fuente, embarqueId);

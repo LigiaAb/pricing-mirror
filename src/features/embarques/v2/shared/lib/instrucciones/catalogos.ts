@@ -10,7 +10,7 @@
  *     `useEntidadPublicCatalogos`; contactos de la entidad elegida. Elegir
  *     entidad o contacto llena sus datos y cambiar país o departamento limpia
  *     lo que depende de él (`construirParcheCambioCampo` de `autofill.ts`).
- *     Al cargar, el Shipper llena sus campos vacíos con la entidad elegida
+ *     Al cargar, los dos llenan sus campos vacíos con la entidad elegida
  *     (`rellenoEntidad`, como el módulo actual).
  *   - Detalles: tipo de pago, tipo de carga y servicio guardan la etiqueta
  *     (`buildCatalogOptions`); incoterm y clasificación, el id.
@@ -142,16 +142,18 @@ export function alCambiarEntidad(
 }
 
 /**
- * Llenado al cargar del Shipper (como `useEntidadPublicForm` del módulo actual):
- * los campos vacíos con los datos de la entidad elegida (`construirAutofillPatch`);
- * `null` si no hay entidad o nada que llenar.
+ * Llenado al cargar de Shipper / Consignatario (como `useEntidadPublicForm` del
+ * módulo actual): los campos vacíos con los datos de la entidad elegida
+ * (`construirAutofillPatch`), salvo los de `excluir`; `null` si no hay entidad
+ * o nada que llenar.
  */
 export function rellenoEntidad(
   valores: Readonly<Record<string, string>>,
   entidad: JsonRecord | null,
+  excluir: readonly string[] = [],
 ): Record<string, string> | null {
   if (entidad == null) return null;
-  const parche = construirAutofillPatch(valores, entidad, () => true);
+  const parche = construirAutofillPatch(valores, entidad, (clave) => !excluir.includes(clave));
   return Object.keys(parche).length === 0 ? null : aTexto(parche);
 }
 
