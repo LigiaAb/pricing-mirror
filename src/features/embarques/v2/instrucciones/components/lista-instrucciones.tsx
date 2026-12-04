@@ -1,20 +1,21 @@
 "use client";
 
-import { ArrowLeft, Eye, Loader2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Eye, Loader2 } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useMemo, useState } from "react";
 import { DataTable, DataTableColumnHeader } from "@/shared/components/data-table/data-table";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import { Loader } from "@/shared/components/ui/loader";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import { formatearFechaHora } from "@/shared/lib/date";
+import { encodeId } from "@/shared/lib/sqids";
 import type { ColumnDef } from "@/shared/lib/tanstack-table";
 import {
   type EstadoCartaLista,
   type FilaInstrucciones,
   useListaInstrucciones,
 } from "../hooks/use-lista-instrucciones";
-import { VistaInstruccionesOperador } from "./vista-instrucciones-operador";
 
 type TabLista = "incompletas" | "completas";
 
@@ -113,40 +114,25 @@ function crearColumnas(onVer: (fila: FilaInstrucciones) => void): ColumnDef<Fila
  *
  * Embarques en CTS con su carta, en tabs Incompletas / Completas (Incompletas
  * incluye «Sin carta»; mientras se consulta una carta, la fila sale en las dos
- * tabs con el estado cargando). «Ver» abre la carta del embarque
- * (`VistaInstruccionesOperador`) en la misma pantalla, con «Volver a la lista».
- * Es lo único que hay que montar en la página.
+ * tabs con el estado cargando). «Ver» lleva a `<ruta actual>/<id encriptado>`
+ * (`encodeId`), donde la página monta `PaginaInstruccionesOperador`.
  */
 export function ListaInstrucciones() {
   const { filas, cargando, clasificando, recargando, recargar } = useListaInstrucciones();
   const [tab, setTab] = useState<TabLista>("incompletas");
-  const [abierta, setAbierta] = useState<FilaInstrucciones | null>(null);
+  const router = useRouter();
+  const pathname = usePathname();
+  const ver = useCallback(
+    (fila: FilaInstrucciones) =>
+      router.push(`${(pathname ?? "").replace(/\/$/, "")}/${encodeId(fila.embarqueId)}`),
+    [router, pathname],
+  );
 
-  const columnas = useMemo(() => crearColumnas(setAbierta), []);
+  const columnas = useMemo(() => crearColumnas(ver), [ver]);
   const datos = useMemo(
     () => filas.filter((fila) => fila.estadoCarta == null || enTab(tab, fila)),
     [filas, tab],
   );
-
-  if (abierta) {
-    return (
-      <div className="flex flex-col gap-3">
-        <Button
-          type="button"
-          variant="ghost"
-          className="self-start"
-          onClick={() => {
-            setAbierta(null);
-            void recargar();
-          }}
-        >
-          <ArrowLeft />
-          Volver a la lista
-        </Button>
-        <VistaInstruccionesOperador key={abierta.embarqueId} embarqueId={abierta.embarqueId} />
-      </div>
-    );
-  }
 
   if (cargando) {
     return <Loader texto="CARGANDO CARTAS DE INSTRUCCIONES" />;

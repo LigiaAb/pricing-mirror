@@ -1,0 +1,580 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index c9464aa..85bffd6 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -21,7 +21,10 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | Qué                                                                                                                                                                                                           | Dónde                                         |
+ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+ | `VistaInstruccionesOperador({ embarqueId })`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»; carga y «sin carta»                                                                 | `components/vista-instrucciones-operador.tsx` |
+-| `ListaInstrucciones` (#419): embarques en CTS con su carta en tabs Incompletas (incluye «Sin carta») / Completas; «Ver» abre la carta aquí mismo con «Volver a la lista». **Es lo que se monta en la página** | `components/lista-instrucciones.tsx`          |
++| `ListaInstrucciones` (#419): embarques en CTS con su carta en tabs Incompletas (incluye «Sin carta») / Completas; «Ver» lleva a `<ruta actual>/<id encriptado>` (`encodeId`). Se monta en la página de la lista | `components/lista-instrucciones.tsx` |
++| `PaginaInstruccionesOperador({ id })`: página `[id]` de la lista (decodifica con `decodeId`), «Volver a la lista» y la carta del embarque | `components/pagina-instrucciones-operador.tsx` |
++| «Link cliente» (#385): diálogo que genera el link de la vista del cliente de v2 (`/public/cts-instrucciones`), con la opción de enviarlo por correo y «Copiar» | `components/dialogo-link-cliente.tsx` |
++| `useLinkCliente`: mismo endpoint y payload que v1 (`genera-link-carta-instrucciones-v2`), con la ruta de v2; no guarda el link en la coordinación | `hooks/use-link-cliente.ts` |
+ | `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                  | `hooks/use-lista-instrucciones.ts`            |
+ | `CatalogosOperador` + `ProveedorCatalogos`: catálogos de cada área (`ConCatalogos` de `VistaInstrucciones`): Shipper/Consignatario (entidades por rol, geografía, industria, contactos y tipos, con llenado automático), Detalles y Producto | `components/catalogos-operador.tsx` |
+ | Catálogos (#385): opciones de los selects, filtro de entidades por rol, llenado automático (`autofill.ts` del módulo actual) y CW con la unidad de medida de la calculadora (`convertirLongitud`); origen de cada catálogo en el encabezado | `lib/catalogos.ts` |
+diff --git a/src/features/embarques/v2/instrucciones/components/dialogo-link-cliente.tsx b/src/features/embarques/v2/instrucciones/components/dialogo-link-cliente.tsx
+new file mode 100644
+index 0000000..dd31eaa
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/components/dialogo-link-cliente.tsx
+@@ -0,0 +1,116 @@
++"use client";
++
++import { Check, Copy, Link, Loader2 } from "lucide-react";
++import { useState } from "react";
++import { Button } from "@/shared/components/ui/button";
++import { Checkbox } from "@/shared/components/ui/checkbox";
++import {
++  Dialog,
++  DialogContent,
++  DialogDescription,
++  DialogFooter,
++  DialogHeader,
++  DialogTitle,
++} from "@/shared/components/ui/dialog";
++import { Input } from "@/shared/components/ui/input";
++import { Label } from "@/shared/components/ui/label";
++
++/**
++ * «Link cliente» del operador (#385): genera el link de la vista del cliente de
++ * v2, con la opción de enviarlo por correo (como v1), y lo deja para copiar.
++ * Deshabilitado con la carta Completada (el back ya no genera links).
++ */
++export function DialogoLinkCliente({
++  link,
++  generar,
++  generando,
++  limpiar,
++  cartaCompletada,
++}: {
++  link: string;
++  generar: (enviarNotificacion: boolean) => Promise<void>;
++  generando: boolean;
++  limpiar: () => void;
++  cartaCompletada: boolean;
++}) {
++  const [abierto, setAbierto] = useState(false);
++  const [enviarCorreo, setEnviarCorreo] = useState(true);
++  const [copiado, setCopiado] = useState(false);
++
++  const copiar = async () => {
++    try {
++      await navigator.clipboard.writeText(link);
++      setCopiado(true);
++    } catch {
++      setCopiado(false);
++    }
++  };
++
++  return (
++    <>
++      <Button
++        type="button"
++        variant="outline"
++        disabled={cartaCompletada}
++        title={cartaCompletada ? "La carta ya está completada" : undefined}
++        onClick={() => {
++          limpiar();
++          setCopiado(false);
++          setAbierto(true);
++        }}
++      >
++        <Link />
++        Link cliente
++      </Button>
++      <Dialog open={abierto} onOpenChange={setAbierto}>
++        <DialogContent className="sm:max-w-lg">
++          <DialogHeader>
++            <DialogTitle>Link del cliente</DialogTitle>
++            <DialogDescription>
++              El cliente llena sus instrucciones con este link. Si se vence, genere uno nuevo y
++              compártalo otra vez.
++            </DialogDescription>
++          </DialogHeader>
++          {/* biome-ignore lint/a11y/noLabelWithoutControl: Checkbox envuelve un input nativo. */}
++          <label className="flex items-center gap-2 text-sm">
++            <Checkbox
++              checked={enviarCorreo}
++              onCheckedChange={(marcado: boolean | "indeterminate") =>
++                setEnviarCorreo(marcado === true)
++              }
++            />
++            Enviar el link por correo al cliente
++          </label>
++          {link ? (
++            <div className="flex flex-col gap-1">
++              <Label htmlFor="link-cliente">Link generado</Label>
++              <div className="flex gap-2">
++                <Input id="link-cliente" readOnly value={link} className="min-w-0 flex-1" />
++                <Button type="button" variant="outline" onClick={() => void copiar()}>
++                  {copiado ? <Check /> : <Copy />}
++                  {copiado ? "Copiado" : "Copiar"}
++                </Button>
++              </div>
++            </div>
++          ) : null}
++          <DialogFooter>
++            <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
++              Cerrar
++            </Button>
++            <Button
++              type="button"
++              disabled={generando}
++              onClick={() => {
++                setCopiado(false);
++                void generar(enviarCorreo);
++              }}
++            >
++              {generando ? <Loader2 className="animate-spin" /> : <Link />}
++              {link ? "Generar otro" : "Generar link"}
++            </Button>
++          </DialogFooter>
++        </DialogContent>
++      </Dialog>
++    </>
++  );
++}
+diff --git a/src/features/embarques/v2/instrucciones/components/lista-instrucciones.tsx b/src/features/embarques/v2/instrucciones/components/lista-instrucciones.tsx
+index 6ed51a6..1fbfc25 100644
+--- a/src/features/embarques/v2/instrucciones/components/lista-instrucciones.tsx
++++ b/src/features/embarques/v2/instrucciones/components/lista-instrucciones.tsx
+@@ -1,20 +1,21 @@
+ "use client";
+ 
+-import { ArrowLeft, Eye, Loader2 } from "lucide-react";
+-import { useMemo, useState } from "react";
++import { Eye, Loader2 } from "lucide-react";
++import { usePathname, useRouter } from "next/navigation";
++import { useCallback, useMemo, useState } from "react";
+ import { DataTable, DataTableColumnHeader } from "@/shared/components/data-table/data-table";
+ import { Badge } from "@/shared/components/ui/badge";
+ import { Button } from "@/shared/components/ui/button";
+ import { Loader } from "@/shared/components/ui/loader";
+ import { Tabs, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
+ import { formatearFechaHora } from "@/shared/lib/date";
++import { encodeId } from "@/shared/lib/sqids";
+ import type { ColumnDef } from "@/shared/lib/tanstack-table";
+ import {
+   type EstadoCartaLista,
+   type FilaInstrucciones,
+   useListaInstrucciones,
+ } from "../hooks/use-lista-instrucciones";
+-import { VistaInstruccionesOperador } from "./vista-instrucciones-operador";
+ 
+ type TabLista = "incompletas" | "completas";
+ 
+@@ -113,41 +114,26 @@ function crearColumnas(onVer: (fila: FilaInstrucciones) => void): ColumnDef<Fila
+  *
+  * Embarques en CTS con su carta, en tabs Incompletas / Completas (Incompletas
+  * incluye «Sin carta»; mientras se consulta una carta, la fila sale en las dos
+- * tabs con el estado cargando). «Ver» abre la carta del embarque
+- * (`VistaInstruccionesOperador`) en la misma pantalla, con «Volver a la lista».
+- * Es lo único que hay que montar en la página.
++ * tabs con el estado cargando). «Ver» lleva a `<ruta actual>/<id encriptado>`
++ * (`encodeId`), donde la página monta `PaginaInstruccionesOperador`.
+  */
+ export function ListaInstrucciones() {
+   const { filas, cargando, clasificando, recargando, recargar } = useListaInstrucciones();
+   const [tab, setTab] = useState<TabLista>("incompletas");
+-  const [abierta, setAbierta] = useState<FilaInstrucciones | null>(null);
++  const router = useRouter();
++  const pathname = usePathname();
++  const ver = useCallback(
++    (fila: FilaInstrucciones) =>
++      router.push(`${(pathname ?? "").replace(/\/$/, "")}/${encodeId(fila.embarqueId)}`),
++    [router, pathname],
++  );
+ 
+-  const columnas = useMemo(() => crearColumnas(setAbierta), []);
++  const columnas = useMemo(() => crearColumnas(ver), [ver]);
+   const datos = useMemo(
+     () => filas.filter((fila) => fila.estadoCarta == null || enTab(tab, fila)),
+     [filas, tab],
+   );
+ 
+-  if (abierta) {
+-    return (
+-      <div className="flex flex-col gap-3">
+-        <Button
+-          type="button"
+-          variant="ghost"
+-          className="self-start"
+-          onClick={() => {
+-            setAbierta(null);
+-            void recargar();
+-          }}
+-        >
+-          <ArrowLeft />
+-          Volver a la lista
+-        </Button>
+-        <VistaInstruccionesOperador key={abierta.embarqueId} embarqueId={abierta.embarqueId} />
+-      </div>
+-    );
+-  }
+-
+   if (cargando) {
+     return <Loader texto="CARGANDO CARTAS DE INSTRUCCIONES" />;
+   }
+diff --git a/src/features/embarques/v2/instrucciones/components/pagina-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/pagina-instrucciones-operador.tsx
+new file mode 100644
+index 0000000..6e063f3
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/components/pagina-instrucciones-operador.tsx
+@@ -0,0 +1,39 @@
++"use client";
++
++import { ArrowLeft } from "lucide-react";
++import Link from "next/link";
++import { usePathname } from "next/navigation";
++import { BannerInformativo } from "@/shared/components/banner-informativo";
++import { Button } from "@/shared/components/ui/button";
++import { decodeId } from "@/shared/lib/sqids";
++import { VistaInstruccionesOperador } from "./vista-instrucciones-operador";
++
++/**
++ * Página de la carta de un embarque para el operador: `<ruta de la lista>/[id]`,
++ * con el id encriptado (`encodeId`) que pone «Ver» de `ListaInstrucciones`.
++ * «Volver a la lista» quita el último segmento de la ruta.
++ */
++export function PaginaInstruccionesOperador({ id }: { id: string }) {
++  const embarqueId = decodeId(id);
++  const rutaLista = (usePathname() ?? "").replace(/\/[^/]+\/?$/, "") || "/";
++
++  return (
++    <div className="flex flex-col gap-3">
++      <Button asChild variant="ghost" className="self-start">
++        <Link href={rutaLista}>
++          <ArrowLeft />
++          Volver a la lista
++        </Link>
++      </Button>
++      {embarqueId == null ? (
++        <BannerInformativo
++          severidad="error"
++          titulo="Embarque no encontrado"
++          mensaje="El enlace no corresponde a ningún embarque. Vuelva a la lista y ábralo desde ahí."
++        />
++      ) : (
++        <VistaInstruccionesOperador key={embarqueId} embarqueId={embarqueId} />
++      )}
++    </div>
++  );
++}
+diff --git a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+index 614a3ae..ba8796f 100644
+--- a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
++++ b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+@@ -7,6 +7,7 @@ import { Skeleton } from "@/shared/components/ui/skeleton";
+ import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
+ import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
+ import { CatalogosOperador, ProveedorCatalogos } from "./catalogos-operador";
++import { DialogoLinkCliente } from "./dialogo-link-cliente";
+ import { TablaGastos } from "./tabla-gastos";
+ import { TablaRutas } from "./tabla-rutas";
+ 
+@@ -18,15 +19,16 @@ import { TablaRutas } from "./tabla-rutas";
+  * Con `embarqueId` lee y guarda la carta real (#385: Shipper, Consignatario,
+  * Notificación, Producto, Facturación, Detalles y Fechas); lo demás sigue con
+  * datos de ejemplo. Los selects usan los catálogos del módulo actual
+- * (`CatalogosOperador`, con llenado automático). Sin `embarqueId`, maqueta. «Link cliente» y «Crear
+- * coordinación» siguen deshabilitados.
++ * (`CatalogosOperador`, con llenado automático). «Link cliente» genera el link de
++ * la vista del cliente de v2 (`DialogoLinkCliente`); «Crear coordinación» sigue
++ * deshabilitado. Sin `embarqueId`, maqueta.
+  */
+ export function VistaInstruccionesOperador({
+   embarqueId = null,
+ }: {
+   embarqueId?: number | null | undefined;
+ }) {
+-  const { datos, fuenteCatalogos, sinCarta, cargando, guardar, guardando } =
++  const { datos, fuenteCatalogos, link, sinCarta, cargando, guardar, guardando } =
+     useCartaInstrucciones(embarqueId);
+ 
+   if (embarqueId != null && sinCarta) {
+@@ -52,10 +54,14 @@ export function VistaInstruccionesOperador({
+         contenido={{ gastos: <TablaGastos />, rutas: <TablaRutas /> }}
+         acciones={
+           <>
+-            <Button type="button" variant="outline" disabled>
+-              <Link />
+-              Link cliente
+-            </Button>
++            {embarqueId == null || datos == null ? (
++              <Button type="button" variant="outline" disabled>
++                <Link />
++                Link cliente
++              </Button>
++            ) : (
++              <DialogoLinkCliente {...link} cartaCompletada={datos.carta.estado === "completada"} />
++            )}
+             <Button type="button" variant="success" disabled>
+               <PlusCircle />
+               Crear coordinación
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+index e5f4e3e..0ed3170 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+@@ -15,6 +15,7 @@ import {
+   payloadDeArea,
+ } from "../../shared/lib/instrucciones/carta-real";
+ import type { FuenteCatalogos } from "../components/catalogos-operador";
++import { useLinkCliente } from "./use-link-cliente";
+ 
+ const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
+ 
+@@ -65,8 +66,12 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+     [entidadIdCliente, catalogos],
+   );
+ 
++  const link = useLinkCliente(fuente, embarqueId);
++
+   return {
+     datos,
++    /** Link del cliente (vista pública de v2). */
++    link,
+     /** Para `ProveedorCatalogos` (selects de la carta). */
+     fuenteCatalogos,
+     /** Sin cotización no hay carta que leer ni guardar. */
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-link-cliente.ts b/src/features/embarques/v2/instrucciones/hooks/use-link-cliente.ts
+new file mode 100644
+index 0000000..7781fd3
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/hooks/use-link-cliente.ts
+@@ -0,0 +1,82 @@
++"use client";
++
++import { useCallback, useState } from "react";
++import { useGenerarLinkCartaInstruccionesPrivado } from "@/features/carta-instrucciones";
++import { generarLinkCartaInstruccionesPrivado } from "@/features/carta-instrucciones/api/mutations";
++import {
++  COD_CC_EMBARQUES,
++  COD_EMPRESA_EMBARQUES,
++  COD_MODULO_EMBARQUES,
++} from "@/features/embarques/lib/constantes";
++import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
++import { RUTA_PUBLICA_INSTRUCCIONES, urlDeRespuesta } from "../../shared/lib/instrucciones/link";
++
++type JsonRecord = Record<string, unknown>;
++
++/** Lo que usa el link de `useDatosCartaPrivada` (módulo actual). */
++export type FuenteLink = {
++  embarqueData: JsonRecord | null | undefined;
++  cotizacionCabeceraId: unknown;
++  entidadIdCliente: unknown;
++  jsonCartaCliente: JsonRecord | null;
++  filaCartaCliente: JsonRecord | null;
++  listaCoordinacion: JsonRecord;
++  cargas: readonly unknown[];
++  fechasMovData: readonly unknown[];
++};
++
++/**
++ * Genera el link del cliente con el mismo endpoint y payload que v1
++ * (`useLinkClienteCts`): la carta actual como `json_data` (o el armado inicial
++ * si aún no hay carta) y `json_data_usuario` tal cual, para conservar el
++ * borrador del cliente. Cambia solo la ruta: la vista del cliente de v2
++ * (`RUTA_PUBLICA_INSTRUCCIONES`). El link no se guarda en la coordinación:
++ * vence en 6 horas, se genera uno nuevo cada vez.
++ */
++export function useLinkCliente(fuente: FuenteLink, embarqueId: number | null) {
++  const [link, setLink] = useState("");
++  const { mutateAsync, isPending } = useGenerarLinkCartaInstruccionesPrivado({
++    // El back responde HTTP 200 con `success: false` (ej. carta ya Completada).
++    mutationFn: async (payload) => {
++      const respuesta = await generarLinkCartaInstruccionesPrivado(payload);
++      exigirExitoDeMutacion(respuesta, "Generar link del cliente");
++      return respuesta;
++    },
++    meta: { successMessage: "Link del cliente generado" },
++  });
++
++  const generar = useCallback(
++    async (enviarNotificacion: boolean) => {
++      setLink("");
++      if (fuente.cotizacionCabeceraId == null || embarqueId == null) return;
++      const fila = fuente.filaCartaCliente ?? {};
++      const datos = fuente.embarqueData ?? {};
++      try {
++        const respuesta = await mutateAsync({
++          entidad_id: Number(fuente.entidadIdCliente ?? 0),
++          cod_cotizacion_cabecera: Number(fuente.cotizacionCabeceraId),
++          embarque_id: embarqueId,
++          cod_modulo: COD_MODULO_EMBARQUES,
++          cod_cc: Number(datos.cod_cc ?? datos.centroId ?? COD_CC_EMBARQUES),
++          cod_empresa: Number(datos.cod_empresa ?? datos.empresaId ?? COD_EMPRESA_EMBARQUES),
++          endpoint_front: globalThis.location.origin,
++          url_front: RUTA_PUBLICA_INSTRUCCIONES,
++          json_data: fuente.jsonCartaCliente ?? {
++            "lista-coordinacion": fuente.listaCoordinacion,
++            "lista-coordinacion-carga": fuente.cargas,
++            "lista-coordinacion-fecha-mov": fuente.fechasMovData,
++          },
++          json_data_usuario:
++            fila.json_data_usuario ?? fila.JSON_DATA_USUARIO ?? fila.jsonDataUsuario ?? null,
++          enviar_notificacion: enviarNotificacion,
++        });
++        setLink(urlDeRespuesta(respuesta));
++      } catch {
++        // El toast de error lo pone el QueryClient.
++      }
++    },
++    [fuente, embarqueId, mutateAsync],
++  );
++
++  return { link, generar, generando: isPending, limpiar: () => setLink("") };
++}
+diff --git a/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+index a7db5c7..ddb5f5d 100644
+--- a/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+@@ -20,6 +20,7 @@ Referencia del módulo actual (solo lectura): `components/public/`.
+ | Qué                                                                           | Dónde                                        |
+ | ----------------------------------------------------------------------------- | -------------------------------------------- |
+ | `VistaInstruccionesCliente`: `VistaInstrucciones` de `shared` con «Completar» | `components/vista-instrucciones-cliente.tsx` |
++| `PaginaInstruccionesCliente` (#385): página de `/public/cts-instrucciones?cli_inf=<token>` (sin lista); lee el token y muestra «Enlace inválido», «Formulario registrado» (carta Completada), «Link expirado» o la carta | `components/pagina-instrucciones-cliente.tsx` |
+ 
+-Import: `@/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente`. Los campos de cada
++Import de la página: `@/features/embarques/v2/public/instrucciones/components/pagina-instrucciones-cliente`. Los campos de cada
+ área los dibuja `FormularioArea` (`v2/shared/components/instrucciones/formulario-area.tsx`).
+diff --git a/src/features/embarques/v2/public/instrucciones/components/pagina-instrucciones-cliente.tsx b/src/features/embarques/v2/public/instrucciones/components/pagina-instrucciones-cliente.tsx
+new file mode 100644
+index 0000000..1115850
+--- /dev/null
++++ b/src/features/embarques/v2/public/instrucciones/components/pagina-instrucciones-cliente.tsx
+@@ -0,0 +1,90 @@
++"use client";
++
++import { useSearchParams } from "next/navigation";
++import { useEffect, useMemo, useState } from "react";
++import { useCartaInstruccionesData } from "@/features/carta-instrucciones";
++import {
++  PantallaGestionCompletada,
++  PantallaLinkExpirado,
++} from "@/features/embarques/components/public/pantallas-estado";
++import { type CliInfo, parseCliInfo } from "@/features/embarques/lib/cli-info";
++import { setPublicSession } from "@/shared/api/public-session";
++import { BannerInformativo } from "@/shared/components/banner-informativo";
++import { Skeleton } from "@/shared/components/ui/skeleton";
++import { ESTADOS_CARTA } from "../../../shared/lib/instrucciones/datos-maqueta";
++import { PARAM_TOKEN_CLIENTE } from "../../../shared/lib/instrucciones/link";
++import { VistaInstruccionesCliente } from "./vista-instrucciones-cliente";
++
++/**
++ * Página pública de la carta (`/public/cts-instrucciones?cli_inf=<token>`, #385).
++ * Sin lista: el cliente solo entra con su link. Lee el token (`parseCliInfo`,
++ * como v1), consulta la carta con el endpoint público y muestra:
++ *   - «Enlace inválido» si el token no trae un embarque;
++ *   - «Formulario registrado» si la carta ya está Completada (1002 o estado 83);
++ *   - «Link expirado» si el back rechaza el token (1003);
++ *   - si no, la carta (por ahora con datos de ejemplo; leer, guardar y
++ *     «Completar» van en la siguiente iteración).
++ * Las pantallas de estado son las de v1 (`pantallas-estado.tsx`).
++ */
++export function PaginaInstruccionesCliente() {
++  const searchParams = useSearchParams();
++  const cliInfo = useMemo(
++    () => parseCliInfo(searchParams?.get(PARAM_TOKEN_CLIENTE)),
++    [searchParams],
++  );
++  const embarqueId = Number(cliInfo?.embarque_id);
++
++  if (!cliInfo || !Number.isSafeInteger(embarqueId) || embarqueId <= 0) {
++    return (
++      <main className="grid min-h-[70vh] place-items-center p-4">
++        <BannerInformativo
++          severidad="error"
++          titulo="Enlace inválido"
++          mensaje="El enlace no contiene un embarque válido. Solicite un nuevo enlace a su ejecutivo."
++        />
++      </main>
++    );
++  }
++
++  return (
++    <CartaDelCliente key={cliInfo.token_interaccion} embarqueId={embarqueId} cliInfo={cliInfo} />
++  );
++}
++
++function CartaDelCliente({ embarqueId, cliInfo }: { embarqueId: number; cliInfo: CliInfo }) {
++  // Como v1: el token se fija antes de habilitar las consultas públicas.
++  const [tokenListo, setTokenListo] = useState(false);
++  useEffect(() => {
++    setPublicSession(
++      cliInfo.token_interaccion,
++      String(cliInfo.version_app ?? cliInfo.app_version ?? "0.0.2"),
++    );
++    setTokenListo(true);
++  }, [cliInfo]);
++
++  const carta = useCartaInstruccionesData({ apiMode: "public", embarqueId, enabled: tokenListo });
++  const fila = carta.filaCarta ?? {};
++  const completada =
++    carta.yaCulmino ||
++    Number(fila.cod_estado ?? fila.COD_ESTADO) === ESTADOS_CARTA.completada.codigo;
++
++  if (!tokenListo || !carta.isFetched) {
++    return (
++      <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
++        <Skeleton className="h-32 w-full" />
++        <Skeleton className="h-96 w-full" />
++      </main>
++    );
++  }
++  if (completada) {
++    return <PantallaGestionCompletada mensaje={carta.mensajeCulmino} />;
++  }
++  if (carta.tokenExpirado) {
++    return <PantallaLinkExpirado />;
++  }
++  return (
++    <main className="mx-auto w-full max-w-6xl p-4">
++      <VistaInstruccionesCliente />
++    </main>
++  );
++}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index a4d9839..3a1ea52 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -17,6 +17,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Tipos de la definición: actor, área, grupo de campos y campo                                                                                     | `shared/lib/instrucciones/tipos.ts`                            |
+ | Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`                                                    | `shared/lib/instrucciones/areas.ts`                            |
+ | Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada)                                          | `shared/lib/instrucciones/datos-maqueta.ts`                    |
++| Link del cliente (#385): ruta pública de v2 (`RUTA_PUBLICA_INSTRUCCIONES`), parámetro del token y URL de la respuesta; vencimiento según el back | `shared/lib/instrucciones/link.ts` |
+ | Carta real (#385): carta guardada (`useDatosCartaPrivada`) → valores por área, filas y encabezado (`cartaDesdeFuente`); un área → payload de `buildCartaJson` (`payloadDeArea`) | `shared/lib/instrucciones/carta-real.ts`                       |
+ | Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
+ | Encabezado: estado de la carta (solo operador), datos y botones de acción                                                                        | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/link.ts b/src/features/embarques/v2/shared/lib/instrucciones/link.ts
+new file mode 100644
+index 0000000..0fab1f9
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/instrucciones/link.ts
+@@ -0,0 +1,25 @@
++/* ==========================================================================
++ * LINK DEL CLIENTE DE LA CARTA DE INSTRUCCIONES (#385)
++ *
++ * El back (`crea_link_carta_instrucciones_2`) arma el link con su `URL_FRONT`
++ * + `url_front` que manda el front + `?cli_inf=<token>`, y no lo genera si la
++ * carta ya está Completada. Vencimiento: el link guarda `EXPIRA_TOKEN` a 6 horas,
++ * pero los endpoints públicos v2 (`autenticaTokenPublicoV2`) solo validan el JWT
++ * (3 días) y que la carta siga abierta; responden `cod_mensaje` 1003 (vencido o
++ * inválido) o 1002 (gestión culminada). La página de esta ruta monta
++ * `PaginaInstruccionesCliente` (`v2/public/instrucciones/`).
++ * ========================================================================== */
++
++/** Ruta pública de la vista del cliente de v2 (la de v1 es `/public/cts`). */
++export const RUTA_PUBLICA_INSTRUCCIONES = "/public/cts-instrucciones";
++
++/** Parámetro del link con el token del cliente. */
++export const PARAM_TOKEN_CLIENTE = "cli_inf";
++
++/** URL del link en la respuesta del back (`url_cliente`; en v1 también `link`). */
++export function urlDeRespuesta(respuesta: unknown): string {
++  const raiz = (respuesta ?? {}) as Record<string, unknown>;
++  const datos = (raiz.data ?? {}) as Record<string, unknown>;
++  const url = datos.url_cliente ?? datos.link ?? raiz.url_cliente ?? "";
++  return String(url).replaceAll('"', "");
++}
