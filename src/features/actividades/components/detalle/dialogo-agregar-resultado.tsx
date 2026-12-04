@@ -35,9 +35,9 @@ import { useTipoSinResultado } from "../../api/configuracion-sin-resultado";
 import type { ResultadoActividad } from "../../api/resultados";
 
 const defaultDateTime = format(new Date(), "yyyy-MM-dd'T'00:00");
-/** Largos de ACTIVIDAD_RESULTADO (varchar(500) y varchar(20)): si se exceden, el insert falla. */
+/** Largos de ACTIVIDAD_RESULTADO (varchar(500) y varchar(100)): si se exceden, el insert falla. */
 const MAX_DESCRIPCION = 500;
-const MAX_REFERENCIA = 20;
+const MAX_REFERENCIA = 100;
 
 export function DialogoAgregarResultado({
   actividad,
