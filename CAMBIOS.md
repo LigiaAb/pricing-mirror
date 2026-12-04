@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 04/12/2026
 
+- **CRM / Actividades: referencia a 100** (`claude/04122026-work-crm-actividades`) (#440): la columna `ACTIVIDAD_RESULTADO_REFERENCIA` pasa a `varchar(100)`; el contador del form y la validación del back suben de 20 a 100. Diffs: `041226-1537-cl04122026-resultados-crm-referencia-hasta-100-caracteres.diff` (front y `backend/`).
 - **Reglas** (`claude/04122026-work-reglas-cierre`) (#436): el bloque de cierre de diffs (nombre completo del diff +
   comandos de `aplicar-diff.mjs`) vuelve a `CLAUDE.md` (el resto del flujo sigue en `docs/FLUJO.md`); otro chat cerró sin ellos al quedar solo en `docs/FLUJO.md`. Sin diff.
 - **CRM / Actividades: resultados que no se guardaban** (`claude/04122026-work-crm-actividades`) (#435): **bug**, `ACTIVIDAD_RESULTADO` tiene descripción `varchar(500)` y referencia `varchar(20)`; si se excedían el insert fallaba, el seguimiento quedaba huérfano y el front cerraba la actividad igual. Form con `maxLength` y contador; back valida largos antes de crear el seguimiento; "Guardar" espera los inserts y solo cierra si todos salen bien. Diffs: `041226-1519-cl04122026-resultados-crm-limitar-descripcion-referencia-y-n.diff` (front y `backend/`).
