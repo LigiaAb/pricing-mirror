@@ -69,6 +69,9 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
 - `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);
 - `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
   (Detalles y Fechas: el cliente);
+  En Fechas, la fecha y hora de recolección (`minimoHoras: 24`) debe ser al menos 24 h desde ahora, sin máximo, y sin
+  hora no se acepta: `CampoFecha` avisa el valor vacío (el área queda incompleta) y muestra por qué. Se guarda en hora
+  local («AAAA-MM-DDTHH:mm:ss»);
   En Detalles, lo guardado como id (tipo de pago, carga, servicio) o código de incoterm pasa a la opción del select al
   llegar los catálogos (`detallesResueltos`, como `buildInitValues` del módulo actual);
 - `documentos`: área de documentos (tarjetas para subir PDF) en lugar de campos;
