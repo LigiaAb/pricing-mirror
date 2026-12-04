@@ -62,10 +62,15 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
 - `aplica`: cuándo se muestra, si no es siempre (Documentos y Fechas);
 - `grupos`: grupos de campos (`titulo` opcional).
 - `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
-- `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador);
+- `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador). Facturación muestra siempre el
+  maestro de la entidad cliente (`recuperar-datos-entidad`, `facturacionDelMaestro`), como `facturacion-publica.tsx`;
+  «Recargar» lo vuelve a leer y «Agregar» (`campo.agregar`) abre el alta de NIT, dirección fiscal o contacto en el
+  maestro (`CatalogosFacturacion`). Nadie la edita en la carta;
 - `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);
 - `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
   (Detalles y Fechas: el cliente);
+  En Detalles, lo guardado como id (tipo de pago, carga, servicio) o código de incoterm pasa a la opción del select al
+  llegar los catálogos (`detallesResueltos`, como `buildInitValues` del módulo actual);
 - `documentos`: área de documentos (tarjetas para subir PDF) en lugar de campos;
 - `registro`: área de registro (Seguimiento): formulario de un registro nuevo e historial (`AreaRegistro`);
 - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y

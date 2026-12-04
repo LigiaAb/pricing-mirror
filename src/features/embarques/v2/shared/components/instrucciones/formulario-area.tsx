@@ -43,7 +43,8 @@ import { Pendiente, SoloConsulta } from "../utils";
  *
  * `area.recargar` y `campo.agregar` (Facturación del operador): «Recargar» del
  * área y «Agregar» junto a un campo vacío (alta rápida en el maestro), como
- * `facturacion-publica.tsx`. Deshabilitados en la maqueta.
+ * `facturacion-publica.tsx`. Funcionan con `recargar` / `agregar` (los da
+ * `CatalogosCarta`); sin ellos, deshabilitados (maqueta).
  *
  * Avisos arriba del área, como `detalles-publica.tsx`: azul «Aún no se ha
  * guardado» (`area.avisoSinGuardar`) mientras faltan campos o hay cambios, y
@@ -83,6 +84,8 @@ export function FormularioArea({
   guardando = false,
   opciones = {},
   alCambiar,
+  recargar,
+  agregar = {},
 }: {
   area: AreaInstruccion;
   actor: ActorInstrucciones;
@@ -114,6 +117,10 @@ export function FormularioArea({
    * llena sus datos del maestro; cambiar el país limpia el departamento).
    */
   alCambiar?: AlCambiarCampo | undefined;
+  /** Acción de «Recargar» (`area.recargar`); sin ella, deshabilitado. */
+  recargar?: (() => void) | undefined;
+  /** Acción de «Agregar» por clave (`campo.agregar`); sin ella, deshabilitado. */
+  agregar?: Partial<Record<string, () => void>> | undefined;
 }) {
   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
   const [version, setVersion] = useState(0);
@@ -203,7 +210,8 @@ export function FormularioArea({
               size="icon"
               aria-label="Recargar"
               title="Recargar"
-              disabled
+              disabled={recargar == null}
+              onClick={recargar}
             >
               <RefreshCw className="size-4" />
             </Button>
@@ -270,7 +278,12 @@ export function FormularioArea({
                       </Button>
                     ) : null}
                     {conAgregar ? (
-                      <Button type="button" variant="outline" disabled>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={agregar[campo.key] == null}
+                        onClick={agregar[campo.key]}
+                      >
                         <Plus />
                         Agregar
                       </Button>
