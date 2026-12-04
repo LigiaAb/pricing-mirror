@@ -1,5 +1,6 @@
 import React from "react";
 import { centrosCosto, empleadosUsuarios, empresas, estados, tipos } from "@/features/catalogos";
+import { useFetchEntidades } from "@/features/entidades";
 import { buscarClientesTarifa } from "@/features/pricing/tarifas/api/buscar-entidad";
 import { useContextoOperativoStore } from "@/features/shell";
 import type { ComboboxOption } from "@/shared/components/ui/combobox";
@@ -106,6 +107,18 @@ export function filtroCliente(label = "Cliente", id = "cod_cliente"): FiltroRepo
         value: String(c.entidad_id),
         label: c.entidad_nombre,
       })),
+    // Opciones base del buscador (se ven al abrir sin escribir): clientes activos.
+    useOpciones: () => {
+      const { data, isLoading } = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
+      const opciones = React.useMemo<ComboboxOption[]>(
+        () =>
+          ((data ?? []) as { entidad_id: string | number; entidad_nombre?: string | null }[]).map(
+            (c) => ({ value: String(c.entidad_id), label: c.entidad_nombre ?? "" }),
+          ),
+        [data],
+      );
+      return { opciones, cargando: isLoading };
+    },
   };
 }
 

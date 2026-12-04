@@ -20,6 +20,7 @@ import {
   NuevoContactoEntidad,
   useBusquedaEntidadCriterio,
   useFetchEntidadContacto,
+  useFetchEntidades,
 } from "@/features/entidades";
 import type { EntidadCriterioResultado } from "@/features/entidades/api/use-busqueda-entidad-criterio";
 import { NuevaEntidad } from "@/features/entidades/components/nueva-entidad";
@@ -131,6 +132,17 @@ export function ActividadForm() {
     { enabled: false },
   );
 
+  // Opciones base del buscador de cliente (se ven al abrir sin escribir): clientes activos.
+  const clientesActivos = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
+  const opcionesClientes = useMemo<EntidadCriterioResultado[]>(
+    () =>
+      ((clientesActivos.data ?? []) as EntidadCriterioResultado[]).map((cliente) => ({
+        ...cliente,
+        cod_tipo: cliente.cod_tipo ?? TIPO_ENTIDAD.cliente,
+      })),
+    [clientesActivos.data],
+  );
+
   const busquedaClienteRef = useRef(0);
   const clientesRef = useRef(clientes);
   clientesRef.current = clientes;
@@ -196,9 +208,11 @@ export function ActividadForm() {
         form.setError("cod_contacto", { message: "Seleccione un contacto" });
       return;
     }
-    const cliente = clientes.data?.entidades.find(
-      (item) => String(item.entidad_id) === valores.cod_cliente,
-    );
+    // El elegido, aunque venga de las opciones base y no de la última búsqueda.
+    const cliente =
+      clienteSeleccionado && String(clienteSeleccionado.entidad_id) === valores.cod_cliente
+        ? clienteSeleccionado
+        : undefined;
     const fecha = valores.fecha_programada
       ? `${valores.fecha_programada}:00`
       : new Date(valores.fecha_programada);
@@ -418,7 +432,7 @@ export function ActividadForm() {
                     if (value) contactos.refetch();
                   }}
                   value={clienteSeleccionado}
-                  initialOptions={clientes.data?.entidades ?? []}
+                  initialOptions={opcionesClientes}
                   fetchOptions={fetchClientes}
                   minSearchLength={3}
                   fetchOnEmpty={false}

@@ -118,6 +118,7 @@ function CampoFiltro({
           onChange(filtro.id, opcion?.value ?? "");
         }}
         buscar={filtro.buscar}
+        opcionesBase={opciones}
         placeholder={filtro.requerido ? "Buscar…" : "Todos"}
         limpiable={!filtro.requerido}
       />

@@ -2,7 +2,6 @@
 
 import { Plus } from "lucide-react";
 import React from "react";
-import { useFetchEntidades } from "@/features/entidades";
 import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
 import { Button } from "@/shared/components/ui/button";
 import { Field, FieldLabel } from "@/shared/components/ui/field";
@@ -11,14 +10,14 @@ import type { EntidadTarifaOption } from "../../api/buscar-entidad";
 
 type Props = {
   fetchOptions: (search: string) => Promise<EntidadTarifaOption[]>;
+  /** Entidades que se muestran al abrir sin escribir (ya filtradas). */
+  opcionesBase: EntidadTarifaOption[];
   onAgregar: (entidad: EntidadTarifaOption) => void;
   isPending?: boolean;
 };
 
-export function EntidadForm({ fetchOptions, onAgregar, isPending = false }: Props) {
+export function EntidadForm({ fetchOptions, opcionesBase, onAgregar, isPending = false }: Props) {
   const [entidad, setEntidad] = React.useState<EntidadTarifaOption | null>(null);
-
-  const entidadesConsultadas = useFetchEntidades({ tipo_entidad: "CLIENTE" });
   const agregar = () => {
     if (!entidad) return;
 
@@ -38,7 +37,7 @@ export function EntidadForm({ fetchOptions, onAgregar, isPending = false }: Prop
               value={entidad}
               onChange={setEntidad}
               fetchOptions={fetchOptions}
-              initialOptions={entidadesConsultadas.data ?? []}
+              initialOptions={opcionesBase}
               getOptionValue={(option) => option.entidad_id}
               getOptionLabel={(option) => option.entidad_nombre}
               placeholder="Seleccione una entidad..."

@@ -44,7 +44,8 @@ export interface AsyncComboboxInputProps<T> {
   minSearchLength?: number;
   debounceMs?: number;
   fetchOnEmpty?: boolean;
-  initialOptions?: T[];
+  /** Opciones base (consultadas por otro lado): se ven al abrir sin escribir y se suman a la búsqueda. */
+  initialOptions?: readonly T[] | undefined;
   /** Máximo de opciones dibujadas a la vez (el listado no se virtualiza). Por defecto 100. */
   maxOptions?: number;
   className?: React.ComponentProps<"div">["className"];
@@ -131,6 +132,8 @@ export function AsyncComboboxInput<T>({
   const instanceKey = React.useId();
   const cacheKey = queryKey ?? instanceKey;
 
+  const puedeBuscar = fetchOnEmpty || search.length >= minSearchLength;
+
   const optionsQuery = useQuery({
     queryKey: ["async-combobox", cacheKey, search],
     queryFn: ({ signal }) => {
@@ -138,7 +141,7 @@ export function AsyncComboboxInput<T>({
       fetchOptionsUsadaRef.current = fetchActual;
       return fetchActual(search, signal);
     },
-    enabled: open && !isBlocked && (fetchOnEmpty || search.length >= minSearchLength),
+    enabled: open && !isBlocked && puedeBuscar,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
     retry: false,
@@ -146,10 +149,23 @@ export function AsyncComboboxInput<T>({
     meta: { silent: true },
   });
 
-  const options = React.useMemo(
-    () => (Array.isArray(optionsQuery.data) ? optionsQuery.data : (initialOptions ?? [])),
-    [optionsQuery.data, initialOptions],
-  );
+  /*
+   * `initialOptions` = opciones base (consultadas por otro lado: clientes activos,
+   * el valor guardado, etc.). Siempre se muestran: sin escribir son la lista, y al
+   * buscar se filtran aquí y se suman a lo que devuelva el servidor (sin repetir).
+   * Antes solo se veían hasta la primera respuesta del servidor, aunque viniera vacía.
+   * Con menos de `minSearchLength` letras no se usa la respuesta anterior
+   * (keepPreviousData), que pertenece a otra búsqueda.
+   */
+  const options = React.useMemo(() => {
+    const base = initialOptions ?? [];
+    const servidor = puedeBuscar && Array.isArray(optionsQuery.data) ? optionsQuery.data : [];
+    if (servidor.length === 0) return base;
+    if (base.length === 0) return servidor;
+
+    const vistos = new Set(servidor.map((option) => String(getOptionValue(option))));
+    return [...servidor, ...base.filter((option) => !vistos.has(String(getOptionValue(option))))];
+  }, [optionsQuery.data, initialOptions, puedeBuscar, getOptionValue]);
   const isFetching = optionsQuery.isFetching;
   const fetchError = optionsQuery.error
     ? optionsQuery.error instanceof Error

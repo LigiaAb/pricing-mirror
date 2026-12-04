@@ -10,7 +10,6 @@ src/features/actividades/components/formulario/actividad-form.tsx: error TS7006:
 src/features/actividades/components/formulario/actividad-form.tsx: error TS7006: Parameter 'acc' implicitly has an 'any' type.
 src/features/actividades/components/formulario/actividad-form.tsx: error TS7006: Parameter 'contacto' implicitly has an 'any' type.
 src/features/actividades/components/formulario/actividad-form.tsx: error TS7006: Parameter 'item' implicitly has an 'any' type.
-src/features/actividades/components/formulario/actividad-form.tsx: error TS7006: Parameter 'item' implicitly has an 'any' type.
 src/features/embarques/components/asignacion-cts/asignacion-cts-form.tsx: error TS7006: Parameter 'cliente' implicitly has an 'any' type.
 src/features/embarques/components/cca/utils.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.
 src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS2307: Cannot find module '@/features/gastos' or its corresponding type declarations.

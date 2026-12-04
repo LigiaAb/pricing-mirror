@@ -1,0 +1,336 @@
+diff --git a/src/features/actividades/components/formulario/actividad-form.tsx b/src/features/actividades/components/formulario/actividad-form.tsx
+index ce7cf2d..052c8e9 100644
+--- a/src/features/actividades/components/formulario/actividad-form.tsx
++++ b/src/features/actividades/components/formulario/actividad-form.tsx
+@@ -20,6 +20,7 @@ import {
+   NuevoContactoEntidad,
+   useBusquedaEntidadCriterio,
+   useFetchEntidadContacto,
++  useFetchEntidades,
+ } from "@/features/entidades";
+ import type { EntidadCriterioResultado } from "@/features/entidades/api/use-busqueda-entidad-criterio";
+ import { NuevaEntidad } from "@/features/entidades/components/nueva-entidad";
+@@ -131,6 +132,17 @@ export function ActividadForm() {
+     { enabled: false },
+   );
+ 
++  // Opciones base del buscador de cliente (se ven al abrir sin escribir): clientes activos.
++  const clientesActivos = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
++  const opcionesClientes = useMemo<EntidadCriterioResultado[]>(
++    () =>
++      ((clientesActivos.data ?? []) as EntidadCriterioResultado[]).map((cliente) => ({
++        ...cliente,
++        cod_tipo: cliente.cod_tipo ?? TIPO_ENTIDAD.cliente,
++      })),
++    [clientesActivos.data],
++  );
++
+   const busquedaClienteRef = useRef(0);
+   const clientesRef = useRef(clientes);
+   clientesRef.current = clientes;
+@@ -196,9 +208,11 @@ export function ActividadForm() {
+         form.setError("cod_contacto", { message: "Seleccione un contacto" });
+       return;
+     }
+-    const cliente = clientes.data?.entidades.find(
+-      (item) => String(item.entidad_id) === valores.cod_cliente,
+-    );
++    // El elegido, aunque venga de las opciones base y no de la última búsqueda.
++    const cliente =
++      clienteSeleccionado && String(clienteSeleccionado.entidad_id) === valores.cod_cliente
++        ? clienteSeleccionado
++        : undefined;
+     const fecha = valores.fecha_programada
+       ? `${valores.fecha_programada}:00`
+       : new Date(valores.fecha_programada);
+@@ -418,7 +432,7 @@ export function ActividadForm() {
+                     if (value) contactos.refetch();
+                   }}
+                   value={clienteSeleccionado}
+-                  initialOptions={clientes.data?.entidades ?? []}
++                  initialOptions={opcionesClientes}
+                   fetchOptions={fetchClientes}
+                   minSearchLength={3}
+                   fetchOnEmpty={false}
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion-entidades.ts b/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion-entidades.ts
+index d0f0ff6..398fd15 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion-entidades.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion-entidades.ts
+@@ -115,11 +115,14 @@ export function useFormularioCotizacionEntidades({ values, setValues, defaultVal
+     },
+   );
+ 
++  // Opciones base del buscador de cliente (se ven al abrir sin escribir): clientes activos.
++  const clientesActivosQuery = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
++
+   const clientesEncontrados = React.useMemo<OpcionFormularioCotizacion[]>(
+     // Sin duplicados: el backend puede devolver la misma entidad más de una vez
+     // (ej. como CLIENTE y PRE-CLIENTE) y el combobox usa el value como key.
+-    () => entidadesAOpcionesUnicas(clientesQuery.data?.entidades ?? []),
+-    [clientesQuery.data],
++    () => entidadesAOpcionesUnicas(clientesActivosQuery.data ?? []),
++    [clientesActivosQuery.data],
+   );
+ 
+   React.useEffect(() => {
+diff --git a/src/features/pricing/reportes/components/lista-reportes.tsx b/src/features/pricing/reportes/components/lista-reportes.tsx
+index 15b2a85..7356153 100644
+--- a/src/features/pricing/reportes/components/lista-reportes.tsx
++++ b/src/features/pricing/reportes/components/lista-reportes.tsx
+@@ -20,6 +20,7 @@ import {
+   type Tipo,
+   tipos,
+ } from "@/features/catalogos";
++import { useFetchEntidades } from "@/features/entidades";
+ import { Panel, SectionHeader } from "@/features/pricing/shared";
+ import { buscarClientesTarifa } from "@/features/pricing/tarifas";
+ import { useContextoOperativoStore } from "@/features/shell";
+@@ -116,11 +117,23 @@ export function ListaReportes() {
+   const tiposTransporteFetch = tipos.useLista({ tipo_tabla: "TRANSPORTE" });
+   const tiposPagoFetch = tipos.useLista({ tipo_tabla: "PAGO" });
+   const centrosCostoFetch = centrosCosto.useLista();
++  // Opciones base del buscador de cliente (se ven al abrir sin escribir): clientes activos.
++  const clientesActivosFetch = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
+ 
+   const transportes: SelectOption[] = React.useMemo(
+     () => formatearTipos(tiposTransporteFetch.data ?? []),
+     [tiposTransporteFetch.data],
+   );
++  const clientesActivos: SelectOption[] = React.useMemo(
++    () =>
++      (
++        (clientesActivosFetch.data ?? []) as {
++          entidad_id: string | number;
++          entidad_nombre?: string | null;
++        }[]
++      ).map((c) => ({ value: c.entidad_id, label: c.entidad_nombre ?? "" })),
++    [clientesActivosFetch.data],
++  );
+   const tiposPago: SelectOption[] = React.useMemo(
+     () => formatearTipos(tiposPagoFetch.data ?? []),
+     [tiposPagoFetch.data],
+@@ -477,6 +490,7 @@ export function ListaReportes() {
+                         value={filtros.cod_cliente ?? null}
+                         onChange={(valor) => onInput({ id: "cod_cliente", val: valor })}
+                         fetchOptions={buscarClientes}
++                        initialOptions={clientesActivos}
+                         minSearchLength={2}
+                         fetchOnEmpty={false}
+                         getOptionValue={(opcion) => opcion.value}
+diff --git a/src/features/pricing/tarifas/components/metodo-entidad/entidad-form.tsx b/src/features/pricing/tarifas/components/metodo-entidad/entidad-form.tsx
+index 4e69ac7..6c6bf4a 100644
+--- a/src/features/pricing/tarifas/components/metodo-entidad/entidad-form.tsx
++++ b/src/features/pricing/tarifas/components/metodo-entidad/entidad-form.tsx
+@@ -2,7 +2,6 @@
+ 
+ import { Plus } from "lucide-react";
+ import React from "react";
+-import { useFetchEntidades } from "@/features/entidades";
+ import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
+ import { Button } from "@/shared/components/ui/button";
+ import { Field, FieldLabel } from "@/shared/components/ui/field";
+@@ -11,14 +10,14 @@ import type { EntidadTarifaOption } from "../../api/buscar-entidad";
+ 
+ type Props = {
+   fetchOptions: (search: string) => Promise<EntidadTarifaOption[]>;
++  /** Entidades que se muestran al abrir sin escribir (ya filtradas). */
++  opcionesBase: EntidadTarifaOption[];
+   onAgregar: (entidad: EntidadTarifaOption) => void;
+   isPending?: boolean;
+ };
+ 
+-export function EntidadForm({ fetchOptions, onAgregar, isPending = false }: Props) {
++export function EntidadForm({ fetchOptions, opcionesBase, onAgregar, isPending = false }: Props) {
+   const [entidad, setEntidad] = React.useState<EntidadTarifaOption | null>(null);
+-
+-  const entidadesConsultadas = useFetchEntidades({ tipo_entidad: "CLIENTE" });
+   const agregar = () => {
+     if (!entidad) return;
+ 
+@@ -38,7 +37,7 @@ export function EntidadForm({ fetchOptions, onAgregar, isPending = false }: Prop
+               value={entidad}
+               onChange={setEntidad}
+               fetchOptions={fetchOptions}
+-              initialOptions={entidadesConsultadas.data ?? []}
++              initialOptions={opcionesBase}
+               getOptionValue={(option) => option.entidad_id}
+               getOptionLabel={(option) => option.entidad_nombre}
+               placeholder="Seleccione una entidad..."
+diff --git a/src/features/pricing/tarifas/components/metodo-entidad/entidad-table.tsx b/src/features/pricing/tarifas/components/metodo-entidad/entidad-table.tsx
+index 4d70b29..13358eb 100644
+--- a/src/features/pricing/tarifas/components/metodo-entidad/entidad-table.tsx
++++ b/src/features/pricing/tarifas/components/metodo-entidad/entidad-table.tsx
+@@ -86,6 +86,12 @@ export function EntidadTable({ codMetodo }: Props) {
+     [entidades.data, entidadesLocales],
+   );
+ 
++  // Opciones al abrir el buscador sin escribir: clientes ya consultados que aún no están asignados.
++  const opcionesBase = React.useMemo(() => {
++    const asignadas = new Set((entidades.data ?? []).map((item) => String(item.entidad_id)));
++    return entidadesLocales.filter((cliente) => !asignadas.has(String(cliente.entidad_id)));
++  }, [entidades.data, entidadesLocales]);
++
+   const handleAgregar = React.useCallback(
+     (entidad: EntidadTarifaOption) => {
+       if (codMetodo == null) return;
+@@ -126,6 +132,7 @@ export function EntidadTable({ codMetodo }: Props) {
+       {puedeAgregar ? (
+         <EntidadForm
+           fetchOptions={fetchOptions}
++          opcionesBase={opcionesBase}
+           onAgregar={handleAgregar}
+           isPending={guardarEntidad.isPending}
+         />
+diff --git a/src/features/reportes/components/campos.tsx b/src/features/reportes/components/campos.tsx
+index f4fc086..6e809ce 100644
+--- a/src/features/reportes/components/campos.tsx
++++ b/src/features/reportes/components/campos.tsx
+@@ -79,6 +79,7 @@ export function CampoSelect({
+ 
+ /**
+  * Select que busca en el servidor mientras se escribe (mínimo 2 letras), con "x" para limpiar.
++ * Sin escribir muestra `opcionesBase` (si las hay).
+  * Devuelve la opción elegida (para su nombre); `null` = sin valor.
+  */
+ export function CampoBusqueda({
+@@ -87,6 +88,7 @@ export function CampoBusqueda({
+   value,
+   onChange,
+   buscar,
++  opcionesBase,
+   placeholder = "Todos",
+   limpiable = true,
+ }: Readonly<{
+@@ -95,6 +97,8 @@ export function CampoBusqueda({
+   value: ComboboxOption | null;
+   onChange: (opcion: ComboboxOption | null) => void;
+   buscar: (texto: string) => Promise<ComboboxOption[]>;
++  /** Opciones que se ven al abrir sin escribir (ej. clientes activos); al escribir se suman a la búsqueda. */
++  opcionesBase?: readonly ComboboxOption[] | undefined;
+   placeholder?: string;
+   limpiable?: boolean;
+ }>) {
+@@ -106,6 +110,7 @@ export function CampoBusqueda({
+         value={value}
+         onChange={onChange}
+         fetchOptions={buscar}
++        initialOptions={opcionesBase}
+         queryKey={`reportes-${id}`}
+         minSearchLength={2}
+         fetchOnEmpty={false}
+diff --git a/src/features/reportes/components/pantalla-reporte.tsx b/src/features/reportes/components/pantalla-reporte.tsx
+index 9297a35..a7fecd7 100644
+--- a/src/features/reportes/components/pantalla-reporte.tsx
++++ b/src/features/reportes/components/pantalla-reporte.tsx
+@@ -118,6 +118,7 @@ function CampoFiltro({
+           onChange(filtro.id, opcion?.value ?? "");
+         }}
+         buscar={filtro.buscar}
++        opcionesBase={opciones}
+         placeholder={filtro.requerido ? "Buscar…" : "Todos"}
+         limpiable={!filtro.requerido}
+       />
+diff --git a/src/features/reportes/lib/definir-reporte.ts b/src/features/reportes/lib/definir-reporte.ts
+index c868171..67a47ee 100644
+--- a/src/features/reportes/lib/definir-reporte.ts
++++ b/src/features/reportes/lib/definir-reporte.ts
+@@ -90,7 +90,8 @@ export interface FiltroReporte {
+   };
+   /**
+    * En lugar de `useOpciones`: busca en el servidor mientras se escribe (mínimo 2 letras), para
+-   * listas muy grandes (ej. clientes). Ver `filtroCliente`.
++   * listas muy grandes (ej. clientes). Con `useOpciones`, esas son las opciones base: se ven al
++   * abrir sin escribir y se suman a la búsqueda. Ver `filtroCliente`.
+    */
+   buscar?: (texto: string) => Promise<ComboboxOption[]>;
+   /** Valor inicial (ej. el CC del contexto operativo). Sin esto, "" (todos). */
+diff --git a/src/features/reportes/lib/filtros.ts b/src/features/reportes/lib/filtros.ts
+index bae9593..4b61ed3 100644
+--- a/src/features/reportes/lib/filtros.ts
++++ b/src/features/reportes/lib/filtros.ts
+@@ -1,5 +1,6 @@
+ import React from "react";
+ import { centrosCosto, empleadosUsuarios, empresas, estados, tipos } from "@/features/catalogos";
++import { useFetchEntidades } from "@/features/entidades";
+ import { buscarClientesTarifa } from "@/features/pricing/tarifas/api/buscar-entidad";
+ import { useContextoOperativoStore } from "@/features/shell";
+ import type { ComboboxOption } from "@/shared/components/ui/combobox";
+@@ -106,6 +107,18 @@ export function filtroCliente(label = "Cliente", id = "cod_cliente"): FiltroRepo
+         value: String(c.entidad_id),
+         label: c.entidad_nombre,
+       })),
++    // Opciones base del buscador (se ven al abrir sin escribir): clientes activos.
++    useOpciones: () => {
++      const { data, isLoading } = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
++      const opciones = React.useMemo<ComboboxOption[]>(
++        () =>
++          ((data ?? []) as { entidad_id: string | number; entidad_nombre?: string | null }[]).map(
++            (c) => ({ value: String(c.entidad_id), label: c.entidad_nombre ?? "" }),
++          ),
++        [data],
++      );
++      return { opciones, cargando: isLoading };
++    },
+   };
+ }
+ 
+diff --git a/src/shared/components/form/fields/async-combobox-input.tsx b/src/shared/components/form/fields/async-combobox-input.tsx
+index e2932ef..bb6b135 100644
+--- a/src/shared/components/form/fields/async-combobox-input.tsx
++++ b/src/shared/components/form/fields/async-combobox-input.tsx
+@@ -44,7 +44,8 @@ export interface AsyncComboboxInputProps<T> {
+   minSearchLength?: number;
+   debounceMs?: number;
+   fetchOnEmpty?: boolean;
+-  initialOptions?: T[];
++  /** Opciones base (consultadas por otro lado): se ven al abrir sin escribir y se suman a la búsqueda. */
++  initialOptions?: readonly T[] | undefined;
+   /** Máximo de opciones dibujadas a la vez (el listado no se virtualiza). Por defecto 100. */
+   maxOptions?: number;
+   className?: React.ComponentProps<"div">["className"];
+@@ -131,6 +132,8 @@ export function AsyncComboboxInput<T>({
+   const instanceKey = React.useId();
+   const cacheKey = queryKey ?? instanceKey;
+ 
++  const puedeBuscar = fetchOnEmpty || search.length >= minSearchLength;
++
+   const optionsQuery = useQuery({
+     queryKey: ["async-combobox", cacheKey, search],
+     queryFn: ({ signal }) => {
+@@ -138,7 +141,7 @@ export function AsyncComboboxInput<T>({
+       fetchOptionsUsadaRef.current = fetchActual;
+       return fetchActual(search, signal);
+     },
+-    enabled: open && !isBlocked && (fetchOnEmpty || search.length >= minSearchLength),
++    enabled: open && !isBlocked && puedeBuscar,
+     placeholderData: keepPreviousData,
+     staleTime: 30_000,
+     retry: false,
+@@ -146,10 +149,23 @@ export function AsyncComboboxInput<T>({
+     meta: { silent: true },
+   });
+ 
+-  const options = React.useMemo(
+-    () => (Array.isArray(optionsQuery.data) ? optionsQuery.data : (initialOptions ?? [])),
+-    [optionsQuery.data, initialOptions],
+-  );
++  /*
++   * `initialOptions` = opciones base (consultadas por otro lado: clientes activos,
++   * el valor guardado, etc.). Siempre se muestran: sin escribir son la lista, y al
++   * buscar se filtran aquí y se suman a lo que devuelva el servidor (sin repetir).
++   * Antes solo se veían hasta la primera respuesta del servidor, aunque viniera vacía.
++   * Con menos de `minSearchLength` letras no se usa la respuesta anterior
++   * (keepPreviousData), que pertenece a otra búsqueda.
++   */
++  const options = React.useMemo(() => {
++    const base = initialOptions ?? [];
++    const servidor = puedeBuscar && Array.isArray(optionsQuery.data) ? optionsQuery.data : [];
++    if (servidor.length === 0) return base;
++    if (base.length === 0) return servidor;
++
++    const vistos = new Set(servidor.map((option) => String(getOptionValue(option))));
++    return [...servidor, ...base.filter((option) => !vistos.has(String(getOptionValue(option))))];
++  }, [optionsQuery.data, initialOptions, puedeBuscar, getOptionValue]);
+   const isFetching = optionsQuery.isFetching;
+   const fetchError = optionsQuery.error
+     ? optionsQuery.error instanceof Error

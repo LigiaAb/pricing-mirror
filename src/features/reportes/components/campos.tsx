@@ -79,6 +79,7 @@ export function CampoSelect({
 
 /**
  * Select que busca en el servidor mientras se escribe (mínimo 2 letras), con "x" para limpiar.
+ * Sin escribir muestra `opcionesBase` (si las hay).
  * Devuelve la opción elegida (para su nombre); `null` = sin valor.
  */
 export function CampoBusqueda({
@@ -87,6 +88,7 @@ export function CampoBusqueda({
   value,
   onChange,
   buscar,
+  opcionesBase,
   placeholder = "Todos",
   limpiable = true,
 }: Readonly<{
@@ -95,6 +97,8 @@ export function CampoBusqueda({
   value: ComboboxOption | null;
   onChange: (opcion: ComboboxOption | null) => void;
   buscar: (texto: string) => Promise<ComboboxOption[]>;
+  /** Opciones que se ven al abrir sin escribir (ej. clientes activos); al escribir se suman a la búsqueda. */
+  opcionesBase?: readonly ComboboxOption[] | undefined;
   placeholder?: string;
   limpiable?: boolean;
 }>) {
@@ -106,6 +110,7 @@ export function CampoBusqueda({
         value={value}
         onChange={onChange}
         fetchOptions={buscar}
+        initialOptions={opcionesBase}
         queryKey={`reportes-${id}`}
         minSearchLength={2}
         fetchOnEmpty={false}
