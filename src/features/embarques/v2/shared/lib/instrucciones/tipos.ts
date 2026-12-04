@@ -184,4 +184,8 @@ export type CatalogosArea = {
   opciones: OpcionesArea;
   alCambiar?: AlCambiarCampo | undefined;
   cw?: ((fila: Readonly<Record<string, string>>) => number) | undefined;
+  /** «Recargar» del área (`area.recargar`): vuelve a leer el origen de sus datos. */
+  recargar?: (() => void) | undefined;
+  /** «Agregar» junto al campo vacío (`campo.agregar`), por clave del campo. */
+  agregar?: Partial<Record<string, () => void>> | undefined;
 };

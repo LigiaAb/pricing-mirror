@@ -13,7 +13,12 @@
  *     Al cargar, los dos llenan sus campos vacíos con la entidad elegida
  *     (`rellenoEntidad`, como el módulo actual).
  *   - Detalles: tipo de pago, tipo de carga y servicio guardan la etiqueta
- *     (`buildCatalogOptions`); incoterm y clasificación, el id.
+ *     (`buildCatalogOptions`); incoterm y clasificación, el id. Lo guardado
+ *     como id (o código de incoterm) se pasa al valor del select al cargar
+ *     (`detallesResueltos`, como `buildInitValues` del módulo actual).
+ *   - Facturación: siempre lo del maestro de la entidad cliente
+ *     (`recuperar-datos-entidad`), como `facturacion-publica.tsx`
+ *     (`facturacionDelMaestro`).
  *   - Producto: unidad de medida de la calculadora corporativa
  *     (`useUnidadesEmbarque`; en la vista del cliente, la de
  *     `useCatalogosPdfCargas`), país, embalaje y régimen aduanal; el CW pasa las
@@ -22,7 +27,15 @@
  * `CatalogosCarta` (`v2/shared/components/instrucciones/catalogos-carta.tsx`).
  * ========================================================================== */
 
-import { encontrarShipperFallbackId } from "@/features/embarques/components/public/entidad-resolvers";
+import {
+  encontrarShipperFallbackId,
+  resolverFacturacionEntidad,
+} from "@/features/embarques/components/public/entidad-resolvers";
+import {
+  type OpcionCatalogo,
+  resolveIncotermValue,
+  resolveToLabel,
+} from "@/features/embarques/components/public/secciones/detalles-publica-model";
 import {
   construirAutofillPatch,
   construirParcheCambioCampo,
@@ -176,6 +189,63 @@ export function shipperPorDefecto(
       : entidades.find((entidad) => normalizeLabel(resolveEntidadNombre(entidad)) === buscado);
   const id = texto(porNombre?.entidad_id ?? encontrarShipperFallbackId([...entidades]));
   return id === "" ? null : id;
+}
+
+/** Catálogos de Detalles tal como llegan (`useCatalogosCartaPrivada` / pública). */
+export type CatalogosDetallesCarta = {
+  tipoPago?: readonly unknown[] | undefined;
+  tipoCarga?: readonly unknown[] | undefined;
+  servicios?: readonly unknown[] | undefined;
+  incoterm?: readonly unknown[] | undefined;
+};
+
+/**
+ * Detalles guardados como id (la coordinación guarda el id del tipo de pago,
+ * carga y servicio; el incoterm puede venir como código «FOB»): el valor que
+ * usa cada select, como `buildInitValues` del módulo actual. Solo las claves
+ * que cambian y con su catálogo ya cargado; `null` si no hay nada que cambiar.
+ */
+export function detallesResueltos(
+  valores: Readonly<Record<string, string>>,
+  catalogos: CatalogosDetallesCarta,
+): Record<string, string> | null {
+  const resolver: readonly [string, readonly unknown[] | undefined, typeof resolveToLabel][] = [
+    ["tipoPago", catalogos.tipoPago, resolveToLabel],
+    ["tipoCarga", catalogos.tipoCarga, resolveToLabel],
+    ["servicio", catalogos.servicios, resolveToLabel],
+    ["incoterm", catalogos.incoterm, resolveIncotermValue],
+  ];
+  const parche = Object.fromEntries(
+    resolver.flatMap(([clave, catalogo, resolverValor]) => {
+      const actual = valores[clave] ?? "";
+      if (actual === "" || catalogo == null || catalogo.length === 0) return [];
+      const resuelto = resolverValor(actual, catalogo as OpcionCatalogo[]);
+      return resuelto === actual ? [] : [[clave, resuelto]];
+    }),
+  );
+  return Object.keys(parche).length === 0 ? null : parche;
+}
+
+/**
+ * Facturación desde el maestro de la entidad cliente (respuesta de
+ * `recuperar-datos-entidad`): nombre, dirección fiscal (facturación → fiscal),
+ * contacto (el de la coordinación o el primero) y NIT. `null` sin entidad.
+ */
+export function facturacionDelMaestro(
+  maestro: unknown,
+  contactoId: unknown,
+): Record<string, string> | null {
+  const datos = (maestro ?? null) as Parameters<typeof resolverFacturacionEntidad>[0];
+  if (datos?.data_entidad?.[0] == null) return null;
+  const { nit, direccionFiscal, nombre, contacto } = resolverFacturacionEntidad(datos, contactoId);
+  return {
+    cliente: nombre,
+    direccionFiscal,
+    clienteContacto: contacto.nombre,
+    clienteContactoEmail: contacto.email,
+    clienteContactoTelefono: contacto.telefono,
+    numero: nit,
+  };
 }
 
 /** Unidad de medida de la calculadora (`useUnidadesEmbarque`). */
