@@ -37,6 +37,14 @@ npm run diff:guardar          # ejecutar tras cada commit (genera diff/[DDMMYY-H
 
 **Regla de cierre:** Ningún cambio puede introducir errores nuevos en `npm run check:nuevos`.
 
+## Bloque de cierre de diffs (siempre, en cada respuesta final de una iteración)
+
+1. Tras aceptar el PR: `git pull` del espejo en `main`.
+2. Lista numerada de diffs en orden de aplicación, con el **nombre completo** del archivo, y para cada uno estos dos comandos en bloques `bash` separados (desde la raíz del proyecto real; diffs de `diff/backend/` desde la raíz de `backend_cloud`, en lista aparte después de los del front):
+   `node <espejo>/scripts/aplicar-diff.mjs <espejo>/diff/<archivo>.diff --check` y luego el mismo sin `--check`.
+3. Diffs que **no** se aplican y por qué; o "no hay diff que aplicar" si no cambió `src/features` ni `backend/`.
+4. Nunca indicar `git apply`, `patch` ni copiar carpetas. Detalle del flujo en `docs/FLUJO.md`.
+
 ## Lectura económica (tokens)
 
 * **`CAMBIOS.md`:** al iniciar leer solo el último día (`awk '/^## /{n++} n<2' CAMBIOS.md`), nunca completo. Entradas de 2–3 líneas; el detalle va en el issue. Semanas anteriores en `docs/cambios/` (solo `grep`).
