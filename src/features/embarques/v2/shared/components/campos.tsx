@@ -237,7 +237,11 @@ export function CampoCatalogo({
   onCambio?: ((valor: string) => void) | undefined;
 }) {
   const [seleccion, setSeleccion] = useState(valor);
-  const lista = opciones ?? (valor ? [{ value: valor, label: valor }] : []);
+  // Valor guardado que aún no está en las opciones (catálogo cargando): se ve tal cual.
+  const lista =
+    valor && !opciones?.some((opcion) => opcion.value === valor)
+      ? [{ value: valor, label: valor }, ...(opciones ?? [])]
+      : (opciones ?? []);
   return (
     <Field className={cn(className)}>
       <Etiqueta id={id} label={label} requerido={requerido} />
@@ -270,7 +274,8 @@ export function CampoCasillas({
   valor = [],
   onCambio,
 }: BaseCampo & {
-  opciones: readonly string[];
+  /** Texto (valor = etiqueta) u opción de catálogo (se marca el `value`). */
+  opciones: readonly (string | OpcionCampo)[];
   valor?: readonly string[] | undefined;
   onCambio?: ((valor: readonly string[]) => void) | undefined;
 }) {
@@ -284,21 +289,26 @@ export function CampoCasillas({
     <Field className={cn(className)}>
       <Etiqueta id={id} label={label} requerido={requerido} />
       <div id={id} className="flex flex-wrap gap-3 pt-1">
-        {opciones.map((opcion) => (
-          // biome-ignore lint/a11y/noLabelWithoutControl: Checkbox envuelve un input nativo.
-          <label key={opcion} className="flex items-center gap-2 text-sm">
-            <Checkbox
-              checked={marcadas.includes(opcion)}
-              disabled={soloLectura}
-              onCheckedChange={(c: boolean | "indeterminate") =>
-                setMarcadas((previas) =>
-                  c === true ? [...previas, opcion] : previas.filter((p) => p !== opcion),
-                )
-              }
-            />
-            {opcion}
-          </label>
-        ))}
+        {opciones.map((o) => {
+          const opcion = typeof o === "string" ? { value: o, label: o } : o;
+          return (
+            // biome-ignore lint/a11y/noLabelWithoutControl: Checkbox envuelve un input nativo.
+            <label key={opcion.value} className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={marcadas.includes(opcion.value)}
+                disabled={soloLectura}
+                onCheckedChange={(c: boolean | "indeterminate") =>
+                  setMarcadas((previas) =>
+                    c === true
+                      ? [...previas, opcion.value]
+                      : previas.filter((p) => p !== opcion.value),
+                  )
+                }
+              />
+              {opcion.label}
+            </label>
+          );
+        })}
       </div>
     </Field>
   );
@@ -496,12 +506,15 @@ export function CampoPorTipo({
   soloLectura,
   valor,
   onCambio,
+  opcionesCatalogo,
 }: {
   id: string;
   campo: CampoGestion;
   soloLectura?: boolean | undefined;
   /** Valor actual (texto, número y catálogo). */
   valor?: string | undefined;
+  /** Opciones de catálogo (`value` ≠ etiqueta) para `catalogo` y `casillas`. */
+  opcionesCatalogo?: readonly OpcionCampo[] | undefined;
   /**
    * Avisa el valor como texto: casillas separadas por `SEPARADOR_CASILLAS` y
    * fechas en ISO. `valor` usa el mismo formato.
@@ -521,7 +534,7 @@ export function CampoPorTipo({
       return (
         <CampoCasillas
           {...base}
-          opciones={opciones}
+          opciones={opcionesCatalogo ?? opciones}
           valor={valor ? valor.split(SEPARADOR_CASILLAS) : []}
           onCambio={onCambio && ((v) => onCambio(v.join(SEPARADOR_CASILLAS)))}
           className="sm:col-span-2"
@@ -552,7 +565,9 @@ export function CampoPorTipo({
         <CampoCatalogo {...base} valor={valor} onCambio={onCambio} />
       );
     case "catalogo":
-      return <CampoCatalogo {...base} valor={valor} onCambio={onCambio} />;
+      return (
+        <CampoCatalogo {...base} valor={valor} onCambio={onCambio} opciones={opcionesCatalogo} />
+      );
     case "numero":
       return <CampoTexto {...base} {...texto} tipo="number" />;
     case "texto":

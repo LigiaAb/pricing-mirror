@@ -27,6 +27,7 @@ import { estadoArea, type ResultadoEstado, type ValoresArea } from "../../lib/in
 import type {
   ActorInstrucciones,
   AreaInstruccion,
+  CatalogosArea,
   IdAreaInstruccion,
 } from "../../lib/instrucciones/tipos";
 import { SEPARADOR_CASILLAS } from "../campos";
@@ -65,6 +66,14 @@ import { TablaFilasArea } from "./tabla-filas-area";
 
 type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
 
+/** Props del componente que da los catálogos de un área (`ConCatalogos`). */
+export type PropsConCatalogos = {
+  area: AreaInstruccion;
+  /** Valores en pantalla del área (Producto: los de la carta; el diálogo usa los mismos catálogos). */
+  valores: ValoresArea;
+  children: (catalogos: CatalogosArea | undefined) => React.ReactNode;
+};
+
 export function VistaInstrucciones({
   actor,
   acciones,
@@ -72,6 +81,7 @@ export function VistaInstrucciones({
   datos,
   onGuardar,
   guardando = false,
+  ConCatalogos,
 }: {
   actor: ActorInstrucciones;
   acciones: React.ReactNode;
@@ -85,8 +95,26 @@ export function VistaInstrucciones({
   /** Guarda un área en la carta. Sin él, «Guardar» deshabilitado (maqueta). */
   onGuardar?: ((guardado: GuardadoArea) => Promise<void>) | undefined;
   guardando?: boolean | undefined;
+  /**
+   * Da los catálogos del área activa (opciones, llenado automático y CW) a sus
+   * campos (#385). Es un componente para que pueda consultar según los valores
+   * en pantalla (ej. departamentos del país elegido). Sin él, maqueta.
+   */
+  ConCatalogos?: React.ComponentType<PropsConCatalogos> | undefined;
 }) {
   const carta = datos?.carta ?? CARTA_MAQUETA;
+  /** Dibuja el área con sus catálogos, si la vista los da. */
+  const conCatalogos = (
+    area: AreaInstruccion,
+    dibujar: (catalogos: CatalogosArea | undefined) => React.ReactNode,
+  ) =>
+    ConCatalogos ? (
+      <ConCatalogos area={area} valores={valores[area.id] ?? {}}>
+        {dibujar}
+      </ConCatalogos>
+    ) : (
+      dibujar(undefined)
+    );
   const guardadosDe = (id: IdAreaInstruccion): ValoresArea =>
     datos?.guardados[id] ?? VALORES_MAQUETA[id] ?? {};
   const filasGuardadas: PorArea<readonly ValoresArea[]> = { ...FILAS_MAQUETA, ...datos?.filas };
@@ -237,42 +265,47 @@ export function VistaInstrucciones({
                   mensaje="El pre-cliente debe convertirse en cliente."
                 />
                 {contenidoDe(area) ??
-                  (area.filas ? (
-                    <TablaFilasArea
-                      area={area}
-                      actor={actor}
-                      filas={filas[area.id] ?? []}
-                      onFilas={(f) => {
-                        setFilas((previas) => ({ ...previas, [area.id]: f }));
-                        // Cada fila guardada o eliminada se guarda en la carta.
-                        void guardarDe(area)?.({ area, valores: {}, guardados: {}, filas: f });
-                      }}
-                      cartaCompletada={carta.estado === "completada"}
-                    />
-                  ) : (
-                    <FormularioArea
-                      area={area}
-                      actor={actor}
-                      valores={valores[area.id] ?? {}}
-                      guardados={guardadosDe(area.id)}
-                      nuevos={nuevos[area.id] ?? []}
-                      origenCopia={area.copiar ? valores[area.copiar.de] : undefined}
-                      onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
-                      onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
-                      condiciones={carta.condiciones}
-                      cartaCompletada={carta.estado === "completada"}
-                      onGuardar={
-                        guardarDe(area) &&
-                        (() =>
-                          guardarDe(area)?.({
-                            area,
-                            valores: valores[area.id] ?? {},
-                            guardados: guardadosDe(area.id),
-                          }))
-                      }
-                      guardando={guardando}
-                    />
-                  ))}
+                  conCatalogos(area, (catalogos) =>
+                    area.filas ? (
+                      <TablaFilasArea
+                        area={area}
+                        actor={actor}
+                        filas={filas[area.id] ?? []}
+                        onFilas={(f) => {
+                          setFilas((previas) => ({ ...previas, [area.id]: f }));
+                          // Cada fila guardada o eliminada se guarda en la carta.
+                          void guardarDe(area)?.({ area, valores: {}, guardados: {}, filas: f });
+                        }}
+                        cartaCompletada={carta.estado === "completada"}
+                        catalogos={catalogos}
+                      />
+                    ) : (
+                      <FormularioArea
+                        area={area}
+                        actor={actor}
+                        valores={valores[area.id] ?? {}}
+                        guardados={guardadosDe(area.id)}
+                        nuevos={nuevos[area.id] ?? []}
+                        origenCopia={area.copiar ? valores[area.copiar.de] : undefined}
+                        onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
+                        onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
+                        condiciones={carta.condiciones}
+                        cartaCompletada={carta.estado === "completada"}
+                        onGuardar={
+                          guardarDe(area) &&
+                          (() =>
+                            guardarDe(area)?.({
+                              area,
+                              valores: valores[area.id] ?? {},
+                              guardados: guardadosDe(area.id),
+                            }))
+                        }
+                        guardando={guardando}
+                        opciones={catalogos?.opciones}
+                        alCambiar={catalogos?.alCambiar}
+                      />
+                    ),
+                  )}
               </TabsContent>
             ))}
           </Tabs>

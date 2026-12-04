@@ -160,3 +160,28 @@ export type AreaInstruccion = {
   avisoSinGuardar?: readonly ActorInstrucciones[];
   grupos: readonly GrupoCamposInstruccion[];
 };
+
+/* ------------------------- Catálogos de los campos ------------------------- */
+
+/** Opción de un catálogo: `value` es lo que se guarda (`OpcionCampo` de `campos.tsx`). */
+export type OpcionCatalogoCampo = { value: string; label: string };
+
+/** Opciones de catálogo por clave de campo (#385). */
+export type OpcionesArea = Readonly<Partial<Record<string, readonly OpcionCatalogoCampo[]>>>;
+
+/**
+ * Al cambiar un campo: los demás campos que cambian con él (llenar desde el
+ * maestro o limpiar dependientes), o `null` si no cambia nada más.
+ */
+export type AlCambiarCampo = (
+  clave: string,
+  valor: string,
+  valores: Readonly<Record<string, string>>,
+) => Readonly<Record<string, string>> | null;
+
+/** Catálogos de un área: opciones, llenado automático y CW de una fila (Producto). */
+export type CatalogosArea = {
+  opciones: OpcionesArea;
+  alCambiar?: AlCambiarCampo | undefined;
+  cw?: ((fila: Readonly<Record<string, string>>) => number) | undefined;
+};

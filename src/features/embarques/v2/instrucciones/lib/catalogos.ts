@@ -1,0 +1,155 @@
+/* ==========================================================================
+ * CATÁLOGOS DE LA CARTA DE INSTRUCCIONES (OPERADOR, #385)
+ *
+ * Funciones puras: opciones de los selects, llenado automático y CW. Los
+ * catálogos y lo que se guarda son los del módulo actual (mismo valor en v1 y
+ * v2: la carta es la misma):
+ *   - Shipper / Consignatario: entidades relacionadas al cliente, filtradas por
+ *     rol (`aliases` de `shipper-publicas.tsx` y `consignatario-publicas.tsx`);
+ *     país, ciudad, departamento, municipio, industria y tipos de contacto de
+ *     `useEntidadPublicCatalogos`; contactos de la entidad elegida. Elegir
+ *     entidad o contacto llena sus datos y cambiar país o departamento limpia
+ *     lo que depende de él (`construirParcheCambioCampo` de `autofill.ts`).
+ *   - Detalles: tipo de pago, tipo de carga y servicio guardan la etiqueta
+ *     (`buildCatalogOptions`); incoterm y clasificación, el id.
+ *   - Producto: unidad de medida de la calculadora corporativa
+ *     (`useUnidadesEmbarque`), país, embalaje y régimen aduanal; el CW pasa las
+ *     medidas a cm con `convertirLongitud`.
+ * ========================================================================== */
+
+import { construirParcheCambioCampo } from "@/features/embarques/components/public/secciones/entidad-public-form/autofill";
+import {
+  normalizeLabel,
+  resolveEntidadNombre,
+} from "@/features/embarques/components/public/secciones/entidad-public-form/model";
+import { convertirLongitud, NOMBRE_UNIDAD, normalizarNombre } from "@/features/pricing/shared";
+import { SEPARADOR_CASILLAS } from "../../shared/components/campos";
+import { calcularCw } from "../../shared/lib/instrucciones/producto";
+import type { AlCambiarCampo, OpcionCatalogoCampo } from "../../shared/lib/instrucciones/tipos";
+
+type JsonRecord = Record<string, unknown>;
+
+/** Roles de entidad: `aliases` de `SHIPPER_CONFIG` y `CONSIGNATARIO_CONFIG` del módulo actual. */
+export const ALIASES_ROL = {
+  shipper: new Set(["SHIPPER", "CONSIGNOR", "REMITENTE", "EXPORTADOR", "CLIENTE"]),
+  consignatario: new Set(["CONSIGNATARIO", "CONSIGNEE", "DESTINATARIO"]),
+} as const;
+
+export type RolEntidad = keyof typeof ALIASES_ROL;
+
+const texto = (valor: unknown): string =>
+  valor === undefined || valor === null ? "" : String(valor);
+
+/** `{ value, label }` en texto, sin vacíos ni repetidos. */
+export function opcionesDe(
+  lista: readonly unknown[] | undefined,
+  value: (item: JsonRecord) => unknown,
+  label: (item: JsonRecord) => unknown,
+): OpcionCatalogoCampo[] {
+  const vistos = new Set<string>();
+  return (lista ?? []).flatMap((item) => {
+    const registro = (item ?? {}) as JsonRecord;
+    const opcion = { value: texto(value(registro)), label: texto(label(registro)) };
+    if (opcion.value === "" || vistos.has(opcion.value)) return [];
+    vistos.add(opcion.value);
+    return [{ ...opcion, label: opcion.label || opcion.value }];
+  });
+}
+
+/** Opciones `{ value, label }` de un catálogo ya mapeado (value = id). */
+export const opcionesPorId = (lista: readonly unknown[] | undefined) =>
+  opcionesDe(
+    lista,
+    (o) => o.value,
+    (o) => o.label,
+  );
+
+/** Opciones con la etiqueta como valor (lo que guarda Detalles en v1). */
+export const opcionesPorEtiqueta = (lista: readonly unknown[] | undefined) =>
+  opcionesDe(
+    lista,
+    (o) => o.label,
+    (o) => o.label,
+  );
+
+/** Catálogos de `tipos`/`relacionTipo` crudos o mapeados (mismas claves que `cargas-publicas.tsx`). */
+export const opcionesTipo = (lista: readonly unknown[] | undefined) =>
+  opcionesDe(
+    lista,
+    (t) => t.value ?? t.codTipo ?? t.cod_tipo,
+    (t) => t.label ?? t.nomTipo ?? t.nom_tipo ?? t.tipo_desc,
+  );
+
+/** Entidades relacionadas al cliente con ese rol (como `useEntidadPublicForm`). */
+export function entidadesDeRol(entidades: readonly JsonRecord[], rol: RolEntidad): JsonRecord[] {
+  const aliases: ReadonlySet<string> = ALIASES_ROL[rol];
+  return entidades.filter((entidad) => {
+    const clasificacion = normalizeLabel(entidad.entidad_clasificacion);
+    if (clasificacion) return aliases.has(clasificacion);
+    return aliases.has(normalizeLabel(entidad.descripcion_tipo_relacion));
+  });
+}
+
+export const opcionesEntidades = (entidades: readonly JsonRecord[]) =>
+  opcionesDe(
+    entidades,
+    (e) => e.entidad_id,
+    (e) => resolveEntidadNombre(e),
+  );
+
+export const opcionesContactos = (entidad: JsonRecord | null) =>
+  opcionesDe(
+    Array.isArray(entidad?.data_contactos) ? (entidad.data_contactos as JsonRecord[]) : [],
+    (c) => c.entidadcontacto_id,
+    (c) => c.entidadcontacto_nombre,
+  );
+
+/** Parche de `autofill.ts` → texto (las casillas van unidas con `SEPARADOR_CASILLAS`). */
+function aTexto(parche: JsonRecord): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(parche).map(([clave, valor]) => [
+      clave,
+      Array.isArray(valor) ? valor.map(String).join(SEPARADOR_CASILLAS) : texto(valor),
+    ]),
+  );
+}
+
+/**
+ * Llenado automático de Shipper / Consignatario: `buscar(id)` da la entidad
+ * (relación + detalle); `actual` es la entidad elegida ahora (sus contactos).
+ */
+export function alCambiarEntidad(
+  buscar: (id: string) => JsonRecord | null,
+  actual: JsonRecord | null,
+): AlCambiarCampo {
+  return (clave, valor) => {
+    const parche = construirParcheCambioCampo(
+      clave,
+      valor,
+      clave === "entidad_id" ? buscar(valor) : null,
+      actual,
+    );
+    return Object.keys(parche).length === 0 ? null : aTexto(parche);
+  };
+}
+
+/** Unidad de medida de la calculadora (`useUnidadesEmbarque`). */
+export type UnidadMedida = {
+  value: string | number;
+  label?: string | null;
+  tipo_desc?: string | null;
+};
+
+/** Factor a cm de la unidad (`convertirLongitud` de la calculadora); 1 si no se reconoce. */
+export function factorCm(unidades: readonly UnidadMedida[], codigo: string | undefined): number {
+  const unidad = unidades.find((u) => String(u.value) === String(codigo ?? ""));
+  const nombre = normalizarNombre(unidad?.tipo_desc ?? unidad?.label);
+  const factor = convertirLongitud(1, nombre, NOMBRE_UNIDAD.CENTIMETROS);
+  return factor > 0 ? factor : 1;
+}
+
+/** CW de una fila de Producto con su unidad de medida. */
+export const cwConUnidad =
+  (unidades: readonly UnidadMedida[]) =>
+  (fila: Readonly<Record<string, string>>): number =>
+    calcularCw(fila, factorCm(unidades, fila.unidadMedida));
