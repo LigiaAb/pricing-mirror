@@ -7,6 +7,7 @@ import {
 } from "@/features/carta-instrucciones";
 import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detalle/use-datos-carta-privada";
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+import type { FuenteCatalogos } from "../../shared/components/instrucciones/catalogos-carta";
 import { areasDe } from "../../shared/lib/instrucciones/areas";
 import {
   type CartaReal,
@@ -14,7 +15,6 @@ import {
   type GuardadoArea,
   payloadDeArea,
 } from "../../shared/lib/instrucciones/carta-real";
-import type { FuenteCatalogos } from "../components/catalogos-operador";
 import { useLinkCliente } from "./use-link-cliente";
 
 const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
@@ -62,7 +62,7 @@ export function useCartaInstrucciones(embarqueId: number | null) {
 
   const { entidadIdCliente, catalogos } = fuente;
   const fuenteCatalogos = useMemo<FuenteCatalogos>(
-    () => ({ entidadIdCliente, catalogos }),
+    () => ({ apiMode: "private", tokenReady: true, entidadIdCliente, catalogos }),
     [entidadIdCliente, catalogos],
   );
 

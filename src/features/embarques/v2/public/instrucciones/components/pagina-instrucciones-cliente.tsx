@@ -2,7 +2,6 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { useCartaInstruccionesData } from "@/features/carta-instrucciones";
 import {
   PantallaGestionCompletada,
   PantallaLinkExpirado,
@@ -11,8 +10,8 @@ import { type CliInfo, parseCliInfo } from "@/features/embarques/lib/cli-info";
 import { setPublicSession } from "@/shared/api/public-session";
 import { BannerInformativo } from "@/shared/components/banner-informativo";
 import { Skeleton } from "@/shared/components/ui/skeleton";
-import { ESTADOS_CARTA } from "../../../shared/lib/instrucciones/datos-maqueta";
 import { PARAM_TOKEN_CLIENTE } from "../../../shared/lib/instrucciones/link";
+import { useCartaCliente } from "../hooks/use-carta-cliente";
 import { VistaInstruccionesCliente } from "./vista-instrucciones-cliente";
 
 /**
@@ -22,8 +21,8 @@ import { VistaInstruccionesCliente } from "./vista-instrucciones-cliente";
  *   - «Enlace inválido» si el token no trae un embarque;
  *   - «Formulario registrado» si la carta ya está Completada (1002 o estado 83);
  *   - «Link expirado» si el back rechaza el token (1003);
- *   - si no, la carta (por ahora con datos de ejemplo; leer, guardar y
- *     «Completar» van en la siguiente iteración).
+ *   - si no, la carta: lee, guarda cada área y «Completar» (`useCartaCliente`);
+ *     al completar, «Formulario registrado».
  * Las pantallas de estado son las de v1 (`pantallas-estado.tsx`).
  */
 export function PaginaInstruccionesCliente() {
@@ -62,13 +61,15 @@ function CartaDelCliente({ embarqueId, cliInfo }: { embarqueId: number; cliInfo:
     setTokenListo(true);
   }, [cliInfo]);
 
-  const carta = useCartaInstruccionesData({ apiMode: "public", embarqueId, enabled: tokenListo });
-  const fila = carta.filaCarta ?? {};
-  const completada =
-    carta.yaCulmino ||
-    Number(fila.cod_estado ?? fila.COD_ESTADO) === ESTADOS_CARTA.completada.codigo;
+  const carta = useCartaCliente({ embarqueId, cliInfo, tokenReady: tokenListo });
 
-  if (!tokenListo || !carta.isFetched) {
+  if (carta.completada) {
+    return <PantallaGestionCompletada mensaje={carta.mensajeCompletada} />;
+  }
+  if (carta.tokenExpirado) {
+    return <PantallaLinkExpirado />;
+  }
+  if (carta.cargando || carta.datos == null) {
     return (
       <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
         <Skeleton className="h-32 w-full" />
@@ -76,15 +77,9 @@ function CartaDelCliente({ embarqueId, cliInfo }: { embarqueId: number; cliInfo:
       </main>
     );
   }
-  if (completada) {
-    return <PantallaGestionCompletada mensaje={carta.mensajeCulmino} />;
-  }
-  if (carta.tokenExpirado) {
-    return <PantallaLinkExpirado />;
-  }
   return (
     <main className="mx-auto w-full max-w-6xl p-4">
-      <VistaInstruccionesCliente />
+      <VistaInstruccionesCliente carta={{ ...carta, datos: carta.datos }} />
     </main>
   );
 }

@@ -2,13 +2,16 @@
 
 import { createContext, useCallback, useContext, useMemo } from "react";
 import { normalizeKeys } from "@/features/carta-instrucciones";
-import { paises, tipos } from "@/features/catalogos";
+import { paises, paisesPublico, tipos } from "@/features/catalogos";
 import { useEntidadFallback } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-fallback";
 import { useEntidadPublicCatalogos } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-catalogos";
+import { useCatalogosPdfCargas } from "@/features/embarques/components/public/use-catalogos-pdf-cargas";
 import { TIPO_ENTIDAD } from "@/features/embarques/lib/constantes";
-import { useFetchDatosEntidadRelacionadaPrivado } from "@/features/entidades";
+import {
+  useFetchDatosEntidadRelacionadaPrivado,
+  useFetchDatosEntidadRelacionadaPublico,
+} from "@/features/entidades";
 import { useUnidadesEmbarque } from "@/features/pricing/shared";
-import type { PropsConCatalogos } from "../../shared/components/instrucciones/vista-instrucciones";
 import {
   alCambiarEntidad,
   cwConUnidad,
@@ -20,12 +23,20 @@ import {
   opcionesPorId,
   opcionesTipo,
   type RolEntidad,
-} from "../lib/catalogos";
+} from "../../lib/instrucciones/catalogos";
+import type { PropsConCatalogos } from "./vista-instrucciones";
 
 type JsonRecord = Record<string, unknown>;
 
-/** Lo que los catálogos toman de la carta ya cargada (`useDatosCartaPrivada`). */
+/**
+ * Lo que los catálogos toman de la carta ya cargada (`useDatosCartaPrivada` en
+ * el operador, `useDatosCartaPublica` en el cliente).
+ */
 export type FuenteCatalogos = {
+  /** Endpoints privados (operador) o públicos con el token del link (cliente). */
+  apiMode: "private" | "public";
+  /** Cliente: el token del link ya está fijado (consultas públicas habilitadas). */
+  tokenReady: boolean;
   /** Entidad cliente del embarque (dueña de las entidades relacionadas). */
   entidadIdCliente: unknown;
   /** Catálogos de Detalles (`useCatalogosCartaPrivada`). */
@@ -39,9 +50,14 @@ export type FuenteCatalogos = {
   };
 };
 
-const ContextoFuente = createContext<FuenteCatalogos>({ entidadIdCliente: null, catalogos: {} });
+const ContextoFuente = createContext<FuenteCatalogos>({
+  apiMode: "private",
+  tokenReady: true,
+  entidadIdCliente: null,
+  catalogos: {},
+});
 
-/** Da a `CatalogosOperador` los datos de la carta del embarque abierto. */
+/** Da a `CatalogosCarta` los datos de la carta del embarque abierto. */
 export const ProveedorCatalogos = ContextoFuente.Provider;
 
 /**
@@ -55,11 +71,20 @@ const COD_TIPO_RELACION: Record<RolEntidad, number> = {
 };
 
 function CatalogosEntidad({ valores, children, rol }: PropsConCatalogos & { rol: RolEntidad }) {
-  const { entidadIdCliente } = useContext(ContextoFuente);
-  const { data: relacion } = useFetchDatosEntidadRelacionadaPrivado(
-    { entidad_id: entidadIdCliente, cod_tipo: COD_TIPO_RELACION[rol], cod_estado: 1 },
-    { enabled: Boolean(entidadIdCliente) },
-  );
+  const { apiMode, tokenReady, entidadIdCliente } = useContext(ContextoFuente);
+  const privado = apiMode === "private";
+  const parametros = {
+    entidad_id: entidadIdCliente,
+    cod_tipo: COD_TIPO_RELACION[rol],
+    cod_estado: 1,
+  };
+  const relacionPrivada = useFetchDatosEntidadRelacionadaPrivado(parametros, {
+    enabled: privado && Boolean(entidadIdCliente),
+  });
+  const relacionPublica = useFetchDatosEntidadRelacionadaPublico(parametros, {
+    enabled: !privado && tokenReady && Boolean(entidadIdCliente),
+  });
+  const relacion = (privado ? relacionPrivada : relacionPublica).data;
   const entidades = useMemo(
     () =>
       entidadesDeRol(
@@ -71,10 +96,10 @@ function CatalogosEntidad({ valores, children, rol }: PropsConCatalogos & { rol:
 
   // Ficha de la entidad elegida: solo el consignatario (`useEntidadFallback: false` en el shipper).
   const detalle = useEntidadFallback({
-    apiMode: "private",
+    apiMode,
     entidadSeleccionadaId: valores.entidad_id,
     codTipo: rol === "shipper" ? TIPO_ENTIDAD.shipper : TIPO_ENTIDAD.consignatario,
-    tokenReady: true,
+    tokenReady,
     enabled: rol === "consignatario",
   });
   const buscar = useCallback(
@@ -90,8 +115,8 @@ function CatalogosEntidad({ valores, children, rol }: PropsConCatalogos & { rol:
   const actual = buscar(valores.entidad_id ?? "");
 
   const geo = useEntidadPublicCatalogos({
-    apiMode: "private",
-    tokenReady: true,
+    apiMode,
+    tokenReady,
     codPaisInfo: valores.entidad_pais ?? "",
     codPaisDir: valores.direccion_recoleccion_pais ?? "",
     codDepto: valores.direccion_recoleccion_depto ?? "",
@@ -135,7 +160,8 @@ function CatalogosDetalles({ children }: PropsConCatalogos) {
   return children({ opciones });
 }
 
-function CatalogosProducto({ children }: PropsConCatalogos) {
+/** Producto en la vista del operador: unidades de la calculadora corporativa. */
+function CatalogosProductoPrivado({ children }: PropsConCatalogos) {
   const { catalogos } = useContext(ContextoFuente);
   const { unidadesMedida } = useUnidadesEmbarque();
   const { data: paisesLista } = paises.useLista({});
@@ -158,11 +184,50 @@ function CatalogosProducto({ children }: PropsConCatalogos) {
 }
 
 /**
- * Catálogos de cada área para la vista del operador (`ConCatalogos` de
- * `VistaInstrucciones`). Funciones puras y origen de cada catálogo en
- * `lib/catalogos.ts`. Las áreas sin selects reales no reciben nada.
+ * Producto en la vista del cliente: los mismos catálogos con los endpoints
+ * públicos (`useCatalogosPdfCargas` y `paisesPublico`, como `cargas-publicas.tsx`).
  */
-export function CatalogosOperador(props: PropsConCatalogos) {
+function CatalogosProductoPublico({ children }: PropsConCatalogos) {
+  const { tokenReady } = useContext(ContextoFuente);
+  const { regimenAduanalCatalog, tipoEmbalajeCatalog, unidadMedidaCatalog } = useCatalogosPdfCargas(
+    { tokenReady },
+  );
+  const { data: paisesLista } = paisesPublico.useLista({}, { enabled: tokenReady });
+  const unidadesMedida = useMemo(() => opcionesTipo(unidadMedidaCatalog), [unidadMedidaCatalog]);
+  const opciones = useMemo(
+    () => ({
+      unidadMedida: unidadesMedida,
+      paisOrigenId: opcionesDe(
+        paisesLista,
+        (p) => p.cod_pais,
+        (p) => p.nombre_pais,
+      ),
+      tipoEmbalaje: opcionesTipo(tipoEmbalajeCatalog),
+      regimenAduanal: opcionesTipo(regimenAduanalCatalog),
+    }),
+    [unidadesMedida, paisesLista, tipoEmbalajeCatalog, regimenAduanalCatalog],
+  );
+  const cw = useMemo(() => cwConUnidad(unidadesMedida), [unidadesMedida]);
+  return children({ opciones, cw });
+}
+
+function CatalogosProducto(props: PropsConCatalogos) {
+  const { apiMode } = useContext(ContextoFuente);
+  return apiMode === "public" ? (
+    <CatalogosProductoPublico {...props} />
+  ) : (
+    <CatalogosProductoPrivado {...props} />
+  );
+}
+
+/**
+ * Catálogos de cada área (`ConCatalogos` de `VistaInstrucciones`), para el
+ * operador (endpoints privados) y el cliente (públicos, con el token del link):
+ * según `apiMode` de `ProveedorCatalogos`. Funciones puras y origen de cada
+ * catálogo en `lib/instrucciones/catalogos.ts`. Las áreas sin selects reales no
+ * reciben nada.
+ */
+export function CatalogosCarta(props: PropsConCatalogos) {
   switch (props.area.id) {
     case "shipper":
     case "consignatario":
