@@ -1,0 +1,421 @@
+/* ==========================================================================
+ * CARTA DE INSTRUCCIONES REAL (#385): CARTA GUARDADA ↔ VALORES DE LAS ÁREAS
+ *
+ * La carta vive en `LINK_PUBLICO` (JSON_INTERACCION + JSON_USUARIO), igual que
+ * en el módulo actual. Aquí no se lee ni se guarda: se traduce.
+ *
+ *   - Lectura: lo que arma `useDatosCartaPrivada` (módulo actual: coordinación
+ *     + carta del cliente ya fusionadas con los constructores de
+ *     `@/features/carta-instrucciones`) → valores de cada área de v2
+ *     (`ValoresArea`, texto por clave), filas de Producto y encabezado.
+ *   - Guardado: los valores de un área → `{ json_data, json_data_usuario }` con
+ *     `buildCartaJson` (el mismo payload que escribe el módulo actual), con
+ *     `_modificados` = las claves que cambiaron respecto a lo guardado.
+ *
+ * Las claves de los campos de v2 (`campos-embarque.ts`) son las mismas que usa
+ * la carta en `lista-coordinacion.carta_*` y en las cargas.
+ *
+ * Por ahora: Shipper, Consignatario, Notificación, Producto, Facturación
+ * (solo consulta), Detalles y Fechas. Gastos, Rutas, Documentos y Seguimiento
+ * siguen con datos de ejemplo.
+ * ========================================================================== */
+
+import {
+  buildCartaJson,
+  buildFacturacionMods,
+  type CartaJsonPayload,
+} from "@/features/carta-instrucciones/lib/carta-model";
+import { buildDetalleFromData } from "@/features/embarques/components/public/secciones/detalles-publica-model";
+import { CLASIFICACION_CARGA_PELIGROSA, CROPA_DOCS } from "@/features/embarques/lib/constantes";
+import { SEPARADOR_CASILLAS } from "../../components/campos";
+import type { CartaInstrucciones } from "./datos-maqueta";
+import type { ValoresArea } from "./estado";
+import type { AreaInstruccion, CondicionInstruccion, IdAreaInstruccion } from "./tipos";
+
+type JsonRecord = Record<string, unknown>;
+type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
+
+/** Estado «Completada» de la carta (`COD_ESTADO_CARTA_COMPLETADA`, lib/constantes.ts). */
+const COD_ESTADO_COMPLETADA = 83;
+
+/**
+ * Peligrosidad: código guardado ↔ opción de v2 (`PELIGROSIDAD_OPTIONS` de
+ * `detalles-publica-model.ts`, que no se exporta).
+ */
+const PELIGROSIDAD: readonly { value: string; label: string }[] = [
+  { value: "V", label: "Carga Valiosa" },
+  { value: "C", label: "Cobertura de Seguro" },
+];
+
+/** Lo que usa este archivo de `useDatosCartaPrivada` (módulo actual). */
+export type FuenteCarta = {
+  jsonCartaCliente: JsonRecord | null;
+  filaCartaCliente: JsonRecord | null;
+  cotizacionCabeceraId: unknown;
+  cartaListaCoordinacionGuardada: JsonRecord;
+  listaCoordinacion: JsonRecord;
+  esClientePreCliente: boolean;
+  entidadIdShipperCoord: unknown;
+  entidadIdConsignatarioCoord: unknown;
+  entidadesPublicas: { exportador: JsonRecord; consignatario: JsonRecord };
+  facturacionPublica: JsonRecord;
+  notificacionesPublica: JsonRecord;
+  detallesData: JsonRecord;
+  cargasCarta: JsonRecord[];
+  showCropaDocs: boolean;
+  codFile: string;
+};
+
+export type CartaReal = {
+  carta: CartaInstrucciones;
+  /** Lo guardado por área (las áreas que aún son de ejemplo no vienen). */
+  guardados: PorArea<ValoresArea>;
+  /** Filas guardadas de las áreas de filas (Producto). */
+  filas: PorArea<readonly ValoresArea[]>;
+};
+
+/** Áreas que ya se leen y se guardan en la carta real. */
+export const AREAS_CARTA_REAL: readonly IdAreaInstruccion[] = [
+  "shipper",
+  "consignatario",
+  "notificacion",
+  "producto",
+  "facturacion",
+  "detalles",
+  "fechas",
+];
+
+const texto = (valor: unknown): string =>
+  valor === undefined || valor === null ? "" : String(valor);
+
+const lista = (valor: unknown): string[] => (Array.isArray(valor) ? valor.map(String) : []);
+
+const unir = (valores: readonly string[]): string => valores.join(SEPARADOR_CASILLAS);
+
+const separar = (valor: string | undefined): string[] =>
+  (valor ?? "").split(SEPARADOR_CASILLAS).filter(Boolean);
+
+function asRecord(valor: unknown): JsonRecord {
+  return valor && typeof valor === "object" && !Array.isArray(valor) ? (valor as JsonRecord) : {};
+}
+
+/** Sección `carta_*` guardada en `lista-coordinacion`. */
+function seccionCarta(fuente: FuenteCarta, seccion: string): JsonRecord {
+  return asRecord(fuente.cartaListaCoordinacionGuardada[seccion]);
+}
+
+/* ------------------------------- Lectura -------------------------------- */
+
+/**
+ * Shipper y Consignatario: lo que muestra el módulo actual
+ * (`construirEntidadesPublicas`: carta → coordinación → cotización), con las
+ * claves de los campos de v2.
+ */
+function valoresEntidad(entidad: JsonRecord, carta: JsonRecord, entidadId: unknown): ValoresArea {
+  return {
+    entidad_id: texto(entidad.entidad_id ?? entidadId),
+    entidad_nombre: texto(entidad.nombre),
+    entidad_pais: texto(entidad.paisDestino),
+    direccion_recoleccion_ciudad: texto(entidad.ciudadDestino),
+    entidad_industria: texto(entidad.industria),
+    direccion_recoleccion: texto(entidad.direccionRecoleccion ?? entidad.direccion),
+    direccion_recoleccion_pais: texto(carta.direccion_recoleccion_pais),
+    direccion_recoleccion_depto: texto(entidad.departamentoDestino),
+    direccion_recoleccion_muni: texto(entidad.municipioDestino),
+    entidadcontacto_id: texto(entidad.entidadcontacto_id),
+    _contacto_tipo_list: unir(lista(entidad._contacto_tipo_list)),
+    entidad_contacto_nombre: texto(entidad.contacto),
+    entidad_contacto_email: texto(entidad.email),
+    entidad_contacto_telefono: texto(entidad.telefono ?? entidad.telefonos),
+    entidad_nit: texto(entidad.nit),
+  };
+}
+
+/** Detalles: `buildDetalleFromData` del módulo actual, con las opciones de v2. */
+function valoresDetalles(fuente: FuenteCarta): ValoresArea {
+  const detalles = buildDetalleFromData(fuente.detallesData);
+  return {
+    tipoPago: detalles.tipoPago,
+    tipoCarga: detalles.tipoCarga,
+    incoterm: detalles.incoterm,
+    servicio: detalles.servicio,
+    clasificacionCarga: detalles.clasificacionCarga,
+    peligrosidad: unir(
+      PELIGROSIDAD.filter((p) => detalles.peligrosidad.includes(p.value)).map((p) => p.label),
+    ),
+    documentosCropa: unir(
+      CROPA_DOCS.filter((doc) => detalles.documentosCropa.includes(doc.key)).map(
+        (doc) => doc.label,
+      ),
+    ),
+    instruccionesManejo: detalles.instruccionesManejo,
+  };
+}
+
+/** Fila de Producto: posición de su carga guardada (no es un campo; al eliminar filas se corren). */
+const INDICE_CARGA = "_indiceCarga";
+
+/** Una carga guardada con las claves de Producto (las demás se conservan al guardar). */
+function valoresCarga(
+  carga: JsonRecord,
+  indice: number,
+  area: AreaInstruccion | undefined,
+): ValoresArea {
+  const claves = area?.grupos.flatMap((grupo) => grupo.campos.map((campo) => campo.key)) ?? [];
+  return {
+    ...Object.fromEntries(claves.map((clave) => [clave, texto(carga[clave])])),
+    [INDICE_CARGA]: String(indice),
+  };
+}
+
+/** Condiciones de la carta, con los mismos criterios que el módulo actual. */
+function condicionesDe(fuente: FuenteCarta, detalles: ValoresArea): CondicionInstruccion[] {
+  return [
+    ...(fuente.showCropaDocs ? (["documentos-cropa"] as const) : []),
+    ...(Number(detalles.clasificacionCarga) === CLASIFICACION_CARGA_PELIGROSA
+      ? (["carga-peligrosa"] as const)
+      : []),
+    ...(separar(detalles.peligrosidad).includes("Cobertura de Seguro")
+      ? (["cobertura-seguro"] as const)
+      : []),
+  ];
+}
+
+/** La carta guardada → encabezado, valores por área y filas de Producto. */
+export function cartaDesdeFuente(
+  fuente: FuenteCarta,
+  areaProducto: AreaInstruccion | undefined,
+): CartaReal {
+  const { exportador, consignatario } = fuente.entidadesPublicas;
+  const notificacion = fuente.notificacionesPublica;
+  const facturacion = fuente.facturacionPublica;
+  const detalles = valoresDetalles(fuente);
+  const fila = fuente.filaCartaCliente ?? {};
+  const codEstado = Number(fila.cod_estado ?? fila.COD_ESTADO ?? fila.ESTADO_ID);
+
+  return {
+    carta: {
+      codFile: fuente.codFile,
+      cliente: texto(facturacion.cliente) || texto(fuente.listaCoordinacion.cliente),
+      // Pendiente: catálogos de transporte y operación del embarque.
+      transporte: "—",
+      operacion: "—",
+      estado: codEstado === COD_ESTADO_COMPLETADA ? "completada" : "incompleta",
+      preCliente: fuente.esClientePreCliente,
+      condiciones: condicionesDe(fuente, detalles),
+    },
+    guardados: {
+      shipper: valoresEntidad(
+        exportador,
+        seccionCarta(fuente, "carta_shipper"),
+        fuente.entidadIdShipperCoord,
+      ),
+      consignatario: valoresEntidad(
+        consignatario,
+        seccionCarta(fuente, "carta_consignatario"),
+        fuente.entidadIdConsignatarioCoord,
+      ),
+      notificacion: {
+        nombre: texto(notificacion.nombre),
+        email: texto(notificacion.email),
+        telefono: texto(notificacion.telefono),
+        telefonoEmergencia: texto(notificacion.telefonoEmergencia),
+      },
+      facturacion: {
+        cliente: texto(facturacion.cliente),
+        direccionFiscal: texto(facturacion.direccionFiscal),
+        clienteContacto: texto(facturacion.clienteContacto),
+        clienteContactoEmail: texto(facturacion.clienteContactoEmail),
+        clienteContactoTelefono: texto(facturacion.clienteContactoTelefono),
+        numero: texto(facturacion.numero),
+      },
+      detalles,
+      fechas: { fecha_recoleccion: texto(exportador.fechaRecoleccion) },
+    },
+    filas: {
+      producto: fuente.cargasCarta.map((carga, indice) =>
+        valoresCarga(carga, indice, areaProducto),
+      ),
+    },
+  };
+}
+
+/* ------------------------------- Guardado ------------------------------- */
+
+/** Claves cuyo valor cambió respecto a lo guardado. */
+export function clavesModificadas(valores: ValoresArea, guardados: ValoresArea): string[] {
+  return Object.keys(valores).filter(
+    (clave) => (valores[clave] ?? "") !== (guardados[clave] ?? ""),
+  );
+}
+
+/** Solo lo que cambió, con `_modificados` (lo que espera `buildCartaJson`). */
+function cambiosDe(
+  valores: ValoresArea,
+  guardados: ValoresArea,
+  convertir: (clave: string, valor: string) => unknown = (_clave, valor) => valor,
+): JsonRecord | null {
+  const claves = clavesModificadas(valores, guardados);
+  if (claves.length === 0) return null;
+  return {
+    _modificados: claves,
+    ...Object.fromEntries(claves.map((clave) => [clave, convertir(clave, valores[clave] ?? "")])),
+  };
+}
+
+/** Casillas de la entidad: la carta guarda arreglos. */
+const convertirEntidad = (clave: string, valor: string): unknown =>
+  clave === "_contacto_tipo_list" ? separar(valor) : valor;
+
+/** Detalles: casillas de v2 → códigos que guarda la carta. */
+function convertirDetalles(clave: string, valor: string): unknown {
+  if (clave === "peligrosidad") {
+    return PELIGROSIDAD.filter((p) => separar(valor).includes(p.label)).map((p) => p.value);
+  }
+  if (clave === "documentosCropa") {
+    return CROPA_DOCS.filter((doc) => separar(valor).includes(doc.label)).map((doc) => doc.key);
+  }
+  return valor;
+}
+
+/**
+ * Filas de Producto → cargas de la carta: cada fila conserva lo que la carga
+ * guardada (`INDICE_CARGA`) trae fuera de los campos de v2 (ids, CW); las
+ * nuevas, solo sus campos. Los números van como número.
+ */
+function cargasDesdeFilas(
+  filas: readonly ValoresArea[],
+  cargasGuardadas: readonly JsonRecord[],
+  area: AreaInstruccion,
+): JsonRecord[] {
+  const numericos = new Set(
+    area.grupos.flatMap((grupo) =>
+      grupo.campos.filter((campo) => campo.tipo === "numero").map((campo) => campo.key),
+    ),
+  );
+  return filas.map(({ [INDICE_CARGA]: indice, ...fila }) => {
+    const guardada = (indice == null ? undefined : cargasGuardadas[Number(indice)]) ?? {};
+    return {
+      ...guardada,
+      ...Object.fromEntries(
+        Object.entries(fila)
+          // Vacío en una clave que la carga no traía: no se agrega.
+          .filter(([clave, valor]) => valor !== "" || Object.hasOwn(guardada, clave))
+          .map(([clave, valor]) => [
+            clave,
+            numericos.has(clave) && valor !== "" ? Number(valor) : valor,
+          ]),
+      ),
+    };
+  });
+}
+
+export type GuardadoArea = {
+  area: AreaInstruccion;
+  valores: ValoresArea;
+  guardados: ValoresArea;
+  /** Filas en pantalla (Producto). */
+  filas?: readonly ValoresArea[] | undefined;
+};
+
+/**
+ * Los valores de un área → payload de la carta (`buildCartaJson`, como
+ * `useGuardarSeccionPrivada` del módulo actual), o `null` si no cambió nada.
+ */
+export function payloadDeArea(
+  fuente: FuenteCarta,
+  { area, valores, guardados, filas }: GuardadoArea,
+): CartaJsonPayload | null {
+  const carta = fuente.jsonCartaCliente ?? {};
+  const cargasGuardadas = Array.isArray(carta["lista-coordinacion-carga"])
+    ? (carta["lista-coordinacion-carga"] as JsonRecord[])
+    : [];
+  const originals = {
+    listaCoordinacion: fuente.cartaListaCoordinacionGuardada,
+    cargas: cargasGuardadas,
+    fechasMov: Array.isArray(carta["lista-coordinacion-fecha-mov"])
+      ? (carta["lista-coordinacion-fecha-mov"] as JsonRecord[])
+      : [],
+  };
+
+  switch (area.id) {
+    case "shipper":
+    case "consignatario": {
+      const mods = cambiosDe(valores, guardados, convertirEntidad);
+      if (mods == null) return null;
+      const esShipper = area.id === "shipper";
+      return buildCartaJson({
+        originals,
+        secciones: esShipper ? { shipperMods: mods } : { consignatarioMods: mods },
+        entidades: {
+          [esShipper ? "shipper" : "consignatario"]: {
+            selected: valores.entidad_id,
+            original: esShipper ? fuente.entidadIdShipperCoord : fuente.entidadIdConsignatarioCoord,
+            explicito: (mods._modificados as string[]).includes("entidad_id"),
+          },
+        },
+      });
+    }
+    case "notificacion": {
+      const mods = cambiosDe(valores, guardados);
+      if (mods == null) return null;
+      // Como el módulo actual: la sección completa (no hay original en la coordinación).
+      return buildCartaJson({
+        originals,
+        secciones: { notificacionesMods: { ...valores, ...mods } },
+      });
+    }
+    case "fechas": {
+      if (clavesModificadas(valores, guardados).length === 0) return null;
+      return buildCartaJson({
+        originals,
+        secciones: { fechasMods: { fecha_recoleccion: valores.fecha_recoleccion ?? "" } },
+      });
+    }
+    case "detalles": {
+      const mods = cambiosDe(valores, guardados, convertirDetalles);
+      if (mods == null) return null;
+      // `buildCartaJson` reemplaza `carta_facturacion.detalles` completo: se
+      // parte de lo ya guardado para no perder lo que no cambió.
+      const previos = asRecord(seccionCarta(fuente, "carta_facturacion").detalles);
+      const detalles = {
+        ...previos,
+        ...mods,
+        _modificados: Array.from(
+          new Set([...lista(previos._modificados), ...lista(mods._modificados)]),
+        ),
+      };
+      const cropa = (mods._modificados as string[]).includes("documentosCropa")
+        ? {
+            cropa: Object.fromEntries(
+              CROPA_DOCS.map((doc) => [
+                doc.key,
+                (mods.documentosCropa as string[]).includes(doc.key),
+              ]),
+            ),
+          }
+        : null;
+      return buildCartaJson({
+        originals,
+        secciones: {
+          facturacionMods: buildFacturacionMods(null, detalles),
+          documentosMods: cropa,
+        },
+      });
+    }
+    case "producto": {
+      const actuales = filas ?? [];
+      return buildCartaJson({
+        originals,
+        secciones: {
+          // Mismas cargas que se leyeron (las de la carta o, si no hay, las del embarque).
+          cargas: cargasDesdeFilas(actuales, fuente.cargasCarta, area),
+          cargasChanged: true,
+        },
+      });
+    }
+    default:
+      // Facturación es de consulta; las demás áreas aún no se guardan aquí.
+      return null;
+  }
+}

@@ -1,7 +1,9 @@
-# Embarques v2 · Instrucciones del cliente: vista del operador (maqueta)
+# Embarques v2 · Instrucciones del cliente: vista del operador
 
-**Estado: solo maquetado** (issue #336). Es la vista interna de la carta de instrucciones. Sin API ni guardado:
-datos de ejemplo y botones de acción deshabilitados.
+**Estado: conectando** (#385). Es la vista interna de la carta de instrucciones. Con `embarqueId` lee y guarda
+la carta real (Shipper, Consignatario, Notificación, Producto, Facturación en consulta, Detalles y Fechas) con
+`useCartaInstrucciones`; Gastos, Rutas, Documentos y Seguimiento siguen con datos de ejemplo, y los botones de
+acción, deshabilitados. Sin `embarqueId`, maqueta.
 
 - Muestra las áreas de `areasDe("operador")` (`v2/shared/lib/instrucciones/areas.ts`): las del cliente más
   Gastos, Rutas y Seguimiento.
@@ -18,7 +20,10 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
 
 | Qué                                                                                                                                                                  | Dónde                                         |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `VistaInstruccionesOperador`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»                                                             | `components/vista-instrucciones-operador.tsx` |
+| `VistaInstruccionesOperador({ embarqueId })`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»; carga y «sin carta»                   | `components/vista-instrucciones-operador.tsx` |
+| `ListaInstrucciones` (#419): embarques en CTS con su carta en tabs Incompletas (incluye «Sin carta») / Completas; «Ver» abre la carta aquí mismo con «Volver a la lista». **Es lo que se monta en la página** | `components/lista-instrucciones.tsx` |
+| `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual | `hooks/use-lista-instrucciones.ts` |
+| `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)          | `hooks/use-carta-instrucciones.ts`            |
 | Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar) | `components/tabla-gastos.tsx`                 |
 | Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar»; lápiz «Editar Ruta» que actualiza la tabla                                               | `components/tabla-rutas.tsx`                  |
 | Gastos guardados → Due Agent / Due Carrier (por `COD_ENTIDAD_DUE_AGENT` de `pricing/shared`), nombres de catálogos y TOTAL por moneda, como el módulo actual (#373)  | `lib/gastos.ts`                               |

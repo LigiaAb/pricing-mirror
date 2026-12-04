@@ -10,6 +10,11 @@ import { TooltipProvider } from "@/shared/components/ui/tooltip";
 import { areasDe } from "../../lib/instrucciones/areas";
 import { bitacoraDe, VE_BITACORA } from "../../lib/instrucciones/bitacora";
 import {
+  AREAS_CARTA_REAL,
+  type CartaReal,
+  type GuardadoArea,
+} from "../../lib/instrucciones/carta-real";
+import {
   CARTA_MAQUETA,
   DOCUMENTOS_MAQUETA,
   FILAS_MAQUETA,
@@ -48,7 +53,10 @@ import { TablaFilasArea } from "./tabla-filas-area";
  * las áreas de filas (Producto, `TablaFilasArea`): sobreviven al cambio de tab
  * y dan el estado de cada tab (`estadoArea`: completa, sin guardar, faltan
  * campos o aún es Pre-Cliente), como el stepper del módulo actual. Lo guardado
- * = datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`). Documentos lo dibuja
+ * = la carta real (`datos`, #385: `carta-real.ts`) en las áreas que ya se
+ * guardan, y datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`) en las demás
+ * o sin `datos` (vista del cliente). Con `onGuardar`, el «Guardar» de cada área
+ * y cada cambio de filas de Producto guardan en la carta. Documentos lo dibuja
  * `DocumentosArea` (los de CROPA, según lo marcado en Detalles); Seguimiento,
  * `AreaRegistro` (formulario e historial, `REGISTROS_MAQUETA`). La bitácora
  * (`BitacoraSheet`, solo el operador) se abre desde el encabezado (toda la carta)
@@ -61,6 +69,9 @@ export function VistaInstrucciones({
   actor,
   acciones,
   contenido = {},
+  datos,
+  onGuardar,
+  guardando = false,
 }: {
   actor: ActorInstrucciones;
   acciones: React.ReactNode;
@@ -69,7 +80,21 @@ export function VistaInstrucciones({
    * Rutas del operador). Lo pasa cada vista: `shared` no importa de ellas.
    */
   contenido?: Partial<Record<IdAreaInstruccion, React.ReactNode>>;
+  /** Carta guardada (#385). Sin ella, datos de ejemplo. Se lee al montar: montar con la carta ya cargada. */
+  datos?: CartaReal | undefined;
+  /** Guarda un área en la carta. Sin él, «Guardar» deshabilitado (maqueta). */
+  onGuardar?: ((guardado: GuardadoArea) => Promise<void>) | undefined;
+  guardando?: boolean | undefined;
 }) {
+  const carta = datos?.carta ?? CARTA_MAQUETA;
+  const guardadosDe = (id: IdAreaInstruccion): ValoresArea =>
+    datos?.guardados[id] ?? VALORES_MAQUETA[id] ?? {};
+  const filasGuardadas: PorArea<readonly ValoresArea[]> = { ...FILAS_MAQUETA, ...datos?.filas };
+  /** Guarda en la carta las áreas que ya son reales (`AREAS_CARTA_REAL`). */
+  const guardarDe = (area: AreaInstruccion) =>
+    onGuardar != null && datos != null && AREAS_CARTA_REAL.includes(area.id)
+      ? onGuardar
+      : undefined;
   const areas = areasDe(actor);
   const [activa, setActiva] = useState(0);
   const conBitacora = VE_BITACORA.includes(actor);
@@ -80,23 +105,29 @@ export function VistaInstrucciones({
     setFiltroBitacora({ area, de: null });
     setBitacoraAbierta(true);
   };
-  const [valores, setValores] = useState<PorArea<ValoresArea>>(() => ({ ...VALORES_MAQUETA }));
+  const [valores, setValores] = useState<PorArea<ValoresArea>>(() => ({
+    ...VALORES_MAQUETA,
+    ...datos?.guardados,
+  }));
   const [nuevos, setNuevos] = useState<PorArea<readonly string[]>>({});
-  const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({ ...FILAS_MAQUETA }));
+  const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({
+    ...FILAS_MAQUETA,
+    ...datos?.filas,
+  }));
   const [registros, setRegistros] = useState<PorArea<readonly RegistroHistorial[]>>(() => ({
     ...REGISTROS_MAQUETA,
   }));
 
   // Como el módulo actual: solo Facturación (`avisoPreCliente`), en la vista del operador.
   const esPreCliente = (area: AreaInstruccion) =>
-    actor === "operador" && area.avisoPreCliente === true && CARTA_MAQUETA.preCliente;
+    actor === "operador" && area.avisoPreCliente === true && carta.preCliente;
 
   // Documentos: tarjetas propias (`DocumentosArea`) y su marca (`estadoDocumentos`).
   const contenidoDe = (area: AreaInstruccion): React.ReactNode =>
     area.documentos ? (
       <DocumentosArea
         actor={actor}
-        condiciones={CARTA_MAQUETA.condiciones}
+        condiciones={carta.condiciones}
         subidos={DOCUMENTOS_MAQUETA}
         cropaElegidos={(valores.detalles?.documentosCropa ?? "")
           .split(SEPARADOR_CASILLAS)
@@ -122,12 +153,12 @@ export function VistaInstrucciones({
         ? estadoArea({
             area,
             valores: valores[area.id] ?? {},
-            guardados: VALORES_MAQUETA[area.id] ?? {},
+            guardados: guardadosDe(area.id),
             nuevos: nuevos[area.id] ?? [],
             filas: filas[area.id],
-            filasGuardadas: FILAS_MAQUETA[area.id],
+            filasGuardadas: filasGuardadas[area.id],
             preCliente: esPreCliente(area),
-            condiciones: CARTA_MAQUETA.condiciones,
+            condiciones: carta.condiciones,
             registros: registros[area.id]?.length,
           })
         : null,
@@ -135,7 +166,7 @@ export function VistaInstrucciones({
   );
   for (const area of areas) {
     if (area.documentos) {
-      estados[area.id] = estadoDocumentos(actor, CARTA_MAQUETA.condiciones, DOCUMENTOS_MAQUETA);
+      estados[area.id] = estadoDocumentos(actor, carta.condiciones, DOCUMENTOS_MAQUETA);
     }
   }
 
@@ -143,7 +174,7 @@ export function VistaInstrucciones({
     <TooltipProvider>
       <div className="flex w-full flex-col gap-4">
         <EncabezadoInstrucciones
-          carta={CARTA_MAQUETA}
+          carta={carta}
           mostrarEstado={actor === "operador"}
           acciones={
             <>
@@ -211,21 +242,35 @@ export function VistaInstrucciones({
                       area={area}
                       actor={actor}
                       filas={filas[area.id] ?? []}
-                      onFilas={(f) => setFilas((previas) => ({ ...previas, [area.id]: f }))}
-                      cartaCompletada={CARTA_MAQUETA.estado === "completada"}
+                      onFilas={(f) => {
+                        setFilas((previas) => ({ ...previas, [area.id]: f }));
+                        // Cada fila guardada o eliminada se guarda en la carta.
+                        void guardarDe(area)?.({ area, valores: {}, guardados: {}, filas: f });
+                      }}
+                      cartaCompletada={carta.estado === "completada"}
                     />
                   ) : (
                     <FormularioArea
                       area={area}
                       actor={actor}
                       valores={valores[area.id] ?? {}}
-                      guardados={VALORES_MAQUETA[area.id] ?? {}}
+                      guardados={guardadosDe(area.id)}
                       nuevos={nuevos[area.id] ?? []}
                       origenCopia={area.copiar ? valores[area.copiar.de] : undefined}
                       onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
                       onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
-                      condiciones={CARTA_MAQUETA.condiciones}
-                      cartaCompletada={CARTA_MAQUETA.estado === "completada"}
+                      condiciones={carta.condiciones}
+                      cartaCompletada={carta.estado === "completada"}
+                      onGuardar={
+                        guardarDe(area) &&
+                        (() =>
+                          guardarDe(area)?.({
+                            area,
+                            valores: valores[area.id] ?? {},
+                            guardados: guardadosDe(area.id),
+                          }))
+                      }
+                      guardando={guardando}
                     />
                   ))}
               </TabsContent>
@@ -236,7 +281,7 @@ export function VistaInstrucciones({
       {conBitacora ? (
         <BitacoraSheet
           actor={actor}
-          subtitulo={`File ${CARTA_MAQUETA.codFile} · ${CARTA_MAQUETA.cliente}`}
+          subtitulo={`File ${carta.codFile} · ${carta.cliente}`}
           abierta={bitacoraAbierta}
           onAbierta={setBitacoraAbierta}
           filtro={filtroBitacora}

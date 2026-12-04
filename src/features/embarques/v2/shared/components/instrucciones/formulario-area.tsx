@@ -77,6 +77,8 @@ export function FormularioArea({
   conGuardar = true,
   condiciones = [],
   cartaCompletada = false,
+  onGuardar,
+  guardando = false,
 }: {
   area: AreaInstruccion;
   actor: ActorInstrucciones;
@@ -95,6 +97,12 @@ export function FormularioArea({
   condiciones?: readonly CondicionInstruccion[] | undefined;
   /** La carta está Completada: no se edita lo que tiene `hastaCompletar`. */
   cartaCompletada?: boolean | undefined;
+  /**
+   * Guarda el área en la carta (#385). Se habilita con los obligatorios completos
+   * y cambios sin guardar. Sin él, «Guardar» deshabilitado (maqueta).
+   */
+  onGuardar?: (() => Promise<void> | undefined) | undefined;
+  guardando?: boolean | undefined;
 }) {
   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
   const [version, setVersion] = useState(0);
@@ -278,7 +286,11 @@ export function FormularioArea({
       ))}
       {editaAlguno && conGuardar ? (
         <div className="flex justify-end">
-          <Button type="button" disabled>
+          <Button
+            type="button"
+            disabled={onGuardar == null || guardando || resultado?.estado !== "sin-guardar"}
+            onClick={() => void onGuardar?.()}
+          >
             <Save />
             Guardar
           </Button>

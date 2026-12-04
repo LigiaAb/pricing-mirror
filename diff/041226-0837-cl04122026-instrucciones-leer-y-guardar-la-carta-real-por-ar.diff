@@ -1,0 +1,813 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index 2cde2ff..02bd77e 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -1,7 +1,9 @@
+-# Embarques v2 · Instrucciones del cliente: vista del operador (maqueta)
++# Embarques v2 · Instrucciones del cliente: vista del operador
+ 
+-**Estado: solo maquetado** (issue #336). Es la vista interna de la carta de instrucciones. Sin API ni guardado:
+-datos de ejemplo y botones de acción deshabilitados.
++**Estado: conectando** (#385). Es la vista interna de la carta de instrucciones. Con `embarqueId` lee y guarda
++la carta real (Shipper, Consignatario, Notificación, Producto, Facturación en consulta, Detalles y Fechas) con
++`useCartaInstrucciones`; Gastos, Rutas, Documentos y Seguimiento siguen con datos de ejemplo, y los botones de
++acción, deshabilitados. Sin `embarqueId`, maqueta.
+ 
+ - Muestra las áreas de `areasDe("operador")` (`v2/shared/lib/instrucciones/areas.ts`): las del cliente más
+   Gastos, Rutas y Seguimiento.
+@@ -18,7 +20,8 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ 
+ | Qué                                                                                                                                                                  | Dónde                                         |
+ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+-| `VistaInstruccionesOperador`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»                                                             | `components/vista-instrucciones-operador.tsx` |
++| `VistaInstruccionesOperador({ embarqueId })`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»; carga y «sin carta»                   | `components/vista-instrucciones-operador.tsx` |
++| `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)          | `hooks/use-carta-instrucciones.ts`            |
+ | Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar) | `components/tabla-gastos.tsx`                 |
+ | Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar»; lápiz «Editar Ruta» que actualiza la tabla                                               | `components/tabla-rutas.tsx`                  |
+ | Gastos guardados → Due Agent / Due Carrier (por `COD_ENTIDAD_DUE_AGENT` de `pricing/shared`), nombres de catálogos y TOTAL por moneda, como el módulo actual (#373)  | `lib/gastos.ts`                               |
+diff --git a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+index e18ad93..2bb5f64 100644
+--- a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
++++ b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+@@ -1,20 +1,48 @@
+ "use client";
+ 
+ import { Link, PlusCircle } from "lucide-react";
++import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Button } from "@/shared/components/ui/button";
++import { Skeleton } from "@/shared/components/ui/skeleton";
+ import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
++import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
+ import { TablaGastos } from "./tabla-gastos";
+ import { TablaRutas } from "./tabla-rutas";
+ 
+ /**
+  * Vista del operador: las áreas del cliente (edita lo mismo que el cliente mientras
+  * la carta no está Completada, #416; Facturación en solo consulta) más Gastos,
+- * Rutas y Seguimiento. Maqueta: sin API, botones deshabilitados.
++ * Rutas y Seguimiento.
++ *
++ * Con `embarqueId` lee y guarda la carta real (#385: Shipper, Consignatario,
++ * Notificación, Producto, Facturación, Detalles y Fechas); lo demás sigue con
++ * datos de ejemplo. Sin `embarqueId`, maqueta. «Link cliente» y «Crear
++ * coordinación» siguen deshabilitados.
+  */
+-export function VistaInstruccionesOperador() {
++export function VistaInstruccionesOperador({
++  embarqueId = null,
++}: {
++  embarqueId?: number | null | undefined;
++}) {
++  const { datos, sinCarta, cargando, guardar, guardando } = useCartaInstrucciones(embarqueId);
++
++  if (embarqueId != null && sinCarta) {
++    return (
++      <BannerInformativo
++        severidad="warning"
++        titulo="Sin carta de instrucciones"
++        mensaje="El embarque no tiene cotización: no hay carta de instrucciones que mostrar."
++      />
++    );
++  }
++  if (embarqueId != null && (cargando || datos == null)) {
++    return <Skeleton className="h-96 w-full" />;
++  }
++
+   return (
+     <VistaInstrucciones
+       actor="operador"
++      {...(embarqueId == null || datos == null ? {} : { datos, onGuardar: guardar, guardando })}
+       contenido={{ gastos: <TablaGastos />, rutas: <TablaRutas /> }}
+       acciones={
+         <>
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+new file mode 100644
+index 0000000..7501f19
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+@@ -0,0 +1,69 @@
++"use client";
++
++import { useCallback, useMemo } from "react";
++import {
++  actualizarJsonCartaInstruccionesPrivado,
++  useActualizarJsonCartaInstruccionesPrivado,
++} from "@/features/carta-instrucciones";
++import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detalle/use-datos-carta-privada";
++import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
++import { areasDe } from "../../shared/lib/instrucciones/areas";
++import {
++  type CartaReal,
++  cartaDesdeFuente,
++  type GuardadoArea,
++  payloadDeArea,
++} from "../../shared/lib/instrucciones/carta-real";
++
++const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
++
++/**
++ * Carta de instrucciones real del embarque para la vista del operador (#385).
++ *
++ * Lee con `useDatosCartaPrivada` (el mismo camino que el detalle CTS del
++ * módulo actual: coordinación + carta del cliente) y la traduce a las áreas de
++ * v2 (`cartaDesdeFuente`). `guardar` escribe un área en la carta con el mismo
++ * endpoint privado y payload que el módulo actual, y vuelve a leerla.
++ */
++export function useCartaInstrucciones(embarqueId: number | null) {
++  const fuente = useDatosCartaPrivada({ embarqueId });
++  const { mutateAsync, isPending } = useActualizarJsonCartaInstruccionesPrivado({
++    // El backend responde HTTP 200 con `success: false` si no guardó.
++    mutationFn: async (payload) => {
++      const respuesta = await actualizarJsonCartaInstruccionesPrivado(payload);
++      exigirExitoDeMutacion(respuesta, "Guardar instrucciones");
++      return respuesta;
++    },
++    meta: { successMessage: "Instrucciones guardadas" },
++  });
++
++  const datos = useMemo<CartaReal | null>(
++    () => (fuente.seccionesLoading ? null : cartaDesdeFuente(fuente, AREA_PRODUCTO)),
++    [fuente],
++  );
++
++  const { refetchCartaCliente } = fuente;
++  const guardar = useCallback(
++    async (guardado: GuardadoArea) => {
++      const payload = payloadDeArea(fuente, guardado);
++      if (payload == null) return;
++      try {
++        await mutateAsync({ ...payload, cod_cotizacion_cabecera: fuente.cotizacionCabeceraId });
++      } catch {
++        // El toast de error lo pone el QueryClient; lo escrito queda en pantalla.
++        return;
++      }
++      await refetchCartaCliente();
++    },
++    [fuente, mutateAsync, refetchCartaCliente],
++  );
++
++  return {
++    datos,
++    /** Sin cotización no hay carta que leer ni guardar. */
++    sinCarta: !fuente.loadingEmbarque && fuente.cotizacionCabeceraId == null,
++    cargando: fuente.seccionesLoading,
++    guardar,
++    guardando: isPending,
++  };
++}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index 7a8f01f..991cbbb 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -77,6 +77,8 @@ export function FormularioArea({
+   conGuardar = true,
+   condiciones = [],
+   cartaCompletada = false,
++  onGuardar,
++  guardando = false,
+ }: {
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+@@ -95,6 +97,12 @@ export function FormularioArea({
+   condiciones?: readonly CondicionInstruccion[] | undefined;
+   /** La carta está Completada: no se edita lo que tiene `hastaCompletar`. */
+   cartaCompletada?: boolean | undefined;
++  /**
++   * Guarda el área en la carta (#385). Se habilita con los obligatorios completos
++   * y cambios sin guardar. Sin él, «Guardar» deshabilitado (maqueta).
++   */
++  onGuardar?: (() => Promise<void> | undefined) | undefined;
++  guardando?: boolean | undefined;
+ }) {
+   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
+   const [version, setVersion] = useState(0);
+@@ -278,7 +286,11 @@ export function FormularioArea({
+       ))}
+       {editaAlguno && conGuardar ? (
+         <div className="flex justify-end">
+-          <Button type="button" disabled>
++          <Button
++            type="button"
++            disabled={onGuardar == null || guardando || resultado?.estado !== "sin-guardar"}
++            onClick={() => void onGuardar?.()}
++          >
+             <Save />
+             Guardar
+           </Button>
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 1cbfd7a..074f198 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -9,6 +9,11 @@ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
+ import { TooltipProvider } from "@/shared/components/ui/tooltip";
+ import { areasDe } from "../../lib/instrucciones/areas";
+ import { bitacoraDe, VE_BITACORA } from "../../lib/instrucciones/bitacora";
++import {
++  AREAS_CARTA_REAL,
++  type CartaReal,
++  type GuardadoArea,
++} from "../../lib/instrucciones/carta-real";
+ import {
+   CARTA_MAQUETA,
+   DOCUMENTOS_MAQUETA,
+@@ -48,7 +53,10 @@ import { TablaFilasArea } from "./tabla-filas-area";
+  * las áreas de filas (Producto, `TablaFilasArea`): sobreviven al cambio de tab
+  * y dan el estado de cada tab (`estadoArea`: completa, sin guardar, faltan
+  * campos o aún es Pre-Cliente), como el stepper del módulo actual. Lo guardado
+- * = datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`). Documentos lo dibuja
++ * = la carta real (`datos`, #385: `carta-real.ts`) en las áreas que ya se
++ * guardan, y datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`) en las demás
++ * o sin `datos` (vista del cliente). Con `onGuardar`, el «Guardar» de cada área
++ * y cada cambio de filas de Producto guardan en la carta. Documentos lo dibuja
+  * `DocumentosArea` (los de CROPA, según lo marcado en Detalles); Seguimiento,
+  * `AreaRegistro` (formulario e historial, `REGISTROS_MAQUETA`). La bitácora
+  * (`BitacoraSheet`, solo el operador) se abre desde el encabezado (toda la carta)
+@@ -61,6 +69,9 @@ export function VistaInstrucciones({
+   actor,
+   acciones,
+   contenido = {},
++  datos,
++  onGuardar,
++  guardando = false,
+ }: {
+   actor: ActorInstrucciones;
+   acciones: React.ReactNode;
+@@ -69,7 +80,21 @@ export function VistaInstrucciones({
+    * Rutas del operador). Lo pasa cada vista: `shared` no importa de ellas.
+    */
+   contenido?: Partial<Record<IdAreaInstruccion, React.ReactNode>>;
++  /** Carta guardada (#385). Sin ella, datos de ejemplo. Se lee al montar: montar con la carta ya cargada. */
++  datos?: CartaReal | undefined;
++  /** Guarda un área en la carta. Sin él, «Guardar» deshabilitado (maqueta). */
++  onGuardar?: ((guardado: GuardadoArea) => Promise<void>) | undefined;
++  guardando?: boolean | undefined;
+ }) {
++  const carta = datos?.carta ?? CARTA_MAQUETA;
++  const guardadosDe = (id: IdAreaInstruccion): ValoresArea =>
++    datos?.guardados[id] ?? VALORES_MAQUETA[id] ?? {};
++  const filasGuardadas: PorArea<readonly ValoresArea[]> = { ...FILAS_MAQUETA, ...datos?.filas };
++  /** Guarda en la carta las áreas que ya son reales (`AREAS_CARTA_REAL`). */
++  const guardarDe = (area: AreaInstruccion) =>
++    onGuardar != null && datos != null && AREAS_CARTA_REAL.includes(area.id)
++      ? onGuardar
++      : undefined;
+   const areas = areasDe(actor);
+   const [activa, setActiva] = useState(0);
+   const conBitacora = VE_BITACORA.includes(actor);
+@@ -80,23 +105,29 @@ export function VistaInstrucciones({
+     setFiltroBitacora({ area, de: null });
+     setBitacoraAbierta(true);
+   };
+-  const [valores, setValores] = useState<PorArea<ValoresArea>>(() => ({ ...VALORES_MAQUETA }));
++  const [valores, setValores] = useState<PorArea<ValoresArea>>(() => ({
++    ...VALORES_MAQUETA,
++    ...datos?.guardados,
++  }));
+   const [nuevos, setNuevos] = useState<PorArea<readonly string[]>>({});
+-  const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({ ...FILAS_MAQUETA }));
++  const [filas, setFilas] = useState<PorArea<readonly ValoresArea[]>>(() => ({
++    ...FILAS_MAQUETA,
++    ...datos?.filas,
++  }));
+   const [registros, setRegistros] = useState<PorArea<readonly RegistroHistorial[]>>(() => ({
+     ...REGISTROS_MAQUETA,
+   }));
+ 
+   // Como el módulo actual: solo Facturación (`avisoPreCliente`), en la vista del operador.
+   const esPreCliente = (area: AreaInstruccion) =>
+-    actor === "operador" && area.avisoPreCliente === true && CARTA_MAQUETA.preCliente;
++    actor === "operador" && area.avisoPreCliente === true && carta.preCliente;
+ 
+   // Documentos: tarjetas propias (`DocumentosArea`) y su marca (`estadoDocumentos`).
+   const contenidoDe = (area: AreaInstruccion): React.ReactNode =>
+     area.documentos ? (
+       <DocumentosArea
+         actor={actor}
+-        condiciones={CARTA_MAQUETA.condiciones}
++        condiciones={carta.condiciones}
+         subidos={DOCUMENTOS_MAQUETA}
+         cropaElegidos={(valores.detalles?.documentosCropa ?? "")
+           .split(SEPARADOR_CASILLAS)
+@@ -122,12 +153,12 @@ export function VistaInstrucciones({
+         ? estadoArea({
+             area,
+             valores: valores[area.id] ?? {},
+-            guardados: VALORES_MAQUETA[area.id] ?? {},
++            guardados: guardadosDe(area.id),
+             nuevos: nuevos[area.id] ?? [],
+             filas: filas[area.id],
+-            filasGuardadas: FILAS_MAQUETA[area.id],
++            filasGuardadas: filasGuardadas[area.id],
+             preCliente: esPreCliente(area),
+-            condiciones: CARTA_MAQUETA.condiciones,
++            condiciones: carta.condiciones,
+             registros: registros[area.id]?.length,
+           })
+         : null,
+@@ -135,7 +166,7 @@ export function VistaInstrucciones({
+   );
+   for (const area of areas) {
+     if (area.documentos) {
+-      estados[area.id] = estadoDocumentos(actor, CARTA_MAQUETA.condiciones, DOCUMENTOS_MAQUETA);
++      estados[area.id] = estadoDocumentos(actor, carta.condiciones, DOCUMENTOS_MAQUETA);
+     }
+   }
+ 
+@@ -143,7 +174,7 @@ export function VistaInstrucciones({
+     <TooltipProvider>
+       <div className="flex w-full flex-col gap-4">
+         <EncabezadoInstrucciones
+-          carta={CARTA_MAQUETA}
++          carta={carta}
+           mostrarEstado={actor === "operador"}
+           acciones={
+             <>
+@@ -211,21 +242,35 @@ export function VistaInstrucciones({
+                       area={area}
+                       actor={actor}
+                       filas={filas[area.id] ?? []}
+-                      onFilas={(f) => setFilas((previas) => ({ ...previas, [area.id]: f }))}
+-                      cartaCompletada={CARTA_MAQUETA.estado === "completada"}
++                      onFilas={(f) => {
++                        setFilas((previas) => ({ ...previas, [area.id]: f }));
++                        // Cada fila guardada o eliminada se guarda en la carta.
++                        void guardarDe(area)?.({ area, valores: {}, guardados: {}, filas: f });
++                      }}
++                      cartaCompletada={carta.estado === "completada"}
+                     />
+                   ) : (
+                     <FormularioArea
+                       area={area}
+                       actor={actor}
+                       valores={valores[area.id] ?? {}}
+-                      guardados={VALORES_MAQUETA[area.id] ?? {}}
++                      guardados={guardadosDe(area.id)}
+                       nuevos={nuevos[area.id] ?? []}
+                       origenCopia={area.copiar ? valores[area.copiar.de] : undefined}
+                       onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
+                       onNuevos={(n) => setNuevos((previos) => ({ ...previos, [area.id]: n }))}
+-                      condiciones={CARTA_MAQUETA.condiciones}
+-                      cartaCompletada={CARTA_MAQUETA.estado === "completada"}
++                      condiciones={carta.condiciones}
++                      cartaCompletada={carta.estado === "completada"}
++                      onGuardar={
++                        guardarDe(area) &&
++                        (() =>
++                          guardarDe(area)?.({
++                            area,
++                            valores: valores[area.id] ?? {},
++                            guardados: guardadosDe(area.id),
++                          }))
++                      }
++                      guardando={guardando}
+                     />
+                   ))}
+               </TabsContent>
+@@ -236,7 +281,7 @@ export function VistaInstrucciones({
+       {conBitacora ? (
+         <BitacoraSheet
+           actor={actor}
+-          subtitulo={`File ${CARTA_MAQUETA.codFile} · ${CARTA_MAQUETA.cliente}`}
++          subtitulo={`File ${carta.codFile} · ${carta.cliente}`}
+           abierta={bitacoraAbierta}
+           onAbierta={setBitacoraAbierta}
+           filtro={filtroBitacora}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 774628a..7e9b067 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -17,6 +17,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Tipos de la definición: actor, área, grupo de campos y campo                                                                                     | `shared/lib/instrucciones/tipos.ts`                            |
+ | Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`                                                    | `shared/lib/instrucciones/areas.ts`                            |
+ | Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada)                                          | `shared/lib/instrucciones/datos-maqueta.ts`                    |
++| Carta real (#385): carta guardada (`useDatosCartaPrivada`) → valores por área, filas y encabezado (`cartaDesdeFuente`); un área → payload de `buildCartaJson` (`payloadDeArea`) | `shared/lib/instrucciones/carta-real.ts`                       |
+ | Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
+ | Encabezado: estado de la carta (solo operador), datos y botones de acción                                                                        | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+ | Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)                               | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+new file mode 100644
+index 0000000..f302a22
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+@@ -0,0 +1,421 @@
++/* ==========================================================================
++ * CARTA DE INSTRUCCIONES REAL (#385): CARTA GUARDADA ↔ VALORES DE LAS ÁREAS
++ *
++ * La carta vive en `LINK_PUBLICO` (JSON_INTERACCION + JSON_USUARIO), igual que
++ * en el módulo actual. Aquí no se lee ni se guarda: se traduce.
++ *
++ *   - Lectura: lo que arma `useDatosCartaPrivada` (módulo actual: coordinación
++ *     + carta del cliente ya fusionadas con los constructores de
++ *     `@/features/carta-instrucciones`) → valores de cada área de v2
++ *     (`ValoresArea`, texto por clave), filas de Producto y encabezado.
++ *   - Guardado: los valores de un área → `{ json_data, json_data_usuario }` con
++ *     `buildCartaJson` (el mismo payload que escribe el módulo actual), con
++ *     `_modificados` = las claves que cambiaron respecto a lo guardado.
++ *
++ * Las claves de los campos de v2 (`campos-embarque.ts`) son las mismas que usa
++ * la carta en `lista-coordinacion.carta_*` y en las cargas.
++ *
++ * Por ahora: Shipper, Consignatario, Notificación, Producto, Facturación
++ * (solo consulta), Detalles y Fechas. Gastos, Rutas, Documentos y Seguimiento
++ * siguen con datos de ejemplo.
++ * ========================================================================== */
++
++import {
++  buildCartaJson,
++  buildFacturacionMods,
++  type CartaJsonPayload,
++} from "@/features/carta-instrucciones/lib/carta-model";
++import { buildDetalleFromData } from "@/features/embarques/components/public/secciones/detalles-publica-model";
++import { CLASIFICACION_CARGA_PELIGROSA, CROPA_DOCS } from "@/features/embarques/lib/constantes";
++import { SEPARADOR_CASILLAS } from "../../components/campos";
++import type { CartaInstrucciones } from "./datos-maqueta";
++import type { ValoresArea } from "./estado";
++import type { AreaInstruccion, CondicionInstruccion, IdAreaInstruccion } from "./tipos";
++
++type JsonRecord = Record<string, unknown>;
++type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
++
++/** Estado «Completada» de la carta (`COD_ESTADO_CARTA_COMPLETADA`, lib/constantes.ts). */
++const COD_ESTADO_COMPLETADA = 83;
++
++/**
++ * Peligrosidad: código guardado ↔ opción de v2 (`PELIGROSIDAD_OPTIONS` de
++ * `detalles-publica-model.ts`, que no se exporta).
++ */
++const PELIGROSIDAD: readonly { value: string; label: string }[] = [
++  { value: "V", label: "Carga Valiosa" },
++  { value: "C", label: "Cobertura de Seguro" },
++];
++
++/** Lo que usa este archivo de `useDatosCartaPrivada` (módulo actual). */
++export type FuenteCarta = {
++  jsonCartaCliente: JsonRecord | null;
++  filaCartaCliente: JsonRecord | null;
++  cotizacionCabeceraId: unknown;
++  cartaListaCoordinacionGuardada: JsonRecord;
++  listaCoordinacion: JsonRecord;
++  esClientePreCliente: boolean;
++  entidadIdShipperCoord: unknown;
++  entidadIdConsignatarioCoord: unknown;
++  entidadesPublicas: { exportador: JsonRecord; consignatario: JsonRecord };
++  facturacionPublica: JsonRecord;
++  notificacionesPublica: JsonRecord;
++  detallesData: JsonRecord;
++  cargasCarta: JsonRecord[];
++  showCropaDocs: boolean;
++  codFile: string;
++};
++
++export type CartaReal = {
++  carta: CartaInstrucciones;
++  /** Lo guardado por área (las áreas que aún son de ejemplo no vienen). */
++  guardados: PorArea<ValoresArea>;
++  /** Filas guardadas de las áreas de filas (Producto). */
++  filas: PorArea<readonly ValoresArea[]>;
++};
++
++/** Áreas que ya se leen y se guardan en la carta real. */
++export const AREAS_CARTA_REAL: readonly IdAreaInstruccion[] = [
++  "shipper",
++  "consignatario",
++  "notificacion",
++  "producto",
++  "facturacion",
++  "detalles",
++  "fechas",
++];
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor);
++
++const lista = (valor: unknown): string[] => (Array.isArray(valor) ? valor.map(String) : []);
++
++const unir = (valores: readonly string[]): string => valores.join(SEPARADOR_CASILLAS);
++
++const separar = (valor: string | undefined): string[] =>
++  (valor ?? "").split(SEPARADOR_CASILLAS).filter(Boolean);
++
++function asRecord(valor: unknown): JsonRecord {
++  return valor && typeof valor === "object" && !Array.isArray(valor) ? (valor as JsonRecord) : {};
++}
++
++/** Sección `carta_*` guardada en `lista-coordinacion`. */
++function seccionCarta(fuente: FuenteCarta, seccion: string): JsonRecord {
++  return asRecord(fuente.cartaListaCoordinacionGuardada[seccion]);
++}
++
++/* ------------------------------- Lectura -------------------------------- */
++
++/**
++ * Shipper y Consignatario: lo que muestra el módulo actual
++ * (`construirEntidadesPublicas`: carta → coordinación → cotización), con las
++ * claves de los campos de v2.
++ */
++function valoresEntidad(entidad: JsonRecord, carta: JsonRecord, entidadId: unknown): ValoresArea {
++  return {
++    entidad_id: texto(entidad.entidad_id ?? entidadId),
++    entidad_nombre: texto(entidad.nombre),
++    entidad_pais: texto(entidad.paisDestino),
++    direccion_recoleccion_ciudad: texto(entidad.ciudadDestino),
++    entidad_industria: texto(entidad.industria),
++    direccion_recoleccion: texto(entidad.direccionRecoleccion ?? entidad.direccion),
++    direccion_recoleccion_pais: texto(carta.direccion_recoleccion_pais),
++    direccion_recoleccion_depto: texto(entidad.departamentoDestino),
++    direccion_recoleccion_muni: texto(entidad.municipioDestino),
++    entidadcontacto_id: texto(entidad.entidadcontacto_id),
++    _contacto_tipo_list: unir(lista(entidad._contacto_tipo_list)),
++    entidad_contacto_nombre: texto(entidad.contacto),
++    entidad_contacto_email: texto(entidad.email),
++    entidad_contacto_telefono: texto(entidad.telefono ?? entidad.telefonos),
++    entidad_nit: texto(entidad.nit),
++  };
++}
++
++/** Detalles: `buildDetalleFromData` del módulo actual, con las opciones de v2. */
++function valoresDetalles(fuente: FuenteCarta): ValoresArea {
++  const detalles = buildDetalleFromData(fuente.detallesData);
++  return {
++    tipoPago: detalles.tipoPago,
++    tipoCarga: detalles.tipoCarga,
++    incoterm: detalles.incoterm,
++    servicio: detalles.servicio,
++    clasificacionCarga: detalles.clasificacionCarga,
++    peligrosidad: unir(
++      PELIGROSIDAD.filter((p) => detalles.peligrosidad.includes(p.value)).map((p) => p.label),
++    ),
++    documentosCropa: unir(
++      CROPA_DOCS.filter((doc) => detalles.documentosCropa.includes(doc.key)).map(
++        (doc) => doc.label,
++      ),
++    ),
++    instruccionesManejo: detalles.instruccionesManejo,
++  };
++}
++
++/** Fila de Producto: posición de su carga guardada (no es un campo; al eliminar filas se corren). */
++const INDICE_CARGA = "_indiceCarga";
++
++/** Una carga guardada con las claves de Producto (las demás se conservan al guardar). */
++function valoresCarga(
++  carga: JsonRecord,
++  indice: number,
++  area: AreaInstruccion | undefined,
++): ValoresArea {
++  const claves = area?.grupos.flatMap((grupo) => grupo.campos.map((campo) => campo.key)) ?? [];
++  return {
++    ...Object.fromEntries(claves.map((clave) => [clave, texto(carga[clave])])),
++    [INDICE_CARGA]: String(indice),
++  };
++}
++
++/** Condiciones de la carta, con los mismos criterios que el módulo actual. */
++function condicionesDe(fuente: FuenteCarta, detalles: ValoresArea): CondicionInstruccion[] {
++  return [
++    ...(fuente.showCropaDocs ? (["documentos-cropa"] as const) : []),
++    ...(Number(detalles.clasificacionCarga) === CLASIFICACION_CARGA_PELIGROSA
++      ? (["carga-peligrosa"] as const)
++      : []),
++    ...(separar(detalles.peligrosidad).includes("Cobertura de Seguro")
++      ? (["cobertura-seguro"] as const)
++      : []),
++  ];
++}
++
++/** La carta guardada → encabezado, valores por área y filas de Producto. */
++export function cartaDesdeFuente(
++  fuente: FuenteCarta,
++  areaProducto: AreaInstruccion | undefined,
++): CartaReal {
++  const { exportador, consignatario } = fuente.entidadesPublicas;
++  const notificacion = fuente.notificacionesPublica;
++  const facturacion = fuente.facturacionPublica;
++  const detalles = valoresDetalles(fuente);
++  const fila = fuente.filaCartaCliente ?? {};
++  const codEstado = Number(fila.cod_estado ?? fila.ESTADO_ID);
++
++  return {
++    carta: {
++      codFile: fuente.codFile,
++      cliente: texto(facturacion.cliente) || texto(fuente.listaCoordinacion.cliente),
++      // Pendiente: catálogos de transporte y operación del embarque.
++      transporte: "—",
++      operacion: "—",
++      estado: codEstado === COD_ESTADO_COMPLETADA ? "completada" : "incompleta",
++      preCliente: fuente.esClientePreCliente,
++      condiciones: condicionesDe(fuente, detalles),
++    },
++    guardados: {
++      shipper: valoresEntidad(
++        exportador,
++        seccionCarta(fuente, "carta_shipper"),
++        fuente.entidadIdShipperCoord,
++      ),
++      consignatario: valoresEntidad(
++        consignatario,
++        seccionCarta(fuente, "carta_consignatario"),
++        fuente.entidadIdConsignatarioCoord,
++      ),
++      notificacion: {
++        nombre: texto(notificacion.nombre),
++        email: texto(notificacion.email),
++        telefono: texto(notificacion.telefono),
++        telefonoEmergencia: texto(notificacion.telefonoEmergencia),
++      },
++      facturacion: {
++        cliente: texto(facturacion.cliente),
++        direccionFiscal: texto(facturacion.direccionFiscal),
++        clienteContacto: texto(facturacion.clienteContacto),
++        clienteContactoEmail: texto(facturacion.clienteContactoEmail),
++        clienteContactoTelefono: texto(facturacion.clienteContactoTelefono),
++        numero: texto(facturacion.numero),
++      },
++      detalles,
++      fechas: { fecha_recoleccion: texto(exportador.fechaRecoleccion) },
++    },
++    filas: {
++      producto: fuente.cargasCarta.map((carga, indice) =>
++        valoresCarga(carga, indice, areaProducto),
++      ),
++    },
++  };
++}
++
++/* ------------------------------- Guardado ------------------------------- */
++
++/** Claves cuyo valor cambió respecto a lo guardado. */
++export function clavesModificadas(valores: ValoresArea, guardados: ValoresArea): string[] {
++  return Object.keys(valores).filter(
++    (clave) => (valores[clave] ?? "") !== (guardados[clave] ?? ""),
++  );
++}
++
++/** Solo lo que cambió, con `_modificados` (lo que espera `buildCartaJson`). */
++function cambiosDe(
++  valores: ValoresArea,
++  guardados: ValoresArea,
++  convertir: (clave: string, valor: string) => unknown = (_clave, valor) => valor,
++): JsonRecord | null {
++  const claves = clavesModificadas(valores, guardados);
++  if (claves.length === 0) return null;
++  return {
++    _modificados: claves,
++    ...Object.fromEntries(claves.map((clave) => [clave, convertir(clave, valores[clave] ?? "")])),
++  };
++}
++
++/** Casillas de la entidad: la carta guarda arreglos. */
++const convertirEntidad = (clave: string, valor: string): unknown =>
++  clave === "_contacto_tipo_list" ? separar(valor) : valor;
++
++/** Detalles: casillas de v2 → códigos que guarda la carta. */
++function convertirDetalles(clave: string, valor: string): unknown {
++  if (clave === "peligrosidad") {
++    return PELIGROSIDAD.filter((p) => separar(valor).includes(p.label)).map((p) => p.value);
++  }
++  if (clave === "documentosCropa") {
++    return CROPA_DOCS.filter((doc) => separar(valor).includes(doc.label)).map((doc) => doc.key);
++  }
++  return valor;
++}
++
++/**
++ * Filas de Producto → cargas de la carta: cada fila conserva lo que la carga
++ * guardada (`INDICE_CARGA`) trae fuera de los campos de v2 (ids, CW); las
++ * nuevas, solo sus campos. Los números van como número.
++ */
++function cargasDesdeFilas(
++  filas: readonly ValoresArea[],
++  cargasGuardadas: readonly JsonRecord[],
++  area: AreaInstruccion,
++): JsonRecord[] {
++  const numericos = new Set(
++    area.grupos.flatMap((grupo) =>
++      grupo.campos.filter((campo) => campo.tipo === "numero").map((campo) => campo.key),
++    ),
++  );
++  return filas.map(({ [INDICE_CARGA]: indice, ...fila }) => {
++    const guardada = (indice == null ? undefined : cargasGuardadas[Number(indice)]) ?? {};
++    return {
++      ...guardada,
++      ...Object.fromEntries(
++        Object.entries(fila)
++          // Vacío en una clave que la carga no traía: no se agrega.
++          .filter(([clave, valor]) => valor !== "" || Object.hasOwn(guardada, clave))
++          .map(([clave, valor]) => [
++            clave,
++            numericos.has(clave) && valor !== "" ? Number(valor) : valor,
++          ]),
++      ),
++    };
++  });
++}
++
++export type GuardadoArea = {
++  area: AreaInstruccion;
++  valores: ValoresArea;
++  guardados: ValoresArea;
++  /** Filas en pantalla (Producto). */
++  filas?: readonly ValoresArea[] | undefined;
++};
++
++/**
++ * Los valores de un área → payload de la carta (`buildCartaJson`, como
++ * `useGuardarSeccionPrivada` del módulo actual), o `null` si no cambió nada.
++ */
++export function payloadDeArea(
++  fuente: FuenteCarta,
++  { area, valores, guardados, filas }: GuardadoArea,
++): CartaJsonPayload | null {
++  const carta = fuente.jsonCartaCliente ?? {};
++  const cargasGuardadas = Array.isArray(carta["lista-coordinacion-carga"])
++    ? (carta["lista-coordinacion-carga"] as JsonRecord[])
++    : [];
++  const originals = {
++    listaCoordinacion: fuente.cartaListaCoordinacionGuardada,
++    cargas: cargasGuardadas,
++    fechasMov: Array.isArray(carta["lista-coordinacion-fecha-mov"])
++      ? (carta["lista-coordinacion-fecha-mov"] as JsonRecord[])
++      : [],
++  };
++
++  switch (area.id) {
++    case "shipper":
++    case "consignatario": {
++      const mods = cambiosDe(valores, guardados, convertirEntidad);
++      if (mods == null) return null;
++      const esShipper = area.id === "shipper";
++      return buildCartaJson({
++        originals,
++        secciones: esShipper ? { shipperMods: mods } : { consignatarioMods: mods },
++        entidades: {
++          [esShipper ? "shipper" : "consignatario"]: {
++            selected: valores.entidad_id,
++            original: esShipper ? fuente.entidadIdShipperCoord : fuente.entidadIdConsignatarioCoord,
++            explicito: (mods._modificados as string[]).includes("entidad_id"),
++          },
++        },
++      });
++    }
++    case "notificacion": {
++      const mods = cambiosDe(valores, guardados);
++      if (mods == null) return null;
++      // Como el módulo actual: la sección completa (no hay original en la coordinación).
++      return buildCartaJson({
++        originals,
++        secciones: { notificacionesMods: { ...valores, ...mods } },
++      });
++    }
++    case "fechas": {
++      if (clavesModificadas(valores, guardados).length === 0) return null;
++      return buildCartaJson({
++        originals,
++        secciones: { fechasMods: { fecha_recoleccion: valores.fecha_recoleccion ?? "" } },
++      });
++    }
++    case "detalles": {
++      const mods = cambiosDe(valores, guardados, convertirDetalles);
++      if (mods == null) return null;
++      // `buildCartaJson` reemplaza `carta_facturacion.detalles` completo: se
++      // parte de lo ya guardado para no perder lo que no cambió.
++      const previos = asRecord(seccionCarta(fuente, "carta_facturacion").detalles);
++      const detalles = {
++        ...previos,
++        ...mods,
++        _modificados: Array.from(
++          new Set([...lista(previos._modificados), ...lista(mods._modificados)]),
++        ),
++      };
++      const cropa = (mods._modificados as string[]).includes("documentosCropa")
++        ? {
++            cropa: Object.fromEntries(
++              CROPA_DOCS.map((doc) => [
++                doc.key,
++                (mods.documentosCropa as string[]).includes(doc.key),
++              ]),
++            ),
++          }
++        : null;
++      return buildCartaJson({
++        originals,
++        secciones: {
++          facturacionMods: buildFacturacionMods(null, detalles),
++          documentosMods: cropa,
++        },
++      });
++    }
++    case "producto": {
++      const actuales = filas ?? [];
++      return buildCartaJson({
++        originals,
++        secciones: {
++          // Mismas cargas que se leyeron (las de la carta o, si no hay, las del embarque).
++          cargas: cargasDesdeFilas(actuales, fuente.cargasCarta, area),
++          cargasChanged: true,
++        },
++      });
++    }
++    default:
++      // Facturación es de consulta; las demás áreas aún no se guardan aquí.
++      return null;
++  }
++}

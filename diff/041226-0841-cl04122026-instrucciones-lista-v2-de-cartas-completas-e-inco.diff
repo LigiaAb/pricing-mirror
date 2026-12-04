@@ -1,0 +1,366 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index 02bd77e..90dda19 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -21,6 +21,8 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | Qué                                                                                                                                                                  | Dónde                                         |
+ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+ | `VistaInstruccionesOperador({ embarqueId })`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»; carga y «sin carta»                   | `components/vista-instrucciones-operador.tsx` |
++| `ListaInstrucciones` (#419): embarques en CTS con su carta en tabs Incompletas (incluye «Sin carta») / Completas; «Ver» abre la carta aquí mismo con «Volver a la lista». **Es lo que se monta en la página** | `components/lista-instrucciones.tsx` |
++| `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual | `hooks/use-lista-instrucciones.ts` |
+ | `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)          | `hooks/use-carta-instrucciones.ts`            |
+ | Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar) | `components/tabla-gastos.tsx`                 |
+ | Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar»; lápiz «Editar Ruta» que actualiza la tabla                                               | `components/tabla-rutas.tsx`                  |
+diff --git a/src/features/embarques/v2/instrucciones/components/lista-instrucciones.tsx b/src/features/embarques/v2/instrucciones/components/lista-instrucciones.tsx
+new file mode 100644
+index 0000000..6ed51a6
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/components/lista-instrucciones.tsx
+@@ -0,0 +1,186 @@
++"use client";
++
++import { ArrowLeft, Eye, Loader2 } from "lucide-react";
++import { useMemo, useState } from "react";
++import { DataTable, DataTableColumnHeader } from "@/shared/components/data-table/data-table";
++import { Badge } from "@/shared/components/ui/badge";
++import { Button } from "@/shared/components/ui/button";
++import { Loader } from "@/shared/components/ui/loader";
++import { Tabs, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
++import { formatearFechaHora } from "@/shared/lib/date";
++import type { ColumnDef } from "@/shared/lib/tanstack-table";
++import {
++  type EstadoCartaLista,
++  type FilaInstrucciones,
++  useListaInstrucciones,
++} from "../hooks/use-lista-instrucciones";
++import { VistaInstruccionesOperador } from "./vista-instrucciones-operador";
++
++type TabLista = "incompletas" | "completas";
++
++const ESTADO_CARTA: Record<
++  EstadoCartaLista,
++  { texto: string; variante: "success" | "warning" | "outline" }
++> = {
++  completada: { texto: "Completada", variante: "success" },
++  incompleta: { texto: "Incompleta", variante: "warning" },
++  "sin-carta": { texto: "Sin carta", variante: "outline" },
++};
++
++/** Incompletas: todo lo que no está Completada (incluye «Sin carta»). */
++const enTab = (tab: TabLista, fila: FilaInstrucciones): boolean =>
++  (fila.estadoCarta === "completada") === (tab === "completas");
++
++function crearColumnas(onVer: (fila: FilaInstrucciones) => void): ColumnDef<FilaInstrucciones>[] {
++  return [
++    {
++      accessorKey: "codFile",
++      header: ({ column }) => <DataTableColumnHeader column={column} title="File" />,
++      enableHiding: false,
++      cell: ({ getValue }) => (
++        <span className="font-mono text-sm font-medium">{String(getValue() ?? "")}</span>
++      ),
++    },
++    {
++      accessorKey: "cotizacionCabeceraId",
++      header: ({ column }) => <DataTableColumnHeader column={column} title="Cotización" />,
++    },
++    {
++      accessorKey: "cliente",
++      header: ({ column }) => <DataTableColumnHeader column={column} title="Cliente" />,
++    },
++    {
++      accessorKey: "origen",
++      header: ({ column }) => <DataTableColumnHeader column={column} title="Origen" />,
++    },
++    {
++      accessorKey: "destino",
++      header: ({ column }) => <DataTableColumnHeader column={column} title="Destino" />,
++    },
++    {
++      accessorKey: "tipoEmbarque",
++      header: ({ column }) => <DataTableColumnHeader column={column} title="Transporte" />,
++    },
++    {
++      accessorKey: "fechaInicio",
++      header: ({ column }) => <DataTableColumnHeader column={column} title="Fecha inicio" />,
++      cell: ({ getValue }) => (
++        <span className="whitespace-nowrap">{formatearFechaHora(String(getValue() ?? ""))}</span>
++      ),
++    },
++    {
++      accessorKey: "responsable",
++      header: ({ column }) => <DataTableColumnHeader column={column} title="Responsable" />,
++    },
++    {
++      accessorKey: "estadoCarta",
++      header: ({ column }) => <DataTableColumnHeader column={column} title="Carta" />,
++      cell: ({ row }) => {
++        const estado = row.original.estadoCarta;
++        return estado == null ? (
++          <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Consultando" />
++        ) : (
++          <Badge variant={ESTADO_CARTA[estado].variante}>{ESTADO_CARTA[estado].texto}</Badge>
++        );
++      },
++    },
++    {
++      id: "acciones",
++      header: "Acciones",
++      enableSorting: false,
++      enableHiding: false,
++      cell: ({ row }) => (
++        <div className="flex justify-end">
++          <Button
++            type="button"
++            size="icon"
++            variant="ghost"
++            aria-label={`Ver instrucciones de ${row.original.codFile}`}
++            title="Ver instrucciones"
++            disabled={row.original.estadoCarta === "sin-carta"}
++            onClick={() => onVer(row.original)}
++          >
++            <Eye className="size-4" aria-hidden="true" />
++          </Button>
++        </div>
++      ),
++    },
++  ];
++}
++
++/**
++ * LISTA DE CARTAS DE INSTRUCCIONES (v2, #419)
++ *
++ * Embarques en CTS con su carta, en tabs Incompletas / Completas (Incompletas
++ * incluye «Sin carta»; mientras se consulta una carta, la fila sale en las dos
++ * tabs con el estado cargando). «Ver» abre la carta del embarque
++ * (`VistaInstruccionesOperador`) en la misma pantalla, con «Volver a la lista».
++ * Es lo único que hay que montar en la página.
++ */
++export function ListaInstrucciones() {
++  const { filas, cargando, clasificando, recargando, recargar } = useListaInstrucciones();
++  const [tab, setTab] = useState<TabLista>("incompletas");
++  const [abierta, setAbierta] = useState<FilaInstrucciones | null>(null);
++
++  const columnas = useMemo(() => crearColumnas(setAbierta), []);
++  const datos = useMemo(
++    () => filas.filter((fila) => fila.estadoCarta == null || enTab(tab, fila)),
++    [filas, tab],
++  );
++
++  if (abierta) {
++    return (
++      <div className="flex flex-col gap-3">
++        <Button
++          type="button"
++          variant="ghost"
++          className="self-start"
++          onClick={() => {
++            setAbierta(null);
++            void recargar();
++          }}
++        >
++          <ArrowLeft />
++          Volver a la lista
++        </Button>
++        <VistaInstruccionesOperador key={abierta.embarqueId} embarqueId={abierta.embarqueId} />
++      </div>
++    );
++  }
++
++  if (cargando) {
++    return <Loader texto="CARGANDO CARTAS DE INSTRUCCIONES" />;
++  }
++
++  return (
++    <DataTable
++      title="Instrucciones del cliente"
++      columns={columnas}
++      data={datos}
++      searchKeys={["codFile", "cliente", "origen", "destino", "responsable"]}
++      searchPlaceholder="Buscar por file, cliente, origen…"
++      emptyTitle={tab === "completas" ? "No hay cartas completas" : "No hay cartas incompletas"}
++      emptyMessage="No se encontraron embarques en CTS."
++      showPagination
++      pageSize={10}
++      onRefresh={() => void recargar()}
++      isRefreshing={recargando}
++      extraActions={
++        <div className="flex flex-wrap items-center gap-2">
++          <Tabs value={tab} onValueChange={(valor) => setTab(valor as TabLista)}>
++            <TabsList>
++              <TabsTrigger value="incompletas">Incompletas</TabsTrigger>
++              <TabsTrigger value="completas">Completas</TabsTrigger>
++            </TabsList>
++          </Tabs>
++          {clasificando ? (
++            <span className="flex items-center gap-2 text-sm text-muted-foreground">
++              <Loader2 className="size-4 animate-spin" />
++              Consultando cartas…
++            </span>
++          ) : null}
++        </div>
++      }
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-lista-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-lista-instrucciones.ts
+new file mode 100644
+index 0000000..571165b
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/hooks/use-lista-instrucciones.ts
+@@ -0,0 +1,142 @@
++"use client";
++
++import { useQueries } from "@tanstack/react-query";
++import { useMemo } from "react";
++import {
++  extraerCodEstadoCartaInstrucciones,
++  recuperarFilaCartaInstruccionesPrivado,
++} from "@/features/carta-instrucciones";
++import { type Coordinacion, useCoordinaciones } from "@/features/coordinaciones";
++import {
++  COD_CC_EMBARQUES,
++  COD_EMPRESA_EMBARQUES,
++  COD_MODULO_EMBARQUES,
++  ESTADO_CTS,
++} from "@/features/embarques/lib/constantes";
++import { CACHE_DYNAMIC } from "@/shared/api/cache";
++import { ESTADOS_CARTA } from "../../shared/lib/instrucciones/datos-maqueta";
++
++/** Estado de la carta en la lista: «sin-carta» = el embarque no tiene cotización o la carta aún no existe. */
++export type EstadoCartaLista = "completada" | "incompleta" | "sin-carta";
++
++export type FilaInstrucciones = {
++  embarqueId: number;
++  cotizacionCabeceraId: number | null;
++  codFile: string;
++  cliente: string;
++  origen: string;
++  destino: string;
++  tipoEmbarque: string;
++  fechaInicio: string;
++  responsable: string;
++  /** `null` mientras se consulta su carta. */
++  estadoCarta: EstadoCartaLista | null;
++};
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor);
++
++function estadoDe(codEstado: number | null): EstadoCartaLista {
++  if (codEstado === ESTADOS_CARTA.completada.codigo) return "completada";
++  return codEstado == null ? "sin-carta" : "incompleta";
++}
++
++/**
++ * Embarques en CTS (estado 75) con el estado de su carta de instrucciones
++ * (#419). Mismos endpoints que la lista del módulo actual: `useCoordinaciones`
++ * y la fila de la carta por cotización (una consulta por cotización).
++ */
++export function useListaInstrucciones() {
++  const {
++    data = [],
++    isLoading,
++    isFetching,
++    refetch,
++  } = useCoordinaciones({
++    cod_empresa: COD_EMPRESA_EMBARQUES,
++    cod_cc: COD_CC_EMBARQUES,
++    estado_id: ESTADO_CTS,
++  });
++
++  const coordinaciones = useMemo(
++    () =>
++      (data as Coordinacion[]).filter(
++        (fila) => fila.estadoId === ESTADO_CTS && fila.embarqueId != null,
++      ),
++    [data],
++  );
++
++  const cotizaciones = useMemo(
++    () => [
++      ...new Set(
++        coordinaciones
++          .filter((fila) => fila.cotizacionCabeceraId != null)
++          .map((fila) => Number(fila.cotizacionCabeceraId)),
++      ),
++    ],
++    [coordinaciones],
++  );
++
++  const cartas = useQueries({
++    queries: cotizaciones.map((cotizacionCabeceraId) => ({
++      queryKey: ["carta-instrucciones-cod-estado", cotizacionCabeceraId],
++      queryFn: async () =>
++        extraerCodEstadoCartaInstrucciones(
++          await recuperarFilaCartaInstruccionesPrivado({
++            cod_cotizacion_cabecera: cotizacionCabeceraId,
++            cod_modulo: COD_MODULO_EMBARQUES,
++            cod_cc: COD_CC_EMBARQUES,
++            cod_empresa: COD_EMPRESA_EMBARQUES,
++          }),
++        ),
++      ...CACHE_DYNAMIC,
++    })),
++  });
++
++  // Estado por cotización; `undefined` = aún consultando.
++  const estadoPorCotizacion = new Map<number, EstadoCartaLista | undefined>(
++    cotizaciones.map((cotizacion, indice) => {
++      const consulta = cartas[indice];
++      return [
++        cotizacion,
++        consulta?.isFetched
++          ? estadoDe(consulta.isSuccess ? (consulta.data ?? null) : null)
++          : undefined,
++      ];
++    }),
++  );
++  const claveEstados = cotizaciones
++    .map((cotizacion) => `${cotizacion}:${estadoPorCotizacion.get(cotizacion) ?? "?"}`)
++    .join(",");
++
++  // biome-ignore lint/correctness/useExhaustiveDependencies: `claveEstados` resume `estadoPorCotizacion` (useQueries devuelve un arreglo nuevo en cada render).
++  const filas = useMemo<FilaInstrucciones[]>(
++    () =>
++      coordinaciones.map((fila) => {
++        const cotizacion =
++          fila.cotizacionCabeceraId == null ? null : Number(fila.cotizacionCabeceraId);
++        return {
++          embarqueId: Number(fila.embarqueId),
++          cotizacionCabeceraId: cotizacion,
++          codFile: texto(fila.cod_file),
++          cliente: texto(fila.cliente),
++          origen: texto(fila.paisOrigen),
++          destino: texto(fila.paisDestino),
++          tipoEmbarque: texto(fila.tipoEmbarque),
++          fechaInicio: texto(fila.fechaInicio),
++          responsable: texto(fila.responsable),
++          estadoCarta:
++            cotizacion == null ? "sin-carta" : (estadoPorCotizacion.get(cotizacion) ?? null),
++        };
++      }),
++    [coordinaciones, claveEstados],
++  );
++
++  return {
++    filas,
++    cargando: isLoading,
++    clasificando: cartas.some((consulta) => !consulta.isFetched),
++    recargando: isFetching,
++    recargar: refetch,
++  };
++}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+index f302a22..f14bbdb 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+@@ -191,7 +191,7 @@ export function cartaDesdeFuente(
+   const facturacion = fuente.facturacionPublica;
+   const detalles = valoresDetalles(fuente);
+   const fila = fuente.filaCartaCliente ?? {};
+-  const codEstado = Number(fila.cod_estado ?? fila.ESTADO_ID);
++  const codEstado = Number(fila.cod_estado ?? fila.COD_ESTADO ?? fila.ESTADO_ID);
+ 
+   return {
+     carta: {
