@@ -44,7 +44,7 @@ import type {
 } from "./tipos";
 
 type Quien = Pick<CampoInstruccion, "editaCliente" | "editaOperador" | "origen"> &
-  Pick<Partial<CampoInstruccion>, "requiere">;
+  Pick<Partial<CampoInstruccion>, "requiere" | "hastaCompletar">;
 
 /**
  * Campos de `lista` con esas claves, en ese orden: quién los edita y de dónde
@@ -64,11 +64,15 @@ function camposDe(
   });
 }
 
-/** El cliente elige o crea la entidad (maestro de entidades); el operador consulta. */
+/**
+ * El cliente elige o crea la entidad (maestro de entidades); el operador también,
+ * mientras la carta no está Completada (#416).
+ */
 const CLIENTE_EDITA_ENTIDAD: Quien = {
   editaCliente: true,
-  editaOperador: false,
+  editaOperador: true,
   origen: "maestro-entidades",
+  hastaCompletar: ["operador"],
 };
 
 /** Solo consulta para los dos: el dato viene del maestro de entidades (Facturación). */
@@ -125,7 +129,7 @@ function gruposEntidad(
         DE_LA_ENTIDAD,
         // En el módulo actual no se edita (viene del maestro).
         {
-          direccion_recoleccion_pais: { editaCliente: false },
+          direccion_recoleccion_pais: { editaCliente: false, editaOperador: false },
           ...(etiquetaDireccion == null
             ? {}
             : { direccion_recoleccion: { label: etiquetaDireccion } }),
@@ -156,7 +160,13 @@ function gruposEntidad(
   ];
 }
 
-const CLIENTE_EDITA: Quien = { editaCliente: true, editaOperador: false, origen: "cliente" };
+/** Lo llena el cliente; el operador también, mientras la carta no está Completada (#416). */
+const CLIENTE_EDITA: Quien = {
+  editaCliente: true,
+  editaOperador: true,
+  origen: "cliente",
+  hastaCompletar: ["operador"],
+};
 
 /** Áreas que solo ve el operador: lo llena él. */
 const SOLO_OPERADOR: Quien = { editaCliente: false, editaOperador: true, origen: "operador" };
@@ -299,7 +309,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     ayuda: "Completa los detalles de pago, tipo de carga e incoterm de tu embarque.",
     soloOperador: false,
     // Validado en #336: como `detalles-publica.tsx`. El cliente edita todo (también pago y
-    // servicio); el operador solo consulta; el cliente ve los avisos del original.
+    // servicio); el operador también hasta completar (#416); el cliente ve los avisos del original.
     avisoSinGuardar: ["cliente"],
     grupos: [
       {

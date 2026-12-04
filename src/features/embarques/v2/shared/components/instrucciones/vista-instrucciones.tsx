@@ -212,6 +212,7 @@ export function VistaInstrucciones({
                       actor={actor}
                       filas={filas[area.id] ?? []}
                       onFilas={(f) => setFilas((previas) => ({ ...previas, [area.id]: f }))}
+                      cartaCompletada={CARTA_MAQUETA.estado === "completada"}
                     />
                   ) : (
                     <FormularioArea

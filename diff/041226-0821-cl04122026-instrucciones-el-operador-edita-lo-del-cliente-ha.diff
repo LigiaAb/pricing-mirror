@@ -1,0 +1,142 @@
+diff --git a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+index fc2f7d7..e18ad93 100644
+--- a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
++++ b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+@@ -7,9 +7,9 @@ import { TablaGastos } from "./tabla-gastos";
+ import { TablaRutas } from "./tabla-rutas";
+ 
+ /**
+- * Vista del operador: las áreas del cliente (en solo consulta, salvo lo que el
+- * operador edita) más Gastos, Rutas y Seguimiento. Maqueta: sin API, botones
+- * deshabilitados.
++ * Vista del operador: las áreas del cliente (edita lo mismo que el cliente mientras
++ * la carta no está Completada, #416; Facturación en solo consulta) más Gastos,
++ * Rutas y Seguimiento. Maqueta: sin API, botones deshabilitados.
+  */
+ export function VistaInstruccionesOperador() {
+   return (
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+index 4623724..072b710 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+@@ -56,11 +56,14 @@ export function TablaFilasArea({
+   actor,
+   filas,
+   onFilas,
++  cartaCompletada = false,
+ }: {
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+   filas: readonly ValoresArea[];
+   onFilas: (filas: readonly ValoresArea[]) => void;
++  /** Carta Completada: lo que solo se edita hasta completar queda en solo consulta. */
++  cartaCompletada?: boolean | undefined;
+ }) {
+   /** Fila abierta en el diálogo: índice, o `"nueva"`. */
+   const [abierta, setAbierta] = useState<number | "nueva" | null>(null);
+@@ -74,7 +77,7 @@ export function TablaFilasArea({
+     return campo ? [campo] : [];
+   });
+   const singular = area.filas?.singular ?? "fila";
+-  const edita = campos.some((campo) => editaCampo(campo, actor));
++  const edita = campos.some((campo) => editaCampo(campo, actor, cartaCompletada));
+   const cwTotal = filas.reduce((suma, fila) => suma + calcularCw(fila), 0);
+ 
+   const abrir = (fila: number | "nueva") => {
+@@ -269,6 +272,7 @@ export function TablaFilasArea({
+             onValores={setBorrador}
+             onNuevos={() => undefined}
+             conGuardar={false}
++            cartaCompletada={cartaCompletada}
+           />
+           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+             <Dato label="CW" valor={`${numero.format(calcularCw(borrador))} kg`} />
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 743acc8..1cbfd7a 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -212,6 +212,7 @@ export function VistaInstrucciones({
+                       actor={actor}
+                       filas={filas[area.id] ?? []}
+                       onFilas={(f) => setFilas((previas) => ({ ...previas, [area.id]: f }))}
++                      cartaCompletada={CARTA_MAQUETA.estado === "completada"}
+                     />
+                   ) : (
+                     <FormularioArea
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 89ad835..774628a 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -75,7 +75,7 @@ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de
+ | `agregar`       | Actores que ven «Agregar» junto al campo vacío (alta rápida en el maestro)              |
+ | `condicion`     | Condición de la carta (`CARTA_MAQUETA.condiciones`): si no se cumple, el campo no va    |
+ | `avisoVacio`    | Aviso ámbar arriba del área mientras el campo está vacío, para quien lo edita           |
+-| `hastaCompletar` | Actores que lo editan solo mientras la carta no está Completada (Fechas: el operador) |
++| `hastaCompletar` | Actores que lo editan solo mientras la carta no está Completada (el operador, en todo lo que llena el cliente, #416) |
+ | `botones`       | Botones deshabilitados junto al campo (Seguimiento: «Editar» y «Nuevo» contacto)        |
+ 
+ Cambiar quién edita un campo = cambiar 1 línea en `areas.ts`. Las vistas no deciden nada por su cuenta: leen
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index 55a4016..c7e8013 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -44,7 +44,7 @@ import type {
+ } from "./tipos";
+ 
+ type Quien = Pick<CampoInstruccion, "editaCliente" | "editaOperador" | "origen"> &
+-  Pick<Partial<CampoInstruccion>, "requiere">;
++  Pick<Partial<CampoInstruccion>, "requiere" | "hastaCompletar">;
+ 
+ /**
+  * Campos de `lista` con esas claves, en ese orden: quién los edita y de dónde
+@@ -64,11 +64,15 @@ function camposDe(
+   });
+ }
+ 
+-/** El cliente elige o crea la entidad (maestro de entidades); el operador consulta. */
++/**
++ * El cliente elige o crea la entidad (maestro de entidades); el operador también,
++ * mientras la carta no está Completada (#416).
++ */
+ const CLIENTE_EDITA_ENTIDAD: Quien = {
+   editaCliente: true,
+-  editaOperador: false,
++  editaOperador: true,
+   origen: "maestro-entidades",
++  hastaCompletar: ["operador"],
+ };
+ 
+ /** Solo consulta para los dos: el dato viene del maestro de entidades (Facturación). */
+@@ -125,7 +129,7 @@ function gruposEntidad(
+         DE_LA_ENTIDAD,
+         // En el módulo actual no se edita (viene del maestro).
+         {
+-          direccion_recoleccion_pais: { editaCliente: false },
++          direccion_recoleccion_pais: { editaCliente: false, editaOperador: false },
+           ...(etiquetaDireccion == null
+             ? {}
+             : { direccion_recoleccion: { label: etiquetaDireccion } }),
+@@ -156,7 +160,13 @@ function gruposEntidad(
+   ];
+ }
+ 
+-const CLIENTE_EDITA: Quien = { editaCliente: true, editaOperador: false, origen: "cliente" };
++/** Lo llena el cliente; el operador también, mientras la carta no está Completada (#416). */
++const CLIENTE_EDITA: Quien = {
++  editaCliente: true,
++  editaOperador: true,
++  origen: "cliente",
++  hastaCompletar: ["operador"],
++};
+ 
+ /** Áreas que solo ve el operador: lo llena él. */
+ const SOLO_OPERADOR: Quien = { editaCliente: false, editaOperador: true, origen: "operador" };
+@@ -299,7 +309,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     ayuda: "Completa los detalles de pago, tipo de carga e incoterm de tu embarque.",
+     soloOperador: false,
+     // Validado en #336: como `detalles-publica.tsx`. El cliente edita todo (también pago y
+-    // servicio); el operador solo consulta; el cliente ve los avisos del original.
++    // servicio); el operador también hasta completar (#416); el cliente ve los avisos del original.
+     avisoSinGuardar: ["cliente"],
+     grupos: [
+       {

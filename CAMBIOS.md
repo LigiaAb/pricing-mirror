@@ -3,6 +3,10 @@
 Registro para dar seguimiento a lo hecho en el módulo **pricing**. Entradas nuevas **arriba**, agrupadas por fecha.
 Cada entrada: rama · módulo/submódulo · qué y por qué · diff generado (si aplica).
 
+## 04/12/2026
+
+- **Embarques v2 / Instrucciones del cliente** (`claude/04122026-work-embarques-general`) (#416): comentario nuevo de los usuarios: el operador ahora puede ingresar las instrucciones del cliente. En `areas.ts`, `CLIENTE_EDITA` y `CLIENTE_EDITA_ENTIDAD` pasan a `editaOperador: true` con `hastaCompletar: ["operador"]` (Shipper, Consignatario, Notificación, Producto y Detalles): el operador edita lo mismo que el cliente mientras la carta no está Completada; después, solo consulta (como Fechas). Sin cambio: Facturación (maestro), País de la dirección (maestro) y la vista del cliente. `TablaFilasArea` recibe `cartaCompletada` (antes no lo tomaba en cuenta) para que Producto también quede en solo consulta. Probado con esbuild + node: operador 0 → todos los campos del cliente con la carta abierta y 0 con la carta Completada; el cliente no cambia. `check:nuevos`: 0 errores nuevos, Biome 0, finales OK. Diff: `041226-0821-cl04122026-instrucciones-el-operador-edita-lo-del-cliente-ha.diff`.
+
 ## 03/12/2026
 
 - **Reglas / Back** (`claude/03122026-work-pricing-cotizacion`) (#396): a pedido de la usuaria se borra `backend/app/controllers/embarques/`, copia vieja que no coincidía con el real; la ruta real es `backend/app/controllers/admon/embarques/` (SYNC). Nada del back la usaba. **Sin diff** (solo limpieza del espejo; un diff borraría archivos en `backend_cloud`). La usuaria confirma que confirmar cotización ya funciona.
