@@ -24,6 +24,7 @@ import {
   opcionesTipo,
   type RolEntidad,
   rellenoEntidad,
+  shipperPorDefecto,
 } from "../../lib/instrucciones/catalogos";
 import type { PropsConCatalogos } from "./vista-instrucciones";
 
@@ -137,6 +138,18 @@ function CatalogosEntidad({
       (modificados ?? []).filter((clave) => rol !== "shipper" || clave === "entidadcontacto_id"),
     [modificados, rol],
   );
+  // Shipper sin entidad guardada: la misma preselección que la vista del
+  // cliente (`entidadIdShipperCoord` del módulo actual), una sola vez al
+  // llegar las entidades; si el usuario la quitó a propósito, no.
+  const preseleccion = useRef(false);
+  useEffect(() => {
+    if (preseleccion.current || rellenar == null || rol !== "shipper" || relacion == null) return;
+    preseleccion.current = true;
+    if (valores.entidad_id || modificados?.includes("entidad_id")) return;
+    const id = shipperPorDefecto(entidades, valores.entidad_nombre);
+    if (id != null) rellenar(area.id, { entidad_id: id });
+  }, [rellenar, rol, relacion, entidades, valores, modificados, area.id]);
+
   const llenado = useRef<string | null>(null);
   useEffect(() => {
     if (rellenar == null || actual == null) return;

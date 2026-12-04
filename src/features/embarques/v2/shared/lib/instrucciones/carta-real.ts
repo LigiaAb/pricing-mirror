@@ -27,6 +27,7 @@ import {
   buildCartaJson,
   buildFacturacionMods,
   type CartaJsonPayload,
+  resolveEntidadId,
 } from "@/features/carta-instrucciones/lib/carta-model";
 import { buildEntidadRelacionadaSlim } from "@/features/carta-instrucciones/lib/entidad-relacionada";
 import { buildDetalleFromData } from "@/features/embarques/components/public/secciones/detalles-publica-model";
@@ -363,6 +364,15 @@ function entidadRelacionadaDe(
 }
 
 /**
+ * Entidad guardada en la carta o en la coordinación (`resolveEntidadId`), sin
+ * la preselección del shipper (`entidadIdShipperCoord` cae a la primera entidad
+ * relacionada cuando no hay ninguna guardada).
+ */
+function entidadPersistida(fuente: FuenteCarta, rol: "shipper" | "consignatario"): string {
+  return texto(resolveEntidadId(fuente.jsonCartaCliente ?? {}, fuente.listaCoordinacion, rol));
+}
+
+/**
  * Los valores de un área → payload de la carta (`buildCartaJson`, como
  * `useGuardarSeccionPrivada` del módulo actual), o `null` si no cambió nada.
  * Con `entidadesRelacionadas` (vista del cliente), Shipper y Consignatario
@@ -378,7 +388,12 @@ export function payloadDeArea(
   switch (area.id) {
     case "shipper":
     case "consignatario": {
-      const mods = cambiosDe(valores, guardados, convertirEntidad);
+      // Se compara contra la entidad que la carta ya tiene guardada, no contra
+      // la que se preseleccionó al abrir (el shipper cae a la primera entidad
+      // relacionada si la carta no trae ninguna): así la preselección también
+      // se guarda y la otra vista la ve elegida.
+      const persistida = entidadPersistida(fuente, area.id);
+      const mods = cambiosDe(valores, { ...guardados, entidad_id: persistida }, convertirEntidad);
       if (mods == null) return null;
       const esShipper = area.id === "shipper";
       return buildCartaJson({
@@ -387,7 +402,7 @@ export function payloadDeArea(
         entidades: {
           [esShipper ? "shipper" : "consignatario"]: {
             selected: valores.entidad_id,
-            original: esShipper ? fuente.entidadIdShipperCoord : fuente.entidadIdConsignatarioCoord,
+            original: persistida,
             explicito: (mods._modificados as string[]).includes("entidad_id"),
           },
         },
