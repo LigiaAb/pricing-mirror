@@ -259,9 +259,14 @@ function CatalogosFacturacion({ area, children, rellenar }: PropsConCatalogos) {
     { tipo_entidad: "CLIENTE", entidad_id: entidadId },
     { enabled: privado && hayEntidad },
   );
-  const codTipo: unknown =
-    clienteEntidades[0]?.cod_tipo ??
-    (clienteConsultado && clienteEntidades.length === 0 ? COD_TIPO_PRE_CLIENTE : COD_TIPO_CLIENTE);
+  // `string | number`: lo piden los formularios de entidades (NIT, dirección, contacto).
+  const codTipoEntidad: unknown = clienteEntidades[0]?.cod_tipo;
+  const codTipo: string | number =
+    typeof codTipoEntidad === "number" || typeof codTipoEntidad === "string"
+      ? codTipoEntidad
+      : clienteConsultado && clienteEntidades.length === 0
+        ? COD_TIPO_PRE_CLIENTE
+        : COD_TIPO_CLIENTE;
   const maestroPrivado = useFetchDatosEntidadPrivado(
     { entidad_id: entidadId, cod_tipo: codTipo },
     { enabled: privado && hayEntidad && clienteConsultado },

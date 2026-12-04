@@ -13,6 +13,13 @@ import { seccionesDeGastos } from "../lib/gastos";
 
 type JsonRecord = Record<string, unknown>;
 
+/**
+ * Lista de la API leída como registros sueltos. Recibe `unknown` porque los
+ * tipos de los hooks (`Entidad`, `CoordinacionGasto`, …) son interfaces sin
+ * firma de índice y no se pueden convertir directo a `JsonRecord[]`.
+ */
+const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
+
 const numero = (valor: unknown): number => {
   const n = Number(valor);
   return Number.isFinite(n) ? n : 0;
@@ -56,26 +63,24 @@ export function useGastosOperador(embarqueId: number | null) {
         siglas: s.siglas,
       })),
       tiposPago: tiposPago.map((t) => ({ value: Number(t.value), label: t.label })),
-      entidades: (entidades as JsonRecord[]).map((e) => ({
+      entidades: registros(entidades).map((e) => ({
         entidad_id: Number(e.entidad_id),
         entidad_nombre: String(e.entidad_nombre ?? ""),
       })),
     };
-    const filas: GastoMaqueta[] = (Array.isArray(gastos) ? (gastos as JsonRecord[]) : []).map(
-      (g) => ({
-        embGastoId: numero(g.embGastoId),
-        gruporubroNombre: String(g.gruporubroNombre ?? ""),
-        codServicio: numero(g.codServicio),
-        entidadId: numero(g.entidadId),
-        codTipoPago: numero(g.codTipoPago),
-        codMonedaCosto: numero(g.codMonedaCosto),
-        codMonedaVenta: numero(g.codMonedaVenta),
-        costoRubro: numero(g.costoRubro),
-        ventaRubro: numero(g.ventaRubro),
-        // El módulo actual no muestra detalle por gasto (`mapGastoToDueItem`).
-        detalles: [],
-      }),
-    );
+    const filas: GastoMaqueta[] = registros(gastos).map((g) => ({
+      embGastoId: numero(g.embGastoId),
+      gruporubroNombre: String(g.gruporubroNombre ?? ""),
+      codServicio: numero(g.codServicio),
+      entidadId: numero(g.entidadId),
+      codTipoPago: numero(g.codTipoPago),
+      codMonedaCosto: numero(g.codMonedaCosto),
+      codMonedaVenta: numero(g.codMonedaVenta),
+      costoRubro: numero(g.costoRubro),
+      ventaRubro: numero(g.ventaRubro),
+      // El módulo actual no muestra detalle por gasto (`mapGastoToDueItem`).
+      detalles: [],
+    }));
     return seccionesDeGastos(filas, catalogos);
   }, [gastos, listaMonedas, listaServicios, tiposPago, entidades]);
 

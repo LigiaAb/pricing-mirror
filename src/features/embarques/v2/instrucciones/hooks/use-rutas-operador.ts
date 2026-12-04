@@ -14,6 +14,13 @@ import { type FilaRuta, filasRutas, payloadRuta, type ValoresRuta } from "../lib
 
 type JsonRecord = Record<string, unknown>;
 
+/**
+ * Lista de la API leída como registros sueltos. Recibe `unknown` porque los
+ * tipos de los hooks (`Entidad`, `CoordinacionGasto`, …) son interfaces sin
+ * firma de índice y no se pueden convertir directo a `JsonRecord[]`.
+ */
+const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
+
 /** Aerolíneas: entidades con la configuración 8, como `RutasSection`. */
 const CONFIGURACION_AEROLINEAS = 8;
 
@@ -53,7 +60,7 @@ export function useRutasOperador(embarqueId: number | null) {
 
   const opciones = useMemo(
     () => ({
-      aerolineas: (aerolineas as JsonRecord[]).map((a) => ({
+      aerolineas: registros(aerolineas).map((a) => ({
         value: String(a.entidadId ?? ""),
         label: String(a.entidadNombre ?? a.configuracionDescripcion ?? a.entidadId ?? ""),
       })),
@@ -69,7 +76,7 @@ export function useRutasOperador(embarqueId: number | null) {
     [aerolineas, listaPaises, listaPuertos],
   );
 
-  const guardados = legs as JsonRecord[];
+  const guardados = registros(legs);
   const filas = useMemo(() => filasRutas(guardados), [guardados]);
 
   const guardar = useCallback(

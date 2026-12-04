@@ -1,0 +1,33 @@
+diff --git a/src/features/actividades/components/formulario/actividad-form.tsx b/src/features/actividades/components/formulario/actividad-form.tsx
+index f0d71fa..8b6819a 100644
+--- a/src/features/actividades/components/formulario/actividad-form.tsx
++++ b/src/features/actividades/components/formulario/actividad-form.tsx
+@@ -71,14 +71,6 @@ type OpcionCliente = Pick<
+   "entidad_id" | "entidad_nombre" | "codigo_entidad" | "cod_tipo"
+ >;
+ 
+-/** Campos que se leen de `useFetchEntidades` (su `Entidad` no trae todo lo de la búsqueda). */
+-type EntidadActiva = {
+-  readonly entidad_id: EntidadCriterioResultado["entidad_id"];
+-  readonly entidad_nombre?: string | null | undefined;
+-  readonly codigo_entidad?: string | null | undefined;
+-  readonly cod_tipo?: number | null | undefined;
+-};
+-
+ function CampoError({ mensaje }: Readonly<{ mensaje?: string | undefined }>) {
+   return mensaje ? <p className="text-xs text-destructive">{mensaje}</p> : null;
+ }
+@@ -148,10 +140,10 @@ export function ActividadForm() {
+   const clientesActivos = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
+   const opcionesClientes = useMemo<OpcionCliente[]>(
+     () =>
+-      ((clientesActivos.data ?? []) as readonly EntidadActiva[]).map((cliente) => ({
++      (clientesActivos.data ?? []).map((cliente) => ({
+         entidad_id: cliente.entidad_id,
+-        entidad_nombre: cliente.entidad_nombre ?? null,
+-        codigo_entidad: cliente.codigo_entidad ?? null,
++        entidad_nombre: cliente.entidad_nombre,
++        codigo_entidad: cliente.codigo_entidad,
+         cod_tipo: cliente.cod_tipo ?? TIPO_ENTIDAD.cliente,
+       })),
+     [clientesActivos.data],
