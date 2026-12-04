@@ -22,6 +22,7 @@
  * `CatalogosCarta` (`v2/shared/components/instrucciones/catalogos-carta.tsx`).
  * ========================================================================== */
 
+import { encontrarShipperFallbackId } from "@/features/embarques/components/public/entidad-resolvers";
 import {
   construirAutofillPatch,
   construirParcheCambioCampo,
@@ -155,6 +156,26 @@ export function rellenoEntidad(
   if (entidad == null) return null;
   const parche = construirAutofillPatch(valores, entidad, (clave) => !excluir.includes(clave));
   return Object.keys(parche).length === 0 ? null : aTexto(parche);
+}
+
+/**
+ * Shipper sin entidad guardada (la carta no trae `entidad_id_shipper` ni la
+ * coordinación): la entidad que preselecciona el módulo actual
+ * (`encontrarShipperFallbackId`). Primero la del nombre que ya muestra la
+ * carta (puede venir de lo que el cliente guardó con esa preselección), si no la
+ * primera relacionada con rol shipper; `null` si no hay.
+ */
+export function shipperPorDefecto(
+  entidades: readonly JsonRecord[],
+  nombre: string | undefined,
+): string | null {
+  const buscado = normalizeLabel(nombre);
+  const porNombre =
+    buscado === ""
+      ? undefined
+      : entidades.find((entidad) => normalizeLabel(resolveEntidadNombre(entidad)) === buscado);
+  const id = texto(porNombre?.entidad_id ?? encontrarShipperFallbackId([...entidades]));
+  return id === "" ? null : id;
 }
 
 /** Unidad de medida de la calculadora (`useUnidadesEmbarque`). */
