@@ -37,6 +37,18 @@ npm run diff:guardar          # ejecutar tras cada commit (genera diff/[DDMMYY-H
 
 **Regla de cierre:** Ningún cambio puede introducir errores nuevos en `npm run check:nuevos`.
 
+## Flujo obligatorio (resumen; detalle en `docs/FLUJO.md`)
+
+1. Al iniciar: `git fetch origin main` y `git log --oneline HEAD..origin/main`; integrar y avisar si hay commits nuevos. Partir de `origin/main` (lo que está en `main` ya está aplicado en el proyecto real).
+2. Rama `claude/[DDMMYYYY]-work-[modulo]-[submodulo]`; commits `CL[DDMMYYYY] ACCION` con `Closes #N` (o `Refs #N`). Un issue por pedido (`en-progreso` → `listo-para-pr`).
+3. Tras cada commit que toque `src/features/...` o `backend/`: `npm run diff:guardar` (antes del push). Entrada corta en `CAMBIOS.md` con el nombre del diff y `(#N)`.
+4. **Bloque de cierre (siempre, en cada respuesta final de una iteración):**
+   - Tras aceptar el PR: `git pull` del espejo en `main`.
+   - Lista numerada de diffs en orden de aplicación, con el **nombre completo** del archivo, y para cada uno estos dos comandos en bloques `bash` separados (desde la raíz del proyecto real con pnpm; diffs de `diff/backend/` desde la raíz de `backend_cloud`, en lista aparte después de los del front):
+     `node <espejo>/scripts/aplicar-diff.mjs <espejo>/diff/<archivo>.diff --check` y luego el mismo sin `--check`.
+   - Diffs que **no** se aplican y por qué; o "no hay diff que aplicar" si no cambió `src/features` ni `backend/`.
+   - Nunca indicar `git apply`, `patch` ni copiar carpetas.
+
 ## Lectura económica (tokens)
 
 * **`CAMBIOS.md`:** al iniciar leer solo el último día (`awk '/^## /{n++} n<2' CAMBIOS.md`), nunca completo. Entradas de 2–3 líneas; el detalle va en el issue. Semanas anteriores en `docs/cambios/` (solo `grep`).

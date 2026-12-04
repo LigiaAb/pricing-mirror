@@ -6,6 +6,8 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 04/12/2026
 
+- **Reglas** (`claude/04122026-work-reglas-cierre`) (#436): el resumen del flujo y el bloque de cierre (nombre completo del
+  diff + comandos de `aplicar-diff.mjs`) vuelven a `CLAUDE.md`; otro chat cerró sin ellos al quedar solo en `docs/FLUJO.md`. Sin diff.
 - **Reglas** (`claude/04122026-work-reglas-tokens`) (#433): menos tokens por sesión. Lo anterior al 30/11 se movió
   tal cual a `docs/cambios/2026-11.md`; flujo/diffs/issues, convenciones y diseño UI que salieron de `CLAUDE.md` se
   movieron tal cual a `docs/FLUJO.md`, `docs/MODULOS.md` y `docs/DISENO-UI.md`. Sin diff.
