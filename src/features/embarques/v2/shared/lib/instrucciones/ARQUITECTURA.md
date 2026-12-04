@@ -17,6 +17,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
 | Tipos de la definición: actor, área, grupo de campos y campo                                                                                     | `shared/lib/instrucciones/tipos.ts`                            |
 | Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`                                                    | `shared/lib/instrucciones/areas.ts`                            |
 | Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada)                                          | `shared/lib/instrucciones/datos-maqueta.ts`                    |
+| Link del cliente (#385): ruta pública de v2 (`RUTA_PUBLICA_INSTRUCCIONES`), parámetro del token y URL de la respuesta; vencimiento según el back | `shared/lib/instrucciones/link.ts` |
 | Carta real (#385): carta guardada (`useDatosCartaPrivada`) → valores por área, filas y encabezado (`cartaDesdeFuente`); un área → payload de `buildCartaJson` (`payloadDeArea`) | `shared/lib/instrucciones/carta-real.ts`                       |
 | Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
 | Encabezado: estado de la carta (solo operador), datos y botones de acción                                                                        | `shared/components/instrucciones/encabezado-instrucciones.tsx` |

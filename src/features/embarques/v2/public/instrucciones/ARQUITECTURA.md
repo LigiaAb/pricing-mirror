@@ -20,6 +20,7 @@ Referencia del módulo actual (solo lectura): `components/public/`.
 | Qué                                                                           | Dónde                                        |
 | ----------------------------------------------------------------------------- | -------------------------------------------- |
 | `VistaInstruccionesCliente`: `VistaInstrucciones` de `shared` con «Completar» | `components/vista-instrucciones-cliente.tsx` |
+| `PaginaInstruccionesCliente` (#385): página de `/public/cts-instrucciones?cli_inf=<token>` (sin lista); lee el token y muestra «Enlace inválido», «Formulario registrado» (carta Completada), «Link expirado» o la carta | `components/pagina-instrucciones-cliente.tsx` |
 
-Import: `@/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente`. Los campos de cada
+Import de la página: `@/features/embarques/v2/public/instrucciones/components/pagina-instrucciones-cliente`. Los campos de cada
 área los dibuja `FormularioArea` (`v2/shared/components/instrucciones/formulario-area.tsx`).

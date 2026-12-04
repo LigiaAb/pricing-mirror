@@ -7,6 +7,7 @@ import { Skeleton } from "@/shared/components/ui/skeleton";
 import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
 import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
 import { CatalogosOperador, ProveedorCatalogos } from "./catalogos-operador";
+import { DialogoLinkCliente } from "./dialogo-link-cliente";
 import { TablaGastos } from "./tabla-gastos";
 import { TablaRutas } from "./tabla-rutas";
 
@@ -18,15 +19,16 @@ import { TablaRutas } from "./tabla-rutas";
  * Con `embarqueId` lee y guarda la carta real (#385: Shipper, Consignatario,
  * Notificación, Producto, Facturación, Detalles y Fechas); lo demás sigue con
  * datos de ejemplo. Los selects usan los catálogos del módulo actual
- * (`CatalogosOperador`, con llenado automático). Sin `embarqueId`, maqueta. «Link cliente» y «Crear
- * coordinación» siguen deshabilitados.
+ * (`CatalogosOperador`, con llenado automático). «Link cliente» genera el link de
+ * la vista del cliente de v2 (`DialogoLinkCliente`); «Crear coordinación» sigue
+ * deshabilitado. Sin `embarqueId`, maqueta.
  */
 export function VistaInstruccionesOperador({
   embarqueId = null,
 }: {
   embarqueId?: number | null | undefined;
 }) {
-  const { datos, fuenteCatalogos, sinCarta, cargando, guardar, guardando } =
+  const { datos, fuenteCatalogos, link, sinCarta, cargando, guardar, guardando } =
     useCartaInstrucciones(embarqueId);
 
   if (embarqueId != null && sinCarta) {
@@ -52,10 +54,14 @@ export function VistaInstruccionesOperador({
         contenido={{ gastos: <TablaGastos />, rutas: <TablaRutas /> }}
         acciones={
           <>
-            <Button type="button" variant="outline" disabled>
-              <Link />
-              Link cliente
-            </Button>
+            {embarqueId == null || datos == null ? (
+              <Button type="button" variant="outline" disabled>
+                <Link />
+                Link cliente
+              </Button>
+            ) : (
+              <DialogoLinkCliente {...link} cartaCompletada={datos.carta.estado === "completada"} />
+            )}
             <Button type="button" variant="success" disabled>
               <PlusCircle />
               Crear coordinación

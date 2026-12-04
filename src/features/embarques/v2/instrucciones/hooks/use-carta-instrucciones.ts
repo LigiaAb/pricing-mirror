@@ -15,6 +15,7 @@ import {
   payloadDeArea,
 } from "../../shared/lib/instrucciones/carta-real";
 import type { FuenteCatalogos } from "../components/catalogos-operador";
+import { useLinkCliente } from "./use-link-cliente";
 
 const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
 
@@ -65,8 +66,12 @@ export function useCartaInstrucciones(embarqueId: number | null) {
     [entidadIdCliente, catalogos],
   );
 
+  const link = useLinkCliente(fuente, embarqueId);
+
   return {
     datos,
+    /** Link del cliente (vista pública de v2). */
+    link,
     /** Para `ProveedorCatalogos` (selects de la carta). */
     fuenteCatalogos,
     /** Sin cotización no hay carta que leer ni guardar. */
