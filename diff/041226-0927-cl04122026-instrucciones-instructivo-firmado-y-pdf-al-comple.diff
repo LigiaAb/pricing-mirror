@@ -1,0 +1,388 @@
+diff --git a/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+index 6d14c7c..b873dde 100644
+--- a/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+@@ -8,8 +8,9 @@ Detalles y Fechas) y «Completar» la cierra (estado 83). Documentos sigue con d
+   Seguimiento.
+ - Solo muestra los campos que llena el cliente; no indica quién llena qué. Un campo que el cliente no edita sale
+   deshabilitado con «Solo consulta».
+-- Botón de acción: **Completar**, habilitado cuando todas las áreas reales están completas y guardadas; pide
+-  confirmación. Aún no pide subir el instructivo firmado ni descarga el PDF (pendiente de #385).
++- Botón de acción: **Completar**, habilitado cuando todas las áreas reales están completas y guardadas. Como v1:
++  descargar el formulario (PDF), firmarlo y subirlo; «Subir y completar» guarda el instructivo firmado
++  (documento 256 del embarque) y la carta con estado 83.
+ - La firma del instructivo se queda como hoy: descargar, firmar y subir el PDF.
+ 
+ Lo que comparte con la vista del operador (definición de áreas, datos de ejemplo, formulario de un área, tabla
+@@ -22,8 +23,8 @@ Referencia del módulo actual (solo lectura): `components/public/`.
+ | Qué                                                                           | Dónde                                        |
+ | ----------------------------------------------------------------------------- | -------------------------------------------- |
+ | `VistaInstruccionesCliente`: `VistaInstrucciones` de `shared` con los catálogos públicos (`CatalogosCarta`) y «Completar»; sin `carta`, maqueta | `components/vista-instrucciones-cliente.tsx` |
+-| «Completar» (#385): confirmación y guardado con estado Completada | `components/dialogo-completar.tsx` |
+-| `useCartaCliente` (#385): lee con `useDatosCartaPublica` (módulo actual), guarda un área y completa con `actualizar-json-link` (token del link); 1002 → «Formulario registrado» | `hooks/use-carta-cliente.ts` |
++| «Completar» (#385): descargar el formulario, subir el instructivo firmado y completar (como `SubirInstructivoModal` de v1) | `components/dialogo-completar.tsx` |
++| `useCartaCliente` (#385): lee con `useDatosCartaPublica` (módulo actual), guarda un área y completa con `actualizar-json-link` (token del link); 1002 → «Formulario registrado»; sube el instructivo firmado (`useGuardarArchivoPublico` + documento 256) y da el PDF (`useInformacionPdfPublico`) | `hooks/use-carta-cliente.ts` |
+ | `PaginaInstruccionesCliente` (#385): página de `/public/cts-instrucciones?cli_inf=<token>` (sin lista); lee el token y muestra «Enlace inválido», «Formulario registrado» (carta Completada o recién completada), «Link expirado» o la carta | `components/pagina-instrucciones-cliente.tsx` |
+ 
+ Import de la página: `@/features/embarques/v2/public/instrucciones/components/pagina-instrucciones-cliente`. Los campos de cada
+diff --git a/src/features/embarques/v2/public/instrucciones/components/dialogo-completar.tsx b/src/features/embarques/v2/public/instrucciones/components/dialogo-completar.tsx
+index 586292b..211420a 100644
+--- a/src/features/embarques/v2/public/instrucciones/components/dialogo-completar.tsx
++++ b/src/features/embarques/v2/public/instrucciones/components/dialogo-completar.tsx
+@@ -1,35 +1,55 @@
+ "use client";
+ 
+-import { CheckCircle, Loader2 } from "lucide-react";
++import { CheckCircle, Download, FileText, Loader2, Trash2, Upload } from "lucide-react";
+ import { useState } from "react";
+-import {
+-  AlertDialog,
+-  AlertDialogCancel,
+-  AlertDialogContent,
+-  AlertDialogDescription,
+-  AlertDialogFooter,
+-  AlertDialogHeader,
+-  AlertDialogTitle,
+-} from "@/shared/components/ui/alert-dialog";
++import { MAX_FILE_SIZE_MB } from "@/features/embarques/lib/constantes";
+ import { Button } from "@/shared/components/ui/button";
++import {
++  Dialog,
++  DialogContent,
++  DialogDescription,
++  DialogFooter,
++  DialogHeader,
++  DialogTitle,
++} from "@/shared/components/ui/dialog";
++import { ZonaPdf } from "../../../shared/components/instrucciones/documentos-area";
+ 
+ /**
+- * «Completar» del cliente (#385): con todas las áreas completas, confirma y
+- * guarda la carta con estado Completada. Después el cliente ya no puede
+- * modificarla (el back responde «gestión culminada»).
++ * «Completar» del cliente (#385), como `SubirInstructivoModal` de v1: con todas
++ * las áreas completas, el cliente descarga el formulario (PDF de lo guardado),
++ * lo firma y lo sube; «Subir y completar» guarda el instructivo firmado y la
++ * carta con estado Completada. Después ya no puede modificarla.
+  */
+ export function DialogoCompletar({
+   pendientes,
+   completar,
+   completando,
++  descargarPdf,
++  generandoPdf,
+ }: {
+   /** Áreas que aún no están completas (títulos). */
+   pendientes: readonly string[];
+-  completar: () => Promise<boolean>;
++  /** Sube el instructivo firmado y completa la carta; `true` si quedó completada. */
++  completar: (instructivo: File) => Promise<boolean>;
+   completando: boolean;
++  /** Descarga el formulario para firmar. */
++  descargarPdf: (borrador: boolean) => Promise<void>;
++  generandoPdf: boolean;
+ }) {
+   const [abierto, setAbierto] = useState(false);
++  const [archivo, setArchivo] = useState<File | null>(null);
++  const [error, setError] = useState("");
+   const faltan = pendientes.length > 0;
++  const ocupado = completando || generandoPdf;
++
++  const elegir = (nuevo: File) => {
++    if (nuevo.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
++      setError(`El archivo supera el tamaño máximo permitido (${MAX_FILE_SIZE_MB} MB).`);
++      return;
++    }
++    setError("");
++    setArchivo(nuevo);
++  };
+ 
+   return (
+     <>
+@@ -38,36 +58,100 @@ export function DialogoCompletar({
+         variant="success"
+         disabled={faltan}
+         title={faltan ? `Complete y guarde: ${pendientes.join(", ")}` : undefined}
+-        onClick={() => setAbierto(true)}
++        onClick={() => {
++          setArchivo(null);
++          setError("");
++          setAbierto(true);
++        }}
+       >
+         <CheckCircle />
+         Completar
+       </Button>
+-      <AlertDialog open={abierto} onOpenChange={(abrir) => !completando && setAbierto(abrir)}>
+-        <AlertDialogContent>
+-          <AlertDialogHeader>
+-            <AlertDialogTitle>¿Completar las instrucciones?</AlertDialogTitle>
+-            <AlertDialogDescription>
+-              Se enviarán a su ejecutivo tal como están guardadas. Después ya no podrá modificarlas.
+-            </AlertDialogDescription>
+-          </AlertDialogHeader>
+-          <AlertDialogFooter>
+-            <AlertDialogCancel disabled={completando}>Cancelar</AlertDialogCancel>
++      <Dialog open={abierto} onOpenChange={(abrir) => !ocupado && setAbierto(abrir)}>
++        <DialogContent className="sm:max-w-lg">
++          <DialogHeader>
++            <DialogTitle>Subir instructivo de embarque firmado</DialogTitle>
++            <DialogDescription>
++              1. Descargue el formulario, 2. verifique los datos, 3. fírmelo y súbalo aquí. Al
++              completar, sus instrucciones se envían a su ejecutivo y ya no podrá modificarlas.
++            </DialogDescription>
++          </DialogHeader>
++
++          <Button
++            type="button"
++            variant="outline"
++            className="w-full"
++            disabled={ocupado}
++            onClick={() => {
++              setError("");
++              descargarPdf(faltan).catch(() =>
++                setError("No se pudo generar el PDF. Intente nuevamente."),
++              );
++            }}
++          >
++            {generandoPdf ? <Loader2 className="animate-spin" /> : <Download />}
++            {generandoPdf ? "Generando PDF..." : "Descargar formulario"}
++          </Button>
++
++          {archivo ? (
++            <div className="flex items-center justify-between gap-2 rounded-md border p-3">
++              <div className="flex min-w-0 items-center gap-2">
++                {completando ? (
++                  <Loader2 className="size-5 shrink-0 animate-spin text-primary" />
++                ) : (
++                  <FileText className="size-5 shrink-0 text-primary" />
++                )}
++                <div className="min-w-0">
++                  <p className="truncate text-sm font-medium">{archivo.name}</p>
++                  <p className="text-xs text-muted-foreground">
++                    {completando ? "Procesando..." : "Listo para subir y completar"}
++                  </p>
++                </div>
++              </div>
++              <Button
++                type="button"
++                variant="ghost"
++                size="sm"
++                disabled={completando}
++                aria-label="Quitar archivo"
++                onClick={() => setArchivo(null)}
++              >
++                <Trash2 />
++              </Button>
++            </div>
++          ) : (
++            <ZonaPdf
++              onArchivo={elegir}
++              etiqueta="Arrastre el PDF firmado aquí o haga clic para seleccionarlo"
++            />
++          )}
++
++          {error ? <p className="text-xs text-destructive">{error}</p> : null}
++
++          <DialogFooter>
++            <Button
++              type="button"
++              variant="outline"
++              disabled={ocupado}
++              onClick={() => setAbierto(false)}
++            >
++              Cancelar
++            </Button>
+             <Button
+               type="button"
+               variant="success"
+-              disabled={completando}
++              disabled={archivo == null || faltan || ocupado}
+               onClick={async () => {
+-                if (!(await completar())) return;
++                if (archivo == null || !(await completar(archivo))) return;
+                 setAbierto(false);
+               }}
+             >
+-              {completando ? <Loader2 className="animate-spin" /> : <CheckCircle />}
+-              Completar
++              {completando ? <Loader2 className="animate-spin" /> : <Upload />}
++              {completando ? "Completando..." : "Subir y completar"}
+             </Button>
+-          </AlertDialogFooter>
+-        </AlertDialogContent>
+-      </AlertDialog>
++          </DialogFooter>
++        </DialogContent>
++      </Dialog>
+     </>
+   );
+ }
+diff --git a/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx b/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx
+index 049169e..09db599 100644
+--- a/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx
++++ b/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx
+@@ -13,8 +13,8 @@ import { DialogoCompletar } from "./dialogo-completar";
+ 
+ /**
+  * Vista del cliente (la que abre con el link). Con `carta` (#385) lee y guarda
+- * la carta real con los catálogos públicos y «Completar» la cierra; sin ella,
+- * maqueta (datos de ejemplo, botones deshabilitados).
++ * la carta real con los catálogos públicos y «Completar» (con el instructivo
++ * firmado) la cierra; sin ella, maqueta (datos de ejemplo, botones deshabilitados).
+  */
+ export function VistaInstruccionesCliente({
+   carta,
+@@ -25,8 +25,10 @@ export function VistaInstruccionesCliente({
+         fuenteCatalogos: FuenteCatalogos;
+         guardar: (guardado: GuardadoArea) => Promise<void>;
+         guardando: boolean;
+-        completar: () => Promise<boolean>;
++        completar: (instructivo: File) => Promise<boolean>;
+         completando: boolean;
++        descargarPdf: (borrador: boolean) => Promise<void>;
++        generandoPdf: boolean;
+       }
+     | undefined;
+ }) {
+@@ -56,6 +58,8 @@ export function VistaInstruccionesCliente({
+             pendientes={pendientes}
+             completar={carta.completar}
+             completando={carta.completando}
++            descargarPdf={carta.descargarPdf}
++            generandoPdf={carta.generandoPdf}
+           />
+         )}
+       />
+diff --git a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+index 97e75e6..ef74563 100644
+--- a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
++++ b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+@@ -2,6 +2,7 @@
+ 
+ import { useQueryClient } from "@tanstack/react-query";
+ import { useCallback, useMemo, useState } from "react";
++import { useGuardarArchivoPublico } from "@/features/archivos";
+ import {
+   extraerJsonCartaInstrucciones,
+   useActualizarJsonCartaInstruccionesPublico,
+@@ -9,8 +10,11 @@ import {
+ } from "@/features/carta-instrucciones";
+ import { actualizarJsonCartaInstruccionesPublico } from "@/features/carta-instrucciones/api/mutations";
+ import type { CartaJsonPayload } from "@/features/carta-instrucciones/lib/carta-model";
++import { useCreateCoordinacionDocumentoPublico } from "@/features/coordinaciones";
+ import { useDatosCartaPublica } from "@/features/embarques/components/public/use-datos-carta-publica";
++import { useInformacionPdfPublico } from "@/features/embarques/hooks/use-informacion-pdf-publico";
+ import type { CliInfo } from "@/features/embarques/lib/cli-info";
++import { COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO } from "@/features/embarques/lib/constantes";
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+ import type { FuenteCatalogos } from "../../../shared/components/instrucciones/catalogos-carta";
+ import { areasDe } from "../../../shared/lib/instrucciones/areas";
+@@ -45,8 +49,9 @@ function mensajeCulminada(respuesta: unknown): string | null {
+  * módulo actual) y la traduce a las áreas de v2 (`cartaDesdeFuente`, igual que
+  * el operador). `guardar` escribe un área con el endpoint público
+  * (`actualizar-json-link`) y el payload de `payloadDeArea` (más la entidad
+- * relacionada, como v1); `completar` guarda la carta tal cual con estado
+- * Completada (83). Como v1: el back responde 1002 si la carta ya se completó
++ * relacionada, como v1); `completar` sube el instructivo firmado y guarda la
++ * carta tal cual con estado Completada (83); `descargarPdf` da el formulario
++ * para firmar (el de v1, `useInformacionPdfPublico`). Como v1: el back responde 1002 si la carta ya se completó
+  * (pantalla «Formulario registrado») y, tras guardar, se escribe la carta
+  * nueva en la caché (el back puede tardar en reflejarla al releer).
+  */
+@@ -185,17 +190,62 @@ export function useCartaCliente({
+     [fuente, publica.allEntidades, enviar, guardarJson],
+   );
+ 
++  // Instructivo firmado: como `SubirInstructivoModal` de v1 (archivo → documento 256 del embarque).
++  const { mutateAsync: subirArchivo, isPending: subiendoArchivo } = useGuardarArchivoPublico();
++  const { mutateAsync: crearDocumento, isPending: registrandoDocumento } =
++    useCreateCoordinacionDocumentoPublico();
++  const codFile = fuente.codFile;
++
+   const { mutateAsync: completarJson } = completado;
+-  /** Guarda la carta con estado Completada; `true` si quedó completada. */
+-  const completar = useCallback(async (): Promise<boolean> => {
+-    const resultado = await enviar(
+-      completarJson,
+-      payloadCompletar(fuente),
+-      ESTADOS_CARTA.completada.codigo,
+-    );
+-    if (resultado === "ok") setCulmino("");
+-    return resultado !== "error";
+-  }, [enviar, completarJson, fuente]);
++  /**
++   * Sube el instructivo firmado y guarda la carta con estado Completada
++   * (en ese orden, como v1); `true` si quedó completada.
++   */
++  const completar = useCallback(
++    async (instructivo: File): Promise<boolean> => {
++      try {
++        const rutaArchivo = await subirArchivo({
++          archivo: instructivo,
++          tipo_documento: "coordinaciones",
++          embarque_id: embarqueId,
++          cod_file: codFile,
++        });
++        await crearDocumento({
++          embarque_id: embarqueId,
++          cod_tipo_documento: COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO,
++          ubicacion: "coordinaciones",
++          tipo_documento: "coordinaciones",
++          url_archivo: String(rutaArchivo),
++          descripcion: "",
++          estado_cod: 1,
++        });
++      } catch {
++        // El toast de error lo pone el QueryClient; la carta sigue abierta.
++        return false;
++      }
++      const resultado = await enviar(
++        completarJson,
++        payloadCompletar(fuente),
++        ESTADOS_CARTA.completada.codigo,
++      );
++      if (resultado === "ok") setCulmino("");
++      return resultado !== "error";
++    },
++    [subirArchivo, crearDocumento, embarqueId, codFile, enviar, completarJson, fuente],
++  );
++
++  // Formulario para firmar: solo lo guardado (cada «Guardar» ya vuelve a leer la carta).
++  const pdf = useInformacionPdfPublico({
++    cartaPublicaData: publica.cartaPublicaData,
++    cargas: publica.cargasParaPdf,
++    isDraft: false,
++  });
++  const { handleDownloadPdf } = pdf;
++  /** Descarga el formulario; `borrador` = aún faltan áreas (marca de agua). */
++  const descargarPdf = useCallback(
++    (borrador: boolean) => handleDownloadPdf({ forceDownload: true, overrideIsDraft: borrador }),
++    [handleDownloadPdf],
++  );
+ 
+   return {
+     datos,
+@@ -212,6 +262,8 @@ export function useCartaCliente({
+     guardar,
+     guardando: guardado.isPending,
+     completar,
+-    completando: completado.isPending,
++    completando: subiendoArchivo || registrandoDocumento || completado.isPending,
++    descargarPdf,
++    generandoPdf: pdf.isGeneratingPdf,
+   };
+ }
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/documentos-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/documentos-area.tsx
+index 86eecd4..20f7164 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/documentos-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/documentos-area.tsx
+@@ -65,7 +65,7 @@ import type { ActorInstrucciones, CondicionInstruccion } from "../../lib/instruc
+ const MAXIMO_MB = 10;
+ 
+ /** Zona para arrastrar o elegir un PDF (como `FileDropzone` del módulo actual). */
+-function ZonaPdf({
++export function ZonaPdf({
+   onArchivo,
+   compacta = false,
+   etiqueta = "Arrastra el PDF aquí o haz clic para seleccionar",

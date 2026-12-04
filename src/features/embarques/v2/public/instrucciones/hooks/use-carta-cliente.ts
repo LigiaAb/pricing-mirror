@@ -2,6 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
+import { useGuardarArchivoPublico } from "@/features/archivos";
 import {
   extraerJsonCartaInstrucciones,
   useActualizarJsonCartaInstruccionesPublico,
@@ -9,8 +10,11 @@ import {
 } from "@/features/carta-instrucciones";
 import { actualizarJsonCartaInstruccionesPublico } from "@/features/carta-instrucciones/api/mutations";
 import type { CartaJsonPayload } from "@/features/carta-instrucciones/lib/carta-model";
+import { useCreateCoordinacionDocumentoPublico } from "@/features/coordinaciones";
 import { useDatosCartaPublica } from "@/features/embarques/components/public/use-datos-carta-publica";
+import { useInformacionPdfPublico } from "@/features/embarques/hooks/use-informacion-pdf-publico";
 import type { CliInfo } from "@/features/embarques/lib/cli-info";
+import { COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO } from "@/features/embarques/lib/constantes";
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
 import type { FuenteCatalogos } from "../../../shared/components/instrucciones/catalogos-carta";
 import { areasDe } from "../../../shared/lib/instrucciones/areas";
@@ -45,8 +49,9 @@ function mensajeCulminada(respuesta: unknown): string | null {
  * módulo actual) y la traduce a las áreas de v2 (`cartaDesdeFuente`, igual que
  * el operador). `guardar` escribe un área con el endpoint público
  * (`actualizar-json-link`) y el payload de `payloadDeArea` (más la entidad
- * relacionada, como v1); `completar` guarda la carta tal cual con estado
- * Completada (83). Como v1: el back responde 1002 si la carta ya se completó
+ * relacionada, como v1); `completar` sube el instructivo firmado y guarda la
+ * carta tal cual con estado Completada (83); `descargarPdf` da el formulario
+ * para firmar (el de v1, `useInformacionPdfPublico`). Como v1: el back responde 1002 si la carta ya se completó
  * (pantalla «Formulario registrado») y, tras guardar, se escribe la carta
  * nueva en la caché (el back puede tardar en reflejarla al releer).
  */
@@ -185,17 +190,62 @@ export function useCartaCliente({
     [fuente, publica.allEntidades, enviar, guardarJson],
   );
 
+  // Instructivo firmado: como `SubirInstructivoModal` de v1 (archivo → documento 256 del embarque).
+  const { mutateAsync: subirArchivo, isPending: subiendoArchivo } = useGuardarArchivoPublico();
+  const { mutateAsync: crearDocumento, isPending: registrandoDocumento } =
+    useCreateCoordinacionDocumentoPublico();
+  const codFile = fuente.codFile;
+
   const { mutateAsync: completarJson } = completado;
-  /** Guarda la carta con estado Completada; `true` si quedó completada. */
-  const completar = useCallback(async (): Promise<boolean> => {
-    const resultado = await enviar(
-      completarJson,
-      payloadCompletar(fuente),
-      ESTADOS_CARTA.completada.codigo,
-    );
-    if (resultado === "ok") setCulmino("");
-    return resultado !== "error";
-  }, [enviar, completarJson, fuente]);
+  /**
+   * Sube el instructivo firmado y guarda la carta con estado Completada
+   * (en ese orden, como v1); `true` si quedó completada.
+   */
+  const completar = useCallback(
+    async (instructivo: File): Promise<boolean> => {
+      try {
+        const rutaArchivo = await subirArchivo({
+          archivo: instructivo,
+          tipo_documento: "coordinaciones",
+          embarque_id: embarqueId,
+          cod_file: codFile,
+        });
+        await crearDocumento({
+          embarque_id: embarqueId,
+          cod_tipo_documento: COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO,
+          ubicacion: "coordinaciones",
+          tipo_documento: "coordinaciones",
+          url_archivo: String(rutaArchivo),
+          descripcion: "",
+          estado_cod: 1,
+        });
+      } catch {
+        // El toast de error lo pone el QueryClient; la carta sigue abierta.
+        return false;
+      }
+      const resultado = await enviar(
+        completarJson,
+        payloadCompletar(fuente),
+        ESTADOS_CARTA.completada.codigo,
+      );
+      if (resultado === "ok") setCulmino("");
+      return resultado !== "error";
+    },
+    [subirArchivo, crearDocumento, embarqueId, codFile, enviar, completarJson, fuente],
+  );
+
+  // Formulario para firmar: solo lo guardado (cada «Guardar» ya vuelve a leer la carta).
+  const pdf = useInformacionPdfPublico({
+    cartaPublicaData: publica.cartaPublicaData,
+    cargas: publica.cargasParaPdf,
+    isDraft: false,
+  });
+  const { handleDownloadPdf } = pdf;
+  /** Descarga el formulario; `borrador` = aún faltan áreas (marca de agua). */
+  const descargarPdf = useCallback(
+    (borrador: boolean) => handleDownloadPdf({ forceDownload: true, overrideIsDraft: borrador }),
+    [handleDownloadPdf],
+  );
 
   return {
     datos,
@@ -212,6 +262,8 @@ export function useCartaCliente({
     guardar,
     guardando: guardado.isPending,
     completar,
-    completando: completado.isPending,
+    completando: subiendoArchivo || registrandoDocumento || completado.isPending,
+    descargarPdf,
+    generandoPdf: pdf.isGeneratingPdf,
   };
 }
