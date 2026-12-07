@@ -82,6 +82,42 @@ export function mensajeEstado({ estado, faltan, unidad }: ResultadoEstado): stri
   }
 }
 
+/**
+ * Selectores con «Nuevo» que están en ese modo, como `useEntidadPublicForm` del
+ * módulo actual:
+ * - los que el usuario puso en «Nuevo» (`nuevos`);
+ * - los que no tienen opciones (`sinOpciones`: sin entidades, captura de una nueva);
+ * - los vacíos con datos que dependen de ellos (`implicitos`: entidad nueva ya
+ *   guardada, sin `entidad_id` pero con nombre);
+ * - los que dependen de un selector en «Nuevo» y están vacíos (entidad nueva →
+ *   contacto nuevo).
+ * `fijos`: los que entran solos y no se pueden cancelar (sin opciones o por su
+ * selector): su selector queda bloqueado y sin botón «Nuevo».
+ */
+export function nuevosEfectivos(
+  campos: readonly CampoInstruccion[],
+  valores: ValoresArea,
+  nuevos: readonly string[] = [],
+  sinOpciones: readonly string[] = [],
+): { todos: string[]; implicitos: string[]; fijos: string[] } {
+  const porClave = new Map(campos.map((campo) => [campo.key, campo]));
+  const implicito = (clave: string) =>
+    !valores[clave] &&
+    campos.some((campo) => campo.requiere === clave && !campo.nuevo && Boolean(valores[campo.key]));
+  const enNuevo = (clave: string, visitados: readonly string[] = []): boolean => {
+    const campo = porClave.get(clave);
+    if (campo?.nuevo !== true || visitados.includes(clave)) return false;
+    if (nuevos.includes(clave) || sinOpciones.includes(clave) || implicito(clave)) return true;
+    return (
+      campo.requiere != null && !valores[clave] && enNuevo(campo.requiere, [...visitados, clave])
+    );
+  };
+  const todos = campos.filter((campo) => enNuevo(campo.key)).map((campo) => campo.key);
+  const implicitos = todos.filter((clave) => !nuevos.includes(clave) && implicito(clave));
+  const fijos = todos.filter((clave) => !nuevos.includes(clave) && !implicitos.includes(clave));
+  return { todos, implicitos, fijos };
+}
+
 export function estadoArea({
   area,
   valores,
@@ -127,7 +163,10 @@ export function estadoArea({
           );
     cambio = JSON.stringify(lista) !== JSON.stringify(filasGuardadas ?? []);
   } else {
-    faltan = faltantes(campos, valores, nuevos, condiciones).map((campo) => campo.label);
+    // Un selector en «Nuevo» (pulsado o implícito) deja de ser obligatorio; solo
+    // lo pulsado cuenta como cambio sin guardar.
+    const enNuevo = nuevosEfectivos(campos, valores, nuevos).todos;
+    faltan = faltantes(campos, valores, enNuevo, condiciones).map((campo) => campo.label);
     cambio =
       nuevos.length > 0 ||
       campos.some((campo) => (valores[campo.key] ?? "") !== (guardados[campo.key] ?? ""));

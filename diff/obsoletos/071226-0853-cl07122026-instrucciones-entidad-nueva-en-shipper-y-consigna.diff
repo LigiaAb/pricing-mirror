@@ -1,0 +1,189 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+index d0ea69b..40ed59f 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+@@ -212,7 +212,10 @@ function CatalogosEntidad({
+     };
+   }, [geo, entidades, actual]);
+ 
+-  return children({ opciones, alCambiar: alCambiarEntidad(buscar, actual) });
++  // Como el módulo actual: sin entidades que ofrecer (ya consultadas), captura
++  // de una nueva (y de su contacto, por depender de ella).
++  const sinOpciones = relacion != null && opciones.entidad_id.length === 0 ? ["entidad_id"] : [];
++  return children({ opciones, alCambiar: alCambiarEntidad(buscar, actual), sinOpciones });
+ }
+ 
+ function CatalogosDetalles({ area, valores, children, rellenar }: PropsConCatalogos) {
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index fb151a4..accc96e 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -6,7 +6,12 @@ import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Button } from "@/shared/components/ui/button";
+ import { cn } from "@/shared/lib/utils";
+ import { editaCampo } from "../../lib/instrucciones/areas";
+-import { campoVisible, estadoArea, type ValoresArea } from "../../lib/instrucciones/estado";
++import {
++  campoVisible,
++  estadoArea,
++  nuevosEfectivos,
++  type ValoresArea,
++} from "../../lib/instrucciones/estado";
+ import type {
+   ActorInstrucciones,
+   AlCambiarCampo,
+@@ -37,7 +42,11 @@ import { Pendiente, SoloConsulta } from "../utils";
+  * (`campo.requiere`), como la entidad y el contacto del módulo actual: un campo
+  * se habilita solo con un valor elegido en su selector o en modo «Nuevo»;
+  * «Nuevo» (alterna con «Cancelar») bloquea el selector y vacía lo que depende
+- * de él; «Cancelar» vuelve a lo guardado.
++ * de él; «Cancelar» vuelve a lo guardado. Como el módulo actual, un selector
++ * también está en «Nuevo» sin pulsarlo (`nuevosEfectivos`): sin opciones
++ * (`sinOpciones`: el cliente no tiene entidades de ese rol, queda bloqueado y
++ * sin botón), vacío con datos guardados que dependen de él (entidad nueva ya
++ * guardada) o porque su selector está en «Nuevo» (entidad nueva → contacto nuevo).
+  *
+  * `area.copiar` agrega un botón que llena campos con los de otra área (ej.
+  * «Copiar de consignatario»); si el origen está vacío, deja lo que había.
+@@ -89,6 +98,7 @@ export function FormularioArea({
+   recargar,
+   agregar = {},
+   alBoton,
++  sinOpciones,
+ }: {
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+@@ -126,6 +136,8 @@ export function FormularioArea({
+   agregar?: Partial<Record<string, () => void>> | undefined;
+   /** Acción de los botones de un campo (`campo.botones`), con su valor; sin ella, deshabilitados. */
+   alBoton?: ((campo: string, boton: BotonCampo["icono"], valor: string) => void) | undefined;
++  /** Selectores con «Nuevo» sin opciones que ofrecer: pasan solos a «Nuevo» (`CatalogosArea`). */
++  sinOpciones?: readonly string[] | undefined;
+ }) {
+   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
+   const [version, setVersion] = useState(0);
+@@ -138,9 +150,10 @@ export function FormularioArea({
+   const porClave = new Map(campos.map((campo) => [campo.key, campo]));
+   const requiereDe = (clave: string | undefined) =>
+     clave == null ? undefined : porClave.get(clave)?.requiere;
++  const enNuevo = nuevosEfectivos(campos, valores, nuevos, sinOpciones);
+   /** El selector tiene valor (o está en «Nuevo») y lo de arriba también. */
+   const activo = (clave: string): boolean =>
+-    (nuevos.includes(clave) || Boolean(valores[clave])) &&
++    (enNuevo.todos.includes(clave) || Boolean(valores[clave])) &&
+     (requiereDe(clave) == null || activo(requiereDe(clave) ?? ""));
+   const desciendeDe = (clave: string, ancestro: string): boolean => {
+     const padre = requiereDe(clave);
+@@ -243,8 +256,13 @@ export function FormularioArea({
+               if (!campoVisible(campo, condiciones)) return null;
+               const permiso = editaCampo(campo, actor, cartaCompletada);
+               const habilitado = campo.requiere == null || activo(campo.requiere);
+-              const editable = permiso && habilitado && !nuevos.includes(campo.key);
+-              const conNuevo = campo.nuevo === true && permiso && habilitado;
++              const editable =
++                permiso &&
++                habilitado &&
++                !nuevos.includes(campo.key) &&
++                !enNuevo.fijos.includes(campo.key);
++              const conNuevo =
++                campo.nuevo === true && permiso && habilitado && !enNuevo.fijos.includes(campo.key);
+               const conAgregar = campo.agregar?.includes(actor) === true && !valores[campo.key];
+               return (
+                 <div
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 7ae218d..fc7b7a2 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -355,6 +355,7 @@ export function VistaInstrucciones({
+                         alCambiar={catalogos?.alCambiar}
+                         recargar={catalogos?.recargar}
+                         agregar={catalogos?.agregar}
++                        sinOpciones={catalogos?.sinOpciones}
+                       />
+                     ),
+                   )}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 58eaa37..b5214e7 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -22,6 +22,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
+ | Catálogos (#385): opciones de los selects, filtro de entidades por rol, llenado automático (`autofill.ts` del módulo actual) y CW con la unidad de medida (`convertirLongitud`); origen de cada catálogo en el encabezado | `shared/lib/instrucciones/catalogos.ts` |
+ | `CatalogosCarta` + `ProveedorCatalogos` (#385): catálogos de cada área (`ConCatalogos` de `VistaInstrucciones`) con endpoints privados (operador) o públicos con el token del link (cliente), según `apiMode` | `shared/components/instrucciones/catalogos-carta.tsx` |
++| «Nuevo» sin pulsarlo, como el módulo actual (`nuevosEfectivos`): sin entidades del rol (`CatalogosArea.sinOpciones`), entidad nueva ya guardada (sin id, con datos) y contacto nuevo con entidad nueva | `shared/lib/instrucciones/estado.ts` |
+ | Encabezado: estado de la carta (solo operador), datos (Transporte con `transporteDe` de `carta-real.ts`; «Operación» solo si viene) y botones de acción | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+ | Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)                               | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
+ | Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`)                 | `shared/components/instrucciones/formulario-area.tsx`          |
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/estado.ts b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+index f0c0b3c..34b8453 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+@@ -82,6 +82,42 @@ export function mensajeEstado({ estado, faltan, unidad }: ResultadoEstado): stri
+   }
+ }
+ 
++/**
++ * Selectores con «Nuevo» que están en ese modo, como `useEntidadPublicForm` del
++ * módulo actual:
++ * - los que el usuario puso en «Nuevo» (`nuevos`);
++ * - los que no tienen opciones (`sinOpciones`: sin entidades, captura de una nueva);
++ * - los vacíos con datos que dependen de ellos (`implicitos`: entidad nueva ya
++ *   guardada, sin `entidad_id` pero con nombre);
++ * - los que dependen de un selector en «Nuevo» y están vacíos (entidad nueva →
++ *   contacto nuevo).
++ * `fijos`: los que entran solos y no se pueden cancelar (sin opciones o por su
++ * selector): su selector queda bloqueado y sin botón «Nuevo».
++ */
++export function nuevosEfectivos(
++  campos: readonly CampoInstruccion[],
++  valores: ValoresArea,
++  nuevos: readonly string[] = [],
++  sinOpciones: readonly string[] = [],
++): { todos: string[]; implicitos: string[]; fijos: string[] } {
++  const porClave = new Map(campos.map((campo) => [campo.key, campo]));
++  const implicito = (clave: string) =>
++    !valores[clave] &&
++    campos.some((campo) => campo.requiere === clave && !campo.nuevo && Boolean(valores[campo.key]));
++  const enNuevo = (clave: string, visitados: readonly string[] = []): boolean => {
++    const campo = porClave.get(clave);
++    if (campo?.nuevo !== true || visitados.includes(clave)) return false;
++    if (nuevos.includes(clave) || sinOpciones.includes(clave) || implicito(clave)) return true;
++    return (
++      campo.requiere != null && !valores[clave] && enNuevo(campo.requiere, [...visitados, clave])
++    );
++  };
++  const todos = campos.filter((campo) => enNuevo(campo.key)).map((campo) => campo.key);
++  const implicitos = todos.filter((clave) => !nuevos.includes(clave) && implicito(clave));
++  const fijos = todos.filter((clave) => !nuevos.includes(clave) && !implicitos.includes(clave));
++  return { todos, implicitos, fijos };
++}
++
+ export function estadoArea({
+   area,
+   valores,
+@@ -127,7 +163,10 @@ export function estadoArea({
+           );
+     cambio = JSON.stringify(lista) !== JSON.stringify(filasGuardadas ?? []);
+   } else {
+-    faltan = faltantes(campos, valores, nuevos, condiciones).map((campo) => campo.label);
++    // Un selector en «Nuevo» (pulsado o implícito) deja de ser obligatorio; solo
++    // lo pulsado cuenta como cambio sin guardar.
++    const enNuevo = nuevosEfectivos(campos, valores, nuevos).todos;
++    faltan = faltantes(campos, valores, enNuevo, condiciones).map((campo) => campo.label);
+     cambio =
+       nuevos.length > 0 ||
+       campos.some((campo) => (valores[campo.key] ?? "") !== (guardados[campo.key] ?? ""));
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index 6b3da63..c4a59b3 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -188,4 +188,9 @@ export type CatalogosArea = {
+   recargar?: (() => void) | undefined;
+   /** «Agregar» junto al campo vacío (`campo.agregar`), por clave del campo. */
+   agregar?: Partial<Record<string, () => void>> | undefined;
++  /**
++   * Selectores con «Nuevo» sin opciones que ofrecer (ej. el cliente no tiene
++   * entidades de ese rol): pasan solos a captura de uno nuevo, como el módulo actual.
++   */
++  sinOpciones?: readonly string[] | undefined;
+ };

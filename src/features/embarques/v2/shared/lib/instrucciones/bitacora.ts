@@ -1,10 +1,12 @@
 /* ==========================================================================
- * BITÁCORA DE CAMBIOS DE LA CARTA (MAQUETA)
+ * BITÁCORA DE CAMBIOS DE LA CARTA
  *
  * Quién (cliente u operador), qué (área, acción y campos: antes → después) y
- * cuándo. El módulo actual no tiene una bitácora: lo más cercano es el panel
- * «Historial de cambios» de la entidad (`entidad-compare-panel.tsx`, valor del
- * maestro contra el del cliente). Se maqueta con datos de ejemplo.
+ * cuándo. Real (#385): se guarda en el histórico de la coordinación
+ * (`COORDINACION_HISTORICO`, rutas `insertar-historico-coordinacion` y
+ * `lista-historico-coordinacion`) con el tipo `ACTUALIZA` y
+ * `origen: "carta-instrucciones"` (`registroBitacora` / `entradasDesdeHistorico`);
+ * sin datos reales, ejemplo (`BITACORA_MAQUETA`).
  *
  * Solo la ve el operador (`VE_BITACORA`); el cliente no tiene bitácora. Se
  * registra todo: cada acción (guardar, agregar, editar, eliminar, subir,
@@ -12,7 +14,8 @@
  * ========================================================================== */
 
 import { areasDe } from "./areas";
-import type { ActorInstrucciones, IdAreaInstruccion } from "./tipos";
+import type { ValoresArea } from "./estado";
+import type { ActorInstrucciones, AreaInstruccion, IdAreaInstruccion, OpcionesArea } from "./tipos";
 
 /** Actores que ven la bitácora (validado en #336: el cliente no). */
 export const VE_BITACORA: readonly ActorInstrucciones[] = ["operador"];
@@ -151,4 +154,116 @@ export function bitacoraDe({
         (de == null || entrada.actor === de),
     )
     .sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
+
+/** Marca de las entradas de la carta en el histórico de la coordinación. */
+export const ORIGEN_BITACORA = "carta-instrucciones";
+
+/** Tipo del histórico (`TIPO_TABLA` HISTORICO_COORDINACION) con que se registra. */
+export const TIPO_HISTORICO_BITACORA = "ACTUALIZA";
+
+/** Separador de las casillas (como `SEPARADOR_CASILLAS` de `campos.tsx`; aquí sin React). */
+const SEPARADOR = "|";
+
+/**
+ * Campos que cambiaron en un guardado: etiqueta del campo y valores antes →
+ * después (con la etiqueta de su opción si es un select o casillas).
+ */
+export function cambiosDeArea(
+  area: AreaInstruccion,
+  valores: ValoresArea,
+  guardados: ValoresArea,
+  opciones: OpcionesArea = {},
+): CambioCampo[] {
+  const etiqueta = (clave: string, valor: string) =>
+    valor
+      .split(SEPARADOR)
+      .filter(Boolean)
+      .map((parte) => opciones[clave]?.find((opcion) => opcion.value === parte)?.label ?? parte)
+      .join(", ");
+  return area.grupos
+    .flatMap((grupo) => grupo.campos)
+    .filter((campo) => (valores[campo.key] ?? "") !== (guardados[campo.key] ?? ""))
+    .map((campo) => ({
+      campo: campo.label,
+      antes: etiqueta(campo.key, guardados[campo.key] ?? ""),
+      despues: etiqueta(campo.key, valores[campo.key] ?? ""),
+    }));
+}
+
+/** Lo que se guarda en `json_modificacion` del histórico. */
+export type RegistroBitacora = {
+  origen: typeof ORIGEN_BITACORA;
+  actor: ActorInstrucciones;
+  area?: IdAreaInstruccion | undefined;
+  accion: AccionBitacora;
+  cambios: readonly CambioCampo[];
+};
+
+/** Cuerpo de `insertar-historico-coordinacion` (el JSON va como texto). */
+export function registroBitacora(
+  embarqueId: number,
+  registro: Omit<RegistroBitacora, "origen">,
+): Record<string, unknown> {
+  return {
+    embarque_id: embarqueId,
+    cod_tipo: TIPO_HISTORICO_BITACORA,
+    json_previo: "{}",
+    json_modificacion: JSON.stringify({ origen: ORIGEN_BITACORA, ...registro }),
+  };
+}
+
+const ACCIONES = Object.keys(ACCIONES_BITACORA) as AccionBitacora[];
+const texto = (valor: unknown) => (valor == null ? "" : String(valor));
+
+/** JSON del histórico: llega como texto o ya como objeto. */
+function json(valor: unknown): Record<string, unknown> | null {
+  if (valor != null && typeof valor === "object") return valor as Record<string, unknown>;
+  if (typeof valor !== "string" || valor === "") return null;
+  try {
+    const leido: unknown = JSON.parse(valor);
+    return leido != null && typeof leido === "object" ? (leido as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Filas de `lista-historico-coordinacion` → entradas de la bitácora. Solo las
+ * de la carta (`origen`); las demás del histórico (creación, cambios de estado
+ * de la coordinación) no van aquí. La fecha llega con «Z» pero es hora de
+ * Guatemala (como las actividades): se le quita la zona.
+ */
+export function entradasDesdeHistorico(filas: readonly unknown[]): EntradaBitacora[] {
+  const areas = new Set<string>(areasDe("operador").map((area) => area.id));
+  return filas.flatMap((fila): EntradaBitacora[] => {
+    if (fila == null || typeof fila !== "object") return [];
+    const datos = fila as Record<string, unknown>;
+    const registro = json(datos.JSON_MODIFICACIONES ?? datos.json_modificaciones);
+    if (registro?.origen !== ORIGEN_BITACORA) return [];
+    const accion = ACCIONES.find((a) => a === registro.accion);
+    if (accion == null) return [];
+    const actor: ActorInstrucciones = registro.actor === "cliente" ? "cliente" : "operador";
+    const area = texto(registro.area);
+    const cambios = Array.isArray(registro.cambios)
+      ? registro.cambios.flatMap((cambio: unknown): CambioCampo[] => {
+          if (cambio == null || typeof cambio !== "object") return [];
+          const c = cambio as Record<string, unknown>;
+          return [{ campo: texto(c.campo), antes: texto(c.antes), despues: texto(c.despues) }];
+        })
+      : [];
+    return [
+      {
+        id: texto(datos.HISTORICO_EMB_ID ?? datos.historico_emb_id),
+        fecha: texto(datos.FECHA_EVENTO ?? datos.fecha_evento).replace(/(Z|[+-]\d{2}:\d{2})$/, ""),
+        actor,
+        usuario:
+          texto(datos.USUARIO_EVENTO ?? datos.usuario_evento) ||
+          (actor === "cliente" ? "Cliente" : "Operador"),
+        ...(areas.has(area) ? { area: area as IdAreaInstruccion } : {}),
+        accion,
+        cambios,
+      },
+    ];
+  });
 }

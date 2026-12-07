@@ -8,7 +8,7 @@ import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
 import { TooltipProvider } from "@/shared/components/ui/tooltip";
 import { areasDe } from "../../lib/instrucciones/areas";
-import { bitacoraDe, VE_BITACORA } from "../../lib/instrucciones/bitacora";
+import { bitacoraDe, type EntradaBitacora, VE_BITACORA } from "../../lib/instrucciones/bitacora";
 import {
   AREAS_CARTA_REAL,
   type CartaReal,
@@ -91,6 +91,7 @@ export function VistaInstrucciones({
   ConCatalogos,
   documentos,
   registro,
+  bitacora,
 }: {
   actor: ActorInstrucciones;
   /**
@@ -118,6 +119,8 @@ export function VistaInstrucciones({
   documentos?: { subidos: DocumentosSubidos; acciones: AccionesDocumentos } | undefined;
   /** Seguimiento real (área de registro, #385). Sin él, historial de ejemplo. */
   registro?: RegistroReal | undefined;
+  /** Bitácora real (histórico de la coordinación, #385). Sin ella, de ejemplo. */
+  bitacora?: readonly EntradaBitacora[] | undefined;
 }) {
   const carta = datos?.carta ?? CARTA_MAQUETA;
   const subidos = documentos?.subidos ?? DOCUMENTOS_MAQUETA;
@@ -299,7 +302,15 @@ export function VistaInstrucciones({
                         onClick={() => abrirBitacora(area.id)}
                       >
                         <History />
-                        Bitácora ({bitacoraDe({ actor, area: area.id }).length})
+                        Bitácora (
+                        {
+                          bitacoraDe({
+                            actor,
+                            area: area.id,
+                            ...(bitacora == null ? {} : { entradas: bitacora }),
+                          }).length
+                        }
+                        )
                       </Button>
                     ) : null
                   }
@@ -348,6 +359,7 @@ export function VistaInstrucciones({
                               area,
                               valores: valores[area.id] ?? {},
                               guardados: guardadosDe(area.id),
+                              opciones: catalogos?.opciones,
                             }))
                         }
                         guardando={guardando}
@@ -355,6 +367,7 @@ export function VistaInstrucciones({
                         alCambiar={catalogos?.alCambiar}
                         recargar={catalogos?.recargar}
                         agregar={catalogos?.agregar}
+                        sinOpciones={catalogos?.sinOpciones}
                       />
                     ),
                   )}
@@ -398,6 +411,7 @@ export function VistaInstrucciones({
           onAbierta={setBitacoraAbierta}
           filtro={filtroBitacora}
           onFiltro={setFiltroBitacora}
+          entradas={bitacora}
         />
       ) : null}
     </TooltipProvider>

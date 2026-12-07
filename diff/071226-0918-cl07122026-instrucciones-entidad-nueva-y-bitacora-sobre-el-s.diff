@@ -1,0 +1,647 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index 19ac687..cd493c1 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -30,6 +30,7 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | `useLinkCliente`: mismo endpoint y payload que v1 (`genera-link-carta-instrucciones-v2`), con la ruta de v2; no guarda el link en la coordinación | `hooks/use-link-cliente.ts` |
+ | `useSeguimientoOperador`: Seguimiento como `SeguimientoSection` del módulo actual: «Guardar» crea la actividad tipo 35 («Coordinación: [embarque]»), historial = actividades del usuario de ese tipo con el embarque en el asunto, contactos del cliente (3 o Pre-Cliente 5); lógica pura en `lib/seguimiento.ts` | `hooks/use-seguimiento-operador.ts` |
+ | «Crear coordinación» (`DialogoCrearCoordinacion`): como `CrearCoordinacionModal` del módulo actual (motor de commit de la carta, guía House si es Consolidado o estado 40, «sin seguimiento» = creada) y vuelve a la lista de v2; deshabilitado con áreas pendientes (tooltip con cuáles) | `components/dialogo-crear-coordinacion.tsx` |
++| `useBitacoraOperador`: bitácora real en el histórico de la coordinación (`lista-historico-coordinacion` / `insertar-historico-coordinacion`, tipo `ACTUALIZA`, `origen: "carta-instrucciones"`); se registra cada guardado de área (campos antes → después) y cada seguimiento. Aún no: Rutas, Documentos, Completar ni lo que guarda el cliente | `hooks/use-bitacora-operador.ts` |
+ | «Nuevo» / «Editar» contacto del cliente en Seguimiento (`NuevoContactoEntidad`) | `components/dialogo-contacto-seguimiento.tsx` |
+ | `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                  | `hooks/use-lista-instrucciones.ts`            |
+ | `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)                                                      | `hooks/use-carta-instrucciones.ts`            |
+diff --git a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+index 31249d3..207a999 100644
+--- a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
++++ b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+@@ -53,6 +53,7 @@ export function VistaInstruccionesOperador({
+     documentos,
+     seguimiento,
+     crear,
++    bitacora,
+   } = useCartaInstrucciones(embarqueId);
+   const [contacto, setContacto] = useState<ContactoSeguimiento | null>(null);
+   const rutas = useRutasOperador(embarqueId);
+@@ -83,8 +84,22 @@ export function VistaInstruccionesOperador({
+               guardando,
+               ConCatalogos: CatalogosCarta,
+               documentos,
++              bitacora: bitacora.entradas ?? [],
+               registro: {
+                 ...seguimiento,
++                registrar: async (valores) => {
++                  const ok = await seguimiento.registrar(valores);
++                  if (ok) {
++                    void bitacora.registrar({
++                      area: "seguimiento",
++                      accion: "agrego",
++                      cambios: [
++                        { campo: "Seguimiento", antes: "", despues: valores.descripcion ?? "" },
++                      ],
++                    });
++                  }
++                  return ok;
++                },
+                 alBoton: (_campo, boton, valor) =>
+                   setContacto({ id: boton === "editar" ? valor : "" }),
+               },
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-bitacora-operador.ts b/src/features/embarques/v2/instrucciones/hooks/use-bitacora-operador.ts
+new file mode 100644
+index 0000000..950e642
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/hooks/use-bitacora-operador.ts
+@@ -0,0 +1,62 @@
++"use client";
++
++import { useQuery } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { http } from "@/shared/api/client";
++import {
++  entradasDesdeHistorico,
++  type RegistroBitacora,
++  registroBitacora,
++} from "../../shared/lib/instrucciones/bitacora";
++
++const ENDPOINTS = {
++  lista: "/api/appweb/lista-historico-coordinacion",
++  insertar: "/api/appweb/insertar-historico-coordinacion",
++} as const;
++
++/** Filas de la respuesta (`{ data: { data: [...] } }` o `{ data: [...] }`). */
++function filasDe(respuesta: unknown): unknown[] {
++  const externo = (respuesta as { data?: unknown } | null)?.data;
++  const interno = (externo as { data?: unknown } | null)?.data;
++  if (Array.isArray(interno)) return interno;
++  return Array.isArray(externo) ? externo : [];
++}
++
++/**
++ * Bitácora de la carta del embarque (vista del operador, #385): las entradas
++ * de la carta en el histórico de la coordinación y `registrar`, que agrega una
++ * tras cada guardado. Registrar no muestra errores: si falla, lo guardado en la
++ * carta queda igual (solo falta esa entrada).
++ */
++export function useBitacoraOperador(embarqueId: number | null) {
++  const consulta = useQuery({
++    queryKey: ["historico-coordinacion", embarqueId],
++    queryFn: () => http.get<unknown>(ENDPOINTS.lista, { params: { embarque_id: embarqueId } }),
++    enabled: embarqueId != null,
++  });
++  const entradas = useMemo(
++    () => (consulta.data == null ? undefined : entradasDesdeHistorico(filasDe(consulta.data))),
++    [consulta.data],
++  );
++
++  const { refetch } = consulta;
++  const registrar = useCallback(
++    async (registro: Omit<RegistroBitacora, "origen" | "actor">) => {
++      if (embarqueId == null || registro.cambios.length === 0) return;
++      try {
++        await http.post<unknown>(
++          ENDPOINTS.insertar,
++          registroBitacora(embarqueId, { ...registro, actor: "operador" }),
++        );
++      } catch {
++        return;
++      }
++      await refetch();
++    },
++    [embarqueId, refetch],
++  );
++
++  return { entradas, registrar };
++}
++
++export type BitacoraOperador = ReturnType<typeof useBitacoraOperador>;
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+index efccb01..0151bb8 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+@@ -10,12 +10,14 @@ import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detall
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+ import type { FuenteCatalogos } from "../../shared/components/instrucciones/catalogos-carta";
+ import { areasDe } from "../../shared/lib/instrucciones/areas";
++import { cambiosDeArea } from "../../shared/lib/instrucciones/bitacora";
+ import {
+   type CartaReal,
+   cartaDesdeFuente,
+   type GuardadoArea,
+   payloadDeArea,
+ } from "../../shared/lib/instrucciones/carta-real";
++import { useBitacoraOperador } from "./use-bitacora-operador";
+ import { useDocumentosOperador } from "./use-documentos-operador";
+ import { useLinkCliente } from "./use-link-cliente";
+ import { useSeguimientoOperador } from "./use-seguimiento-operador";
+@@ -50,6 +52,8 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+     [fuente],
+   );
+ 
++  const bitacora = useBitacoraOperador(embarqueId);
++  const { registrar: registrarBitacora } = bitacora;
+   const { refetchCartaCliente } = fuente;
+   const guardar = useCallback(
+     async (guardado: GuardadoArea) => {
+@@ -62,8 +66,24 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+         return;
+       }
+       await refetchCartaCliente();
++      // Bitácora: Producto, cuántos productos quedaron; las demás áreas, cada campo que cambió.
++      const { area, valores, guardados: antes, filas, opciones } = guardado;
++      void registrarBitacora({
++        area: area.id,
++        accion: "guardo",
++        cambios:
++          filas == null
++            ? cambiosDeArea(area, valores, antes, opciones)
++            : [
++                {
++                  campo: "Productos",
++                  antes: String(fuente.cargasCarta.length),
++                  despues: String(filas.length),
++                },
++              ],
++      });
+     },
+-    [fuente, mutateAsync, refetchCartaCliente],
++    [fuente, mutateAsync, refetchCartaCliente, registrarBitacora],
+   );
+ 
+   const {
+@@ -118,6 +138,8 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+     guardando: isPending,
+     documentos,
+     seguimiento,
++    /** Bitácora de la carta (histórico de la coordinación). */
++    bitacora,
+     crear: {
+       commitContext,
+       embarqueData: fuente.embarqueData,
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/bitacora-sheet.tsx b/src/features/embarques/v2/shared/components/instrucciones/bitacora-sheet.tsx
+index 84bb7fb..dcb5388 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/bitacora-sheet.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/bitacora-sheet.tsx
+@@ -19,11 +19,15 @@ import {
+ import { Tabs, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
+ import { cn } from "@/shared/lib/utils";
+ import { areasDe } from "../../lib/instrucciones/areas";
+-import { ACCIONES_BITACORA, bitacoraDe } from "../../lib/instrucciones/bitacora";
++import {
++  ACCIONES_BITACORA,
++  bitacoraDe,
++  type EntradaBitacora,
++} from "../../lib/instrucciones/bitacora";
+ import type { ActorInstrucciones, IdAreaInstruccion } from "../../lib/instrucciones/tipos";
+ 
+ /* ==========================================================================
+- * BITÁCORA DE CAMBIOS (MAQUETA)
++ * BITÁCORA DE CAMBIOS
+  *
+  * Sheet lateral, como el de actividades de v2/general (`detalle-actividades-sheet.tsx`):
+  * de la más reciente a la más antigua, cada cambio con quién (cliente u
+@@ -49,6 +53,7 @@ export function BitacoraSheet({
+   onAbierta,
+   filtro,
+   onFiltro,
++  entradas: reales,
+ }: {
+   actor: ActorInstrucciones;
+   /** Bajo el título (ej. el Cod File y el cliente). */
+@@ -57,6 +62,8 @@ export function BitacoraSheet({
+   onAbierta: (abierta: boolean) => void;
+   filtro: FiltroBitacora;
+   onFiltro: (filtro: FiltroBitacora) => void;
++  /** Entradas reales (histórico de la coordinación); sin ellas, de ejemplo. */
++  entradas?: readonly EntradaBitacora[] | undefined;
+ }) {
+   const areas = areasDe(actor);
+   const titulos = new Map(areas.map((area) => [area.id, area.titulo]));
+@@ -64,6 +71,7 @@ export function BitacoraSheet({
+     actor,
+     area: filtro.area ?? undefined,
+     de: filtro.de ?? undefined,
++    ...(reales == null ? {} : { entradas: reales }),
+   });
+ 
+   return (
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+index d0ea69b..40ed59f 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+@@ -212,7 +212,10 @@ function CatalogosEntidad({
+     };
+   }, [geo, entidades, actual]);
+ 
+-  return children({ opciones, alCambiar: alCambiarEntidad(buscar, actual) });
++  // Como el módulo actual: sin entidades que ofrecer (ya consultadas), captura
++  // de una nueva (y de su contacto, por depender de ella).
++  const sinOpciones = relacion != null && opciones.entidad_id.length === 0 ? ["entidad_id"] : [];
++  return children({ opciones, alCambiar: alCambiarEntidad(buscar, actual), sinOpciones });
+ }
+ 
+ function CatalogosDetalles({ area, valores, children, rellenar }: PropsConCatalogos) {
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index fb151a4..accc96e 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -6,7 +6,12 @@ import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Button } from "@/shared/components/ui/button";
+ import { cn } from "@/shared/lib/utils";
+ import { editaCampo } from "../../lib/instrucciones/areas";
+-import { campoVisible, estadoArea, type ValoresArea } from "../../lib/instrucciones/estado";
++import {
++  campoVisible,
++  estadoArea,
++  nuevosEfectivos,
++  type ValoresArea,
++} from "../../lib/instrucciones/estado";
+ import type {
+   ActorInstrucciones,
+   AlCambiarCampo,
+@@ -37,7 +42,11 @@ import { Pendiente, SoloConsulta } from "../utils";
+  * (`campo.requiere`), como la entidad y el contacto del módulo actual: un campo
+  * se habilita solo con un valor elegido en su selector o en modo «Nuevo»;
+  * «Nuevo» (alterna con «Cancelar») bloquea el selector y vacía lo que depende
+- * de él; «Cancelar» vuelve a lo guardado.
++ * de él; «Cancelar» vuelve a lo guardado. Como el módulo actual, un selector
++ * también está en «Nuevo» sin pulsarlo (`nuevosEfectivos`): sin opciones
++ * (`sinOpciones`: el cliente no tiene entidades de ese rol, queda bloqueado y
++ * sin botón), vacío con datos guardados que dependen de él (entidad nueva ya
++ * guardada) o porque su selector está en «Nuevo» (entidad nueva → contacto nuevo).
+  *
+  * `area.copiar` agrega un botón que llena campos con los de otra área (ej.
+  * «Copiar de consignatario»); si el origen está vacío, deja lo que había.
+@@ -89,6 +98,7 @@ export function FormularioArea({
+   recargar,
+   agregar = {},
+   alBoton,
++  sinOpciones,
+ }: {
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+@@ -126,6 +136,8 @@ export function FormularioArea({
+   agregar?: Partial<Record<string, () => void>> | undefined;
+   /** Acción de los botones de un campo (`campo.botones`), con su valor; sin ella, deshabilitados. */
+   alBoton?: ((campo: string, boton: BotonCampo["icono"], valor: string) => void) | undefined;
++  /** Selectores con «Nuevo» sin opciones que ofrecer: pasan solos a «Nuevo» (`CatalogosArea`). */
++  sinOpciones?: readonly string[] | undefined;
+ }) {
+   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
+   const [version, setVersion] = useState(0);
+@@ -138,9 +150,10 @@ export function FormularioArea({
+   const porClave = new Map(campos.map((campo) => [campo.key, campo]));
+   const requiereDe = (clave: string | undefined) =>
+     clave == null ? undefined : porClave.get(clave)?.requiere;
++  const enNuevo = nuevosEfectivos(campos, valores, nuevos, sinOpciones);
+   /** El selector tiene valor (o está en «Nuevo») y lo de arriba también. */
+   const activo = (clave: string): boolean =>
+-    (nuevos.includes(clave) || Boolean(valores[clave])) &&
++    (enNuevo.todos.includes(clave) || Boolean(valores[clave])) &&
+     (requiereDe(clave) == null || activo(requiereDe(clave) ?? ""));
+   const desciendeDe = (clave: string, ancestro: string): boolean => {
+     const padre = requiereDe(clave);
+@@ -243,8 +256,13 @@ export function FormularioArea({
+               if (!campoVisible(campo, condiciones)) return null;
+               const permiso = editaCampo(campo, actor, cartaCompletada);
+               const habilitado = campo.requiere == null || activo(campo.requiere);
+-              const editable = permiso && habilitado && !nuevos.includes(campo.key);
+-              const conNuevo = campo.nuevo === true && permiso && habilitado;
++              const editable =
++                permiso &&
++                habilitado &&
++                !nuevos.includes(campo.key) &&
++                !enNuevo.fijos.includes(campo.key);
++              const conNuevo =
++                campo.nuevo === true && permiso && habilitado && !enNuevo.fijos.includes(campo.key);
+               const conAgregar = campo.agregar?.includes(actor) === true && !valores[campo.key];
+               return (
+                 <div
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 7ae218d..6111879 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -8,7 +8,7 @@ import { Button } from "@/shared/components/ui/button";
+ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
+ import { TooltipProvider } from "@/shared/components/ui/tooltip";
+ import { areasDe } from "../../lib/instrucciones/areas";
+-import { bitacoraDe, VE_BITACORA } from "../../lib/instrucciones/bitacora";
++import { bitacoraDe, type EntradaBitacora, VE_BITACORA } from "../../lib/instrucciones/bitacora";
+ import {
+   AREAS_CARTA_REAL,
+   type CartaReal,
+@@ -91,6 +91,7 @@ export function VistaInstrucciones({
+   ConCatalogos,
+   documentos,
+   registro,
++  bitacora,
+ }: {
+   actor: ActorInstrucciones;
+   /**
+@@ -118,6 +119,8 @@ export function VistaInstrucciones({
+   documentos?: { subidos: DocumentosSubidos; acciones: AccionesDocumentos } | undefined;
+   /** Seguimiento real (área de registro, #385). Sin él, historial de ejemplo. */
+   registro?: RegistroReal | undefined;
++  /** Bitácora real (histórico de la coordinación, #385). Sin ella, de ejemplo. */
++  bitacora?: readonly EntradaBitacora[] | undefined;
+ }) {
+   const carta = datos?.carta ?? CARTA_MAQUETA;
+   const subidos = documentos?.subidos ?? DOCUMENTOS_MAQUETA;
+@@ -299,7 +302,15 @@ export function VistaInstrucciones({
+                         onClick={() => abrirBitacora(area.id)}
+                       >
+                         <History />
+-                        Bitácora ({bitacoraDe({ actor, area: area.id }).length})
++                        Bitácora (
++                        {
++                          bitacoraDe({
++                            actor,
++                            area: area.id,
++                            ...(bitacora == null ? {} : { entradas: bitacora }),
++                          }).length
++                        }
++                        )
+                       </Button>
+                     ) : null
+                   }
+@@ -348,6 +359,7 @@ export function VistaInstrucciones({
+                               area,
+                               valores: valores[area.id] ?? {},
+                               guardados: guardadosDe(area.id),
++                              opciones: catalogos?.opciones,
+                             }))
+                         }
+                         guardando={guardando}
+@@ -355,6 +367,7 @@ export function VistaInstrucciones({
+                         alCambiar={catalogos?.alCambiar}
+                         recargar={catalogos?.recargar}
+                         agregar={catalogos?.agregar}
++                        sinOpciones={catalogos?.sinOpciones}
+                       />
+                     ),
+                   )}
+@@ -398,6 +411,7 @@ export function VistaInstrucciones({
+           onAbierta={setBitacoraAbierta}
+           filtro={filtroBitacora}
+           onFiltro={setFiltroBitacora}
++          entradas={bitacora}
+         />
+       ) : null}
+     </TooltipProvider>
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index bd2d20f..7ea7651 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -22,6 +22,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                                                                                                                                                                                              | `shared/components/instrucciones/vista-instrucciones.tsx`      |
+ | Catálogos (#385): opciones de los selects, filtro de entidades por rol, llenado automático (`autofill.ts` del módulo actual) y CW con la unidad de medida (`convertirLongitud`); origen de cada catálogo en el encabezado                                                                                      | `shared/lib/instrucciones/catalogos.ts`                        |
+ | `CatalogosCarta` + `ProveedorCatalogos` (#385): catálogos de cada área (`ConCatalogos` de `VistaInstrucciones`) con endpoints privados (operador) o públicos con el token del link (cliente), según `apiMode`                                                                                                  | `shared/components/instrucciones/catalogos-carta.tsx`          |
++| «Nuevo» sin pulsarlo, como el módulo actual (`nuevosEfectivos`): sin entidades del rol (`CatalogosArea.sinOpciones`), entidad nueva ya guardada (sin id, con datos) y contacto nuevo con entidad nueva                                                                                                         | `shared/lib/instrucciones/estado.ts`                           |
+ | Encabezado: estado de la carta (solo operador), datos y botones de acción                                                                                                                                                                                                                                      | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+ | Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)                                                                                                                                                                                             | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
+ | Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`)                                                                                                                                                                               | `shared/components/instrucciones/formulario-area.tsx`          |
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts b/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
+index 8cda127..7544a37 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
+@@ -1,10 +1,12 @@
+ /* ==========================================================================
+- * BITÁCORA DE CAMBIOS DE LA CARTA (MAQUETA)
++ * BITÁCORA DE CAMBIOS DE LA CARTA
+  *
+  * Quién (cliente u operador), qué (área, acción y campos: antes → después) y
+- * cuándo. El módulo actual no tiene una bitácora: lo más cercano es el panel
+- * «Historial de cambios» de la entidad (`entidad-compare-panel.tsx`, valor del
+- * maestro contra el del cliente). Se maqueta con datos de ejemplo.
++ * cuándo. Real (#385): se guarda en el histórico de la coordinación
++ * (`COORDINACION_HISTORICO`, rutas `insertar-historico-coordinacion` y
++ * `lista-historico-coordinacion`) con el tipo `ACTUALIZA` y
++ * `origen: "carta-instrucciones"` (`registroBitacora` / `entradasDesdeHistorico`);
++ * sin datos reales, ejemplo (`BITACORA_MAQUETA`).
+  *
+  * Solo la ve el operador (`VE_BITACORA`); el cliente no tiene bitácora. Se
+  * registra todo: cada acción (guardar, agregar, editar, eliminar, subir,
+@@ -12,7 +14,8 @@
+  * ========================================================================== */
+ 
+ import { areasDe } from "./areas";
+-import type { ActorInstrucciones, IdAreaInstruccion } from "./tipos";
++import type { ValoresArea } from "./estado";
++import type { ActorInstrucciones, AreaInstruccion, IdAreaInstruccion, OpcionesArea } from "./tipos";
+ 
+ /** Actores que ven la bitácora (validado en #336: el cliente no). */
+ export const VE_BITACORA: readonly ActorInstrucciones[] = ["operador"];
+@@ -152,3 +155,115 @@ export function bitacoraDe({
+     )
+     .sort((a, b) => b.fecha.localeCompare(a.fecha));
+ }
++
++/** Marca de las entradas de la carta en el histórico de la coordinación. */
++export const ORIGEN_BITACORA = "carta-instrucciones";
++
++/** Tipo del histórico (`TIPO_TABLA` HISTORICO_COORDINACION) con que se registra. */
++export const TIPO_HISTORICO_BITACORA = "ACTUALIZA";
++
++/** Separador de las casillas (como `SEPARADOR_CASILLAS` de `campos.tsx`; aquí sin React). */
++const SEPARADOR = "|";
++
++/**
++ * Campos que cambiaron en un guardado: etiqueta del campo y valores antes →
++ * después (con la etiqueta de su opción si es un select o casillas).
++ */
++export function cambiosDeArea(
++  area: AreaInstruccion,
++  valores: ValoresArea,
++  guardados: ValoresArea,
++  opciones: OpcionesArea = {},
++): CambioCampo[] {
++  const etiqueta = (clave: string, valor: string) =>
++    valor
++      .split(SEPARADOR)
++      .filter(Boolean)
++      .map((parte) => opciones[clave]?.find((opcion) => opcion.value === parte)?.label ?? parte)
++      .join(", ");
++  return area.grupos
++    .flatMap((grupo) => grupo.campos)
++    .filter((campo) => (valores[campo.key] ?? "") !== (guardados[campo.key] ?? ""))
++    .map((campo) => ({
++      campo: campo.label,
++      antes: etiqueta(campo.key, guardados[campo.key] ?? ""),
++      despues: etiqueta(campo.key, valores[campo.key] ?? ""),
++    }));
++}
++
++/** Lo que se guarda en `json_modificacion` del histórico. */
++export type RegistroBitacora = {
++  origen: typeof ORIGEN_BITACORA;
++  actor: ActorInstrucciones;
++  area?: IdAreaInstruccion | undefined;
++  accion: AccionBitacora;
++  cambios: readonly CambioCampo[];
++};
++
++/** Cuerpo de `insertar-historico-coordinacion` (el JSON va como texto). */
++export function registroBitacora(
++  embarqueId: number,
++  registro: Omit<RegistroBitacora, "origen">,
++): Record<string, unknown> {
++  return {
++    embarque_id: embarqueId,
++    cod_tipo: TIPO_HISTORICO_BITACORA,
++    json_previo: "{}",
++    json_modificacion: JSON.stringify({ origen: ORIGEN_BITACORA, ...registro }),
++  };
++}
++
++const ACCIONES = Object.keys(ACCIONES_BITACORA) as AccionBitacora[];
++const texto = (valor: unknown) => (valor == null ? "" : String(valor));
++
++/** JSON del histórico: llega como texto o ya como objeto. */
++function json(valor: unknown): Record<string, unknown> | null {
++  if (valor != null && typeof valor === "object") return valor as Record<string, unknown>;
++  if (typeof valor !== "string" || valor === "") return null;
++  try {
++    const leido: unknown = JSON.parse(valor);
++    return leido != null && typeof leido === "object" ? (leido as Record<string, unknown>) : null;
++  } catch {
++    return null;
++  }
++}
++
++/**
++ * Filas de `lista-historico-coordinacion` → entradas de la bitácora. Solo las
++ * de la carta (`origen`); las demás del histórico (creación, cambios de estado
++ * de la coordinación) no van aquí. La fecha llega con «Z» pero es hora de
++ * Guatemala (como las actividades): se le quita la zona.
++ */
++export function entradasDesdeHistorico(filas: readonly unknown[]): EntradaBitacora[] {
++  const areas = new Set<string>(areasDe("operador").map((area) => area.id));
++  return filas.flatMap((fila): EntradaBitacora[] => {
++    if (fila == null || typeof fila !== "object") return [];
++    const datos = fila as Record<string, unknown>;
++    const registro = json(datos.JSON_MODIFICACIONES ?? datos.json_modificaciones);
++    if (registro?.origen !== ORIGEN_BITACORA) return [];
++    const accion = ACCIONES.find((a) => a === registro.accion);
++    if (accion == null) return [];
++    const actor: ActorInstrucciones = registro.actor === "cliente" ? "cliente" : "operador";
++    const area = texto(registro.area);
++    const cambios = Array.isArray(registro.cambios)
++      ? registro.cambios.flatMap((cambio: unknown): CambioCampo[] => {
++          if (cambio == null || typeof cambio !== "object") return [];
++          const c = cambio as Record<string, unknown>;
++          return [{ campo: texto(c.campo), antes: texto(c.antes), despues: texto(c.despues) }];
++        })
++      : [];
++    return [
++      {
++        id: texto(datos.HISTORICO_EMB_ID ?? datos.historico_emb_id),
++        fecha: texto(datos.FECHA_EVENTO ?? datos.fecha_evento).replace(/(Z|[+-]\d{2}:\d{2})$/, ""),
++        actor,
++        usuario:
++          texto(datos.USUARIO_EVENTO ?? datos.usuario_evento) ||
++          (actor === "cliente" ? "Cliente" : "Operador"),
++        ...(areas.has(area) ? { area: area as IdAreaInstruccion } : {}),
++        accion,
++        cambios,
++      },
++    ];
++  });
++}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+index a431b72..0cea36b 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+@@ -39,7 +39,12 @@ import {
+ import { SEPARADOR_CASILLAS } from "../../components/campos";
+ import type { CartaInstrucciones } from "./datos-maqueta";
+ import type { ValoresArea } from "./estado";
+-import type { AreaInstruccion, CondicionInstruccion, IdAreaInstruccion } from "./tipos";
++import type {
++  AreaInstruccion,
++  CondicionInstruccion,
++  IdAreaInstruccion,
++  OpcionesArea,
++} from "./tipos";
+ 
+ type JsonRecord = Record<string, unknown>;
+ type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
+@@ -325,6 +330,8 @@ export type GuardadoArea = {
+   guardados: ValoresArea;
+   /** Filas en pantalla (Producto). */
+   filas?: readonly ValoresArea[] | undefined;
++  /** Opciones de los selects del área: etiquetas de los cambios en la bitácora. */
++  opciones?: OpcionesArea | undefined;
+ };
+ 
+ /** Lo ya guardado en la carta: base de cada guardado (no se pierden las otras áreas). */
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/estado.ts b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+index f0c0b3c..34b8453 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/estado.ts
+@@ -82,6 +82,42 @@ export function mensajeEstado({ estado, faltan, unidad }: ResultadoEstado): stri
+   }
+ }
+ 
++/**
++ * Selectores con «Nuevo» que están en ese modo, como `useEntidadPublicForm` del
++ * módulo actual:
++ * - los que el usuario puso en «Nuevo» (`nuevos`);
++ * - los que no tienen opciones (`sinOpciones`: sin entidades, captura de una nueva);
++ * - los vacíos con datos que dependen de ellos (`implicitos`: entidad nueva ya
++ *   guardada, sin `entidad_id` pero con nombre);
++ * - los que dependen de un selector en «Nuevo» y están vacíos (entidad nueva →
++ *   contacto nuevo).
++ * `fijos`: los que entran solos y no se pueden cancelar (sin opciones o por su
++ * selector): su selector queda bloqueado y sin botón «Nuevo».
++ */
++export function nuevosEfectivos(
++  campos: readonly CampoInstruccion[],
++  valores: ValoresArea,
++  nuevos: readonly string[] = [],
++  sinOpciones: readonly string[] = [],
++): { todos: string[]; implicitos: string[]; fijos: string[] } {
++  const porClave = new Map(campos.map((campo) => [campo.key, campo]));
++  const implicito = (clave: string) =>
++    !valores[clave] &&
++    campos.some((campo) => campo.requiere === clave && !campo.nuevo && Boolean(valores[campo.key]));
++  const enNuevo = (clave: string, visitados: readonly string[] = []): boolean => {
++    const campo = porClave.get(clave);
++    if (campo?.nuevo !== true || visitados.includes(clave)) return false;
++    if (nuevos.includes(clave) || sinOpciones.includes(clave) || implicito(clave)) return true;
++    return (
++      campo.requiere != null && !valores[clave] && enNuevo(campo.requiere, [...visitados, clave])
++    );
++  };
++  const todos = campos.filter((campo) => enNuevo(campo.key)).map((campo) => campo.key);
++  const implicitos = todos.filter((clave) => !nuevos.includes(clave) && implicito(clave));
++  const fijos = todos.filter((clave) => !nuevos.includes(clave) && !implicitos.includes(clave));
++  return { todos, implicitos, fijos };
++}
++
+ export function estadoArea({
+   area,
+   valores,
+@@ -127,7 +163,10 @@ export function estadoArea({
+           );
+     cambio = JSON.stringify(lista) !== JSON.stringify(filasGuardadas ?? []);
+   } else {
+-    faltan = faltantes(campos, valores, nuevos, condiciones).map((campo) => campo.label);
++    // Un selector en «Nuevo» (pulsado o implícito) deja de ser obligatorio; solo
++    // lo pulsado cuenta como cambio sin guardar.
++    const enNuevo = nuevosEfectivos(campos, valores, nuevos).todos;
++    faltan = faltantes(campos, valores, enNuevo, condiciones).map((campo) => campo.label);
+     cambio =
+       nuevos.length > 0 ||
+       campos.some((campo) => (valores[campo.key] ?? "") !== (guardados[campo.key] ?? ""));
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index 6b3da63..c4a59b3 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -188,4 +188,9 @@ export type CatalogosArea = {
+   recargar?: (() => void) | undefined;
+   /** «Agregar» junto al campo vacío (`campo.agregar`), por clave del campo. */
+   agregar?: Partial<Record<string, () => void>> | undefined;
++  /**
++   * Selectores con «Nuevo» sin opciones que ofrecer (ej. el cliente no tiene
++   * entidades de ese rol): pasan solos a captura de uno nuevo, como el módulo actual.
++   */
++  sinOpciones?: readonly string[] | undefined;
+ };
