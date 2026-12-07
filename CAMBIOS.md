@@ -4,6 +4,12 @@ Registro para dar seguimiento a lo hecho en el módulo **pricing**. Entradas nue
 Cada entrada: rama · módulo/submódulo · qué y por qué · diff generado (si aplica). **Máximo 2–3 líneas**; el detalle va
 en el comentario del issue. Solo la semana actual: lo anterior está en `docs/cambios/AAAA-MM.md`.
 
+## 07/12/2026
+
+- **Embarques v2 / Instrucciones del cliente** (`claude/07122026-work-embarques-general`) (#385, **encabezado**): Transporte real (`tipoEmbarque` de la coordinación, como la lista; en la vista del cliente, `tipoIdEmbarque` en el catálogo TRANSPORTE público). «Operación» se oculta: ni la coordinación ni v1 la tienen (pendiente confirmar el origen con la usuaria). Además, las entradas de hoy pasan a la rama con el formato de `FLUJO.md`. Diff: `071226-0850-cl07122026-instrucciones-transporte-real-en-el-encabezado.diff`.
+- **Embarques v2 / Instrucciones del cliente** (`claude/07122026-work-embarques-general`) (#385, **Crear coordinación**): el botón funciona igual que en v1 (aplica la carta a la coordinación con el motor de commit, guía House si es Consolidado o estado 40) y vuelve a la lista de v2; se habilita con todas las áreas completas y guardadas (Seguimiento incluido). Stub de `@/features/correlativos`: 5 errores previos resueltos (línea base). Diff: `071226-0843-cl07122026-instrucciones-crear-coordinacion-conectado.diff`.
+- **Embarques v2 / Instrucciones del cliente** (`claude/07122026-work-embarques-general`) (#385, **Seguimiento**): deja de ser maqueta en la vista del operador, igual que `SeguimientoSection` de v1: «Guardar» crea la actividad tipo 35 «Coordinación: [embarque]», historial real (con «Ver actividad» y «Recargar»), contactos del cliente y «Nuevo» / «Editar» contacto. Sin cambios de diseño. Diff: `071226-0834-cl07122026-instrucciones-seguimiento-conectado-con-actividad.diff`.
+
 ## 04/12/2026
 
 - **CRM / Actividades: referencia a 100** (`claude/04122026-work-crm-actividades`) (#440): la columna `ACTIVIDAD_RESULTADO_REFERENCIA` pasa a `varchar(100)`; el contador del form y la validación del back suben de 20 a 100. Diffs: `041226-1537-cl04122026-resultados-crm-referencia-hasta-100-caracteres.diff` (front y `backend/`).

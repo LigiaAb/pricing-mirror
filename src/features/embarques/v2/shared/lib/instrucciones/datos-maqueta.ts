@@ -51,7 +51,8 @@ export const DOCUMENTOS_MAQUETA: DocumentosSubidos = {
 };
 
 /** Registro del historial de un área de registro (Seguimiento: estado y fecha programada de la actividad). */
-export type RegistroHistorial = { estado: string; fecha: string };
+/** Un registro del historial (`id`: el del servidor, p. ej. la actividad; la maqueta no lo trae). */
+export type RegistroHistorial = { id?: string | undefined; estado: string; fecha: string };
 
 /** Historial de ejemplo de las áreas de registro (Seguimiento: 2 actividades, como `TablaActividadesCTS`). */
 export const REGISTROS_MAQUETA: Partial<Record<IdAreaInstruccion, readonly RegistroHistorial[]>> = {

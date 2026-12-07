@@ -32,6 +32,12 @@ declare module "@/features/coordinaciones" {
   export const useUpdateCoordinacionEstado: any;
   export const useUpdateCoordinacionFechaMov: any;
 }
+/** STUB (sin código real en el espejo): correlativos de guías, todo `any`. */
+declare module "@/features/correlativos" {
+  export const useAsignarMasterCoordinacion: any;
+  export const useAssignCorrelativoGuiaXCriterio: any;
+  export const useFetchGuiasCoordinacion: any;
+}
 declare module "@/features/archivos" {
   /** STUB (sin código real en el espejo): lo que importa embarques, todo `any`. */
   export const useGuardarArchivo: any;

@@ -11,6 +11,7 @@ import type {
   ActorInstrucciones,
   AlCambiarCampo,
   AreaInstruccion,
+  BotonCampo,
   CampoInstruccion,
   CondicionInstruccion,
   OpcionesArea,
@@ -49,8 +50,8 @@ import { Pendiente, SoloConsulta } from "../utils";
  * Avisos arriba del área, como `detalles-publica.tsx`: azul «Aún no se ha
  * guardado» (`area.avisoSinGuardar`) mientras faltan campos o hay cambios, y
  * ámbar (`campo.avisoVacio`) mientras ese campo está vacío, para quien lo edita.
- * `campo.botones`: botones deshabilitados junto al campo (Seguimiento: «Editar»
- * y «Nuevo» contacto). Un campo con `condicion` que la carta no cumple no se muestra; uno con
+ * `campo.botones`: botones junto al campo (Seguimiento: «Editar» y «Nuevo»
+ * contacto); funcionan con `alBoton`, sin él, deshabilitados. Un campo con `condicion` que la carta no cumple no se muestra; uno con
  * `hastaCompletar` sale en «Solo consulta» si la carta está Completada.
  * ========================================================================== */
 
@@ -87,6 +88,7 @@ export function FormularioArea({
   alCambiar,
   recargar,
   agregar = {},
+  alBoton,
 }: {
   area: AreaInstruccion;
   actor: ActorInstrucciones;
@@ -122,6 +124,8 @@ export function FormularioArea({
   recargar?: (() => void) | undefined;
   /** Acción de «Agregar» por clave (`campo.agregar`); sin ella, deshabilitado. */
   agregar?: Partial<Record<string, () => void>> | undefined;
+  /** Acción de los botones de un campo (`campo.botones`), con su valor; sin ella, deshabilitados. */
+  alBoton?: ((campo: string, boton: BotonCampo["icono"], valor: string) => void) | undefined;
 }) {
   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
   const [version, setVersion] = useState(0);
@@ -292,7 +296,15 @@ export function FormularioArea({
                     {permiso
                       ? campo.botones?.map((boton) =>
                           boton.conValor && !valores[campo.key] ? null : (
-                            <Button key={boton.etiqueta} type="button" variant="outline" disabled>
+                            <Button
+                              key={boton.etiqueta}
+                              type="button"
+                              variant="outline"
+                              disabled={alBoton == null}
+                              onClick={() =>
+                                alBoton?.(campo.key, boton.icono, valores[campo.key] ?? "")
+                              }
+                            >
                               {boton.icono === "nuevo" ? <Plus /> : <Pencil />}
                               {boton.etiqueta}
                             </Button>
