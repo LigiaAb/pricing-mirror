@@ -24,12 +24,14 @@ import {
   useFetchDatosEntidadPublico,
   useFetchDatosEntidadRelacionadaPrivado,
   useFetchDatosEntidadRelacionadaPublico,
+  useFetchEntidadContacto,
   useFetchEntidades,
 } from "@/features/entidades";
 import { useUnidadesEmbarque } from "@/features/pricing/shared";
 import { DialogComponent } from "@/shared/components/dialog-component";
 import {
   alCambiarEntidad,
+  contactosDeLista,
   cwConUnidad,
   detallesResueltos,
   entidadesDeRol,
@@ -131,26 +133,46 @@ function CatalogosEntidad({
     [relacion, rol],
   );
 
-  // Ficha de la entidad elegida (dirección, NIT y contactos completos; la relación
-  // puede llegar sin sub-registros). En el shipper solo con el endpoint privado:
-  // el público devuelve la ficha del cliente del token aunque se pida otro id
-  // (por eso v1 lo apaga, `useEntidadFallback: false`).
+  // Ficha de la entidad elegida: solo el consignatario (`useEntidadFallback: false` en el shipper).
   const detalle = useEntidadFallback({
     apiMode,
     entidadSeleccionadaId: valores.entidad_id,
     codTipo: rol === "shipper" ? TIPO_ENTIDAD.shipper : TIPO_ENTIDAD.consignatario,
     tokenReady,
-    enabled: rol === "consignatario" || privado,
+    enabled: rol === "consignatario",
   });
+
+  // Contactos aparte, como legacy (`useFetchEntidadContacto` de `entidadPublicFormSection.jsx`):
+  // la relación puede traer `data_contactos` vacío. Solo en privado (no hay
+  // endpoint público de contactos), con el `cod_tipo` de la relación de la entidad.
+  const idElegido = valores.entidad_id ?? "";
+  const codTipoElegido = Number(
+    entidades.find((e) => String(e.entidad_id) === idElegido)?.cod_tipo ??
+      (rol === "shipper" ? TIPO_ENTIDAD.shipper : TIPO_ENTIDAD.consignatario),
+  );
+  const contactosAparte = useFetchEntidadContacto(
+    { cod_tipo: codTipoElegido, entidad_id: Number(idElegido) },
+    { enabled: privado && idElegido !== "" && codTipoElegido > 0 },
+  ).data;
+  const contactosSeparados = useMemo(
+    () => (privado ? contactosDeLista(contactosAparte?.data ?? []) : []),
+    [privado, contactosAparte],
+  );
+
   const buscar = useCallback(
     (id: string): JsonRecord | null => {
       if (id === "") return null;
       const relacionada = entidades.find((e) => String(e.entidad_id) === id) ?? null;
-      return detalle && String(detalle.entidad_id) === id
-        ? { ...(relacionada ?? {}), ...detalle }
-        : relacionada;
+      const entidad =
+        detalle && String(detalle.entidad_id) === id
+          ? { ...(relacionada ?? {}), ...detalle }
+          : relacionada;
+      // En privado la lista aparte manda (legacy: trae los datos completos).
+      return entidad != null && id === idElegido && contactosSeparados.length > 0
+        ? { ...entidad, data_contactos: contactosSeparados }
+        : entidad;
     },
-    [entidades, detalle],
+    [entidades, detalle, idElegido, contactosSeparados],
   );
   const actual = useMemo(() => buscar(valores.entidad_id ?? ""), [buscar, valores.entidad_id]);
 

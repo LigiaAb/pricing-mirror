@@ -118,6 +118,29 @@ export const opcionesEntidades = (entidades: readonly JsonRecord[]) =>
     (e) => resolveEntidadNombre(e),
   );
 
+/** Contacto de `lista-entidad-contacto` ya mapeado (`useFetchEntidadContacto`). */
+type ContactoDeLista = {
+  entidadcontacto_id: number;
+  entidadcontacto_nombre: string;
+  entidadcontacto_email: string;
+  entidadcontacto_telefono: string;
+  data_entidad_contacto_tipo: readonly { tipo_id: number }[];
+};
+
+/**
+ * Contactos de la lista aparte → forma de `data_contactos` (la que leen el
+ * llenado y el select): los tipos pasan de `{ tipo_id }` a `{ cod_tipo }`
+ * (`extractContactoTipoList`).
+ */
+export const contactosDeLista = (contactos: readonly ContactoDeLista[]): JsonRecord[] =>
+  contactos.map((c) => ({
+    entidadcontacto_id: c.entidadcontacto_id,
+    entidadcontacto_nombre: c.entidadcontacto_nombre,
+    entidadcontacto_email: c.entidadcontacto_email,
+    entidadcontacto_telefono: c.entidadcontacto_telefono,
+    data_entidad_contacto_tipo: c.data_entidad_contacto_tipo.map((t) => ({ cod_tipo: t.tipo_id })),
+  }));
+
 /**
  * Contactos de la entidad elegida. Si la entidad no trae contactos (la relación
  * puede llegar sin sub-registros), el contacto guardado en la carta como única
