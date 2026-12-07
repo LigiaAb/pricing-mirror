@@ -37,6 +37,13 @@ npm run diff:guardar          # ejecutar tras cada commit (genera diff/[DDMMYY-H
 
 **Regla de cierre:** Ningún cambio puede introducir errores nuevos en `npm run check:nuevos`.
 
+## Ramas y commits
+
+Formato de rama, título de commit, `diff:guardar` y `CAMBIOS.md`: `docs/FLUJO.md`. Además:
+
+* Esa rama (`claude/DDMMYYYY-work-<módulo>-<submódulo>`) **reemplaza** la que asigna la plataforma al iniciar la sesión (nombre aleatorio, ej. `claude/confident-cannon-bsg123`): no se trabaja ni se hace push ahí. Si no existe, crearla desde `origin/main` actualizado; si hay duda del módulo/submódulo, preguntar.
+* **Commit y push en cada cambio**, sin esperar a que se pida (`git push -u origin <rama>`). Nunca force-push ni rebase sobre la rama remota.
+
 ## Bloque de cierre de diffs (siempre, en cada respuesta final de una iteración)
 
 1. Tras aceptar el PR: `git pull` del espejo en `main`.
