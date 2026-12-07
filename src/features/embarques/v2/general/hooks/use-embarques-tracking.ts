@@ -48,6 +48,7 @@ function embarqueDeCoordinacion(fila: Coordinacion): EmbarqueMaqueta {
     etd: "",
     eta: "",
     estado: texto(fila.estado),
+    fechaInicio: texto(fila.fechaInicio),
     pasoActual: 1,
   };
 }

@@ -1,0 +1,648 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index af198b4..737b964 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -1,6 +1,6 @@
+ # Embarques v2 · Vista general (maqueta)
+ 
+-**Estado: maqueta, salvo la tabla y el tracking interactivo** (conectados, ver *Pantalla*). Lo demás sin API ni
++**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías e Información** (conectados, ver *Pantalla*). Lo demás sin API ni
+ lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
+ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
+ 
+@@ -79,7 +79,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+    tracking del módulo actual), sin las que siguen en CTS (estado 75, instrucciones sin finalizar; «Crear
+    coordinación» las pasa a 40). Solo trae File, cliente, transporte, origen, destino, servicio y estado;
+    **pendiente**: `pasoActual` (va en 1 hasta definir el mapeo estado del tracking → paso), carrier, ETD, ETA y
+-   guías. Resumen, tabs e Información siguen con la maqueta.
++   guías. Información es real (ver abajo); el resumen y las demás tabs siguen con la maqueta.
+ 2. **Resumen del seleccionado** (siempre visible) — `resumen-embarque.tsx`: franja con file/estado,
+    botones **Actividades** (Sheet de detalle) y **Tracking** (Sheet del tracking interactivo), datos breves y el
+    **tracking general** de 6 pasos (`tracking-general.tsx`, solo visual).
+@@ -107,7 +107,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+ | Piezas reutilizables (sección, dato…) | `shared/components/utils.tsx`                                        |
+ | Campos de captura (input por tipo)    | `shared/components/campos.tsx`                                       |
+ | Campos de Información (corporativos)  | `shared/lib/campos-embarque.ts`                                      |
+-| Valores de Información (maqueta)      | `InformacionEmbarque` en `shared/lib/tipos.ts`; `informacionMaqueta` |
++| Valores de Información (reales)       | `hooks/use-informacion-embarque.ts` (`useInformacionEmbarque`)       |
+ | Actividades de Expo Aérea (69)        | `shared/lib/actividades-tracking.ts` (`actividades` de `AEREO_EXPO`) |
+ | Tipos de interacción (9)              | `shared/lib/interacciones.ts`                                        |
+ | Motor de gestión (tipo y helpers)     | `shared/lib/gestion-actividades.ts`                                  |
+@@ -234,8 +234,20 @@ eso sin valor no se dibujan. Cod File no se repite (está en el
+ resumen). Botón Editar solo para Operaciones (deshabilitado en la maqueta). De la CTS se toman los **pasos** y los
+ **campos**: misma clave, nombre, obligatorio y opciones (`CAMPOS_SHIPPER`, `CAMPOS_CONSIGNATARIO`,
+ `CAMPOS_NOTIFICACION`, `CAMPOS_FACTURACION`, `CAMPOS_DETALLES`, `CAMPOS_PRODUCTO`, `CAMPOS_RUTA`,
+-`CAMPOS_FECHAS`, `CAMPO_COD_FILE`); no sus pestañas ni formularios. Los valores llegan como `InformacionEmbarque` (`shared/lib/tipos.ts`, valores
+-por `key`); en la maqueta, `informacionMaqueta(embarque)` de `lib/datos-maqueta.ts`.
++`CAMPOS_FECHAS`, `CAMPO_COD_FILE`); no sus pestañas ni formularios. Los valores son reales (`useInformacionEmbarque`, por `key`), con las mismas fuentes
++que la carta de instrucciones del operador y la CTS del módulo actual:
++
++- Shipper, Consignatario, Notificación, Facturación, Detalles y Producto: la carta guardada
++  (`useDatosCartaPrivada` → `cartaDesdeFuente`). Los ids se leen con su nombre con `CatalogosCarta` de la carta
++  (`ConNombres` en `paso-informacion.tsx`), que además llena lo que falta como en la carta del operador (Shipper
++  con su entidad, Facturación con el maestro del cliente, Detalles con la opción del select); solo en pantalla.
++  El CW de cada carga, si no viene, con la unidad de medida (`cw` del catálogo de Producto).
++- Rutas: tramos de la coordinación (`useCoordinacionLegs`, `filasRutas` de Instrucciones), con los nombres del registro.
++- Fechas: Fecha Inicio (lista de coordinaciones), recolección y entrega COMBEX (fechas de movimiento 266 y 324; la
++  recolección, si no se registró, la de la carta), ETD (salida del primer tramo) y ETA (llegada del último). Las
++  que solo registra el Excel quedan vacías.
++- Rutas y Fechas siguen vacías hasta confirmar la reserva (`reservaConfirmada`): con `pasoActual` en 1 (pendiente
++  el mapeo) aún no se ven en los embarques reales. «Documentos de exportación» y «Editar» siguen en maqueta.
+ `key` es el nombre del dato en el módulo actual, para conectar la API sin traducir; el origen de cada lista
+ está anotado en el archivo. Cómo se combina cada campo en su card lo decide `pasos/paso-informacion.tsx`. Las actividades que
+ piden un dato que ya existe usan el mismo nombre (p. ej. _Aerolínea_, _Nro. Vuelo_, _Cantidad (bultos)_).
+diff --git a/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx b/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
+index 6a2649f..4ec8b29 100644
+--- a/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
++++ b/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
+@@ -15,8 +15,15 @@ import {
+   UserRound,
+ } from "lucide-react";
+ import type * as React from "react";
++import { useCallback, useState } from "react";
+ import { Button } from "@/shared/components/ui/button";
++import { Skeleton } from "@/shared/components/ui/skeleton";
+ import { cn } from "@/shared/lib/utils";
++import { SEPARADOR_CASILLAS } from "../../../shared/components/campos";
++import {
++  CatalogosCarta,
++  ProveedorCatalogos,
++} from "../../../shared/components/instrucciones/catalogos-carta";
+ import { useOperacion } from "../../../shared/components/operacion-context";
+ import { EncabezadoPaso, SoloConsulta } from "../../../shared/components/utils";
+ import {
+@@ -24,8 +31,16 @@ import {
+   CAMPOS_NOTIFICACION,
+   type CampoEmbarque,
+ } from "../../../shared/lib/campos-embarque";
++import { areasDe } from "../../../shared/lib/instrucciones/areas";
++import type { CartaReal } from "../../../shared/lib/instrucciones/carta-real";
++import type { ValoresArea } from "../../../shared/lib/instrucciones/estado";
++import type {
++  AreaInstruccion,
++  CatalogosArea,
++  IdAreaInstruccion,
++} from "../../../shared/lib/instrucciones/tipos";
+ import type { EmbarqueMaqueta, ValoresEmbarque } from "../../../shared/lib/tipos";
+-import { informacionMaqueta } from "../../lib/datos-maqueta";
++import { useInformacionEmbarque } from "../../hooks/use-informacion-embarque";
+ import { reservaConfirmada } from "../../lib/pasos";
+ 
+ /**
+@@ -34,6 +49,8 @@ import { reservaConfirmada } from "../../lib/pasos";
+  * Notificación, Facturación, Detalles, Rutas, Fechas y Producto); cada card
+  * junta varios datos en pocas líneas para leerlos de un vistazo. Solo se
+  * muestran los campos de la CTS (`shared/lib/campos-embarque.ts`, por `key`).
++ * Datos reales del embarque seleccionado (`useInformacionEmbarque`): la carta
++ * de instrucciones, los tramos y las fechas de la coordinación.
+  * La ven todos los perfiles; solo Operaciones la edita (`editable`).
+  */
+ export function PasoInformacion({
+@@ -43,7 +60,7 @@ export function PasoInformacion({
+   embarque: EmbarqueMaqueta;
+   editable?: boolean | undefined;
+ }) {
+-  const info = informacionMaqueta(embarque);
++  const info = useInformacionEmbarque(embarque.id, embarque.fechaInicio ?? "");
+   const conReserva = reservaConfirmada(useOperacion(), embarque.pasoActual);
+ 
+   return (
+@@ -63,21 +80,177 @@ export function PasoInformacion({
+         }
+       />
+ 
+-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+-        <CardEntidad titulo="Shipper" icono={Building2} valores={info.shipper} />
+-        <CardEntidad titulo="Consignatario" icono={UserRound} valores={info.consignatario} />
+-        <CardNotificacion valores={info.notificacion} />
+-        <CardFacturacion valores={info.facturacion} />
+-        <CardDetalles valores={info.detalles} />
+-        <CardRutas rutas={conReserva ? info.rutas : []} conReserva={conReserva} />
+-        <CardFechas valores={conReserva ? info.fechas : {}} />
+-        {embarque.documentosExportacion ? <CardDocumentosExportacion /> : null}
+-        <CardProducto cargas={info.cargas} className="md:col-span-full" />
+-      </div>
++      {info.cargando || info.carta == null ? (
++        <CargandoInformacion />
++      ) : (
++        <ProveedorCatalogos value={info.fuenteCatalogos}>
++          {/* Lo llenado por los catálogos es de este embarque: se reinicia al cambiar. */}
++          <CardsInformacion
++            key={embarque.id}
++            carta={info.carta}
++            rutas={conReserva ? info.rutas : []}
++            fechas={conReserva ? info.fechas : {}}
++            conReserva={conReserva}
++            documentosExportacion={embarque.documentosExportacion === true}
++          />
++        </ProveedorCatalogos>
++      )}
++    </div>
++  );
++}
++
++function CargandoInformacion() {
++  return (
++    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
++      {["shipper", "consignatario", "notificacion", "facturacion", "detalles", "rutas"].map(
++        (id) => (
++          <Skeleton key={id} className="h-40 rounded-lg" />
++        ),
++      )}
+     </div>
+   );
+ }
+ 
++/* ==========================================================================
++ * DATOS DE LA CARTA CON NOMBRES
++ * ========================================================================== */
++
++const AREAS = areasDe("operador");
++const areaDe = (id: IdAreaInstruccion): AreaInstruccion | undefined =>
++  AREAS.find((area) => area.id === id);
++
++/** Claves de casillas del área (se guardan unidas con `SEPARADOR_CASILLAS`). */
++function casillasDe(area: AreaInstruccion): ReadonlySet<string> {
++  return new Set(
++    area.grupos.flatMap((grupo) =>
++      grupo.campos.filter((campo) => campo.tipo === "casillas").map((campo) => campo.key),
++    ),
++  );
++}
++
++/**
++ * Valores de la carta (ids de catálogo) → lo que se lee en la card: el nombre
++ * de la opción del catálogo del área (si aún no carga o no está, el valor tal
++ * cual); las casillas, como lista.
++ */
++function conNombres(
++  area: AreaInstruccion,
++  valores: ValoresArea,
++  catalogos: CatalogosArea | undefined,
++): ValoresEmbarque {
++  const casillas = casillasDe(area);
++  const nombre = (clave: string, valor: string) =>
++    catalogos?.opciones[clave]?.find((opcion) => opcion.value === valor)?.label ?? valor;
++  return Object.fromEntries(
++    Object.entries(valores).map(([clave, valor]) => [
++      clave,
++      casillas.has(clave)
++        ? valor
++            .split(SEPARADOR_CASILLAS)
++            .filter(Boolean)
++            .map((parte) => nombre(clave, parte))
++        : nombre(clave, valor),
++    ]),
++  );
++}
++
++/**
++ * Dibuja la card de un área con los catálogos de la carta (`CatalogosCarta`):
++ * resuelven los ids y, como en la carta del operador, llenan lo que falta
++ * (Shipper con su entidad, Facturación con el maestro del cliente, Detalles
++ * con la opción de cada select).
++ */
++function ConNombres({
++  id,
++  valores,
++  rellenar,
++  children,
++}: {
++  id: IdAreaInstruccion;
++  valores: ValoresArea;
++  rellenar: (area: IdAreaInstruccion, parche: ValoresArea) => void;
++  children: (valores: ValoresEmbarque, catalogos: CatalogosArea | undefined) => React.ReactNode;
++}) {
++  const area = areaDe(id);
++  if (area == null) return <>{children(valores, undefined)}</>;
++  return (
++    <CatalogosCarta area={area} valores={valores} rellenar={rellenar}>
++      {(catalogos) => children(conNombres(area, valores, catalogos), catalogos)}
++    </CatalogosCarta>
++  );
++}
++
++type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
++
++function CardsInformacion({
++  carta,
++  rutas,
++  fechas,
++  conReserva,
++  documentosExportacion,
++}: {
++  carta: CartaReal;
++  rutas: readonly ValoresEmbarque[];
++  fechas: ValoresEmbarque;
++  conReserva: boolean;
++  documentosExportacion: boolean;
++}) {
++  // Lo que llenan los catálogos al cargar (solo en pantalla: aquí no se guarda).
++  const [rellenos, setRellenos] = useState<PorArea<ValoresArea>>({});
++  const rellenar = useCallback((id: IdAreaInstruccion, parche: ValoresArea) => {
++    setRellenos((previos) => ({ ...previos, [id]: { ...previos[id], ...parche } }));
++  }, []);
++  const valoresDe = (id: IdAreaInstruccion): ValoresArea => ({
++    ...carta.guardados[id],
++    ...rellenos[id],
++  });
++  const area = (id: IdAreaInstruccion, card: (valores: ValoresEmbarque) => React.ReactNode) => (
++    <ConNombres id={id} valores={valoresDe(id)} rellenar={rellenar}>
++      {card}
++    </ConNombres>
++  );
++
++  return (
++    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
++      {area("shipper", (valores) => (
++        <CardEntidad titulo="Shipper" icono={Building2} valores={valores} />
++      ))}
++      {area("consignatario", (valores) => (
++        <CardEntidad titulo="Consignatario" icono={UserRound} valores={valores} />
++      ))}
++      <CardNotificacion valores={carta.guardados.notificacion ?? {}} />
++      {area("facturacion", (valores) => (
++        <CardFacturacion valores={valores} />
++      ))}
++      {area("detalles", (valores) => (
++        <CardDetalles valores={valores} />
++      ))}
++      <CardRutas rutas={rutas} conReserva={conReserva} />
++      <CardFechas valores={fechas} />
++      {documentosExportacion ? <CardDocumentosExportacion /> : null}
++      <ConNombres id="producto" valores={{}} rellenar={rellenar}>
++        {(_, catalogos) => (
++          <CardProducto
++            cargas={(carta.filas.producto ?? []).map((carga) => cargaConNombres(carga, catalogos))}
++            className="md:col-span-full"
++          />
++        )}
++      </ConNombres>
++    </div>
++  );
++}
++
++/** Una carga con los nombres de sus catálogos y el CW (si no viene, con `calcularCw`). */
++function cargaConNombres(
++  carga: ValoresArea,
++  catalogos: CatalogosArea | undefined,
++): ValoresEmbarque {
++  const area = areaDe("producto");
++  const valores = area == null ? carga : conNombres(area, carga, catalogos);
++  const cw = catalogos?.cw?.(carga);
++  return carga.cw || cw == null || cw === 0 ? valores : { ...valores, cw: cw.toFixed(2) };
++}
++
+ /* ==========================================================================
+  * CARDS (una por sección del módulo actual)
+  * ========================================================================== */
+@@ -271,7 +444,7 @@ function CardFechas({ valores }: { valores: ValoresEmbarque }) {
+ 
+ /**
+  * Factura y packing list: solo si se cotizó el servicio de documentos de
+- * exportación; los carga y revisa Operaciones (maqueta: sin archivos).
++ * exportación; los carga y revisa Operaciones (aún sin archivos).
+  */
+ function CardDocumentosExportacion() {
+   return (
+diff --git a/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+index 53885a8..78a3541 100644
+--- a/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
++++ b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+@@ -48,6 +48,7 @@ function embarqueDeCoordinacion(fila: Coordinacion): EmbarqueMaqueta {
+     etd: "",
+     eta: "",
+     estado: texto(fila.estado),
++    fechaInicio: texto(fila.fechaInicio),
+     pasoActual: 1,
+   };
+ }
+diff --git a/src/features/embarques/v2/general/hooks/use-informacion-embarque.ts b/src/features/embarques/v2/general/hooks/use-informacion-embarque.ts
+new file mode 100644
+index 0000000..7e4a571
+--- /dev/null
++++ b/src/features/embarques/v2/general/hooks/use-informacion-embarque.ts
+@@ -0,0 +1,147 @@
++"use client";
++
++import { useMemo } from "react";
++import { useCoordinacionLegs, useFetchCoordinacionFechaMov } from "@/features/coordinaciones";
++import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detalle/use-datos-carta-privada";
++import {
++  TIPO_FECHA_ENTREGA_COMBEX,
++  TIPO_FECHA_RECOLECCION,
++} from "@/features/embarques/lib/constantes";
++import { formatearFecha, formatearFechaHora, quitarZonaHoraria } from "@/shared/lib/date";
++import { filasRutas } from "../../instrucciones/lib/rutas";
++import type { FuenteCatalogos } from "../../shared/components/instrucciones/catalogos-carta";
++import { areasDe } from "../../shared/lib/instrucciones/areas";
++import { type CartaReal, cartaDesdeFuente } from "../../shared/lib/instrucciones/carta-real";
++import type { ValoresEmbarque } from "../../shared/lib/tipos";
++
++type JsonRecord = Record<string, unknown>;
++
++const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
++
++/** Lista de la API leída como registros sueltos (los hooks de coordinaciones no traen tipos). */
++const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor);
++
++/** Primer valor no vacío, como texto. */
++function primero(...valores: unknown[]): string {
++  return valores.map(texto).find((valor) => valor !== "") ?? "";
++}
++
++/** Fecha guardada en hora local (sin la zona que agregue el back), como la muestra el módulo actual. */
++const fechaHora = (valor: string): string =>
++  valor === "" ? "" : formatearFechaHora(quitarZonaHoraria(valor));
++const fecha = (valor: string): string =>
++  valor === "" ? "" : formatearFecha(quitarZonaHoraria(valor));
++
++/** Fecha de movimiento de la coordinación (`lista-coordinacion-fecha-mov`) por tipo. */
++function fechaMov(fechasMov: readonly JsonRecord[], tipo: number): string {
++  const registro = fechasMov.find((f) => Number(f.id_tipo_fecha ?? f.id_fecha_tipo) === tipo);
++  return primero(registro?.fecha);
++}
++
++/** Tramos ordenados (`orden`), como `filasRutas`. */
++const ordenados = (legs: readonly JsonRecord[]): JsonRecord[] =>
++  [...legs].sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0));
++
++/**
++ * Información real del embarque seleccionado (tab Información de la vista
++ * general). Mismas fuentes que la carta de instrucciones del operador y el
++ * detalle CTS del módulo actual:
++ *
++ * - `carta`: Shipper, Consignatario, Notificación, Facturación, Detalles y
++ *   Producto de la carta guardada (`useDatosCartaPrivada` → `cartaDesdeFuente`),
++ *   con ids de catálogo: los nombres los resuelve `CatalogosCarta` en la tab.
++ * - `rutas`: tramos de la coordinación (`useCoordinacionLegs`, como
++ *   `RutasSection`) con los nombres que trae cada registro.
++ * - `fechas`: Fecha Inicio (lista de coordinaciones), recolección y entrega
++ *   COMBEX (fechas de movimiento 266 y 324; la recolección, si aún no se
++ *   registró, la de la carta), ETD (salida del primer tramo) y ETA (llegada del
++ *   último). Las que solo registra el Excel de procesos quedan vacías.
++ */
++export function useInformacionEmbarque(embarqueId: number | null, fechaInicio: string) {
++  const fuente = useDatosCartaPrivada({ embarqueId });
++
++  const carta = useMemo<CartaReal | null>(
++    () => (fuente.seccionesLoading ? null : cartaDesdeFuente(fuente, AREA_PRODUCTO)),
++    [fuente],
++  );
++
++  const coordinacion = (fuente.embarqueData ?? {}) as JsonRecord;
++  const idEmbarque = (coordinacion.embarqueId ?? null) as number | null;
++  const { data: legs = [], isLoading: cargandoRutas } = useCoordinacionLegs(
++    idEmbarque ?? undefined,
++    (coordinacion.centroId ?? 16) as number,
++    (coordinacion.empresaId ?? 1) as number,
++  );
++  const { data: fechasMovData = [] } = useFetchCoordinacionFechaMov(
++    { embarque_id: embarqueId },
++    { enabled: Boolean(embarqueId) },
++  );
++
++  const rutas = useMemo<readonly ValoresEmbarque[]>(
++    () =>
++      filasRutas(registros(legs)).map(({ valores, nombres }) =>
++        Object.fromEntries(
++          Object.entries(valores).map(([clave, valor]) => [clave, nombres[clave] || valor]),
++        ),
++      ),
++    [legs],
++  );
++
++  const fechas = useMemo<ValoresEmbarque>(() => {
++    const tramos = ordenados(registros(legs));
++    const fechasMov = registros(fechasMovData);
++    return {
++      fechaInicio: fechaHora(fechaInicio),
++      fecha_recoleccion: fechaHora(
++        fechaMov(fechasMov, TIPO_FECHA_RECOLECCION) ||
++          texto(carta?.guardados.fechas?.fecha_recoleccion),
++      ),
++      fecha_entrega_combex: fecha(fechaMov(fechasMov, TIPO_FECHA_ENTREGA_COMBEX)),
++      fecha_salida: fecha(primero(tramos[0]?.fechaSalida, tramos[0]?.fecha_salida)),
++      fecha_llegada: fecha(primero(tramos.at(-1)?.fechaLlegada, tramos.at(-1)?.fecha_llegada)),
++    };
++  }, [legs, fechasMovData, fechaInicio, carta]);
++
++  const {
++    entidadIdCliente,
++    entidadIdClienteFacturacion,
++    contactoIdCliente,
++    catalogos,
++    entidadesPublicas,
++  } = fuente;
++  const fuenteCatalogos = useMemo<FuenteCatalogos>(
++    () => ({
++      apiMode: "private",
++      tokenReady: true,
++      entidadIdCliente,
++      entidadIdFacturacion: entidadIdClienteFacturacion,
++      contactoIdFacturacion: contactoIdCliente,
++      catalogos,
++      modificadosEntidad: {
++        shipper: entidadesPublicas.exportador._modificados,
++        consignatario: entidadesPublicas.consignatario._modificados,
++      },
++    }),
++    [
++      entidadIdCliente,
++      entidadIdClienteFacturacion,
++      contactoIdCliente,
++      catalogos,
++      entidadesPublicas,
++    ],
++  );
++
++  return {
++    carta,
++    rutas,
++    fechas,
++    /** Para `ProveedorCatalogos` (nombres de los ids de la carta). */
++    fuenteCatalogos,
++    cargando: carta == null || (idEmbarque != null && cargandoRutas),
++  };
++}
++
++export type InformacionReal = ReturnType<typeof useInformacionEmbarque>;
+diff --git a/src/features/embarques/v2/general/lib/datos-maqueta.ts b/src/features/embarques/v2/general/lib/datos-maqueta.ts
+index 62dac4e..2bc589a 100644
+--- a/src/features/embarques/v2/general/lib/datos-maqueta.ts
++++ b/src/features/embarques/v2/general/lib/datos-maqueta.ts
+@@ -8,7 +8,6 @@
+ import type {
+   ArchivoEmbarque,
+   EmbarqueMaqueta,
+-  InformacionEmbarque,
+   PasoTracking,
+   RegistroBitacora,
+ } from "../../shared/lib/tipos";
+@@ -168,56 +167,6 @@ export const ARCHIVOS_MAQUETA: Record<number, ArchivoEmbarque[]> = {
+   ],
+ };
+ 
+-/**
+- * Ciudad y país de cada destino de la maqueta (Rutas y Consignatario se
+- * escriben con nombres, como los muestra la CTS al resolver los catálogos).
+- */
+-const DESTINOS_MAQUETA: Record<string, { ciudad: string; pais: string }> = {
+-  "Miami, US": {
+-    ciudad: "Miami",
+-    pais: "Estados Unidos",
+-  },
+-  "Madrid, ES": {
+-    ciudad: "Madrid",
+-    pais: "España",
+-  },
+-  "Ciudad de México, MX": {
+-    ciudad: "Ciudad de México",
+-    pais: "México",
+-  },
+-  "Los Ángeles, US": {
+-    ciudad: "Los Ángeles",
+-    pais: "Estados Unidos",
+-  },
+-};
+-
+-/** Código de vuelo de ejemplo por aerolínea (para que coincida con el carrier). */
+-const VUELOS_MAQUETA: Record<string, string> = {
+-  "AVIANCA CARGO": "AV 571",
+-  "IBERIA CARGO": "IB 6342",
+-  "AEROMÉXICO CARGO": "AM 663",
+-  "COPA CARGO": "CM 418",
+-};
+-
+-/** Un día antes de una fecha `DD-MM-AAAA` (recolección de ejemplo antes del ETD). */
+-function diaAnterior(fecha: string): string | undefined {
+-  const [dia, mes, anio] = fecha.split("-").map(Number);
+-  if (!dia || !mes || !anio) return undefined;
+-  const anterior = new Date(anio, mes - 1, dia - 1);
+-  const dos = (valor: number) => String(valor).padStart(2, "0");
+-  return `${dos(anterior.getDate())}-${dos(anterior.getMonth() + 1)}-${anterior.getFullYear()}`;
+-}
+-
+-/**
+- * Información de un embarque (tab Información): solo los datos que muestra la
+- * CTS del módulo actual (`shared/lib/campos-embarque.ts`). Toma lo que ya tiene
+- * la fila (cliente, carrier, destino) y completa con ejemplos solo los datos que
+- * se escriben a mano (nombres, NIT, direcciones, contactos, cargas) o que son
+- * opciones fijas del módulo actual (peligrosidad, documentos CROPA). Los que
+- * salen de catálogos que aún no se consultan (industria, tipos de contacto,
+- * pago, carga, incoterm, servicio, clasificación, unidad de medida, embalaje,
+- * régimen y aeropuertos) quedan vacíos ("—") hasta conectar la API.
+- */
+ /** "dd-MM-yyyy HH:mm" → "yyyy-MM-dd HH:mm" (para ordenar). */
+ function fechaOrdenable(fecha: string): string {
+   return fecha.replace(/^(\d{2})-(\d{2})-(\d{4})/, "$3-$2-$1");
+@@ -268,93 +217,3 @@ export function bitacoraMaqueta(
+     .sort((a, b) => fechaOrdenable(b.fecha).localeCompare(fechaOrdenable(a.fecha)))
+     .map((registro, indice) => ({ ...registro, id: indice + 1 }));
+ }
+-
+-export function informacionMaqueta(embarque: EmbarqueMaqueta): InformacionEmbarque {
+-  const destino = DESTINOS_MAQUETA[embarque.destino];
+-  return {
+-    shipper: {
+-      entidad_nombre: "AGROEXPORTADORA LOS ALTOS, S.A.",
+-      entidad_nit: "1234567-8",
+-      entidad_pais: "Guatemala",
+-      direccion_recoleccion: "Km 17.5 Carretera a El Salvador, Bodega 4",
+-      direccion_recoleccion_muni: "Santa Catarina Pinula",
+-      direccion_recoleccion_depto: "Guatemala",
+-      direccion_recoleccion_pais: "Guatemala",
+-      entidad_contacto_nombre: "Ana Morales",
+-      entidad_contacto_email: "amorales@losaltos.com.gt",
+-      entidad_contacto_telefono: "+502 2233-4455",
+-    },
+-    consignatario: {
+-      entidad_nombre: "GLOBAL FRESH IMPORTS LLC",
+-      entidad_nit: "98-7654321",
+-      entidad_pais: destino?.pais,
+-      direccion_recoleccion: "1200 Commerce Ave, Suite 210",
+-      direccion_recoleccion_ciudad: destino?.ciudad,
+-      direccion_recoleccion_pais: destino?.pais,
+-      entidad_contacto_nombre: "Carlos Rivera",
+-      entidad_contacto_email: "crivera@importer.com",
+-      entidad_contacto_telefono: "+1 305 555 0142",
+-    },
+-    notificacion: {
+-      nombre: "Carlos Rivera",
+-      email: "crivera@importer.com",
+-      telefono: "+1 305 555 0142",
+-      telefonoEmergencia: "+1 305 555 0199",
+-    },
+-    cargas: [
+-      {
+-        descripcion: "Arveja china fresca",
+-        cantidad: "120",
+-        pesoTotal: "1,450.00",
+-        largo: "60",
+-        alto: "30",
+-        ancho: "40",
+-        valor: "8,700.00",
+-        paisOrigenId: "Guatemala",
+-        partidaArancelaria: "0708.10.00",
+-        // max(peso 1,450, volumétrico 120 × 60 × 30 × 40 / 6000 = 1,440)
+-        cw: "1,450.00",
+-      },
+-      {
+-        descripcion: "Ejote francés",
+-        cantidad: "40",
+-        pesoTotal: "380.50",
+-        largo: "50",
+-        alto: "25",
+-        ancho: "35",
+-        valor: "2,100.00",
+-        paisOrigenId: "Guatemala",
+-        partidaArancelaria: "0708.20.00",
+-        // max(peso 380.50, volumétrico 40 × 50 × 25 × 35 / 6000 = 292)
+-        cw: "380.50",
+-      },
+-    ],
+-    facturacion: {
+-      cliente: embarque.cliente,
+-      numero: "7654321-0",
+-      direccionFiscal: "6a. Avenida 12-34 Zona 10, Guatemala",
+-      clienteContacto: "Luis Méndez",
+-      clienteContactoEmail: "lmendez@cliente.com.gt",
+-      clienteContactoTelefono: "+502 2211-0099",
+-    },
+-    detalles: {
+-      peligrosidad: ["Cobertura de Seguro"],
+-      documentosCropa: ["DUA Definitiva"],
+-      instruccionesManejo: "Mantener refrigerado entre 2 °C y 8 °C. No apilar.",
+-    },
+-    // Fecha inicio y entrega COMBEX sin valor: la card muestra "—".
+-    fechas: {
+-      fecha_recoleccion: diaAnterior(embarque.etd),
+-      fecha_salida: embarque.etd,
+-      fecha_llegada: embarque.eta,
+-    },
+-    rutas: [
+-      {
+-        codEntidadProv: embarque.carrier,
+-        codPaisOrigen: "Guatemala",
+-        codPaisDestino: destino?.pais,
+-        flightNumber: VUELOS_MAQUETA[embarque.carrier],
+-      },
+-    ],
+-  };
+-}
+diff --git a/src/features/embarques/v2/shared/lib/tipos.ts b/src/features/embarques/v2/shared/lib/tipos.ts
+index f90dbfc..194cd14 100644
+--- a/src/features/embarques/v2/shared/lib/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/tipos.ts
+@@ -60,6 +60,8 @@ export type EmbarqueMaqueta = CoordinacionTracking & {
+   /** Se cotizó el servicio de documentos de exportación (factura y packing list). */
+   documentosExportacion?: boolean;
+   estado: string;
++  /** Fecha Inicio de la coordinación (columna de la lista del módulo actual). */
++  fechaInicio?: string | undefined;
+   /** Paso del tracking en el que va (1..6). */
+   pasoActual: number;
+ };

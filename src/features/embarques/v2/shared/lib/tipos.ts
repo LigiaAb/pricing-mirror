@@ -60,6 +60,8 @@ export type EmbarqueMaqueta = CoordinacionTracking & {
   /** Se cotizó el servicio de documentos de exportación (factura y packing list). */
   documentosExportacion?: boolean;
   estado: string;
+  /** Fecha Inicio de la coordinación (columna de la lista del módulo actual). */
+  fechaInicio?: string | undefined;
   /** Paso del tracking en el que va (1..6). */
   pasoActual: number;
 };
