@@ -1,0 +1,26 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index e5c4d42..af198b4 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -277,7 +277,7 @@ define (`formularios`, ej. OPS 1.1, 1.2 y 2.1 en Expo Aérea).
+   (`operaciones/lib/formatos-reserva.ts`: Iberia, LATAM, Delta; o General) y pasa sus campos a la tarjeta común; el
+   selector va en `antesDeCampos` de `TarjetaActividad`.
+ - Un campo nuevo para todo un tipo: `base` del tipo en `INTERACCIONES`. Una actividad cuya acción conectada no guarda
+-  esos campos los quita con `sinBase: true` (ej. OPS 1.1 y 1.2 sin Observaciones).
++  esos campos los quita con `sinBase: true` (ej. OPS 1.1 y 1.2 sin Observaciones; OPS 2.1 con formato de aerolínea, solo General la lleva).
+ 
+ ### Guías (OPS 1.1 y 1.2, conectadas)
+ 
+diff --git a/src/features/embarques/v2/operaciones/components/solicitud-reserva.tsx b/src/features/embarques/v2/operaciones/components/solicitud-reserva.tsx
+index b7702cc..fee55be 100644
+--- a/src/features/embarques/v2/operaciones/components/solicitud-reserva.tsx
++++ b/src/features/embarques/v2/operaciones/components/solicitud-reserva.tsx
+@@ -39,6 +39,8 @@ export function SolicitudReserva({
+           ? {
+               ...gestion,
+               campos: elegido.campos,
++              // Sin Observaciones: no forma parte del formato de la aerolínea.
++              sinBase: true,
+               pendiente: `Documento de ${elegido.nombre}: ${elegido.documento}. Falta definir el formato del archivo (Excel, PDF, Word…).`,
+             }
+           : gestion

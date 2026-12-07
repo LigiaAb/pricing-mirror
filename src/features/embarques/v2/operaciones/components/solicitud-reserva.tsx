@@ -39,6 +39,8 @@ export function SolicitudReserva({
           ? {
               ...gestion,
               campos: elegido.campos,
+              // Sin Observaciones: no forma parte del formato de la aerolínea.
+              sinBase: true,
               pendiente: `Documento de ${elegido.nombre}: ${elegido.documento}. Falta definir el formato del archivo (Excel, PDF, Word…).`,
             }
           : gestion
