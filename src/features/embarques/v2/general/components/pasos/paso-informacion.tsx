@@ -15,8 +15,15 @@ import {
   UserRound,
 } from "lucide-react";
 import type * as React from "react";
+import { useCallback, useState } from "react";
 import { Button } from "@/shared/components/ui/button";
+import { Skeleton } from "@/shared/components/ui/skeleton";
 import { cn } from "@/shared/lib/utils";
+import { SEPARADOR_CASILLAS } from "../../../shared/components/campos";
+import {
+  CatalogosCarta,
+  ProveedorCatalogos,
+} from "../../../shared/components/instrucciones/catalogos-carta";
 import { useOperacion } from "../../../shared/components/operacion-context";
 import { EncabezadoPaso, SoloConsulta } from "../../../shared/components/utils";
 import {
@@ -24,8 +31,16 @@ import {
   CAMPOS_NOTIFICACION,
   type CampoEmbarque,
 } from "../../../shared/lib/campos-embarque";
+import { areasDe } from "../../../shared/lib/instrucciones/areas";
+import type { CartaReal } from "../../../shared/lib/instrucciones/carta-real";
+import type { ValoresArea } from "../../../shared/lib/instrucciones/estado";
+import type {
+  AreaInstruccion,
+  CatalogosArea,
+  IdAreaInstruccion,
+} from "../../../shared/lib/instrucciones/tipos";
 import type { EmbarqueMaqueta, ValoresEmbarque } from "../../../shared/lib/tipos";
-import { informacionMaqueta } from "../../lib/datos-maqueta";
+import { useInformacionEmbarque } from "../../hooks/use-informacion-embarque";
 import { reservaConfirmada } from "../../lib/pasos";
 
 /**
@@ -34,6 +49,8 @@ import { reservaConfirmada } from "../../lib/pasos";
  * Notificación, Facturación, Detalles, Rutas, Fechas y Producto); cada card
  * junta varios datos en pocas líneas para leerlos de un vistazo. Solo se
  * muestran los campos de la CTS (`shared/lib/campos-embarque.ts`, por `key`).
+ * Datos reales del embarque seleccionado (`useInformacionEmbarque`): la carta
+ * de instrucciones, los tramos y las fechas de la coordinación.
  * La ven todos los perfiles; solo Operaciones la edita (`editable`).
  */
 export function PasoInformacion({
@@ -43,7 +60,7 @@ export function PasoInformacion({
   embarque: EmbarqueMaqueta;
   editable?: boolean | undefined;
 }) {
-  const info = informacionMaqueta(embarque);
+  const info = useInformacionEmbarque(embarque.id, embarque.fechaInicio ?? "");
   const conReserva = reservaConfirmada(useOperacion(), embarque.pasoActual);
 
   return (
@@ -63,19 +80,175 @@ export function PasoInformacion({
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <CardEntidad titulo="Shipper" icono={Building2} valores={info.shipper} />
-        <CardEntidad titulo="Consignatario" icono={UserRound} valores={info.consignatario} />
-        <CardNotificacion valores={info.notificacion} />
-        <CardFacturacion valores={info.facturacion} />
-        <CardDetalles valores={info.detalles} />
-        <CardRutas rutas={conReserva ? info.rutas : []} conReserva={conReserva} />
-        <CardFechas valores={conReserva ? info.fechas : {}} />
-        {embarque.documentosExportacion ? <CardDocumentosExportacion /> : null}
-        <CardProducto cargas={info.cargas} className="md:col-span-full" />
-      </div>
+      {info.cargando || info.carta == null ? (
+        <CargandoInformacion />
+      ) : (
+        <ProveedorCatalogos value={info.fuenteCatalogos}>
+          {/* Lo llenado por los catálogos es de este embarque: se reinicia al cambiar. */}
+          <CardsInformacion
+            key={embarque.id}
+            carta={info.carta}
+            rutas={conReserva ? info.rutas : []}
+            fechas={conReserva ? info.fechas : {}}
+            conReserva={conReserva}
+            documentosExportacion={embarque.documentosExportacion === true}
+          />
+        </ProveedorCatalogos>
+      )}
     </div>
   );
+}
+
+function CargandoInformacion() {
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+      {["shipper", "consignatario", "notificacion", "facturacion", "detalles", "rutas"].map(
+        (id) => (
+          <Skeleton key={id} className="h-40 rounded-lg" />
+        ),
+      )}
+    </div>
+  );
+}
+
+/* ==========================================================================
+ * DATOS DE LA CARTA CON NOMBRES
+ * ========================================================================== */
+
+const AREAS = areasDe("operador");
+const areaDe = (id: IdAreaInstruccion): AreaInstruccion | undefined =>
+  AREAS.find((area) => area.id === id);
+
+/** Claves de casillas del área (se guardan unidas con `SEPARADOR_CASILLAS`). */
+function casillasDe(area: AreaInstruccion): ReadonlySet<string> {
+  return new Set(
+    area.grupos.flatMap((grupo) =>
+      grupo.campos.filter((campo) => campo.tipo === "casillas").map((campo) => campo.key),
+    ),
+  );
+}
+
+/**
+ * Valores de la carta (ids de catálogo) → lo que se lee en la card: el nombre
+ * de la opción del catálogo del área (si aún no carga o no está, el valor tal
+ * cual); las casillas, como lista.
+ */
+function conNombres(
+  area: AreaInstruccion,
+  valores: ValoresArea,
+  catalogos: CatalogosArea | undefined,
+): ValoresEmbarque {
+  const casillas = casillasDe(area);
+  const nombre = (clave: string, valor: string) =>
+    catalogos?.opciones[clave]?.find((opcion) => opcion.value === valor)?.label ?? valor;
+  return Object.fromEntries(
+    Object.entries(valores).map(([clave, valor]) => [
+      clave,
+      casillas.has(clave)
+        ? valor
+            .split(SEPARADOR_CASILLAS)
+            .filter(Boolean)
+            .map((parte) => nombre(clave, parte))
+        : nombre(clave, valor),
+    ]),
+  );
+}
+
+/**
+ * Dibuja la card de un área con los catálogos de la carta (`CatalogosCarta`):
+ * resuelven los ids y, como en la carta del operador, llenan lo que falta
+ * (Shipper con su entidad, Facturación con el maestro del cliente, Detalles
+ * con la opción de cada select).
+ */
+function ConNombres({
+  id,
+  valores,
+  rellenar,
+  children,
+}: {
+  id: IdAreaInstruccion;
+  valores: ValoresArea;
+  rellenar: (area: IdAreaInstruccion, parche: ValoresArea) => void;
+  children: (valores: ValoresEmbarque, catalogos: CatalogosArea | undefined) => React.ReactNode;
+}) {
+  const area = areaDe(id);
+  if (area == null) return <>{children(valores, undefined)}</>;
+  return (
+    <CatalogosCarta area={area} valores={valores} rellenar={rellenar}>
+      {(catalogos) => children(conNombres(area, valores, catalogos), catalogos)}
+    </CatalogosCarta>
+  );
+}
+
+type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
+
+function CardsInformacion({
+  carta,
+  rutas,
+  fechas,
+  conReserva,
+  documentosExportacion,
+}: {
+  carta: CartaReal;
+  rutas: readonly ValoresEmbarque[];
+  fechas: ValoresEmbarque;
+  conReserva: boolean;
+  documentosExportacion: boolean;
+}) {
+  // Lo que llenan los catálogos al cargar (solo en pantalla: aquí no se guarda).
+  const [rellenos, setRellenos] = useState<PorArea<ValoresArea>>({});
+  const rellenar = useCallback((id: IdAreaInstruccion, parche: ValoresArea) => {
+    setRellenos((previos) => ({ ...previos, [id]: { ...previos[id], ...parche } }));
+  }, []);
+  const valoresDe = (id: IdAreaInstruccion): ValoresArea => ({
+    ...carta.guardados[id],
+    ...rellenos[id],
+  });
+  const area = (id: IdAreaInstruccion, card: (valores: ValoresEmbarque) => React.ReactNode) => (
+    <ConNombres id={id} valores={valoresDe(id)} rellenar={rellenar}>
+      {card}
+    </ConNombres>
+  );
+
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {area("shipper", (valores) => (
+        <CardEntidad titulo="Shipper" icono={Building2} valores={valores} />
+      ))}
+      {area("consignatario", (valores) => (
+        <CardEntidad titulo="Consignatario" icono={UserRound} valores={valores} />
+      ))}
+      <CardNotificacion valores={carta.guardados.notificacion ?? {}} />
+      {area("facturacion", (valores) => (
+        <CardFacturacion valores={valores} />
+      ))}
+      {area("detalles", (valores) => (
+        <CardDetalles valores={valores} />
+      ))}
+      <CardRutas rutas={rutas} conReserva={conReserva} />
+      <CardFechas valores={fechas} />
+      {documentosExportacion ? <CardDocumentosExportacion /> : null}
+      <ConNombres id="producto" valores={{}} rellenar={rellenar}>
+        {(_, catalogos) => (
+          <CardProducto
+            cargas={(carta.filas.producto ?? []).map((carga) => cargaConNombres(carga, catalogos))}
+            className="md:col-span-full"
+          />
+        )}
+      </ConNombres>
+    </div>
+  );
+}
+
+/** Una carga con los nombres de sus catálogos y el CW (si no viene, con `calcularCw`). */
+function cargaConNombres(
+  carga: ValoresArea,
+  catalogos: CatalogosArea | undefined,
+): ValoresEmbarque {
+  const area = areaDe("producto");
+  const valores = area == null ? carga : conNombres(area, carga, catalogos);
+  const cw = catalogos?.cw?.(carga);
+  return carga.cw || cw == null || cw === 0 ? valores : { ...valores, cw: cw.toFixed(2) };
 }
 
 /* ==========================================================================
@@ -271,7 +444,7 @@ function CardFechas({ valores }: { valores: ValoresEmbarque }) {
 
 /**
  * Factura y packing list: solo si se cotizó el servicio de documentos de
- * exportación; los carga y revisa Operaciones (maqueta: sin archivos).
+ * exportación; los carga y revisa Operaciones (aún sin archivos).
  */
 function CardDocumentosExportacion() {
   return (

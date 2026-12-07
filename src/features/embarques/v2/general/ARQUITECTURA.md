@@ -1,6 +1,6 @@
 # Embarques v2 · Vista general (maqueta)
 
-**Estado: maqueta, salvo la tabla y el tracking interactivo** (conectados, ver *Pantalla*). Lo demás sin API ni
+**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías e Información** (conectados, ver *Pantalla*). Lo demás sin API ni
 lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
 campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
 
@@ -79,7 +79,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
    tracking del módulo actual), sin las que siguen en CTS (estado 75, instrucciones sin finalizar; «Crear
    coordinación» las pasa a 40). Solo trae File, cliente, transporte, origen, destino, servicio y estado;
    **pendiente**: `pasoActual` (va en 1 hasta definir el mapeo estado del tracking → paso), carrier, ETD, ETA y
-   guías. Resumen, tabs e Información siguen con la maqueta.
+   guías. Información es real (ver abajo); el resumen y las demás tabs siguen con la maqueta.
 2. **Resumen del seleccionado** (siempre visible) — `resumen-embarque.tsx`: franja con file/estado,
    botones **Actividades** (Sheet de detalle) y **Tracking** (Sheet del tracking interactivo), datos breves y el
    **tracking general** de 6 pasos (`tracking-general.tsx`, solo visual).
@@ -107,7 +107,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 | Piezas reutilizables (sección, dato…) | `shared/components/utils.tsx`                                        |
 | Campos de captura (input por tipo)    | `shared/components/campos.tsx`                                       |
 | Campos de Información (corporativos)  | `shared/lib/campos-embarque.ts`                                      |
-| Valores de Información (maqueta)      | `InformacionEmbarque` en `shared/lib/tipos.ts`; `informacionMaqueta` |
+| Valores de Información (reales)       | `hooks/use-informacion-embarque.ts` (`useInformacionEmbarque`)       |
 | Actividades de Expo Aérea (69)        | `shared/lib/actividades-tracking.ts` (`actividades` de `AEREO_EXPO`) |
 | Tipos de interacción (9)              | `shared/lib/interacciones.ts`                                        |
 | Motor de gestión (tipo y helpers)     | `shared/lib/gestion-actividades.ts`                                  |
@@ -234,8 +234,20 @@ eso sin valor no se dibujan. Cod File no se repite (está en el
 resumen). Botón Editar solo para Operaciones (deshabilitado en la maqueta). De la CTS se toman los **pasos** y los
 **campos**: misma clave, nombre, obligatorio y opciones (`CAMPOS_SHIPPER`, `CAMPOS_CONSIGNATARIO`,
 `CAMPOS_NOTIFICACION`, `CAMPOS_FACTURACION`, `CAMPOS_DETALLES`, `CAMPOS_PRODUCTO`, `CAMPOS_RUTA`,
-`CAMPOS_FECHAS`, `CAMPO_COD_FILE`); no sus pestañas ni formularios. Los valores llegan como `InformacionEmbarque` (`shared/lib/tipos.ts`, valores
-por `key`); en la maqueta, `informacionMaqueta(embarque)` de `lib/datos-maqueta.ts`.
+`CAMPOS_FECHAS`, `CAMPO_COD_FILE`); no sus pestañas ni formularios. Los valores son reales (`useInformacionEmbarque`, por `key`), con las mismas fuentes
+que la carta de instrucciones del operador y la CTS del módulo actual:
+
+- Shipper, Consignatario, Notificación, Facturación, Detalles y Producto: la carta guardada
+  (`useDatosCartaPrivada` → `cartaDesdeFuente`). Los ids se leen con su nombre con `CatalogosCarta` de la carta
+  (`ConNombres` en `paso-informacion.tsx`), que además llena lo que falta como en la carta del operador (Shipper
+  con su entidad, Facturación con el maestro del cliente, Detalles con la opción del select); solo en pantalla.
+  El CW de cada carga, si no viene, con la unidad de medida (`cw` del catálogo de Producto).
+- Rutas: tramos de la coordinación (`useCoordinacionLegs`, `filasRutas` de Instrucciones), con los nombres del registro.
+- Fechas: Fecha Inicio (lista de coordinaciones), recolección y entrega COMBEX (fechas de movimiento 266 y 324; la
+  recolección, si no se registró, la de la carta), ETD (salida del primer tramo) y ETA (llegada del último). Las
+  que solo registra el Excel quedan vacías.
+- Rutas y Fechas siguen vacías hasta confirmar la reserva (`reservaConfirmada`): con `pasoActual` en 1 (pendiente
+  el mapeo) aún no se ven en los embarques reales. «Documentos de exportación» y «Editar» siguen en maqueta.
 `key` es el nombre del dato en el módulo actual, para conectar la API sin traducir; el origen de cada lista
 está anotado en el archivo. Cómo se combina cada campo en su card lo decide `pasos/paso-informacion.tsx`. Las actividades que
 piden un dato que ya existe usan el mismo nombre (p. ej. _Aerolínea_, _Nro. Vuelo_, _Cantidad (bultos)_).
