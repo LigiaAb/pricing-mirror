@@ -10,7 +10,7 @@ import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detall
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
 import type { FuenteCatalogos } from "../../shared/components/instrucciones/catalogos-carta";
 import { areasDe } from "../../shared/lib/instrucciones/areas";
-import { cambiosDeArea } from "../../shared/lib/instrucciones/bitacora";
+import { cambiosDeGuardado } from "../../shared/lib/instrucciones/bitacora";
 import {
   type CartaReal,
   cartaDesdeFuente,
@@ -67,20 +67,10 @@ export function useCartaInstrucciones(embarqueId: number | null) {
       }
       await refetchCartaCliente();
       // Bitácora: Producto, cuántos productos quedaron; las demás áreas, cada campo que cambió.
-      const { area, valores, guardados: antes, filas, opciones } = guardado;
       void registrarBitacora({
-        area: area.id,
+        area: guardado.area.id,
         accion: "guardo",
-        cambios:
-          filas == null
-            ? cambiosDeArea(area, valores, antes, opciones)
-            : [
-                {
-                  campo: "Productos",
-                  antes: String(fuente.cargasCarta.length),
-                  despues: String(filas.length),
-                },
-              ],
+        cambios: cambiosDeGuardado(guardado, fuente.cargasCarta.length),
       });
     },
     [fuente, mutateAsync, refetchCartaCliente, registrarBitacora],
