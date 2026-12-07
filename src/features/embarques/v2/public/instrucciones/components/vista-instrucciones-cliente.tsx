@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle } from "lucide-react";
+import { Upload } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import {
   CatalogosCarta,
@@ -42,8 +42,8 @@ export function VistaInstruccionesCliente({
         actor="cliente"
         acciones={
           <Button type="button" variant="success" disabled>
-            <CheckCircle />
-            Completar
+            <Upload />
+            Subir instructivo firmado
           </Button>
         }
       />

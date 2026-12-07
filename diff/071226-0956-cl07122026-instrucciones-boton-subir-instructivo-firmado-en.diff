@@ -1,0 +1,85 @@
+diff --git a/src/features/embarques/v2/public/instrucciones/components/dialogo-completar.tsx b/src/features/embarques/v2/public/instrucciones/components/dialogo-completar.tsx
+index 211420a..a38b6e0 100644
+--- a/src/features/embarques/v2/public/instrucciones/components/dialogo-completar.tsx
++++ b/src/features/embarques/v2/public/instrucciones/components/dialogo-completar.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { CheckCircle, Download, FileText, Loader2, Trash2, Upload } from "lucide-react";
++import { Download, FileText, Loader2, Trash2, Upload } from "lucide-react";
+ import { useState } from "react";
+ import { MAX_FILE_SIZE_MB } from "@/features/embarques/lib/constantes";
+ import { Button } from "@/shared/components/ui/button";
+@@ -15,9 +15,9 @@ import {
+ import { ZonaPdf } from "../../../shared/components/instrucciones/documentos-area";
+ 
+ /**
+- * «Completar» del cliente (#385), como `SubirInstructivoModal` de v1: con todas
++ * «Subir instructivo firmado» del cliente (antes «Completar», #385), como `SubirInstructivoModal` de v1: con todas
+  * las áreas completas, el cliente descarga el formulario (PDF de lo guardado),
+- * lo firma y lo sube; «Subir y completar» guarda el instructivo firmado y la
++ * lo firma y lo sube; «Subir y enviar» guarda el instructivo firmado y la
+  * carta con estado Completada. Después ya no puede modificarla.
+  */
+ export function DialogoCompletar({
+@@ -64,8 +64,8 @@ export function DialogoCompletar({
+           setAbierto(true);
+         }}
+       >
+-        <CheckCircle />
+-        Completar
++        <Upload />
++        Subir instructivo firmado
+       </Button>
+       <Dialog open={abierto} onOpenChange={(abrir) => !ocupado && setAbierto(abrir)}>
+         <DialogContent className="sm:max-w-lg">
+@@ -73,7 +73,7 @@ export function DialogoCompletar({
+             <DialogTitle>Subir instructivo de embarque firmado</DialogTitle>
+             <DialogDescription>
+               1. Descargue el formulario, 2. verifique los datos, 3. fírmelo y súbalo aquí. Al
+-              completar, sus instrucciones se envían a su ejecutivo y ya no podrá modificarlas.
++              subirlo, sus instrucciones se envían a su ejecutivo y ya no podrá modificarlas.
+             </DialogDescription>
+           </DialogHeader>
+ 
+@@ -104,7 +104,7 @@ export function DialogoCompletar({
+                 <div className="min-w-0">
+                   <p className="truncate text-sm font-medium">{archivo.name}</p>
+                   <p className="text-xs text-muted-foreground">
+-                    {completando ? "Procesando..." : "Listo para subir y completar"}
++                    {completando ? "Procesando..." : "Listo para subir"}
+                   </p>
+                 </div>
+               </div>
+@@ -147,7 +147,7 @@ export function DialogoCompletar({
+               }}
+             >
+               {completando ? <Loader2 className="animate-spin" /> : <Upload />}
+-              {completando ? "Completando..." : "Subir y completar"}
++              {completando ? "Enviando..." : "Subir y enviar"}
+             </Button>
+           </DialogFooter>
+         </DialogContent>
+diff --git a/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx b/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx
+index dd16685..98dc414 100644
+--- a/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx
++++ b/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { CheckCircle } from "lucide-react";
++import { Upload } from "lucide-react";
+ import { Button } from "@/shared/components/ui/button";
+ import {
+   CatalogosCarta,
+@@ -42,8 +42,8 @@ export function VistaInstruccionesCliente({
+         actor="cliente"
+         acciones={
+           <Button type="button" variant="success" disabled>
+-            <CheckCircle />
+-            Completar
++            <Upload />
++            Subir instructivo firmado
+           </Button>
+         }
+       />
