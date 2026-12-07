@@ -1,5 +1,5 @@
 /* ==========================================================================
- * ASIGNACIÓN DE GUÍAS (SOLO MAQUETA)
+ * ASIGNACIÓN DE GUÍAS
  *
  * Misma lógica que el módulo actual (`components/modales/seleccionar-destino/
  * destino-model.ts`, paridad con el Legacy), según el servicio del embarque
@@ -76,39 +76,3 @@ export function agruparMasters(masters: readonly MasterDisponibleRow[]): MasterA
   }
   return [...grupos.values()];
 }
-
-/** Masters disponibles de ejemplo (se reemplazan por la API). */
-export const MASTERS_MAQUETA: readonly MasterDisponibleRow[] = [
-  {
-    correlativoGuiaMaster: "202-12345675",
-    guiaCoordinacion: "CRP-000098",
-    idFile: "000098",
-    paisDestino: "ESTADOS UNIDOS",
-    clienteCoordinacion: "AGROEXPORT S.A.",
-    lineaAerea: "AVIANCA",
-  },
-  {
-    correlativoGuiaMaster: "202-12345675",
-    guiaCoordinacion: "CRP-000099",
-    idFile: "000099",
-    paisDestino: "ESTADOS UNIDOS",
-    clienteCoordinacion: "CAFÉ DE ALTURA",
-    lineaAerea: "AVIANCA",
-  },
-  {
-    correlativoGuiaMaster: "075-67690571",
-    guiaCoordinacion: "CRP-000097",
-    idFile: "000097",
-    paisDestino: "SUIZA",
-    clienteCoordinacion: "NELIXIA S.A.",
-    lineaAerea: "IBERIA",
-  },
-  {
-    correlativoGuiaMaster: "006-45464786",
-    guiaCoordinacion: "",
-    idFile: "",
-    paisDestino: "ESTADOS UNIDOS",
-    clienteCoordinacion: "",
-    lineaAerea: "DELTA",
-  },
-];

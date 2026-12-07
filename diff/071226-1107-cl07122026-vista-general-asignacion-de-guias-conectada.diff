@@ -1,0 +1,586 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index c3f5f9e..2c2b46d 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -45,7 +45,7 @@ que confirma la reserva, aéreo OPS 2.3).
+ 
+ Reglas de pantalla de la revisión (#334, `reservaConfirmada` en `lib/pasos.ts`):
+ 
+-- Cabecera (`resumen-embarque.tsx`): HAWB y MAWB vacías hasta que se asignan; ETD y ETA vacías hasta confirmar
++- Cabecera (`resumen-embarque.tsx`): HAWB y MAWB reales (`useGuiasEmbarque`), vacías hasta que se asignan; ETD y ETA vacías hasta confirmar
+   la reserva.
+ - Información: Rutas y Fechas vacías hasta confirmar la reserva. En Detalles, Pago y Servicio vienen de la
+   cotización (solo lectura) y la fila «Carga» es tipo / clasificación («GENERAL/GENERAL»). La card
+@@ -113,6 +113,8 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+ | Motor de gestión (tipo y helpers)     | `shared/lib/gestion-actividades.ts`                                  |
+ | Cómo se trabaja cada actividad        | `<actor>/lib/gestion-actividades.ts` (asignado en `responsables`)    |
+ | Formulario propio de una actividad    | `<actor>/components/`, asignado en `formularios` de la operación     |
++| Embarque seleccionado (formularios)   | `EmbarqueContext` en `shared/components/embarque-context.tsx`        |
++| Guías reales (HAWB, MAWB, masters)    | `operaciones/hooks/use-guias-embarque.ts` (OPS 1.1, 1.2 y cabecera)  |
+ | Tarjeta genérica de una actividad     | `shared/components/tarjeta-actividad.tsx`                            |
+ | Tab genérica (todas las del flujo)    | `components/pasos/paso-actividades.tsx`                              |
+ | Tabs con contenido propio             | `pasos/paso-informacion.tsx`, `pasos/paso-archivos.tsx`              |
+@@ -276,6 +278,15 @@ define (`formularios`, ej. OPS 1.1, 1.2 y 2.1 en Expo Aérea).
+   selector va en `antesDeCampos` de `TarjetaActividad`.
+ - Un campo nuevo para todo un tipo: `base` del tipo en `INTERACCIONES`.
+ 
++### Guías (OPS 1.1 y 1.2, conectadas)
++
++`operaciones/components/asignacion-guias.tsx` con `operaciones/hooks/use-guias-embarque.ts`, mismos endpoints que el
++paso 1 de «Seleccionar destino» del módulo actual: `useFetchGuiasCoordinacion` (HAWB / MAWB),
++`useListarMasterDisponiblesCoordinacion` (consolidado) y `useAsignarMasterCoordinacion` (con `num_guia_master` la
++elegida; sin número, una nueva o la de directo), y verifica que quedó asignada. Con la guía asignada la tarjeta
++queda Hecha y solo consulta. Courier no lleva master (sin acción). La tarjeta común acepta `estado`, `onAccion`,
++`accionDeshabilitada` y `procesando` para los formularios conectados (sin `onAccion`, el botón sigue deshabilitado).
++
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+diff --git a/src/features/embarques/v2/general/components/resumen-embarque.tsx b/src/features/embarques/v2/general/components/resumen-embarque.tsx
+index 01cf077..19aad91 100644
+--- a/src/features/embarques/v2/general/components/resumen-embarque.tsx
++++ b/src/features/embarques/v2/general/components/resumen-embarque.tsx
+@@ -2,6 +2,7 @@
+ 
+ import { ListChecks, Route } from "lucide-react";
+ import { Button } from "@/shared/components/ui/button";
++import { useGuiasEmbarque } from "../../operaciones/hooks/use-guias-embarque";
+ import { useOperacion } from "../../shared/components/operacion-context";
+ import { Dato, SeccionEmbarque } from "../../shared/components/utils";
+ import type { EmbarqueMaqueta } from "../../shared/lib/tipos";
+@@ -23,6 +24,8 @@ export function ResumenEmbarque({
+ }) {
+   const operacion = useOperacion();
+   const { guias } = operacion.informacion;
++  // Guías reales del embarque (mismo endpoint que el detalle del módulo actual).
++  const { hawb, mawb } = useGuiasEmbarque(embarque.id);
+   // ETD y ETA, vacías hasta confirmar la reserva; las guías, hasta que se asignan.
+   const conReserva = reservaConfirmada(operacion, embarque.pasoActual);
+   return (
+@@ -58,8 +61,8 @@ export function ResumenEmbarque({
+           <Dato label="Origen" valor={embarque.origen} />
+           <Dato label="Destino" valor={embarque.destino} />
+           <Dato label="Carrier" valor={embarque.carrier} />
+-          <Dato label={guias.house} valor={embarque.hawb ?? "—"} />
+-          <Dato label={guias.master} valor={embarque.mawb ?? "—"} />
++          <Dato label={guias.house} valor={hawb || "—"} />
++          <Dato label={guias.master} valor={mawb || "—"} />
+           <Dato label="ETD" valor={conReserva ? embarque.etd : "—"} />
+           <Dato label="ETA" valor={conReserva ? embarque.eta : "—"} />
+         </div>
+diff --git a/src/features/embarques/v2/general/components/vista-general.tsx b/src/features/embarques/v2/general/components/vista-general.tsx
+index 7589d10..19d1e3e 100644
+--- a/src/features/embarques/v2/general/components/vista-general.tsx
++++ b/src/features/embarques/v2/general/components/vista-general.tsx
+@@ -3,6 +3,7 @@
+ import { MousePointerClick, TriangleAlert } from "lucide-react";
+ import * as React from "react";
+ import { useAuthStore } from "@/shared/stores/auth-store";
++import { EmbarqueContext } from "../../shared/components/embarque-context";
+ import { OperacionContext } from "../../shared/components/operacion-context";
+ import { AbrirTrackingContext } from "../../shared/components/tarjeta-actividad";
+ import type { EmbarqueMaqueta, PerfilEmbarque } from "../../shared/lib/tipos";
+@@ -113,14 +114,18 @@ export const VistaGeneral = ({
+             />
+ 
+             <section className="rounded-lg border bg-card p-2 shadow-sm">
+-              <AbrirTrackingContext value={abrirTracking}>
+-                <TabsEmbarque
+-                  embarque={seleccionado}
+-                  perfil={perfilQuemadoDePruebas}
+-                  value={tab}
+-                  onValueChange={setTab}
+-                />
+-              </AbrirTrackingContext>
++              <EmbarqueContext value={seleccionado}>
++                <AbrirTrackingContext value={abrirTracking}>
++                  {/* Por embarque: lo capturado en las tarjetas no pasa a otro embarque. */}
++                  <TabsEmbarque
++                    key={seleccionado.id}
++                    embarque={seleccionado}
++                    perfil={perfilQuemadoDePruebas}
++                    value={tab}
++                    onValueChange={setTab}
++                  />
++                </AbrirTrackingContext>
++              </EmbarqueContext>
+             </section>
+           </div>
+         ) : seleccionado ? (
+diff --git a/src/features/embarques/v2/operaciones/components/asignacion-guias.tsx b/src/features/embarques/v2/operaciones/components/asignacion-guias.tsx
+index 1a5d6b1..9373970 100644
+--- a/src/features/embarques/v2/operaciones/components/asignacion-guias.tsx
++++ b/src/features/embarques/v2/operaciones/components/asignacion-guias.tsx
+@@ -1,31 +1,35 @@
+ "use client";
+ 
+-import { Info, Plus, Search } from "lucide-react";
++import { Info, Loader2, Plus, Search } from "lucide-react";
+ import type { ChangeEvent } from "react";
+ import * as React from "react";
+ import { Button } from "@/shared/components/ui/button";
+ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/shared/components/ui/input-group";
+ import { cn } from "@/shared/lib/utils";
+ import { BotonLimpiar } from "../../shared/components/campos";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
+ import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
+ import { Dato } from "../../shared/components/utils";
+ import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import { useAsignacionMaster } from "../hooks/use-guias-embarque";
+ import {
+   agruparMasters,
+   filtrarMasters,
+-  MASTERS_MAQUETA,
++  type MasterDisponibleRow,
+   type ServicioGuias,
+   servicioGuias,
+ } from "../lib/guias";
+ 
+ /* ==========================================================================
+- * ASIGNACIÓN DE GUÍAS · OPS 1.1 (HAWB) Y OPS 1.2 (MAWB) (SOLO MAQUETA)
++ * ASIGNACIÓN DE GUÍAS · OPS 1.1 (HAWB) Y OPS 1.2 (MAWB)
+  *
++ * Conectado con los endpoints del módulo actual (`hooks/use-guias-embarque.ts`).
+  * Reglas en `lib/guias.ts` (mismas del módulo actual):
+- *   OPS 1.1 → la HAWB la asigna el sistema: solo se consulta.
++ *   OPS 1.1 → la HAWB la asigna el sistema: solo se consulta (Hecha si existe).
+  *   OPS 1.2 → según el servicio: consolidado elige de la lista de masters
+- *             abiertas para consolidar, solo de tipo consolidado (o crea una
+- *             nueva); directo la asigna el sistema; courier no lleva master.
++ *             abiertas para consolidar (o crea una nueva); directo la asigna
++ *             el sistema al presionar el botón; courier no lleva master.
++ *             Con la master ya asignada solo se consulta (Hecha).
+  * Servicio sin regla: formulario general de `lib/gestion-actividades.ts`.
+  * ========================================================================== */
+ 
+@@ -39,10 +43,23 @@ function Aviso({ texto }: { texto: string }) {
+ }
+ 
+ /** Lista de masters disponibles agrupadas, con búsqueda y selección (consolidado). */
+-function MastersDisponibles() {
++function MastersDisponibles({
++  masters,
++  cargando,
++  seleccionada,
++  onSeleccionar,
++  onNueva,
++  procesando,
++}: {
++  masters: readonly MasterDisponibleRow[];
++  cargando: boolean;
++  seleccionada: string;
++  onSeleccionar: (master: string) => void;
++  onNueva: () => void;
++  procesando: boolean;
++}) {
+   const [busqueda, setBusqueda] = React.useState("");
+-  const [seleccionada, setSeleccionada] = React.useState("");
+-  const grupos = agruparMasters(filtrarMasters(MASTERS_MAQUETA, busqueda));
++  const grupos = agruparMasters(filtrarMasters(masters, busqueda));
+ 
+   return (
+     <section className="space-y-3">
+@@ -69,7 +86,12 @@ function MastersDisponibles() {
+         </InputGroup>
+       </div>
+ 
+-      {grupos.length === 0 ? (
++      {cargando ? (
++        <p className="flex items-center gap-2 text-xs text-muted-foreground">
++          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
++          Consultando masters…
++        </p>
++      ) : grupos.length === 0 ? (
+         <Aviso
+           texto={
+             busqueda
+@@ -89,7 +111,8 @@ function MastersDisponibles() {
+                 <button
+                   type="button"
+                   aria-pressed={activa}
+-                  onClick={() => setSeleccionada(activa ? "" : grupo.masterGuia)}
++                  disabled={procesando}
++                  onClick={() => onSeleccionar(activa ? "" : grupo.masterGuia)}
+                   className={cn(
+                     "w-full rounded-lg border p-3 text-left text-xs transition-colors hover:bg-muted",
+                     activa && "border-primary bg-primary/5 ring-1 ring-primary",
+@@ -113,8 +136,8 @@ function MastersDisponibles() {
+         </ul>
+       )}
+ 
+-      {/* Maqueta: crea una master nueva en el backend (`useAsignarMasterCoordinacion` sin número). */}
+-      <Button type="button" size="sm" variant="outline" disabled>
++      {/* Crea una master nueva en el backend (`useAsignarMasterCoordinacion` sin número). */}
++      <Button type="button" size="sm" variant="outline" disabled={procesando} onClick={onNueva}>
+         <Plus className="size-4" aria-hidden="true" />
+         Nueva master
+       </Button>
+@@ -122,55 +145,94 @@ function MastersDisponibles() {
+   );
+ }
+ 
+-/** Cómo se ve OPS 1.2 según el servicio (`null` = formulario general). */
+-function contenidoMaster(servicio: ServicioGuias | null): {
+-  accion: string;
+-  contenido: React.ReactNode;
+-} | null {
+-  switch (servicio) {
+-    case "consolidado":
+-      return { accion: "Asignar master", contenido: <MastersDisponibles /> };
+-    case "directo":
+-      return {
+-        accion: "Asignar master",
+-        contenido: <Aviso texto="Servicio directo: la master la asigna el sistema al confirmar." />,
+-      };
+-    case "courier":
+-      return {
+-        accion: "Confirmar",
+-        contenido: <Aviso texto="Courier: no lleva master (retiro en bodega)." />,
+-      };
+-    default:
+-      return null;
+-  }
++/** Guía asignada (o «Sin asignar» / «Consultando…»). */
++function valorGuia(guia: string, cargando: boolean): string {
++  if (guia) return guia;
++  return cargando ? "Consultando…" : "Sin asignar";
+ }
+ 
+ export function AsignacionGuias({
+   gestion,
+   ...props
+ }: PropsActividad & { gestion: GestionActividad }) {
+-  if (props.actividad.id === "OPS 1.1") {
++  const embarque = useEmbarqueSeleccionado();
++  const esHawb = props.actividad.id === "OPS 1.1";
++  const servicio: ServicioGuias | null = servicioGuias(props.servicio);
++  const guias = useAsignacionMaster(
++    embarque ? { id: embarque.id, codFile: embarque.codFile } : null,
++    !esHawb && servicio === "consolidado",
++  );
++  const [seleccionada, setSeleccionada] = React.useState("");
++
++  if (esHawb) {
+     return (
+       <TarjetaActividad
+         {...props}
+         gestion={{ ...gestion, campos: [], accion: "Confirmar HAWB" }}
++        {...(guias.hawb ? { estado: "hecha" as const } : {})}
+         antesDeCampos={
+           <div className="space-y-2">
+             <Aviso texto="La HAWB la asigna el sistema (correlativo, sin duplicados ni saltos)." />
+-            <Dato label="No. HAWB" valor="—" />
++            <Dato label="No. HAWB" valor={valorGuia(guias.hawb, guias.cargando)} />
+           </div>
+         }
+       />
+     );
+   }
+ 
+-  const master = contenidoMaster(servicioGuias(props.servicio));
+-  if (!master) return <TarjetaActividad {...props} gestion={gestion} />;
+-  return (
+-    <TarjetaActividad
+-      {...props}
+-      gestion={{ ...gestion, campos: [], accion: master.accion }}
+-      antesDeCampos={master.contenido}
+-    />
+-  );
++  if (!servicio) return <TarjetaActividad {...props} gestion={gestion} />;
++
++  const accion = servicio === "courier" ? "Confirmar" : "Asignar master";
++  const tarjeta = { ...props, gestion: { ...gestion, campos: [], accion } };
++
++  // Master ya asignada: solo consulta.
++  if (guias.mawb) {
++    return (
++      <TarjetaActividad
++        {...tarjeta}
++        estado="hecha"
++        antesDeCampos={<Dato label="No. MAWB" valor={guias.mawb} />}
++      />
++    );
++  }
++
++  switch (servicio) {
++    case "consolidado":
++      return (
++        <TarjetaActividad
++          {...tarjeta}
++          onAccion={() => void guias.asignar(seleccionada)}
++          accionDeshabilitada={!seleccionada}
++          procesando={guias.asignando}
++          antesDeCampos={
++            <MastersDisponibles
++              masters={guias.masters}
++              cargando={guias.cargandoMasters}
++              seleccionada={seleccionada}
++              onSeleccionar={setSeleccionada}
++              onNueva={() => void guias.asignar()}
++              procesando={guias.asignando}
++            />
++          }
++        />
++      );
++    case "directo":
++      return (
++        <TarjetaActividad
++          {...tarjeta}
++          onAccion={() => void guias.asignar()}
++          procesando={guias.asignando}
++          antesDeCampos={
++            <Aviso texto="Servicio directo: el sistema asigna la master al presionar «Asignar master»." />
++          }
++        />
++      );
++    default:
++      return (
++        <TarjetaActividad
++          {...tarjeta}
++          antesDeCampos={<Aviso texto="Courier: no lleva master (retiro en bodega)." />}
++        />
++      );
++  }
+ }
+diff --git a/src/features/embarques/v2/operaciones/hooks/use-guias-embarque.ts b/src/features/embarques/v2/operaciones/hooks/use-guias-embarque.ts
+new file mode 100644
+index 0000000..26fff45
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/hooks/use-guias-embarque.ts
+@@ -0,0 +1,96 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { useListarMasterDisponiblesCoordinacion } from "@/features/coordinaciones";
++import { useAsignarMasterCoordinacion, useFetchGuiasCoordinacion } from "@/features/correlativos";
++import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
++import type { MasterDisponibleRow } from "../lib/guias";
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor).trim();
++
++/**
++ * Guías asignadas al embarque (HAWB y MAWB), con el mismo endpoint que el
++ * detalle del módulo actual (`useFetchGuiasCoordinacion`). Vacías = sin asignar.
++ */
++export function useGuiasEmbarque(embarqueId: number | null) {
++  const { data, isLoading, refetch } = useFetchGuiasCoordinacion(
++    { embarque_id: Number(embarqueId) },
++    { enabled: embarqueId != null },
++  );
++  const fila = (data as Record<string, unknown>[] | undefined)?.[0];
++  return {
++    hawb: texto(fila?.correlativoGuia),
++    mawb: texto(fila?.correlativoGuiaMaster),
++    cargando: embarqueId != null && isLoading,
++    recargar: refetch,
++  };
++}
++
++/**
++ * Asignación de la MAWB (OPS 1.2), igual que el paso 1 de «Seleccionar
++ * destino» del módulo actual (`use-seleccionar-destino.ts`):
++ *
++ * - `masters`: masters abiertas para consolidar (solo si `conLista`).
++ * - `asignar(numGuiaMaster?)`: con número, la master elegida (consolidado);
++ *   sin número, el backend asigna una nueva (directo o «Nueva master»).
++ *   Después verifica que quedó asignada. Un solo toast.
++ */
++export function useAsignacionMaster(
++  embarque: { id: number; codFile: string } | null,
++  conLista: boolean,
++) {
++  const embarqueId = embarque?.id ?? null;
++  const codFile = embarque?.codFile ?? "";
++  const guias = useGuiasEmbarque(embarqueId);
++  const { recargar: recargarGuias } = guias;
++
++  const {
++    data: mastersData,
++    isLoading: cargandoMasters,
++    refetch: recargarMasters,
++  } = useListarMasterDisponiblesCoordinacion(embarqueId ?? undefined, codFile, {
++    enabled: embarqueId != null && conLista,
++  });
++  const masters = useMemo<MasterDisponibleRow[]>(
++    () => (mastersData as MasterDisponibleRow[] | undefined) ?? [],
++    [mastersData],
++  );
++
++  // Una acción = un toast: la mutación interna va en silencio.
++  const { mutateAsync: asignarMaster } = useAsignarMasterCoordinacion({ meta: { silent: true } });
++  const { mutateAsync, isPending } = useMutation({
++    mutationFn: async (numGuiaMaster: string | undefined) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      const respuesta = await asignarMaster({
++        embarque_id: embarqueId,
++        cod_file: codFile,
++        ...(numGuiaMaster ? { num_guia_master: numGuiaMaster } : {}),
++      });
++      exigirExitoDeMutacion(respuesta, "Asignar master");
++      // Verificación de que la master quedó asignada (como el módulo actual).
++      const { data: guiasActualizadas } = await recargarGuias();
++      const fila = (guiasActualizadas as Record<string, unknown>[] | undefined)?.[0];
++      if (!texto(fila?.correlativoGuiaMaster)) {
++        throw new Error("La guía master no pudo confirmarse. Seleccione una guía válida.");
++      }
++    },
++    meta: { successMessage: "Master asignada" },
++  });
++
++  const asignar = useCallback(
++    async (numGuiaMaster?: string) => {
++      try {
++        await mutateAsync(numGuiaMaster);
++      } catch {
++        // El toast de error lo pone el QueryClient; la selección queda en pantalla.
++        return;
++      }
++      if (conLista) void recargarMasters();
++    },
++    [mutateAsync, conLista, recargarMasters],
++  );
++
++  return { ...guias, masters, cargandoMasters, asignar, asignando: isPending };
++}
+diff --git a/src/features/embarques/v2/operaciones/lib/guias.ts b/src/features/embarques/v2/operaciones/lib/guias.ts
+index 5b4b219..d8bc2dc 100644
+--- a/src/features/embarques/v2/operaciones/lib/guias.ts
++++ b/src/features/embarques/v2/operaciones/lib/guias.ts
+@@ -1,5 +1,5 @@
+ /* ==========================================================================
+- * ASIGNACIÓN DE GUÍAS (SOLO MAQUETA)
++ * ASIGNACIÓN DE GUÍAS
+  *
+  * Misma lógica que el módulo actual (`components/modales/seleccionar-destino/
+  * destino-model.ts`, paridad con el Legacy), según el servicio del embarque
+@@ -76,39 +76,3 @@ export function agruparMasters(masters: readonly MasterDisponibleRow[]): MasterA
+   }
+   return [...grupos.values()];
+ }
+-
+-/** Masters disponibles de ejemplo (se reemplazan por la API). */
+-export const MASTERS_MAQUETA: readonly MasterDisponibleRow[] = [
+-  {
+-    correlativoGuiaMaster: "202-12345675",
+-    guiaCoordinacion: "CRP-000098",
+-    idFile: "000098",
+-    paisDestino: "ESTADOS UNIDOS",
+-    clienteCoordinacion: "AGROEXPORT S.A.",
+-    lineaAerea: "AVIANCA",
+-  },
+-  {
+-    correlativoGuiaMaster: "202-12345675",
+-    guiaCoordinacion: "CRP-000099",
+-    idFile: "000099",
+-    paisDestino: "ESTADOS UNIDOS",
+-    clienteCoordinacion: "CAFÉ DE ALTURA",
+-    lineaAerea: "AVIANCA",
+-  },
+-  {
+-    correlativoGuiaMaster: "075-67690571",
+-    guiaCoordinacion: "CRP-000097",
+-    idFile: "000097",
+-    paisDestino: "SUIZA",
+-    clienteCoordinacion: "NELIXIA S.A.",
+-    lineaAerea: "IBERIA",
+-  },
+-  {
+-    correlativoGuiaMaster: "006-45464786",
+-    guiaCoordinacion: "",
+-    idFile: "",
+-    paisDestino: "ESTADOS UNIDOS",
+-    clienteCoordinacion: "",
+-    lineaAerea: "DELTA",
+-  },
+-];
+diff --git a/src/features/embarques/v2/shared/components/embarque-context.tsx b/src/features/embarques/v2/shared/components/embarque-context.tsx
+new file mode 100644
+index 0000000..c60ba16
+--- /dev/null
++++ b/src/features/embarques/v2/shared/components/embarque-context.tsx
+@@ -0,0 +1,16 @@
++"use client";
++
++import { createContext, use } from "react";
++import type { EmbarqueMaqueta } from "../lib/tipos";
++
++/**
++ * Embarque seleccionado en la vista general (lo entrega `VistaGeneral`).
++ * Lo usan los formularios propios que consultan o guardan datos reales del
++ * embarque (ej. guías); null = no hay embarque seleccionado.
++ */
++export const EmbarqueContext = createContext<EmbarqueMaqueta | null>(null);
++
++/** Embarque seleccionado (null fuera de `VistaGeneral` o sin selección). */
++export function useEmbarqueSeleccionado(): EmbarqueMaqueta | null {
++  return use(EmbarqueContext);
++}
+diff --git a/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx b/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx
+index 9b6273b..09eb32a 100644
+--- a/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx
++++ b/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx
+@@ -8,6 +8,7 @@ import {
+   ClipboardPen,
+   FileText,
+   Link2,
++  Loader2,
+   type LucideIcon,
+   Mail,
+   Route,
+@@ -138,23 +139,32 @@ export function TarjetaActividad({
+   editable,
+   gestion,
+   antesDeCampos,
++  estado: estadoReal,
++  onAccion,
++  accionDeshabilitada = false,
++  procesando = false,
+ }: PropsActividad & {
+   /** Cómo se trabaja la actividad (definiciones del actor). */
+   gestion: GestionActividad;
+   /** Control propio del actor antes de los campos (ej. formato de reserva de OPS 2.1). */
+   antesDeCampos?: ReactNode;
++  /** Estado con datos reales (ej. guía asignada); sin valor, el de la maqueta. */
++  estado?: EstadoActividad | undefined;
++  /** Acción conectada del botón; sin valor, el botón queda deshabilitado (maqueta). */
++  onAccion?: (() => void) | undefined;
++  accionDeshabilitada?: boolean | undefined;
++  /** Guardando: botón deshabilitado y con indicador. */
++  procesando?: boolean | undefined;
+ }) {
+   const Icono = ICONO_INTERACCION[gestion.interaccion];
+-  const estado = ESTADO[estadoActividad(actividad, pasoActual)];
++  const estadoTarjeta = estadoReal ?? estadoActividad(actividad, pasoActual);
++  const estado = ESTADO[estadoTarjeta];
+   const operacion = useOperacion();
+   const requiere = actividadesPorId(operacion, gestion.requiere ?? []);
+   const excepcion = gestion.interaccion === "incidencia";
+   const abrirTracking = use(AbrirTrackingContext);
+   const conArchivos = camposDe(gestion).some((campo) => campo.tipo === "archivo");
+-  const abierta =
+-    editable &&
+-    estadoActividad(actividad, pasoActual) === "en-curso" &&
+-    actividad.tipo !== "Opcional";
++  const abierta = editable && estadoTarjeta === "en-curso" && actividad.tipo !== "Opcional";
+ 
+   return (
+     <Accordion type="single" collapsible {...(abierta ? { defaultValue: actividad.id } : {})}>
+@@ -282,9 +292,14 @@ export function TarjetaActividad({
+                   type="button"
+                   size="sm"
+                   variant={excepcion ? "outline" : "default"}
+-                  disabled
++                  disabled={!onAccion || accionDeshabilitada || procesando}
++                  onClick={onAccion}
+                 >
+-                  <Icono className="size-4" aria-hidden="true" />
++                  {procesando ? (
++                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
++                  ) : (
++                    <Icono className="size-4" aria-hidden="true" />
++                  )}
+                   {accionDe(gestion)}
+                 </Button>
+               </div>

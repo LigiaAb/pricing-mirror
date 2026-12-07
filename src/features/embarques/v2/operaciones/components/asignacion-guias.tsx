@@ -1,31 +1,35 @@
 "use client";
 
-import { Info, Plus, Search } from "lucide-react";
+import { Info, Loader2, Plus, Search } from "lucide-react";
 import type { ChangeEvent } from "react";
 import * as React from "react";
 import { Button } from "@/shared/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/shared/components/ui/input-group";
 import { cn } from "@/shared/lib/utils";
 import { BotonLimpiar } from "../../shared/components/campos";
+import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
 import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
 import { Dato } from "../../shared/components/utils";
 import type { GestionActividad } from "../../shared/lib/gestion-actividades";
+import { useAsignacionMaster } from "../hooks/use-guias-embarque";
 import {
   agruparMasters,
   filtrarMasters,
-  MASTERS_MAQUETA,
+  type MasterDisponibleRow,
   type ServicioGuias,
   servicioGuias,
 } from "../lib/guias";
 
 /* ==========================================================================
- * ASIGNACIÓN DE GUÍAS · OPS 1.1 (HAWB) Y OPS 1.2 (MAWB) (SOLO MAQUETA)
+ * ASIGNACIÓN DE GUÍAS · OPS 1.1 (HAWB) Y OPS 1.2 (MAWB)
  *
+ * Conectado con los endpoints del módulo actual (`hooks/use-guias-embarque.ts`).
  * Reglas en `lib/guias.ts` (mismas del módulo actual):
- *   OPS 1.1 → la HAWB la asigna el sistema: solo se consulta.
+ *   OPS 1.1 → la HAWB la asigna el sistema: solo se consulta (Hecha si existe).
  *   OPS 1.2 → según el servicio: consolidado elige de la lista de masters
- *             abiertas para consolidar, solo de tipo consolidado (o crea una
- *             nueva); directo la asigna el sistema; courier no lleva master.
+ *             abiertas para consolidar (o crea una nueva); directo la asigna
+ *             el sistema al presionar el botón; courier no lleva master.
+ *             Con la master ya asignada solo se consulta (Hecha).
  * Servicio sin regla: formulario general de `lib/gestion-actividades.ts`.
  * ========================================================================== */
 
@@ -39,10 +43,23 @@ function Aviso({ texto }: { texto: string }) {
 }
 
 /** Lista de masters disponibles agrupadas, con búsqueda y selección (consolidado). */
-function MastersDisponibles() {
+function MastersDisponibles({
+  masters,
+  cargando,
+  seleccionada,
+  onSeleccionar,
+  onNueva,
+  procesando,
+}: {
+  masters: readonly MasterDisponibleRow[];
+  cargando: boolean;
+  seleccionada: string;
+  onSeleccionar: (master: string) => void;
+  onNueva: () => void;
+  procesando: boolean;
+}) {
   const [busqueda, setBusqueda] = React.useState("");
-  const [seleccionada, setSeleccionada] = React.useState("");
-  const grupos = agruparMasters(filtrarMasters(MASTERS_MAQUETA, busqueda));
+  const grupos = agruparMasters(filtrarMasters(masters, busqueda));
 
   return (
     <section className="space-y-3">
@@ -69,7 +86,12 @@ function MastersDisponibles() {
         </InputGroup>
       </div>
 
-      {grupos.length === 0 ? (
+      {cargando ? (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          Consultando masters…
+        </p>
+      ) : grupos.length === 0 ? (
         <Aviso
           texto={
             busqueda
@@ -89,7 +111,8 @@ function MastersDisponibles() {
                 <button
                   type="button"
                   aria-pressed={activa}
-                  onClick={() => setSeleccionada(activa ? "" : grupo.masterGuia)}
+                  disabled={procesando}
+                  onClick={() => onSeleccionar(activa ? "" : grupo.masterGuia)}
                   className={cn(
                     "w-full rounded-lg border p-3 text-left text-xs transition-colors hover:bg-muted",
                     activa && "border-primary bg-primary/5 ring-1 ring-primary",
@@ -113,8 +136,8 @@ function MastersDisponibles() {
         </ul>
       )}
 
-      {/* Maqueta: crea una master nueva en el backend (`useAsignarMasterCoordinacion` sin número). */}
-      <Button type="button" size="sm" variant="outline" disabled>
+      {/* Crea una master nueva en el backend (`useAsignarMasterCoordinacion` sin número). */}
+      <Button type="button" size="sm" variant="outline" disabled={procesando} onClick={onNueva}>
         <Plus className="size-4" aria-hidden="true" />
         Nueva master
       </Button>
@@ -122,55 +145,94 @@ function MastersDisponibles() {
   );
 }
 
-/** Cómo se ve OPS 1.2 según el servicio (`null` = formulario general). */
-function contenidoMaster(servicio: ServicioGuias | null): {
-  accion: string;
-  contenido: React.ReactNode;
-} | null {
-  switch (servicio) {
-    case "consolidado":
-      return { accion: "Asignar master", contenido: <MastersDisponibles /> };
-    case "directo":
-      return {
-        accion: "Asignar master",
-        contenido: <Aviso texto="Servicio directo: la master la asigna el sistema al confirmar." />,
-      };
-    case "courier":
-      return {
-        accion: "Confirmar",
-        contenido: <Aviso texto="Courier: no lleva master (retiro en bodega)." />,
-      };
-    default:
-      return null;
-  }
+/** Guía asignada (o «Sin asignar» / «Consultando…»). */
+function valorGuia(guia: string, cargando: boolean): string {
+  if (guia) return guia;
+  return cargando ? "Consultando…" : "Sin asignar";
 }
 
 export function AsignacionGuias({
   gestion,
   ...props
 }: PropsActividad & { gestion: GestionActividad }) {
-  if (props.actividad.id === "OPS 1.1") {
+  const embarque = useEmbarqueSeleccionado();
+  const esHawb = props.actividad.id === "OPS 1.1";
+  const servicio: ServicioGuias | null = servicioGuias(props.servicio);
+  const guias = useAsignacionMaster(
+    embarque ? { id: embarque.id, codFile: embarque.codFile } : null,
+    !esHawb && servicio === "consolidado",
+  );
+  const [seleccionada, setSeleccionada] = React.useState("");
+
+  if (esHawb) {
     return (
       <TarjetaActividad
         {...props}
         gestion={{ ...gestion, campos: [], accion: "Confirmar HAWB" }}
+        {...(guias.hawb ? { estado: "hecha" as const } : {})}
         antesDeCampos={
           <div className="space-y-2">
             <Aviso texto="La HAWB la asigna el sistema (correlativo, sin duplicados ni saltos)." />
-            <Dato label="No. HAWB" valor="—" />
+            <Dato label="No. HAWB" valor={valorGuia(guias.hawb, guias.cargando)} />
           </div>
         }
       />
     );
   }
 
-  const master = contenidoMaster(servicioGuias(props.servicio));
-  if (!master) return <TarjetaActividad {...props} gestion={gestion} />;
-  return (
-    <TarjetaActividad
-      {...props}
-      gestion={{ ...gestion, campos: [], accion: master.accion }}
-      antesDeCampos={master.contenido}
-    />
-  );
+  if (!servicio) return <TarjetaActividad {...props} gestion={gestion} />;
+
+  const accion = servicio === "courier" ? "Confirmar" : "Asignar master";
+  const tarjeta = { ...props, gestion: { ...gestion, campos: [], accion } };
+
+  // Master ya asignada: solo consulta.
+  if (guias.mawb) {
+    return (
+      <TarjetaActividad
+        {...tarjeta}
+        estado="hecha"
+        antesDeCampos={<Dato label="No. MAWB" valor={guias.mawb} />}
+      />
+    );
+  }
+
+  switch (servicio) {
+    case "consolidado":
+      return (
+        <TarjetaActividad
+          {...tarjeta}
+          onAccion={() => void guias.asignar(seleccionada)}
+          accionDeshabilitada={!seleccionada}
+          procesando={guias.asignando}
+          antesDeCampos={
+            <MastersDisponibles
+              masters={guias.masters}
+              cargando={guias.cargandoMasters}
+              seleccionada={seleccionada}
+              onSeleccionar={setSeleccionada}
+              onNueva={() => void guias.asignar()}
+              procesando={guias.asignando}
+            />
+          }
+        />
+      );
+    case "directo":
+      return (
+        <TarjetaActividad
+          {...tarjeta}
+          onAccion={() => void guias.asignar()}
+          procesando={guias.asignando}
+          antesDeCampos={
+            <Aviso texto="Servicio directo: el sistema asigna la master al presionar «Asignar master»." />
+          }
+        />
+      );
+    default:
+      return (
+        <TarjetaActividad
+          {...tarjeta}
+          antesDeCampos={<Aviso texto="Courier: no lleva master (retiro en bodega)." />}
+        />
+      );
+  }
 }

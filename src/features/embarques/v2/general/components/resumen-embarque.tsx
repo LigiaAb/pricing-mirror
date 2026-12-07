@@ -2,6 +2,7 @@
 
 import { ListChecks, Route } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
+import { useGuiasEmbarque } from "../../operaciones/hooks/use-guias-embarque";
 import { useOperacion } from "../../shared/components/operacion-context";
 import { Dato, SeccionEmbarque } from "../../shared/components/utils";
 import type { EmbarqueMaqueta } from "../../shared/lib/tipos";
@@ -23,6 +24,8 @@ export function ResumenEmbarque({
 }) {
   const operacion = useOperacion();
   const { guias } = operacion.informacion;
+  // Guías reales del embarque (mismo endpoint que el detalle del módulo actual).
+  const { hawb, mawb } = useGuiasEmbarque(embarque.id);
   // ETD y ETA, vacías hasta confirmar la reserva; las guías, hasta que se asignan.
   const conReserva = reservaConfirmada(operacion, embarque.pasoActual);
   return (
@@ -58,8 +61,8 @@ export function ResumenEmbarque({
           <Dato label="Origen" valor={embarque.origen} />
           <Dato label="Destino" valor={embarque.destino} />
           <Dato label="Carrier" valor={embarque.carrier} />
-          <Dato label={guias.house} valor={embarque.hawb ?? "—"} />
-          <Dato label={guias.master} valor={embarque.mawb ?? "—"} />
+          <Dato label={guias.house} valor={hawb || "—"} />
+          <Dato label={guias.master} valor={mawb || "—"} />
           <Dato label="ETD" valor={conReserva ? embarque.etd : "—"} />
           <Dato label="ETA" valor={conReserva ? embarque.eta : "—"} />
         </div>

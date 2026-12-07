@@ -45,7 +45,7 @@ que confirma la reserva, aéreo OPS 2.3).
 
 Reglas de pantalla de la revisión (#334, `reservaConfirmada` en `lib/pasos.ts`):
 
-- Cabecera (`resumen-embarque.tsx`): HAWB y MAWB vacías hasta que se asignan; ETD y ETA vacías hasta confirmar
+- Cabecera (`resumen-embarque.tsx`): HAWB y MAWB reales (`useGuiasEmbarque`), vacías hasta que se asignan; ETD y ETA vacías hasta confirmar
   la reserva.
 - Información: Rutas y Fechas vacías hasta confirmar la reserva. En Detalles, Pago y Servicio vienen de la
   cotización (solo lectura) y la fila «Carga» es tipo / clasificación («GENERAL/GENERAL»). La card
@@ -113,6 +113,8 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 | Motor de gestión (tipo y helpers)     | `shared/lib/gestion-actividades.ts`                                  |
 | Cómo se trabaja cada actividad        | `<actor>/lib/gestion-actividades.ts` (asignado en `responsables`)    |
 | Formulario propio de una actividad    | `<actor>/components/`, asignado en `formularios` de la operación     |
+| Embarque seleccionado (formularios)   | `EmbarqueContext` en `shared/components/embarque-context.tsx`        |
+| Guías reales (HAWB, MAWB, masters)    | `operaciones/hooks/use-guias-embarque.ts` (OPS 1.1, 1.2 y cabecera)  |
 | Tarjeta genérica de una actividad     | `shared/components/tarjeta-actividad.tsx`                            |
 | Tab genérica (todas las del flujo)    | `components/pasos/paso-actividades.tsx`                              |
 | Tabs con contenido propio             | `pasos/paso-informacion.tsx`, `pasos/paso-archivos.tsx`              |
@@ -275,6 +277,15 @@ define (`formularios`, ej. OPS 1.1, 1.2 y 2.1 en Expo Aérea).
   (`operaciones/lib/formatos-reserva.ts`: Iberia, LATAM, Delta; o General) y pasa sus campos a la tarjeta común; el
   selector va en `antesDeCampos` de `TarjetaActividad`.
 - Un campo nuevo para todo un tipo: `base` del tipo en `INTERACCIONES`.
+
+### Guías (OPS 1.1 y 1.2, conectadas)
+
+`operaciones/components/asignacion-guias.tsx` con `operaciones/hooks/use-guias-embarque.ts`, mismos endpoints que el
+paso 1 de «Seleccionar destino» del módulo actual: `useFetchGuiasCoordinacion` (HAWB / MAWB),
+`useListarMasterDisponiblesCoordinacion` (consolidado) y `useAsignarMasterCoordinacion` (con `num_guia_master` la
+elegida; sin número, una nueva o la de directo), y verifica que quedó asignada. Con la guía asignada la tarjeta
+queda Hecha y solo consulta. Courier no lleva master (sin acción). La tarjeta común acepta `estado`, `onAccion`,
+`accionDeshabilitada` y `procesando` para los formularios conectados (sin `onAccion`, el botón sigue deshabilitado).
 
 ## Perfiles: Operaciones, Bodegas, Combex
 

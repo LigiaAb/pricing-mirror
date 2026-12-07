@@ -8,6 +8,7 @@ import {
   ClipboardPen,
   FileText,
   Link2,
+  Loader2,
   type LucideIcon,
   Mail,
   Route,
@@ -138,23 +139,32 @@ export function TarjetaActividad({
   editable,
   gestion,
   antesDeCampos,
+  estado: estadoReal,
+  onAccion,
+  accionDeshabilitada = false,
+  procesando = false,
 }: PropsActividad & {
   /** Cómo se trabaja la actividad (definiciones del actor). */
   gestion: GestionActividad;
   /** Control propio del actor antes de los campos (ej. formato de reserva de OPS 2.1). */
   antesDeCampos?: ReactNode;
+  /** Estado con datos reales (ej. guía asignada); sin valor, el de la maqueta. */
+  estado?: EstadoActividad | undefined;
+  /** Acción conectada del botón; sin valor, el botón queda deshabilitado (maqueta). */
+  onAccion?: (() => void) | undefined;
+  accionDeshabilitada?: boolean | undefined;
+  /** Guardando: botón deshabilitado y con indicador. */
+  procesando?: boolean | undefined;
 }) {
   const Icono = ICONO_INTERACCION[gestion.interaccion];
-  const estado = ESTADO[estadoActividad(actividad, pasoActual)];
+  const estadoTarjeta = estadoReal ?? estadoActividad(actividad, pasoActual);
+  const estado = ESTADO[estadoTarjeta];
   const operacion = useOperacion();
   const requiere = actividadesPorId(operacion, gestion.requiere ?? []);
   const excepcion = gestion.interaccion === "incidencia";
   const abrirTracking = use(AbrirTrackingContext);
   const conArchivos = camposDe(gestion).some((campo) => campo.tipo === "archivo");
-  const abierta =
-    editable &&
-    estadoActividad(actividad, pasoActual) === "en-curso" &&
-    actividad.tipo !== "Opcional";
+  const abierta = editable && estadoTarjeta === "en-curso" && actividad.tipo !== "Opcional";
 
   return (
     <Accordion type="single" collapsible {...(abierta ? { defaultValue: actividad.id } : {})}>
@@ -282,9 +292,14 @@ export function TarjetaActividad({
                   type="button"
                   size="sm"
                   variant={excepcion ? "outline" : "default"}
-                  disabled
+                  disabled={!onAccion || accionDeshabilitada || procesando}
+                  onClick={onAccion}
                 >
-                  <Icono className="size-4" aria-hidden="true" />
+                  {procesando ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Icono className="size-4" aria-hidden="true" />
+                  )}
                   {accionDe(gestion)}
                 </Button>
               </div>
