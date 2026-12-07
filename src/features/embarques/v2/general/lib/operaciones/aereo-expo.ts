@@ -14,6 +14,7 @@
  * - responsables: perfil y gestión de cada área (OPS, Bodega, CBX; Jefe y
  *   Sistema se ven en Operaciones).
  * - formularios: los propios de OPS (guías y solicitud de reserva).
+ * - conectadas: actividades que ya trabajan con el back (las demás, maqueta).
  *
  * Agregar una tab = 1 entrada en `tabs` (con su icono). Se muestra con la tab
  * genérica `pasos/paso-actividades.tsx` (salvo Información, Archivos y
@@ -359,6 +360,8 @@ export const AEREO_EXPO: DefinicionOperacion = {
     // Seguro con proveedor externo: datos para copiar y redirección (#412).
     "OPS 9.4": GestionSeguro,
   },
+  // Con el back: HAWB (crear coordinación) y MAWB (seleccionar destino de v1).
+  conectadas: ["OPS 1.1", "OPS 1.2"],
   informacion: {
     rutas: CAMPOS_RUTA,
     fechas: CAMPOS_FECHAS,

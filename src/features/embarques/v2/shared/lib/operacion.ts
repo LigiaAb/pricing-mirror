@@ -90,6 +90,11 @@ export type DefinicionOperacion = {
   responsables: Partial<Record<ResponsableTracking, ResponsableOperacion>>;
   /** Formularios propios por id de actividad (sin entrada: la tarjeta común). */
   formularios?: Readonly<Record<string, FormularioActividad>>;
+  /**
+   * Actividades ya conectadas con el back (su acción guarda o consulta datos
+   * reales). Las demás se marcan «Sin conectar» (maqueta).
+   */
+  conectadas?: readonly string[];
   /** Campos de Información que dependen del transporte. */
   informacion: {
     rutas: readonly CampoEmbarque[];
@@ -150,6 +155,11 @@ export function responsablesDe(operacion: DefinicionOperacion): ResponsableTrack
   return (Object.keys(operacion.responsables) as ResponsableTracking[]).filter(
     (responsable) => operacion.responsables[responsable] != null,
   );
+}
+
+/** Si la actividad ya está conectada con el back (`conectadas` de la operación). */
+export function estaConectada(operacion: DefinicionOperacion, id: string): boolean {
+  return operacion.conectadas?.includes(id) ?? false;
 }
 
 /** Gestión de la actividad (la de su responsable en esta operación). */
@@ -263,9 +273,12 @@ export function validarOperacion(operacion: DefinicionOperacion): string[] {
     }
   }
 
-  // Formularios propios y fechas de Información: actividades existentes.
+  // Formularios propios, conectadas y fechas de Información: actividades existentes.
   for (const id of Object.keys(operacion.formularios ?? {})) {
     if (!idsActividades.has(id)) error(`hay un formulario propio para "${id}", que no existe`);
+  }
+  for (const id of operacion.conectadas ?? []) {
+    if (!idsActividades.has(id)) error(`"${id}" está marcada como conectada y no existe`);
   }
   if (!idsActividades.has(operacion.informacion.confirmaReserva)) {
     error(`la reserva la confirma "${operacion.informacion.confirmaReserva}", que no existe`);
