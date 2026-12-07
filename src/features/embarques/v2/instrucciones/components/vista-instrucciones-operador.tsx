@@ -12,7 +12,8 @@ import {
 import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
 import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
 import { useGastosOperador } from "../hooks/use-gastos-operador";
-import { useRutasOperador } from "../hooks/use-rutas-operador";
+import { type RutasOperador, useRutasOperador } from "../hooks/use-rutas-operador";
+import { cambiosRuta } from "../lib/rutas";
 import {
   type ContactoSeguimiento,
   DialogoContactoSeguimiento,
@@ -56,8 +57,46 @@ export function VistaInstruccionesOperador({
     bitacora,
   } = useCartaInstrucciones(embarqueId);
   const [contacto, setContacto] = useState<ContactoSeguimiento | null>(null);
-  const rutas = useRutasOperador(embarqueId);
+  const rutasServidor = useRutasOperador(embarqueId);
   const gastos = useGastosOperador(embarqueId);
+
+  // Bitácora: cada tramo guardado (campos que cambiaron) y cada documento subido.
+  const rutas: RutasOperador = {
+    ...rutasServidor,
+    guardar: async (fila, indice, valores) => {
+      const ok = await rutasServidor.guardar(fila, indice, valores);
+      if (ok) {
+        void bitacora.registrar({
+          area: "rutas",
+          accion: fila.id == null ? "agrego" : "edito",
+          cambios: cambiosRuta(fila, valores, rutasServidor.opciones, indice),
+        });
+      }
+      return ok;
+    },
+  };
+  const documentosConBitacora: typeof documentos = {
+    ...documentos,
+    acciones: {
+      ...documentos.acciones,
+      guardar: async (doc, archivo, descripcion) => {
+        const previo = documentos.subidos[doc.key]?.urlArchivo ?? "";
+        // Si falla, lanza (la tarjeta muestra el error) y no se registra.
+        await documentos.acciones.guardar(doc, archivo, descripcion);
+        void bitacora.registrar({
+          area: "documentos",
+          accion: "subio",
+          cambios: [
+            {
+              campo: doc.nombre,
+              antes: previo.split(/[\\/]/).pop() ?? "",
+              despues: archivo.name,
+            },
+          ],
+        });
+      },
+    },
+  };
 
   if (embarqueId != null && sinCarta) {
     return (
@@ -83,7 +122,7 @@ export function VistaInstruccionesOperador({
               onGuardar: guardar,
               guardando,
               ConCatalogos: CatalogosCarta,
-              documentos,
+              documentos: documentosConBitacora,
               bitacora: bitacora.entradas ?? [],
               registro: {
                 ...seguimiento,
