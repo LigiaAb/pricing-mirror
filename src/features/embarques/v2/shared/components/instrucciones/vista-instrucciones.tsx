@@ -108,8 +108,12 @@ export function VistaInstrucciones({
   contenido?: Partial<Record<IdAreaInstruccion, React.ReactNode>>;
   /** Carta guardada (#385). Sin ella, datos de ejemplo. Se lee al montar: montar con la carta ya cargada. */
   datos?: CartaReal | undefined;
-  /** Guarda un área en la carta. Sin él, «Guardar» deshabilitado (maqueta). */
-  onGuardar?: ((guardado: GuardadoArea) => Promise<void>) | undefined;
+  /**
+   * Guarda un área en la carta. Sin él, «Guardar» deshabilitado (maqueta). Puede
+   * devolver los valores con lo que asignó el servidor (ej. el id del contacto
+   * nuevo registrado en el maestro, #471): reemplazan los de pantalla.
+   */
+  onGuardar?: ((guardado: GuardadoArea) => Promise<ValoresArea | undefined>) | undefined;
   guardando?: boolean | undefined;
   /**
    * Da los catálogos del área activa (opciones, llenado automático y CW) a sus
@@ -147,12 +151,16 @@ export function VistaInstrucciones({
   const guardarDe = (area: AreaInstruccion) =>
     onGuardar != null && datos != null && AREAS_CARTA_REAL.includes(area.id)
       ? async (guardado: GuardadoArea) => {
-          await onGuardar(guardado);
+          const asignados = await onGuardar(guardado);
+          if (asignados != null) {
+            setValores((previos) => ({ ...previos, [area.id]: asignados }));
+            setLlenados((previos) => ({ ...previos, [area.id]: (previos[area.id] ?? 0) + 1 }));
+          }
           // Lo que el usuario cambió deja de contar como llenado al cargar: su base
           // pasa a ser la carta ya releída. Sin esto, tras guardar otro contacto la
           // base seguía siendo el llenado (el contacto anterior) y el área quedaba
           // «sin guardar» aunque la carta sí lo tenía.
-          const cambiados = clavesModificadas(guardado.valores, guardado.guardados);
+          const cambiados = clavesModificadas(asignados ?? guardado.valores, guardado.guardados);
           if (cambiados.length === 0) return;
           setRellenos((previos) => ({
             ...previos,

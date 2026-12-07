@@ -24,12 +24,15 @@ import { areasDe } from "../../../shared/lib/instrucciones/areas";
 import {
   type CartaReal,
   cartaDesdeFuente,
+  conContactoId,
+  contactoRegistradoDe,
   type FuenteCarta,
   type GuardadoArea,
   payloadCompletar,
   payloadDeArea,
 } from "../../../shared/lib/instrucciones/carta-real";
 import { ESTADOS_CARTA } from "../../../shared/lib/instrucciones/datos-maqueta";
+import type { ValoresArea } from "../../../shared/lib/instrucciones/estado";
 import { useDocumentosCliente } from "./use-documentos-cliente";
 
 type JsonRecord = Record<string, unknown>;
@@ -201,12 +204,19 @@ export function useCartaCliente({
 
   const { mutateAsync: guardarJson } = guardado;
   const guardar = useCallback(
-    async (area: GuardadoArea) => {
+    async (area: GuardadoArea): Promise<ValoresArea | undefined> => {
       const payload = payloadDeArea(fuente, area, {
         entidadesRelacionadas: publica.allEntidades,
       });
-      if (payload == null) return;
-      await enviar(guardarJson, payload);
+      if (payload == null) return undefined;
+      let respuesta: unknown;
+      const resultado = await enviar(async (datos) => {
+        respuesta = await guardarJson(datos);
+        return respuesta;
+      }, payload);
+      // Contacto nuevo: el back lo registra en el maestro y devuelve su id (#471).
+      const id = resultado === "ok" ? contactoRegistradoDe(respuesta, area) : null;
+      return id == null ? undefined : conContactoId(area, id).valores;
     },
     [fuente, publica.allEntidades, enviar, guardarJson],
   );

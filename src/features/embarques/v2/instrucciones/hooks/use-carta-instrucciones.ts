@@ -14,12 +14,16 @@ import { cambiosDeArea } from "../../shared/lib/instrucciones/bitacora";
 import {
   type CartaReal,
   cartaDesdeFuente,
+  conContactoId,
+  contactoNuevoDe,
   type GuardadoArea,
   payloadDeArea,
 } from "../../shared/lib/instrucciones/carta-real";
+import type { ValoresArea } from "../../shared/lib/instrucciones/estado";
 import { useBitacoraOperador } from "./use-bitacora-operador";
 import { useDocumentosOperador } from "./use-documentos-operador";
 import { useLinkCliente } from "./use-link-cliente";
+import { useRegistrarContacto } from "./use-registrar-contacto";
 import { useSeguimientoOperador } from "./use-seguimiento-operador";
 
 const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
@@ -55,15 +59,21 @@ export function useCartaInstrucciones(embarqueId: number | null) {
   const bitacora = useBitacoraOperador(embarqueId);
   const { registrar: registrarBitacora } = bitacora;
   const { refetchCartaCliente } = fuente;
+  const registrarContacto = useRegistrarContacto(fuente.embarqueData);
   const guardar = useCallback(
-    async (guardado: GuardadoArea) => {
+    async (inicial: GuardadoArea): Promise<ValoresArea | undefined> => {
+      // Contacto nuevo («Nuevo», sin id): primero al maestro, para que tenga id y
+      // se pueda consultar; la carta guarda ese id (#471).
+      const nuevo = contactoNuevoDe(inicial);
+      const id = nuevo == null ? null : await registrarContacto(nuevo);
+      const guardado = id == null ? inicial : conContactoId(inicial, id);
       const payload = payloadDeArea(fuente, guardado);
-      if (payload == null) return;
+      if (payload == null) return undefined;
       try {
         await mutateAsync({ ...payload, cod_cotizacion_cabecera: fuente.cotizacionCabeceraId });
       } catch {
         // El toast de error lo pone el QueryClient; lo escrito queda en pantalla.
-        return;
+        return undefined;
       }
       await refetchCartaCliente();
       // Bitácora: Producto, cuántos productos quedaron; las demás áreas, cada campo que cambió.
@@ -82,8 +92,9 @@ export function useCartaInstrucciones(embarqueId: number | null) {
                 },
               ],
       });
+      return id == null ? undefined : guardado.valores;
     },
-    [fuente, mutateAsync, refetchCartaCliente, registrarBitacora],
+    [fuente, mutateAsync, refetchCartaCliente, registrarBitacora, registrarContacto],
   );
 
   const {
