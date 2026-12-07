@@ -7,17 +7,24 @@ import {
   extraerJsonCartaInstrucciones,
   useActualizarJsonCartaInstruccionesPublico,
   useCartaInstruccionesData,
+  validarPayloadActualizarJsonCartaInstrucciones,
 } from "@/features/carta-instrucciones";
-import { actualizarJsonCartaInstruccionesPublico } from "@/features/carta-instrucciones/api/mutations";
 import type { CartaJsonPayload } from "@/features/carta-instrucciones/lib/carta-model";
 import { useCreateCoordinacionDocumentoPublico } from "@/features/coordinaciones";
 import { useDatosCartaPublica } from "@/features/embarques/components/public/use-datos-carta-publica";
 import { useInformacionPdfPublico } from "@/features/embarques/hooks/use-informacion-pdf-publico";
 import type { CliInfo } from "@/features/embarques/lib/cli-info";
 import { COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO } from "@/features/embarques/lib/constantes";
+import type { ApiMutationResponse } from "@/shared/api/api-response";
+import { httpPublic } from "@/shared/api/client";
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
 import type { FuenteCatalogos } from "../../../shared/components/instrucciones/catalogos-carta";
 import { areasDe } from "../../../shared/lib/instrucciones/areas";
+import {
+  cambiosDeGuardado,
+  jsonBitacora,
+  type RegistroBitacora,
+} from "../../../shared/lib/instrucciones/bitacora";
 import {
   type CartaReal,
   cartaDesdeFuente,
@@ -32,6 +39,30 @@ import { useDocumentosCliente } from "./use-documentos-cliente";
 type JsonRecord = Record<string, unknown>;
 
 const AREA_PRODUCTO = areasDe("cliente").find((area) => area.id === "producto");
+
+/** Entrada de la bitácora del cliente (el back la registra con el guardado). */
+type BitacoraCliente = Omit<RegistroBitacora, "origen" | "actor">;
+
+/**
+ * Guardado público de la carta: el mismo POST que `actualizarJsonCartaInstruccionesPublico`
+ * (mismo cuerpo validado y encabezados) más `bitacora_carta`, que el back registra en
+ * el histórico del embarque del link (el cliente no puede usar `insertar-historico-coordinacion`).
+ */
+async function actualizarCartaPublica(payload: JsonRecord): Promise<ApiMutationResponse> {
+  const { token_interaccion, version_app, bitacora_carta, ...resto } = payload;
+  const body = {
+    ...validarPayloadActualizarJsonCartaInstrucciones(resto),
+    ...(typeof bitacora_carta === "string" ? { bitacora_carta } : {}),
+  };
+  const headers: Record<string, string> = {};
+  if (typeof token_interaccion === "string" && token_interaccion !== "") {
+    headers.Authorization = token_interaccion;
+  }
+  if (version_app != null) headers.version_app = String(version_app);
+  return httpPublic.post<ApiMutationResponse>("/clientes/api/v2/actualizar-json-link", body, {
+    headers,
+  });
+}
 
 /** Respuesta del guardado: `cod_mensaje` 1002 = la gestión ya culminó (carta Completada). */
 function mensajeCulminada(respuesta: unknown): string | null {
@@ -130,7 +161,7 @@ export function useCartaCliente({
 
   /** El back responde HTTP 200 con `success: false` si no guardó; 1002 no es error. */
   const mutationFn = async (payload: Record<string, unknown>) => {
-    const respuesta = await actualizarJsonCartaInstruccionesPublico(payload);
+    const respuesta = await actualizarCartaPublica(payload);
     if (mensajeCulminada(respuesta) == null) {
       exigirExitoDeMutacion(respuesta, "Guardar instrucciones");
     }
@@ -155,6 +186,7 @@ export function useCartaCliente({
       mutar: (payload: Record<string, unknown>) => Promise<unknown>,
       payload: CartaJsonPayload,
       codEstado?: number,
+      bitacora?: BitacoraCliente,
     ): Promise<"ok" | "culmino" | "error"> => {
       let respuesta: unknown;
       try {
@@ -163,6 +195,9 @@ export function useCartaCliente({
           token_interaccion: cliInfo.token_interaccion,
           version_app: String(cliInfo.version_app ?? cliInfo.app_version ?? "0.0.2"),
           ...(codEstado === undefined ? {} : { cod_estado: codEstado }),
+          ...(bitacora == null
+            ? {}
+            : { bitacora_carta: jsonBitacora({ ...bitacora, actor: "cliente" }) }),
         });
       } catch {
         // El toast de error lo pone el QueryClient; lo escrito queda en pantalla.
@@ -203,7 +238,14 @@ export function useCartaCliente({
         entidadesRelacionadas: publica.allEntidades,
       });
       if (payload == null) return;
-      await enviar(guardarJson, payload);
+      // Bitácora: como el operador (Producto, cuántos productos quedaron; las demás, cada campo).
+      const cambios = cambiosDeGuardado(area, fuente.cargasCarta.length);
+      await enviar(
+        guardarJson,
+        payload,
+        undefined,
+        cambios.length === 0 ? undefined : { area: area.area.id, accion: "guardo", cambios },
+      );
     },
     [fuente, publica.allEntidades, enviar, guardarJson],
   );
@@ -245,6 +287,8 @@ export function useCartaCliente({
         completarJson,
         payloadCompletar(fuente),
         ESTADOS_CARTA.completada.codigo,
+        // «Completó la carta» (sin área ni campos).
+        { accion: "completo", cambios: [] },
       );
       if (resultado === "ok") setCulmino("");
       return resultado !== "error";

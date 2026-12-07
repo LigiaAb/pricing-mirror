@@ -6,7 +6,10 @@
  * (`COORDINACION_HISTORICO`, rutas `insertar-historico-coordinacion` y
  * `lista-historico-coordinacion`) con el tipo `ACTUALIZA` y
  * `origen: "carta-instrucciones"` (`registroBitacora` / `entradasDesdeHistorico`);
- * sin datos reales, ejemplo (`BITACORA_MAQUETA`).
+ * sin datos reales, ejemplo (`BITACORA_MAQUETA`). El cliente no tiene usuario
+ * para esas rutas: lo suyo (guardar y «Completar») viaja en el mismo guardado de
+ * la carta (`bitacora_carta`, `jsonBitacora`) y el back lo registra en el
+ * histórico del embarque del link.
  *
  * Solo la ve el operador (`VE_BITACORA`); el cliente no tiene bitácora. Se
  * registra todo: cada acción (guardar, agregar, editar, eliminar, subir,
@@ -14,6 +17,7 @@
  * ========================================================================== */
 
 import { areasDe } from "./areas";
+import type { GuardadoArea } from "./carta-real";
 import type { ValoresArea } from "./estado";
 import type { ActorInstrucciones, AreaInstruccion, IdAreaInstruccion, OpcionesArea } from "./tipos";
 
@@ -200,6 +204,22 @@ export type RegistroBitacora = {
   cambios: readonly CambioCampo[];
 };
 
+/**
+ * Cambios de un guardado: los campos que cambiaron o, en Producto (filas), cuántos
+ * productos quedaron (`productosAntes` = los guardados).
+ */
+export function cambiosDeGuardado(guardado: GuardadoArea, productosAntes: number): CambioCampo[] {
+  const { area, valores, guardados, filas, opciones } = guardado;
+  return filas == null
+    ? cambiosDeArea(area, valores, guardados, opciones)
+    : [{ campo: "Productos", antes: String(productosAntes), despues: String(filas.length) }];
+}
+
+/** `json_modificacion` del histórico (texto). */
+export function jsonBitacora(registro: Omit<RegistroBitacora, "origen">): string {
+  return JSON.stringify({ origen: ORIGEN_BITACORA, ...registro });
+}
+
 /** Cuerpo de `insertar-historico-coordinacion` (el JSON va como texto). */
 export function registroBitacora(
   embarqueId: number,
@@ -209,7 +229,7 @@ export function registroBitacora(
     embarque_id: embarqueId,
     cod_tipo: TIPO_HISTORICO_BITACORA,
     json_previo: "{}",
-    json_modificacion: JSON.stringify({ origen: ORIGEN_BITACORA, ...registro }),
+    json_modificacion: jsonBitacora(registro),
   };
 }
 
