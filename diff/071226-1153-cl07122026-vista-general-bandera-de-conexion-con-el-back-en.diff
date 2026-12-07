@@ -1,0 +1,176 @@
+diff --git a/src/features/embarques/v2/general/components/detalle-actividades-sheet.tsx b/src/features/embarques/v2/general/components/detalle-actividades-sheet.tsx
+index b32f4b3..e5ae63a 100644
+--- a/src/features/embarques/v2/general/components/detalle-actividades-sheet.tsx
++++ b/src/features/embarques/v2/general/components/detalle-actividades-sheet.tsx
+@@ -138,7 +138,10 @@ function ActividadesPorPaso({
+                     <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                       {area}
+                     </span>
+-                    <ListaActividades actividades={delArea} />
++                    <ListaActividades
++                      actividades={delArea}
++                      conectadas={operacion.conectadas ?? []}
++                    />
+                   </div>
+                 );
+               })}
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index a9ea4be..46968e4 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -14,6 +14,7 @@
+  * - responsables: perfil y gestión de cada área (OPS, Bodega, CBX; Jefe y
+  *   Sistema se ven en Operaciones).
+  * - formularios: los propios de OPS (guías y solicitud de reserva).
++ * - conectadas: actividades que ya trabajan con el back (las demás, maqueta).
+  *
+  * Agregar una tab = 1 entrada en `tabs` (con su icono). Se muestra con la tab
+  * genérica `pasos/paso-actividades.tsx` (salvo Información, Archivos y
+@@ -359,6 +360,8 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     // Seguro con proveedor externo: datos para copiar y redirección (#412).
+     "OPS 9.4": GestionSeguro,
+   },
++  // Con el back: HAWB (crear coordinación) y MAWB (seleccionar destino de v1).
++  conectadas: ["OPS 1.1", "OPS 1.2"],
+   informacion: {
+     rutas: CAMPOS_RUTA,
+     fechas: CAMPOS_FECHAS,
+diff --git a/src/features/embarques/v2/shared/components/actividades-tracking.tsx b/src/features/embarques/v2/shared/components/actividades-tracking.tsx
+index 72dbd09..10a7371 100644
+--- a/src/features/embarques/v2/shared/components/actividades-tracking.tsx
++++ b/src/features/embarques/v2/shared/components/actividades-tracking.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { Circle } from "lucide-react";
++import { Circle, Plug, Unplug } from "lucide-react";
+ import { cn } from "@/shared/lib/utils";
+ import type { ActividadTracking, TipoActividad } from "../lib/actividades-tracking";
+ 
+@@ -21,15 +21,40 @@ export function EtiquetaTipo({ tipo }: { tipo: TipoActividad }) {
+   );
+ }
+ 
++/**
++ * Bandera junto al tipo: si la actividad ya está conectada con el back o
++ * sigue en maqueta (`conectadas` de la operación).
++ */
++export function EtiquetaConexion({ conectada }: { conectada: boolean }) {
++  const Icono = conectada ? Plug : Unplug;
++  return (
++    <span
++      className={cn(
++        "inline-flex items-center gap-1 rounded-full border px-2 text-[10px] font-medium",
++        conectada
++          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
++          : "border-dashed border-muted-foreground/40 text-muted-foreground",
++      )}
++      title={conectada ? "Conectada con el back" : "Aún no está conectada con el back (maqueta)"}
++    >
++      <Icono className="size-3" aria-hidden="true" />
++      {conectada ? "Conectada" : "Sin conectar"}
++    </span>
++  );
++}
++
+ /**
+  * Lista de actividades del Excel (código, área, actividad, resultado, tipo y
+  * control). Solo maqueta: el círculo será el check cuando haya funcionalidad.
++ * Con `conectadas`, cada una lleva su bandera de conexión con el back.
+  */
+ export function ListaActividades({
+   actividades,
++  conectadas,
+   className,
+ }: {
+   actividades: readonly ActividadTracking[];
++  conectadas?: readonly string[] | undefined;
+   className?: string | undefined;
+ }) {
+   return (
+@@ -45,6 +70,9 @@ export function ListaActividades({
+               </span>
+               <span className="text-sm font-medium">{actividad.actividad}</span>
+               <EtiquetaTipo tipo={actividad.tipo} />
++              {conectadas ? (
++                <EtiquetaConexion conectada={conectadas.includes(actividad.id)} />
++              ) : null}
+             </div>
+             <p className="text-xs text-muted-foreground">
+               {actividad.proceso} · Resultado: {actividad.resultado}
+diff --git a/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx b/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx
+index 09eb32a..e22fb11 100644
+--- a/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx
++++ b/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx
+@@ -29,8 +29,8 @@ import { cn } from "@/shared/lib/utils";
+ import type { ActividadTracking } from "../lib/actividades-tracking";
+ import { accionDe, camposDe, type GestionActividad } from "../lib/gestion-actividades";
+ import type { CampoGestion, TipoInteraccion } from "../lib/interacciones";
+-import { actividadesPorId } from "../lib/operacion";
+-import { EtiquetaTipo } from "./actividades-tracking";
++import { actividadesPorId, estaConectada } from "../lib/operacion";
++import { EtiquetaConexion, EtiquetaTipo } from "./actividades-tracking";
+ import { CampoPorTipo } from "./campos";
+ import { useOperacion } from "./operacion-context";
+ import { Dato, Pendiente, SoloConsulta } from "./utils";
+@@ -42,7 +42,8 @@ import { Dato, Pendiente, SoloConsulta } from "./utils";
+  * de interacción (`lib/interacciones.ts`) y los campos de la actividad
+  * (`<actor>/lib/gestion-actividades.ts`):
+  *
+- *   encabezado: icono · código · actividad · responsable · tipo del Excel · estado
++ *   encabezado: icono · código · actividad · responsable · tipo del Excel ·
++ *               conexión con el back · estado
+  *   cuerpo:     entrada · actividades previas · comparación · campos
+  *   pie:        control del Excel · resultado · botón de la acción
+  *
+@@ -204,6 +205,7 @@ export function TarjetaActividad({
+               <span className="flex flex-wrap items-center gap-1.5 text-[11px] font-normal text-muted-foreground">
+                 <span>Responsable: {actividad.responsable}</span>
+                 <EtiquetaTipo tipo={actividad.tipo} />
++                <EtiquetaConexion conectada={estaConectada(operacion, actividad.id)} />
+               </span>
+             </span>
+ 
+diff --git a/src/features/embarques/v2/shared/lib/operacion.ts b/src/features/embarques/v2/shared/lib/operacion.ts
+index 1e19173..45f6824 100644
+--- a/src/features/embarques/v2/shared/lib/operacion.ts
++++ b/src/features/embarques/v2/shared/lib/operacion.ts
+@@ -90,6 +90,11 @@ export type DefinicionOperacion = {
+   responsables: Partial<Record<ResponsableTracking, ResponsableOperacion>>;
+   /** Formularios propios por id de actividad (sin entrada: la tarjeta común). */
+   formularios?: Readonly<Record<string, FormularioActividad>>;
++  /**
++   * Actividades ya conectadas con el back (su acción guarda o consulta datos
++   * reales). Las demás se marcan «Sin conectar» (maqueta).
++   */
++  conectadas?: readonly string[];
+   /** Campos de Información que dependen del transporte. */
+   informacion: {
+     rutas: readonly CampoEmbarque[];
+@@ -152,6 +157,11 @@ export function responsablesDe(operacion: DefinicionOperacion): ResponsableTrack
+   );
+ }
+ 
++/** Si la actividad ya está conectada con el back (`conectadas` de la operación). */
++export function estaConectada(operacion: DefinicionOperacion, id: string): boolean {
++  return operacion.conectadas?.includes(id) ?? false;
++}
++
+ /** Gestión de la actividad (la de su responsable en esta operación). */
+ export function gestionDeActividad(
+   operacion: DefinicionOperacion,
+@@ -263,10 +273,13 @@ export function validarOperacion(operacion: DefinicionOperacion): string[] {
+     }
+   }
+ 
+-  // Formularios propios y fechas de Información: actividades existentes.
++  // Formularios propios, conectadas y fechas de Información: actividades existentes.
+   for (const id of Object.keys(operacion.formularios ?? {})) {
+     if (!idsActividades.has(id)) error(`hay un formulario propio para "${id}", que no existe`);
+   }
++  for (const id of operacion.conectadas ?? []) {
++    if (!idsActividades.has(id)) error(`"${id}" está marcada como conectada y no existe`);
++  }
+   if (!idsActividades.has(operacion.informacion.confirmaReserva)) {
+     error(`la reserva la confirma "${operacion.informacion.confirmaReserva}", que no existe`);
+   }

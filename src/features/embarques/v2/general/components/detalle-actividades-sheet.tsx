@@ -138,7 +138,10 @@ function ActividadesPorPaso({
                     <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       {area}
                     </span>
-                    <ListaActividades actividades={delArea} />
+                    <ListaActividades
+                      actividades={delArea}
+                      conectadas={operacion.conectadas ?? []}
+                    />
                   </div>
                 );
               })}

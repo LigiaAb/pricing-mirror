@@ -29,8 +29,8 @@ import { cn } from "@/shared/lib/utils";
 import type { ActividadTracking } from "../lib/actividades-tracking";
 import { accionDe, camposDe, type GestionActividad } from "../lib/gestion-actividades";
 import type { CampoGestion, TipoInteraccion } from "../lib/interacciones";
-import { actividadesPorId } from "../lib/operacion";
-import { EtiquetaTipo } from "./actividades-tracking";
+import { actividadesPorId, estaConectada } from "../lib/operacion";
+import { EtiquetaConexion, EtiquetaTipo } from "./actividades-tracking";
 import { CampoPorTipo } from "./campos";
 import { useOperacion } from "./operacion-context";
 import { Dato, Pendiente, SoloConsulta } from "./utils";
@@ -42,7 +42,8 @@ import { Dato, Pendiente, SoloConsulta } from "./utils";
  * de interacción (`lib/interacciones.ts`) y los campos de la actividad
  * (`<actor>/lib/gestion-actividades.ts`):
  *
- *   encabezado: icono · código · actividad · responsable · tipo del Excel · estado
+ *   encabezado: icono · código · actividad · responsable · tipo del Excel ·
+ *               conexión con el back · estado
  *   cuerpo:     entrada · actividades previas · comparación · campos
  *   pie:        control del Excel · resultado · botón de la acción
  *
@@ -204,6 +205,7 @@ export function TarjetaActividad({
               <span className="flex flex-wrap items-center gap-1.5 text-[11px] font-normal text-muted-foreground">
                 <span>Responsable: {actividad.responsable}</span>
                 <EtiquetaTipo tipo={actividad.tipo} />
+                <EtiquetaConexion conectada={estaConectada(operacion, actividad.id)} />
               </span>
             </span>
 

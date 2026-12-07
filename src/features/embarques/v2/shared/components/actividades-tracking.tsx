@@ -1,6 +1,6 @@
 "use client";
 
-import { Circle } from "lucide-react";
+import { Circle, Plug, Unplug } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 import type { ActividadTracking, TipoActividad } from "../lib/actividades-tracking";
 
@@ -22,14 +22,39 @@ export function EtiquetaTipo({ tipo }: { tipo: TipoActividad }) {
 }
 
 /**
+ * Bandera junto al tipo: si la actividad ya está conectada con el back o
+ * sigue en maqueta (`conectadas` de la operación).
+ */
+export function EtiquetaConexion({ conectada }: { conectada: boolean }) {
+  const Icono = conectada ? Plug : Unplug;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border px-2 text-[10px] font-medium",
+        conectada
+          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+          : "border-dashed border-muted-foreground/40 text-muted-foreground",
+      )}
+      title={conectada ? "Conectada con el back" : "Aún no está conectada con el back (maqueta)"}
+    >
+      <Icono className="size-3" aria-hidden="true" />
+      {conectada ? "Conectada" : "Sin conectar"}
+    </span>
+  );
+}
+
+/**
  * Lista de actividades del Excel (código, área, actividad, resultado, tipo y
  * control). Solo maqueta: el círculo será el check cuando haya funcionalidad.
+ * Con `conectadas`, cada una lleva su bandera de conexión con el back.
  */
 export function ListaActividades({
   actividades,
+  conectadas,
   className,
 }: {
   actividades: readonly ActividadTracking[];
+  conectadas?: readonly string[] | undefined;
   className?: string | undefined;
 }) {
   return (
@@ -45,6 +70,9 @@ export function ListaActividades({
               </span>
               <span className="text-sm font-medium">{actividad.actividad}</span>
               <EtiquetaTipo tipo={actividad.tipo} />
+              {conectadas ? (
+                <EtiquetaConexion conectada={conectadas.includes(actividad.id)} />
+              ) : null}
             </div>
             <p className="text-xs text-muted-foreground">
               {actividad.proceso} · Resultado: {actividad.resultado}
