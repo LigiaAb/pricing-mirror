@@ -1,0 +1,169 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+index 40ed59f..d2acacb 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+@@ -131,13 +131,16 @@ function CatalogosEntidad({
+     [relacion, rol],
+   );
+ 
+-  // Ficha de la entidad elegida: solo el consignatario (`useEntidadFallback: false` en el shipper).
++  // Ficha de la entidad elegida (dirección, NIT y contactos completos; la relación
++  // puede llegar sin sub-registros). En el shipper solo con el endpoint privado:
++  // el público devuelve la ficha del cliente del token aunque se pida otro id
++  // (por eso v1 lo apaga, `useEntidadFallback: false`).
+   const detalle = useEntidadFallback({
+     apiMode,
+     entidadSeleccionadaId: valores.entidad_id,
+     codTipo: rol === "shipper" ? TIPO_ENTIDAD.shipper : TIPO_ENTIDAD.consignatario,
+     tokenReady,
+-    enabled: rol === "consignatario",
++    enabled: rol === "consignatario" || privado,
+   });
+   const buscar = useCallback(
+     (id: string): JsonRecord | null => {
+@@ -207,14 +210,18 @@ function CatalogosEntidad({
+       direccion_recoleccion_depto: opcionesPorId(geo.departamentoOptions),
+       direccion_recoleccion_muni: opcionesPorId(geo.municipioOptions),
+       entidad_industria: opcionesPorId(geo.industriaOptions),
+-      entidadcontacto_id: opcionesContactos(actual),
++      entidadcontacto_id: opcionesContactos(actual, valores),
+       _contacto_tipo_list: opcionesPorId(geo.tiposContactoOptions),
+     };
+-  }, [geo, entidades, actual]);
++  }, [geo, entidades, actual, valores]);
+ 
+   // Como el módulo actual: sin entidades que ofrecer (ya consultadas), captura
+-  // de una nueva (y de su contacto, por depender de ella).
+-  const sinOpciones = relacion != null && opciones.entidad_id.length === 0 ? ["entidad_id"] : [];
++  // de una nueva (y de su contacto, por depender de ella); con entidad elegida
++  // pero sin contactos, captura de un contacto nuevo (`sinContactosDisponibles`).
++  const sinOpciones = [
++    ...(relacion != null && opciones.entidad_id.length === 0 ? ["entidad_id"] : []),
++    ...(actual != null && opciones.entidadcontacto_id.length === 0 ? ["entidadcontacto_id"] : []),
++  ];
+   return children({ opciones, alCambiar: alCambiarEntidad(buscar, actual), sinOpciones });
+ }
+ 
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 37bfe14..1ff57b4 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -13,6 +13,7 @@ import {
+   AREAS_CARTA_REAL,
+   AREAS_NO_BLOQUEAN_COORDINACION,
+   type CartaReal,
++  clavesModificadas,
+   type GuardadoArea,
+ } from "../../lib/instrucciones/carta-real";
+ import {
+@@ -145,7 +146,23 @@ export function VistaInstrucciones({
+   /** Guarda en la carta las áreas que ya son reales (`AREAS_CARTA_REAL`). */
+   const guardarDe = (area: AreaInstruccion) =>
+     onGuardar != null && datos != null && AREAS_CARTA_REAL.includes(area.id)
+-      ? onGuardar
++      ? async (guardado: GuardadoArea) => {
++          await onGuardar(guardado);
++          // Lo que el usuario cambió deja de contar como llenado al cargar: su base
++          // pasa a ser la carta ya releída. Sin esto, tras guardar otro contacto la
++          // base seguía siendo el llenado (el contacto anterior) y el área quedaba
++          // «sin guardar» aunque la carta sí lo tenía.
++          const cambiados = clavesModificadas(guardado.valores, guardado.guardados);
++          if (cambiados.length === 0) return;
++          setRellenos((previos) => ({
++            ...previos,
++            [area.id]: Object.fromEntries(
++              Object.entries(previos[area.id] ?? {}).filter(
++                ([clave]) => !cambiados.includes(clave),
++              ),
++            ),
++          }));
++        }
+       : undefined;
+   const areas = areasVisibles(actor, carta.condiciones);
+   /**
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+index 68552dd..4c65975 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+@@ -422,6 +422,27 @@ function entidadPersistida(fuente: FuenteCarta, rol: "shipper" | "consignatario"
+   return texto(resolveEntidadId(fuente.jsonCartaCliente ?? {}, fuente.listaCoordinacion, rol));
+ }
+ 
++/** Campos del contacto de Shipper / Consignatario. */
++const CLAVES_CONTACTO = [
++  "entidadcontacto_id",
++  "_contacto_tipo_list",
++  "entidad_contacto_nombre",
++  "entidad_contacto_email",
++  "entidad_contacto_telefono",
++] as const;
++
++/** El contacto tal como está guardado en la carta (vacío si no hay). */
++function contactoEnCarta(fuente: FuenteCarta, rol: "shipper" | "consignatario"): ValoresArea {
++  const { exportador, consignatario } = fuente.entidadesPublicas;
++  const seccion = rol === "shipper" ? "carta_shipper" : "carta_consignatario";
++  const leidos = valoresEntidad(
++    rol === "shipper" ? exportador : consignatario,
++    seccionCarta(fuente, seccion),
++    null,
++  );
++  return Object.fromEntries(CLAVES_CONTACTO.map((clave) => [clave, leidos[clave] ?? ""]));
++}
++
+ /**
+  * Los valores de un área → payload de la carta (`buildCartaJson`, como
+  * `useGuardarSeccionPrivada` del módulo actual), o `null` si no cambió nada.
+@@ -443,7 +464,15 @@ export function payloadDeArea(
+       // relacionada si la carta no trae ninguna): así la preselección también
+       // se guarda y la otra vista la ve elegida.
+       const persistida = entidadPersistida(fuente, area.id);
+-      const mods = cambiosDe(valores, { ...guardados, entidad_id: persistida }, convertirEntidad);
++      // El contacto también se compara contra la carta (no contra el llenado al
++      // cargar): el que se llenó solo con la entidad se guarda con el área, o la
++      // carta quedaba sin contacto y las demás vistas y documentos no lo veían.
++      const enCarta = contactoEnCarta(fuente, area.id);
++      const mods = cambiosDe(
++        valores,
++        { ...guardados, ...enCarta, entidad_id: persistida },
++        convertirEntidad,
++      );
+       if (mods == null) return null;
+       const esShipper = area.id === "shipper";
+       return buildCartaJson({
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+index b94d446..e808bf9 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+@@ -118,12 +118,29 @@ export const opcionesEntidades = (entidades: readonly JsonRecord[]) =>
+     (e) => resolveEntidadNombre(e),
+   );
+ 
+-export const opcionesContactos = (entidad: JsonRecord | null) =>
+-  opcionesDe(
+-    Array.isArray(entidad?.data_contactos) ? (entidad.data_contactos as JsonRecord[]) : [],
++/**
++ * Contactos de la entidad elegida. Si la entidad no trae contactos (la relación
++ * puede llegar sin sub-registros), el contacto guardado en la carta como única
++ * opción, como `contactoOptions` de `use-entidad-public-opciones.ts` (v1): sin
++ * él, el select quedaba vacío aunque la carta tuviera contacto.
++ */
++export function opcionesContactos(
++  entidad: JsonRecord | null,
++  valores: Readonly<Record<string, string>> = {},
++): OpcionCatalogoCampo[] {
++  const contactos = Array.isArray(entidad?.data_contactos)
++    ? (entidad.data_contactos as JsonRecord[])
++    : [];
++  const opciones = opcionesDe(
++    contactos,
+     (c) => c.entidadcontacto_id,
+     (c) => c.entidadcontacto_nombre,
+   );
++  if (opciones.length > 0) return opciones;
++  const id = valores.entidadcontacto_id ?? "";
++  if (id === "") return [];
++  return [{ value: id, label: valores.entidad_contacto_nombre || id }];
++}
+ 
+ /** Parche de `autofill.ts` → texto (las casillas van unidas con `SEPARADOR_CASILLAS`). */
+ function aTexto(parche: JsonRecord): Record<string, string> {

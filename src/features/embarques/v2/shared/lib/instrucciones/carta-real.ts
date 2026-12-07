@@ -422,6 +422,27 @@ function entidadPersistida(fuente: FuenteCarta, rol: "shipper" | "consignatario"
   return texto(resolveEntidadId(fuente.jsonCartaCliente ?? {}, fuente.listaCoordinacion, rol));
 }
 
+/** Campos del contacto de Shipper / Consignatario. */
+const CLAVES_CONTACTO = [
+  "entidadcontacto_id",
+  "_contacto_tipo_list",
+  "entidad_contacto_nombre",
+  "entidad_contacto_email",
+  "entidad_contacto_telefono",
+] as const;
+
+/** El contacto tal como está guardado en la carta (vacío si no hay). */
+function contactoEnCarta(fuente: FuenteCarta, rol: "shipper" | "consignatario"): ValoresArea {
+  const { exportador, consignatario } = fuente.entidadesPublicas;
+  const seccion = rol === "shipper" ? "carta_shipper" : "carta_consignatario";
+  const leidos = valoresEntidad(
+    rol === "shipper" ? exportador : consignatario,
+    seccionCarta(fuente, seccion),
+    null,
+  );
+  return Object.fromEntries(CLAVES_CONTACTO.map((clave) => [clave, leidos[clave] ?? ""]));
+}
+
 /**
  * Los valores de un área → payload de la carta (`buildCartaJson`, como
  * `useGuardarSeccionPrivada` del módulo actual), o `null` si no cambió nada.
@@ -443,7 +464,15 @@ export function payloadDeArea(
       // relacionada si la carta no trae ninguna): así la preselección también
       // se guarda y la otra vista la ve elegida.
       const persistida = entidadPersistida(fuente, area.id);
-      const mods = cambiosDe(valores, { ...guardados, entidad_id: persistida }, convertirEntidad);
+      // El contacto también se compara contra la carta (no contra el llenado al
+      // cargar): el que se llenó solo con la entidad se guarda con el área, o la
+      // carta quedaba sin contacto y las demás vistas y documentos no lo veían.
+      const enCarta = contactoEnCarta(fuente, area.id);
+      const mods = cambiosDe(
+        valores,
+        { ...guardados, ...enCarta, entidad_id: persistida },
+        convertirEntidad,
+      );
       if (mods == null) return null;
       const esShipper = area.id === "shipper";
       return buildCartaJson({

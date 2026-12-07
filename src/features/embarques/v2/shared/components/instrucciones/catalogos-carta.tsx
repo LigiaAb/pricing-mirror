@@ -131,13 +131,16 @@ function CatalogosEntidad({
     [relacion, rol],
   );
 
-  // Ficha de la entidad elegida: solo el consignatario (`useEntidadFallback: false` en el shipper).
+  // Ficha de la entidad elegida (dirección, NIT y contactos completos; la relación
+  // puede llegar sin sub-registros). En el shipper solo con el endpoint privado:
+  // el público devuelve la ficha del cliente del token aunque se pida otro id
+  // (por eso v1 lo apaga, `useEntidadFallback: false`).
   const detalle = useEntidadFallback({
     apiMode,
     entidadSeleccionadaId: valores.entidad_id,
     codTipo: rol === "shipper" ? TIPO_ENTIDAD.shipper : TIPO_ENTIDAD.consignatario,
     tokenReady,
-    enabled: rol === "consignatario",
+    enabled: rol === "consignatario" || privado,
   });
   const buscar = useCallback(
     (id: string): JsonRecord | null => {
@@ -207,14 +210,18 @@ function CatalogosEntidad({
       direccion_recoleccion_depto: opcionesPorId(geo.departamentoOptions),
       direccion_recoleccion_muni: opcionesPorId(geo.municipioOptions),
       entidad_industria: opcionesPorId(geo.industriaOptions),
-      entidadcontacto_id: opcionesContactos(actual),
+      entidadcontacto_id: opcionesContactos(actual, valores),
       _contacto_tipo_list: opcionesPorId(geo.tiposContactoOptions),
     };
-  }, [geo, entidades, actual]);
+  }, [geo, entidades, actual, valores]);
 
   // Como el módulo actual: sin entidades que ofrecer (ya consultadas), captura
-  // de una nueva (y de su contacto, por depender de ella).
-  const sinOpciones = relacion != null && opciones.entidad_id.length === 0 ? ["entidad_id"] : [];
+  // de una nueva (y de su contacto, por depender de ella); con entidad elegida
+  // pero sin contactos, captura de un contacto nuevo (`sinContactosDisponibles`).
+  const sinOpciones = [
+    ...(relacion != null && opciones.entidad_id.length === 0 ? ["entidad_id"] : []),
+    ...(actual != null && opciones.entidadcontacto_id.length === 0 ? ["entidadcontacto_id"] : []),
+  ];
   return children({ opciones, alCambiar: alCambiarEntidad(buscar, actual), sinOpciones });
 }
 
