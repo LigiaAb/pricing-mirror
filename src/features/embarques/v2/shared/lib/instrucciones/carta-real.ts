@@ -39,7 +39,12 @@ import {
 import { SEPARADOR_CASILLAS } from "../../components/campos";
 import type { CartaInstrucciones } from "./datos-maqueta";
 import type { ValoresArea } from "./estado";
-import type { AreaInstruccion, CondicionInstruccion, IdAreaInstruccion } from "./tipos";
+import type {
+  AreaInstruccion,
+  CondicionInstruccion,
+  IdAreaInstruccion,
+  OpcionesArea,
+} from "./tipos";
 
 type JsonRecord = Record<string, unknown>;
 type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
@@ -73,7 +78,32 @@ export type FuenteCarta = {
   cargasCarta: JsonRecord[];
   showCropaDocs: boolean;
   codFile: string;
+  /** Coordinación (vista del operador): su `tipoEmbarque` es el transporte. */
+  embarqueData?: unknown;
+  /** Catálogos de la carta (vista del cliente: `transportes`, opciones `value` / `label`). */
+  catalogos?: unknown;
 };
+
+/**
+ * Transporte del embarque para el encabezado: la descripción que trae la
+ * coordinación (`tipoEmbarque`, la misma de la lista) o, en la vista del
+ * cliente, `tipoIdEmbarque` buscado en el catálogo TRANSPORTE. Sin dato, «—».
+ */
+export function transporteDe(
+  fuente: Pick<FuenteCarta, "embarqueData" | "catalogos" | "listaCoordinacion">,
+): string {
+  const embarque = (fuente.embarqueData ?? {}) as Readonly<Record<string, unknown>>;
+  const descripcion = texto(embarque.tipoEmbarque);
+  if (descripcion !== "") return descripcion;
+  const id = texto(fuente.listaCoordinacion.tipoIdEmbarque);
+  const catalogos = (fuente.catalogos ?? {}) as Readonly<Record<string, unknown>>;
+  const transportes = Array.isArray(catalogos.transportes) ? catalogos.transportes : [];
+  const opcion = transportes.find(
+    (item: unknown) =>
+      item != null && typeof item === "object" && texto((item as JsonRecord).value) === id,
+  ) as JsonRecord | undefined;
+  return id === "" ? "—" : texto(opcion?.label) || "—";
+}
 
 export type CartaReal = {
   carta: CartaInstrucciones;
@@ -206,9 +236,9 @@ export function cartaDesdeFuente(
     carta: {
       codFile: fuente.codFile,
       cliente: texto(facturacion.cliente) || texto(fuente.listaCoordinacion.cliente),
-      // Pendiente: catálogos de transporte y operación del embarque.
-      transporte: "—",
-      operacion: "—",
+      transporte: transporteDe(fuente),
+      // La coordinación no trae la operación (Exportación / Importación): no se muestra.
+      operacion: "",
       estado: codEstado === COD_ESTADO_COMPLETADA ? "completada" : "incompleta",
       preCliente: fuente.esClientePreCliente,
       condiciones: condicionesDe(fuente, detalles),
@@ -325,6 +355,8 @@ export type GuardadoArea = {
   guardados: ValoresArea;
   /** Filas en pantalla (Producto). */
   filas?: readonly ValoresArea[] | undefined;
+  /** Opciones de los selects del área: etiquetas de los cambios en la bitácora. */
+  opciones?: OpcionesArea | undefined;
 };
 
 /** Lo ya guardado en la carta: base de cada guardado (no se pierden las otras áreas). */

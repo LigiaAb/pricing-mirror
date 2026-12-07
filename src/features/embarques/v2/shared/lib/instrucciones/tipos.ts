@@ -188,4 +188,9 @@ export type CatalogosArea = {
   recargar?: (() => void) | undefined;
   /** «Agregar» junto al campo vacío (`campo.agregar`), por clave del campo. */
   agregar?: Partial<Record<string, () => void>> | undefined;
+  /**
+   * Selectores con «Nuevo» sin opciones que ofrecer (ej. el cliente no tiene
+   * entidades de ese rol): pasan solos a captura de uno nuevo, como el módulo actual.
+   */
+  sinOpciones?: readonly string[] | undefined;
 };
