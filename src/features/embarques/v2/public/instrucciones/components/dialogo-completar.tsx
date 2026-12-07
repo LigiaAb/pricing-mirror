@@ -1,7 +1,8 @@
 "use client";
 
-import { CheckCircle, Download, FileText, Loader2, Trash2, Upload } from "lucide-react";
+import { Download, FileText, Loader2, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { MAX_FILE_SIZE_MB } from "@/features/embarques/lib/constantes";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -15,9 +16,9 @@ import {
 import { ZonaPdf } from "../../../shared/components/instrucciones/documentos-area";
 
 /**
- * «Completar» del cliente (#385), como `SubirInstructivoModal` de v1: con todas
+ * «Subir instructivo firmado» del cliente (antes «Completar», #385), como `SubirInstructivoModal` de v1: con todas
  * las áreas completas, el cliente descarga el formulario (PDF de lo guardado),
- * lo firma y lo sube; «Subir y completar» guarda el instructivo firmado y la
+ * lo firma y lo sube; «Subir y enviar» guarda el instructivo firmado y la
  * carta con estado Completada. Después ya no puede modificarla.
  */
 export function DialogoCompletar({
@@ -53,6 +54,21 @@ export function DialogoCompletar({
 
   return (
     <>
+      {/* Descarga aparte (además de la del diálogo): con áreas pendientes sale como borrador. */}
+      <Button
+        type="button"
+        variant="outline"
+        disabled={ocupado}
+        title={faltan ? "Borrador: aún hay áreas sin completar" : undefined}
+        onClick={() => {
+          descargarPdf(faltan).catch(() =>
+            toast.error("No se pudo generar el PDF. Intente nuevamente."),
+          );
+        }}
+      >
+        {generandoPdf ? <Loader2 className="animate-spin" /> : <Download />}
+        {generandoPdf ? "Generando PDF..." : `Descargar formulario${faltan ? " (borrador)" : ""}`}
+      </Button>
       <Button
         type="button"
         variant="success"
@@ -64,8 +80,8 @@ export function DialogoCompletar({
           setAbierto(true);
         }}
       >
-        <CheckCircle />
-        Completar
+        <Upload />
+        Subir instructivo firmado
       </Button>
       <Dialog open={abierto} onOpenChange={(abrir) => !ocupado && setAbierto(abrir)}>
         <DialogContent className="sm:max-w-lg">
@@ -73,7 +89,7 @@ export function DialogoCompletar({
             <DialogTitle>Subir instructivo de embarque firmado</DialogTitle>
             <DialogDescription>
               1. Descargue el formulario, 2. verifique los datos, 3. fírmelo y súbalo aquí. Al
-              completar, sus instrucciones se envían a su ejecutivo y ya no podrá modificarlas.
+              subirlo, sus instrucciones se envían a su ejecutivo y ya no podrá modificarlas.
             </DialogDescription>
           </DialogHeader>
 
@@ -104,7 +120,7 @@ export function DialogoCompletar({
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{archivo.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {completando ? "Procesando..." : "Listo para subir y completar"}
+                    {completando ? "Procesando..." : "Listo para subir"}
                   </p>
                 </div>
               </div>
@@ -147,7 +163,7 @@ export function DialogoCompletar({
               }}
             >
               {completando ? <Loader2 className="animate-spin" /> : <Upload />}
-              {completando ? "Completando..." : "Subir y completar"}
+              {completando ? "Enviando..." : "Subir y enviar"}
             </Button>
           </DialogFooter>
         </DialogContent>
