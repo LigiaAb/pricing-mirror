@@ -615,6 +615,11 @@ module.exports.insertar_resultado = async (campos) => {
             && 'cod_emp' in campos && 'cod_cc' in campos
         ){
 
+            // Largos de ACTIVIDAD_RESULTADO: se validan antes de crear el seguimiento para no dejarlo huérfano
+            if(String(campos.descripcion ?? '').length > 500 || String(campos.referencia ?? '').length > 100){
+                return {'success' : false, "cod_mensaje" : 1043, 'mensaje' : 'La descripción admite máximo 500 caracteres y la referencia máximo 100, verifique'};
+            }
+
             let nuevaActividad = {}
             if(!!campos.crear_seguimiento){
                 nuevaActividad = await this.insertar_actividad(campos)

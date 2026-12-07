@@ -15,7 +15,8 @@ type JsonRecord = Record<string, unknown>;
 
 /** Lo que usa el link de `useDatosCartaPrivada` (módulo actual). */
 export type FuenteLink = {
-  embarqueData: JsonRecord | null | undefined;
+  /** `Coordinacion` del módulo actual: interfaz sin firma de índice, por eso `object`. */
+  embarqueData: object | null | undefined;
   cotizacionCabeceraId: unknown;
   entidadIdCliente: unknown;
   jsonCartaCliente: JsonRecord | null;
@@ -50,7 +51,7 @@ export function useLinkCliente(fuente: FuenteLink, embarqueId: number | null) {
       setLink("");
       if (fuente.cotizacionCabeceraId == null || embarqueId == null) return;
       const fila = fuente.filaCartaCliente ?? {};
-      const datos = fuente.embarqueData ?? {};
+      const datos: JsonRecord = { ...fuente.embarqueData };
       try {
         const respuesta = await mutateAsync({
           entidad_id: Number(fuente.entidadIdCliente ?? 0),

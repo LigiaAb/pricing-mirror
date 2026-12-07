@@ -1,0 +1,262 @@
+diff --git a/src/features/actividades/components/formulario/actividad-form.tsx b/src/features/actividades/components/formulario/actividad-form.tsx
+index 052c8e9..f0d71fa 100644
+--- a/src/features/actividades/components/formulario/actividad-form.tsx
++++ b/src/features/actividades/components/formulario/actividad-form.tsx
+@@ -65,6 +65,20 @@ const actividadFormSchema = z.object({
+ 
+ type ActividadFormValues = z.infer<typeof actividadFormSchema>;
+ 
++/** Lo que el formulario usa del cliente: sirve para la búsqueda y para los clientes activos. */
++type OpcionCliente = Pick<
++  EntidadCriterioResultado,
++  "entidad_id" | "entidad_nombre" | "codigo_entidad" | "cod_tipo"
++>;
++
++/** Campos que se leen de `useFetchEntidades` (su `Entidad` no trae todo lo de la búsqueda). */
++type EntidadActiva = {
++  readonly entidad_id: EntidadCriterioResultado["entidad_id"];
++  readonly entidad_nombre?: string | null | undefined;
++  readonly codigo_entidad?: string | null | undefined;
++  readonly cod_tipo?: number | null | undefined;
++};
++
+ function CampoError({ mensaje }: Readonly<{ mensaje?: string | undefined }>) {
+   return mensaje ? <p className="text-xs text-destructive">{mensaje}</p> : null;
+ }
+@@ -81,9 +95,7 @@ export function ActividadForm() {
+   const [codTipoCliente, setCodTipoCliente] = useState<number>(0);
+   const [modalAbierto, setModalAbierto] = useState(false);
+   const [clienteModalAbierto, setClienteModalAbierto] = useState(false);
+-  const [clienteSeleccionado, setClienteSeleccionado] = useState<EntidadCriterioResultado | null>(
+-    null,
+-  );
++  const [clienteSeleccionado, setClienteSeleccionado] = useState<OpcionCliente | null>(null);
+   const form = useForm<ActividadFormValues>({
+     resolver: zodResolver(actividadFormSchema),
+     defaultValues: {
+@@ -134,10 +146,12 @@ export function ActividadForm() {
+ 
+   // Opciones base del buscador de cliente (se ven al abrir sin escribir): clientes activos.
+   const clientesActivos = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
+-  const opcionesClientes = useMemo<EntidadCriterioResultado[]>(
++  const opcionesClientes = useMemo<OpcionCliente[]>(
+     () =>
+-      ((clientesActivos.data ?? []) as EntidadCriterioResultado[]).map((cliente) => ({
+-        ...cliente,
++      ((clientesActivos.data ?? []) as readonly EntidadActiva[]).map((cliente) => ({
++        entidad_id: cliente.entidad_id,
++        entidad_nombre: cliente.entidad_nombre ?? null,
++        codigo_entidad: cliente.codigo_entidad ?? null,
+         cod_tipo: cliente.cod_tipo ?? TIPO_ENTIDAD.cliente,
+       })),
+     [clientesActivos.data],
+@@ -419,7 +433,7 @@ export function ActividadForm() {
+             <Field className="space-y-1">
+               <FieldLabel htmlFor="actividad-buscar-cliente">Cliente</FieldLabel>
+               <div className="flex flex-row items-center space-x-2">
+-                <AsyncComboboxInput<EntidadCriterioResultado>
++                <AsyncComboboxInput<OpcionCliente>
+                   id="actividad-buscar-cliente"
+                   onChange={(value) => {
+                     setCodTipoCliente(Number(value?.cod_tipo ?? 0));
+@@ -436,8 +450,8 @@ export function ActividadForm() {
+                   fetchOptions={fetchClientes}
+                   minSearchLength={3}
+                   fetchOnEmpty={false}
+-                  getOptionValue={(op: EntidadCriterioResultado) => op.entidad_id}
+-                  getOptionLabel={(op: EntidadCriterioResultado) =>
++                  getOptionValue={(op: OpcionCliente) => op.entidad_id}
++                  getOptionLabel={(op: OpcionCliente) =>
+                     `${op.codigo_entidad ?? ""} - ${op.entidad_nombre ?? ""}`
+                   }
+                 />
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-gastos-operador.ts b/src/features/embarques/v2/instrucciones/hooks/use-gastos-operador.ts
+index 7a1eed9..35b9753 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-gastos-operador.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-gastos-operador.ts
+@@ -13,6 +13,13 @@ import { seccionesDeGastos } from "../lib/gastos";
+ 
+ type JsonRecord = Record<string, unknown>;
+ 
++/**
++ * Lista de la API leída como registros sueltos. Recibe `unknown` porque los
++ * tipos de los hooks (`Entidad`, `CoordinacionGasto`, …) son interfaces sin
++ * firma de índice y no se pueden convertir directo a `JsonRecord[]`.
++ */
++const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
++
+ const numero = (valor: unknown): number => {
+   const n = Number(valor);
+   return Number.isFinite(n) ? n : 0;
+@@ -56,26 +63,24 @@ export function useGastosOperador(embarqueId: number | null) {
+         siglas: s.siglas,
+       })),
+       tiposPago: tiposPago.map((t) => ({ value: Number(t.value), label: t.label })),
+-      entidades: (entidades as JsonRecord[]).map((e) => ({
++      entidades: registros(entidades).map((e) => ({
+         entidad_id: Number(e.entidad_id),
+         entidad_nombre: String(e.entidad_nombre ?? ""),
+       })),
+     };
+-    const filas: GastoMaqueta[] = (Array.isArray(gastos) ? (gastos as JsonRecord[]) : []).map(
+-      (g) => ({
+-        embGastoId: numero(g.embGastoId),
+-        gruporubroNombre: String(g.gruporubroNombre ?? ""),
+-        codServicio: numero(g.codServicio),
+-        entidadId: numero(g.entidadId),
+-        codTipoPago: numero(g.codTipoPago),
+-        codMonedaCosto: numero(g.codMonedaCosto),
+-        codMonedaVenta: numero(g.codMonedaVenta),
+-        costoRubro: numero(g.costoRubro),
+-        ventaRubro: numero(g.ventaRubro),
+-        // El módulo actual no muestra detalle por gasto (`mapGastoToDueItem`).
+-        detalles: [],
+-      }),
+-    );
++    const filas: GastoMaqueta[] = registros(gastos).map((g) => ({
++      embGastoId: numero(g.embGastoId),
++      gruporubroNombre: String(g.gruporubroNombre ?? ""),
++      codServicio: numero(g.codServicio),
++      entidadId: numero(g.entidadId),
++      codTipoPago: numero(g.codTipoPago),
++      codMonedaCosto: numero(g.codMonedaCosto),
++      codMonedaVenta: numero(g.codMonedaVenta),
++      costoRubro: numero(g.costoRubro),
++      ventaRubro: numero(g.ventaRubro),
++      // El módulo actual no muestra detalle por gasto (`mapGastoToDueItem`).
++      detalles: [],
++    }));
+     return seccionesDeGastos(filas, catalogos);
+   }, [gastos, listaMonedas, listaServicios, tiposPago, entidades]);
+ 
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-link-cliente.ts b/src/features/embarques/v2/instrucciones/hooks/use-link-cliente.ts
+index 7781fd3..387d95e 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-link-cliente.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-link-cliente.ts
+@@ -15,7 +15,8 @@ type JsonRecord = Record<string, unknown>;
+ 
+ /** Lo que usa el link de `useDatosCartaPrivada` (módulo actual). */
+ export type FuenteLink = {
+-  embarqueData: JsonRecord | null | undefined;
++  /** `Coordinacion` del módulo actual: interfaz sin firma de índice, por eso `object`. */
++  embarqueData: object | null | undefined;
+   cotizacionCabeceraId: unknown;
+   entidadIdCliente: unknown;
+   jsonCartaCliente: JsonRecord | null;
+@@ -50,7 +51,7 @@ export function useLinkCliente(fuente: FuenteLink, embarqueId: number | null) {
+       setLink("");
+       if (fuente.cotizacionCabeceraId == null || embarqueId == null) return;
+       const fila = fuente.filaCartaCliente ?? {};
+-      const datos = fuente.embarqueData ?? {};
++      const datos: JsonRecord = { ...fuente.embarqueData };
+       try {
+         const respuesta = await mutateAsync({
+           entidad_id: Number(fuente.entidadIdCliente ?? 0),
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts b/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts
+index f3d23c5..80ca44c 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts
+@@ -14,6 +14,13 @@ import { type FilaRuta, filasRutas, payloadRuta, type ValoresRuta } from "../lib
+ 
+ type JsonRecord = Record<string, unknown>;
+ 
++/**
++ * Lista de la API leída como registros sueltos. Recibe `unknown` porque los
++ * tipos de los hooks (`Entidad`, `CoordinacionGasto`, …) son interfaces sin
++ * firma de índice y no se pueden convertir directo a `JsonRecord[]`.
++ */
++const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
++
+ /** Aerolíneas: entidades con la configuración 8, como `RutasSection`. */
+ const CONFIGURACION_AEROLINEAS = 8;
+ 
+@@ -53,7 +60,7 @@ export function useRutasOperador(embarqueId: number | null) {
+ 
+   const opciones = useMemo(
+     () => ({
+-      aerolineas: (aerolineas as JsonRecord[]).map((a) => ({
++      aerolineas: registros(aerolineas).map((a) => ({
+         value: String(a.entidadId ?? ""),
+         label: String(a.entidadNombre ?? a.configuracionDescripcion ?? a.entidadId ?? ""),
+       })),
+@@ -69,7 +76,7 @@ export function useRutasOperador(embarqueId: number | null) {
+     [aerolineas, listaPaises, listaPuertos],
+   );
+ 
+-  const guardados = legs as JsonRecord[];
++  const guardados = registros(legs);
+   const filas = useMemo(() => filasRutas(guardados), [guardados]);
+ 
+   const guardar = useCallback(
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+index fe0b96f..d0ea69b 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+@@ -259,9 +259,14 @@ function CatalogosFacturacion({ area, children, rellenar }: PropsConCatalogos) {
+     { tipo_entidad: "CLIENTE", entidad_id: entidadId },
+     { enabled: privado && hayEntidad },
+   );
+-  const codTipo: unknown =
+-    clienteEntidades[0]?.cod_tipo ??
+-    (clienteConsultado && clienteEntidades.length === 0 ? COD_TIPO_PRE_CLIENTE : COD_TIPO_CLIENTE);
++  // `string | number`: lo piden los formularios de entidades (NIT, dirección, contacto).
++  const codTipoEntidad: unknown = clienteEntidades[0]?.cod_tipo;
++  const codTipo: string | number =
++    typeof codTipoEntidad === "number" || typeof codTipoEntidad === "string"
++      ? codTipoEntidad
++      : clienteConsultado && clienteEntidades.length === 0
++        ? COD_TIPO_PRE_CLIENTE
++        : COD_TIPO_CLIENTE;
+   const maestroPrivado = useFetchDatosEntidadPrivado(
+     { entidad_id: entidadId, cod_tipo: codTipo },
+     { enabled: privado && hayEntidad && clienteConsultado },
+diff --git a/src/features/embarques/v2/shared/hooks/instrucciones/use-acciones-documentos.ts b/src/features/embarques/v2/shared/hooks/instrucciones/use-acciones-documentos.ts
+index 056b0d6..c1c2533 100644
+--- a/src/features/embarques/v2/shared/hooks/instrucciones/use-acciones-documentos.ts
++++ b/src/features/embarques/v2/shared/hooks/instrucciones/use-acciones-documentos.ts
+@@ -10,6 +10,23 @@ import {
+ 
+ type Mutar = (variables: Record<string, unknown>) => Promise<unknown>;
+ 
++/**
++ * Documento de la coordinación que se crea o actualiza (mismos campos que v1).
++ * Tipado aparte de `Mutar`: los hooks de `@/features/coordinaciones` piden su
++ * payload (`CreateCoordinacionDocumentoPayload` / `UpdateCoordinacionDocumentoPayload`)
++ * y no aceptan un `Record<string, unknown>`.
++ */
++type PayloadDocumento = {
++  embarque_id: number;
++  cod_tipo_documento: number;
++  ubicacion: string;
++  /** Solo en los endpoints públicos. */
++  tipo_documento?: string;
++  url_archivo: string;
++  descripcion: string | null;
++  estado_cod: number;
++};
++
+ /**
+  * Documentos de la carta (#385) con los mismos pasos que el módulo actual
+  * (`use-documentos-coordinacion.ts` del operador y `documentos-publicas.tsx`
+@@ -38,8 +55,10 @@ export function useAccionesDocumentos({
+   cargando: boolean;
+   recargar: () => Promise<unknown>;
+   guardarArchivo: Mutar;
+-  crearDocumento: Mutar;
+-  actualizarDocumento: Mutar;
++  crearDocumento: (variables: PayloadDocumento) => Promise<unknown>;
++  actualizarDocumento: (
++    variables: PayloadDocumento & { documento_id_coord: number },
++  ) => Promise<unknown>;
+   recuperarArchivo: (variables: { ruta_archivo: string }) => Promise<unknown>;
+ }): { subidos: DocumentosSubidos; acciones: AccionesDocumentos } {
+   const subidos = useMemo(() => subidosDesdeServidor(documentos ?? []), [documentos]);
+@@ -54,7 +73,7 @@ export function useAccionesDocumentos({
+         cod_file: codFile,
+         descripcion: descripcion || undefined,
+       });
+-      const payload = {
++      const payload: PayloadDocumento = {
+         embarque_id: embarqueId ?? 0,
+         cod_tipo_documento: doc.tipoDocumentoId,
+         ubicacion: "coordinaciones",

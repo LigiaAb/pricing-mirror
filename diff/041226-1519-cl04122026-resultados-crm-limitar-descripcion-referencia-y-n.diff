@@ -1,0 +1,69 @@
+diff --git a/src/features/actividades/components/detalle/actividad-detalle.tsx b/src/features/actividades/components/detalle/actividad-detalle.tsx
+index 9ae8123..d80617f 100644
+--- a/src/features/actividades/components/detalle/actividad-detalle.tsx
++++ b/src/features/actividades/components/detalle/actividad-detalle.tsx
+@@ -272,11 +272,19 @@ function Resultados({
+     resultados.data || ([] as ResultadoActividad[]),
+   );
+ 
+-  const guardarResultados = () => {
+-    resultadosLocal.forEach((resultado) => {
+-      insertar.mutate({ ...resultado, cod_actividad: Number(actividad.cod_actividad) });
+-    });
+-
++  // La actividad se cierra solo si todos los resultados se guardaron (si uno falla, sale su toast de
++  // error y la actividad sigue abierta para reintentar).
++  const guardarResultados = async () => {
++    try {
++      for (const resultado of resultadosLocal) {
++        await insertar.mutateAsync({
++          ...resultado,
++          cod_actividad: Number(actividad.cod_actividad),
++        });
++      }
++    } catch {
++      return;
++    }
+     actualizarActividad.mutate({ ...actividad, cod_estado: 24 });
+   };
+ 
+diff --git a/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx b/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
+index eb35b0e..017f0cb 100644
+--- a/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
++++ b/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
+@@ -35,6 +35,9 @@ import { useTipoSinResultado } from "../../api/configuracion-sin-resultado";
+ import type { ResultadoActividad } from "../../api/resultados";
+ 
+ const defaultDateTime = format(new Date(), "yyyy-MM-dd'T'00:00");
++/** Largos de ACTIVIDAD_RESULTADO (varchar(500) y varchar(20)): si se exceden, el insert falla. */
++const MAX_DESCRIPCION = 500;
++const MAX_REFERENCIA = 20;
+ 
+ export function DialogoAgregarResultado({
+   actividad,
+@@ -337,8 +340,12 @@ export function DialogoAgregarResultado({
+                 id="referencia"
+                 type="text"
+                 value={referencia}
++                maxLength={MAX_REFERENCIA}
+                 onChange={(event) => setReferencia(event.target.value)}
+               />
++              <p className="text-end text-xs text-muted-foreground">
++                {referencia.length}/{MAX_REFERENCIA}
++              </p>
+             </div>
+           )}
+           <div className="space-y-2">
+@@ -356,8 +363,12 @@ export function DialogoAgregarResultado({
+             <Textarea
+               id="resultado-descripcion"
+               value={descripcion}
++              maxLength={MAX_DESCRIPCION}
+               onChange={(event) => setDescripcion(event.target.value)}
+             />
++            <p className="text-end text-xs text-muted-foreground">
++              {descripcion.length}/{MAX_DESCRIPCION}
++            </p>
+           </div>
+         </div>
+         <DialogFooter>

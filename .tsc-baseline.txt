@@ -2,20 +2,8 @@ src/app/(protected)/cxc/estadoscuenta/dashcxc/dashcxc-client.tsx: error TS2307: 
 src/app/(protected)/cxc/estadoscuenta/dashcxc/dashcxc-client.tsx: error TS2307: Cannot find module '@/features/reportesbi' or its corresponding type declarations.
 src/features/actividades/components/calendario/calendario-actividades.tsx: error TS7006: Parameter 'accion' implicitly has an 'any' type.
 src/features/actividades/components/calendario/tabla-actividades-dia.tsx: error TS2307: Cannot find module '@/features/cxc' or its corresponding type declarations.
-src/features/actividades/components/detalle/actividad-detalle.tsx: error TS7006: Parameter 'resultado' implicitly has an 'any' type.
-src/features/actividades/components/detalle/visiting-report.tsx: error TS7006: Parameter 'item' implicitly has an 'any' type.
-src/features/actividades/components/detalle/visiting-report.tsx: error TS7006: Parameter 'item' implicitly has an 'any' type.
-src/features/actividades/components/detalle/visiting-report.tsx: error TS7006: Parameter 'item' implicitly has an 'any' type.
-src/features/actividades/components/formulario/actividad-form.tsx: error TS7006: Parameter 'a' implicitly has an 'any' type.
-src/features/actividades/components/formulario/actividad-form.tsx: error TS7006: Parameter 'acc' implicitly has an 'any' type.
-src/features/actividades/components/formulario/actividad-form.tsx: error TS7006: Parameter 'contacto' implicitly has an 'any' type.
-src/features/actividades/components/formulario/actividad-form.tsx: error TS7006: Parameter 'item' implicitly has an 'any' type.
-src/features/embarques/components/asignacion-cts/asignacion-cts-form.tsx: error TS7006: Parameter 'cliente' implicitly has an 'any' type.
-src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
 src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
-src/features/embarques/components/modales/crear-coordinacion-modal.tsx: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
-src/features/embarques/components/modales/seleccionar-destino/use-seleccionar-destino.ts: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
 src/features/embarques/components/modales/seleccionar-destino/use-seleccionar-destino.ts: error TS7006: Parameter 'f' implicitly has an 'any' type.
 src/features/embarques/components/pages/client-cts-page.tsx: error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'number'.
 src/features/embarques/components/pages/client-cts-page.tsx: error TS7006: Parameter 'row' implicitly has an 'any' type.
@@ -23,15 +11,9 @@ src/features/embarques/components/pages/client-cts-page.tsx: error TS7006: Param
 src/features/embarques/components/pages/client-cts-page.tsx: error TS7006: Parameter 'row' implicitly has an 'any' type.
 src/features/embarques/components/pages/client-cts-page.tsx: error TS7006: Parameter 'row' implicitly has an 'any' type.
 src/features/embarques/components/pages/client-cts-page.tsx: error TS7006: Parameter 'row' implicitly has an 'any' type.
-src/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-form.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
-src/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-form.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
-src/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-form.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
-src/features/embarques/components/public/secciones/facturacion-publica.tsx: error TS7006: Parameter 'c' implicitly has an 'any' type.
-src/features/embarques/components/public/use-datos-carta-publica.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
 src/features/embarques/components/public/use-flags-carta-publica.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/components/public/use-flags-carta-publica.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/components/reportes/reporte-contenedores.tsx: error TS2305: Module '"@/features/catalogos"' has no exported member 'opcionesDeTipo'.
-src/features/embarques/components/secciones/cca.tsx: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
 src/features/embarques/components/secciones/cca.tsx: error TS2339: Property 'costoRubro' does not exist on type '{ codTipoPago?: unknown; }'.
 src/features/embarques/components/secciones/cca.tsx: error TS2339: Property 'costoRubro' does not exist on type '{ codTipoPago?: unknown; }'.
 src/features/embarques/components/secciones/cca.tsx: error TS2339: Property 'rateCosto' does not exist on type '{ codTipoPago?: unknown; }'.
@@ -46,8 +28,6 @@ src/features/embarques/components/secciones/cca.tsx: error TS7006: Parameter 'ro
 src/features/embarques/components/secciones/fechas.tsx: error TS7006: Parameter 'fecha' implicitly has an 'any' type.
 src/features/embarques/components/secciones/fechas.tsx: error TS7006: Parameter 'fecha' implicitly has an 'any' type.
 src/features/embarques/components/secciones/fechas.tsx: error TS7006: Parameter 'index' implicitly has an 'any' type.
-src/features/embarques/components/secciones/rutas.tsx: error TS7006: Parameter 'a' implicitly has an 'any' type.
-src/features/embarques/components/secciones/rutas.tsx: error TS7006: Parameter 'a' implicitly has an 'any' type.
 src/features/embarques/components/secciones/rutas.tsx: error TS7006: Parameter 'index' implicitly has an 'any' type.
 src/features/embarques/components/secciones/rutas.tsx: error TS7006: Parameter 'index' implicitly has an 'any' type.
 src/features/embarques/components/secciones/rutas.tsx: error TS7006: Parameter 'leg' implicitly has an 'any' type.
@@ -63,26 +43,21 @@ src/features/embarques/components/tracking/tracking-vista.tsx: error TS2307: Can
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS2307: Cannot find module '@/features/tracking-embarques/api/mutations' or its corresponding type declarations.
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS7006: Parameter 'error' implicitly has an 'any' type.
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS7031: Binding element 'data' implicitly has an 'any' type.
-src/features/embarques/hooks/use-detalle-embarque.ts: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
 src/features/embarques/hooks/use-detalle-embarque.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/hooks/use-documentos-coordinacion.ts: error TS7006: Parameter 'doc' implicitly has an 'any' type.
 src/features/embarques/hooks/use-documentos-coordinacion.ts: error TS7006: Parameter 'doc' implicitly has an 'any' type.
 src/features/embarques/hooks/use-documentos-coordinacion.ts: error TS7006: Parameter 'sd' implicitly has an 'any' type.
-src/features/embarques/hooks/use-gastos-coordinacion.ts: error TS7006: Parameter 'e' implicitly has an 'any' type.
-src/features/embarques/hooks/use-pdf-embarque.ts: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
-src/features/embarques/hooks/use-pdf-embarque.ts: error TS7006: Parameter 'd' implicitly has an 'any' type.
-src/features/embarques/hooks/use-pdf-embarque.ts: error TS7006: Parameter 'd' implicitly has an 'any' type.
 src/features/embarques/hooks/use-pdf-embarque.ts: error TS7006: Parameter 'item' implicitly has an 'any' type.
 src/features/embarques/hooks/use-pdf-embarque.ts: error TS7006: Parameter 'r' implicitly has an 'any' type.
 src/features/embarques/lib/pdf-generator-embarques.ts: error TS2345: Argument of type '(doc: jsPDF, barcodeValue: string, options?: Options | undefined) => jsPDF' is not assignable to parameter of type '(doc: jsPDF, value: string, options: Record<string, unknown>) => void'.
 src/features/embarques/lib/pdf-informacion-embarque/items-table.ts: error TS2339: Property 'lastAutoTable' does not exist on type 'jsPDF'.
 src/features/embarques/lib/pdf-informacion-embarque/items-table.ts: error TS2339: Property 'lastAutoTable' does not exist on type 'jsPDF'.
-src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion-entidades.ts: error TS7006: Parameter 'item' implicitly has an 'any' type.
-src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion-entidades.ts: error TS7006: Parameter 'item' implicitly has an 'any' type.
-src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion-entidades.ts: error TS7006: Parameter 'item' implicitly has an 'any' type.
-src/features/pricing/shared/hooks/use-catalogos-pricing.ts: error TS2709: Cannot use namespace 'Entidad' as a type.
-src/features/pricing/tarifas/components/formulario-tarifa.tsx: error TS7006: Parameter 'item' implicitly has an 'any' type.
-src/features/pricing/tarifas/components/metodo-entidad/entidad-table.tsx: error TS7006: Parameter 'item' implicitly has an 'any' type.
+src/features/entidades/components/detalle/seccion-informacion.tsx: error TS7006: Parameter 'accion' implicitly has an 'any' type.
+src/features/entidades/components/lista/lista-entidades-client.tsx: error TS7006: Parameter 'accion' implicitly has an 'any' type.
+src/features/entidades/components/nueva-direccion-entidad.tsx: error TS2339: Property 'cod_muni' does not exist on type '{ cod_distrito: string | number; nombre_distrito: string; cod_depto: string | number; }'.
+src/features/entidades/components/nueva-direccion-entidad.tsx: error TS2353: Object literal may only specify known properties, and 'resetValue' does not exist in type 'FormFieldConfig<FormValues>'.
+src/features/entidades/components/nueva-direccion-entidad.tsx: error TS2353: Object literal may only specify known properties, and 'resetValue' does not exist in type 'FormFieldConfig<FormValues>'.
+src/features/entidades/components/nueva-direccion-entidad.tsx: error TS2353: Object literal may only specify known properties, and 'resetValue' does not exist in type 'FormFieldConfig<FormValues>'.
 src/features/shell/components/module-dashboard.tsx: error TS2307: Cannot find module '@/features/permisos' or its corresponding type declarations.
 src/features/shell/components/module-dashboard.tsx: error TS7006: Parameter 'a' implicitly has an 'any' type.
 src/features/shell/components/module-dashboard.tsx: error TS7006: Parameter 'b' implicitly has an 'any' type.

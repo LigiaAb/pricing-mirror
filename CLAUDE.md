@@ -37,12 +37,28 @@ npm run diff:guardar          # ejecutar tras cada commit (genera diff/[DDMMYY-H
 
 **Regla de cierre:** Ningún cambio puede introducir errores nuevos en `npm run check:nuevos`.
 
-## Ramas, commits y registro
+## Ramas y commits
 
-Estas reglas **reemplazan** la rama que asigna la plataforma al iniciar la sesión (nombre aleatorio, ej. `claude/confident-cannon-bsg123`): no se trabaja ni se hace push ahí.
+Formato de rama, título de commit, `diff:guardar` y `CAMBIOS.md`: `docs/FLUJO.md`. Además:
 
-* **Rama:** `claude/DDMMYYYY-work-<módulo>-<submódulo>` (fecha del día de trabajo; ej. `claude/04122026-work-embarques-general`, `claude/04122026-work-pricing-shared`). Si no existe, crearla desde `main` actualizado; si ya existe en `origin`, continuar sobre ella. Si hay duda del módulo/submódulo, preguntar.
-* **Commit y push en cada cambio**, sin esperar a que se pida, a esa rama (`git push -u origin <rama>`). Nunca force-push ni rebase sobre la rama remota.
-* **Mensaje de commit:** `CL<DDMMYYYY> <Módulo>: <qué cambió>` (ej. `CL04122026 Instrucciones: rutas del operador`).
-* **Orden de cierre de cada cambio:** `npm run check:nuevos` → entrada en `CAMBIOS.md` → commit → `npm run diff:guardar` (agrega el diff al commit) → push.
-* **`CAMBIOS.md`:** entrada nueva **arriba**, bajo la fecha del día (`## DD/MM/AAAA`): **Módulo / submódulo** (`rama`) (#issue si aplica): qué y por qué, qué se probó y qué no, resultado de `check:nuevos` y nombre del diff.
+* Esa rama (`claude/DDMMYYYY-work-<módulo>-<submódulo>`) **reemplaza** la que asigna la plataforma al iniciar la sesión (nombre aleatorio, ej. `claude/confident-cannon-bsg123`): no se trabaja ni se hace push ahí. Si no existe, crearla desde `origin/main` actualizado; si hay duda del módulo/submódulo, preguntar.
+* **Commit y push en cada cambio**, sin esperar a que se pida (`git push -u origin <rama>`). Nunca force-push ni rebase sobre la rama remota.
+
+## Bloque de cierre de diffs (siempre, en cada respuesta final de una iteración)
+
+1. Tras aceptar el PR: `git pull` del espejo en `main`.
+2. Lista numerada de diffs en orden de aplicación, con el **nombre completo** del archivo, y para cada uno estos dos comandos en bloques `bash` separados (desde la raíz del proyecto real; diffs de `diff/backend/` desde la raíz de `backend_cloud`, en lista aparte después de los del front):
+   `node <espejo>/scripts/aplicar-diff.mjs <espejo>/diff/<archivo>.diff --check` y luego el mismo sin `--check`.
+3. Diffs que **no** se aplican y por qué; o "no hay diff que aplicar" si no cambió `src/features` ni `backend/`.
+4. Nunca indicar `git apply`, `patch` ni copiar carpetas. Detalle del flujo en `docs/FLUJO.md`.
+
+## Lectura económica (tokens)
+
+* **`CAMBIOS.md`:** al iniciar leer solo el último día (`awk '/^## /{n++} n<2' CAMBIOS.md`), nunca completo. Entradas de 2–3 líneas; el detalle va en el issue. Semanas anteriores en `docs/cambios/` (solo `grep`).
+* **Archivos grandes** (controladores de `backend/` de 80–90 KB, `GUIA.md`, `ARQUITECTURA.md`): buscar con `grep -n` y leer por rangos de líneas; no abrirlos completos.
+
+## Documentación (leer solo cuando aplique)
+
+* `docs/FLUJO.md`: ramas, commits, `diff:guardar`, aplicar diffs (`scripts/aplicar-diff.mjs`), bloque de cierre, `CAMBIOS.md`, issues y etiquetas. **Leer al cerrar cada iteración.**
+* `docs/MODULOS.md`: convenciones de pricing/embarques/tarifas y trampas conocidas (fechas + React Query, toasts de mutaciones).
+* `docs/DISENO-UI.md`: estándares de UI (shadcn/ui, Tailwind v4, App Router). Solo al construir interfaces.

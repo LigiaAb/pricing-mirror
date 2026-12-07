@@ -1,0 +1,104 @@
+diff --git a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+index 28fad49..170523a 100644
+--- a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
++++ b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+@@ -93,6 +93,8 @@ export function useCartaCliente({
+       cargasCarta: publica.cargas,
+       showCropaDocs: publica.showCropaDocs,
+       codFile: String(publica.listaCoordinacion.codFile ?? publica.codFile ?? ""),
++      // Transporte del encabezado (`transporteDe`).
++      catalogos: publica.catalogos,
+     }),
+     [publica, filaCarta],
+   );
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/encabezado-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/encabezado-instrucciones.tsx
+index 437dbf5..b7a633b 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/encabezado-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/encabezado-instrucciones.tsx
+@@ -6,11 +6,11 @@ import { type CartaInstrucciones, ESTADOS_CARTA } from "../../lib/instrucciones/
+ import { Dato } from "../utils";
+ 
+ /* ==========================================================================
+- * ENCABEZADO DE LA CARTA DE INSTRUCCIONES (MAQUETA)
++ * ENCABEZADO DE LA CARTA DE INSTRUCCIONES
+  *
+  * Título, estado de la carta (solo el operador: al cliente no le sirve),
+  * datos del embarque y botones de acción (cada vista pasa los suyos,
+- * deshabilitados en la maqueta).
++ * deshabilitados en la maqueta). «Operación» solo sale si la carta la trae.
+  * ========================================================================== */
+ 
+ export function EncabezadoInstrucciones({
+@@ -44,7 +44,7 @@ export function EncabezadoInstrucciones({
+       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+         <Dato label="Cod File" valor={carta.codFile} />
+         <Dato label="Transporte" valor={carta.transporte} />
+-        <Dato label="Operación" valor={carta.operacion} />
++        {carta.operacion === "" ? null : <Dato label="Operación" valor={carta.operacion} />}
+       </div>
+     </div>
+   );
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 220aefb..58eaa37 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -22,7 +22,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                                | `shared/components/instrucciones/vista-instrucciones.tsx`      |
+ | Catálogos (#385): opciones de los selects, filtro de entidades por rol, llenado automático (`autofill.ts` del módulo actual) y CW con la unidad de medida (`convertirLongitud`); origen de cada catálogo en el encabezado | `shared/lib/instrucciones/catalogos.ts` |
+ | `CatalogosCarta` + `ProveedorCatalogos` (#385): catálogos de cada área (`ConCatalogos` de `VistaInstrucciones`) con endpoints privados (operador) o públicos con el token del link (cliente), según `apiMode` | `shared/components/instrucciones/catalogos-carta.tsx` |
+-| Encabezado: estado de la carta (solo operador), datos y botones de acción                                                                        | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
++| Encabezado: estado de la carta (solo operador), datos (Transporte con `transporteDe` de `carta-real.ts`; «Operación» solo si viene) y botones de acción | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+ | Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)                               | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
+ | Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`)                 | `shared/components/instrucciones/formulario-area.tsx`          |
+ | Estado de cada área (`estadoArea`, `mensajeEstado`): completa, sin guardar, faltan campos o aún es Pre-Cliente, con lo que falta para el tooltip | `shared/lib/instrucciones/estado.ts`                           |
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+index a431b72..7ffd7c9 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+@@ -73,8 +73,33 @@ export type FuenteCarta = {
+   cargasCarta: JsonRecord[];
+   showCropaDocs: boolean;
+   codFile: string;
++  /** Coordinación (vista del operador): su `tipoEmbarque` es el transporte. */
++  embarqueData?: unknown;
++  /** Catálogos de la carta (vista del cliente: `transportes`, opciones `value` / `label`). */
++  catalogos?: unknown;
+ };
+ 
++/**
++ * Transporte del embarque para el encabezado: la descripción que trae la
++ * coordinación (`tipoEmbarque`, la misma de la lista) o, en la vista del
++ * cliente, `tipoIdEmbarque` buscado en el catálogo TRANSPORTE. Sin dato, «—».
++ */
++export function transporteDe(
++  fuente: Pick<FuenteCarta, "embarqueData" | "catalogos" | "listaCoordinacion">,
++): string {
++  const embarque = (fuente.embarqueData ?? {}) as Readonly<Record<string, unknown>>;
++  const descripcion = texto(embarque.tipoEmbarque);
++  if (descripcion !== "") return descripcion;
++  const id = texto(fuente.listaCoordinacion.tipoIdEmbarque);
++  const catalogos = (fuente.catalogos ?? {}) as Readonly<Record<string, unknown>>;
++  const transportes = Array.isArray(catalogos.transportes) ? catalogos.transportes : [];
++  const opcion = transportes.find(
++    (item: unknown) =>
++      item != null && typeof item === "object" && texto((item as JsonRecord).value) === id,
++  ) as JsonRecord | undefined;
++  return id === "" ? "—" : texto(opcion?.label) || "—";
++}
++
+ export type CartaReal = {
+   carta: CartaInstrucciones;
+   /** Lo guardado por área (las áreas que aún son de ejemplo no vienen). */
+@@ -206,9 +231,9 @@ export function cartaDesdeFuente(
+     carta: {
+       codFile: fuente.codFile,
+       cliente: texto(facturacion.cliente) || texto(fuente.listaCoordinacion.cliente),
+-      // Pendiente: catálogos de transporte y operación del embarque.
+-      transporte: "—",
+-      operacion: "—",
++      transporte: transporteDe(fuente),
++      // La coordinación no trae la operación (Exportación / Importación): no se muestra.
++      operacion: "",
+       estado: codEstado === COD_ESTADO_COMPLETADA ? "completada" : "incompleta",
+       preCliente: fuente.esClientePreCliente,
+       condiciones: condicionesDe(fuente, detalles),

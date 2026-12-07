@@ -5,6 +5,7 @@ import {
   actualizarJsonCartaInstruccionesPrivado,
   useActualizarJsonCartaInstruccionesPrivado,
 } from "@/features/carta-instrucciones";
+import { useCommitContextCts } from "@/features/embarques/components/cts-detalle/use-commit-context-cts";
 import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detalle/use-datos-carta-privada";
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
 import type { FuenteCatalogos } from "../../shared/components/instrucciones/catalogos-carta";
@@ -17,6 +18,7 @@ import {
 } from "../../shared/lib/instrucciones/carta-real";
 import { useDocumentosOperador } from "./use-documentos-operador";
 import { useLinkCliente } from "./use-link-cliente";
+import { useSeguimientoOperador } from "./use-seguimiento-operador";
 
 const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
 
@@ -27,7 +29,9 @@ const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto")
  * módulo actual: coordinación + carta del cliente) y la traduce a las áreas de
  * v2 (`cartaDesdeFuente`). `guardar` escribe un área en la carta con el mismo
  * endpoint privado y payload que el módulo actual, y vuelve a leerla.
- * `documentos`: los de la coordinación (área Documentos).
+ * `documentos`: los de la coordinación (área Documentos); `seguimiento`: las
+ * actividades del embarque (área Seguimiento); `crear`: lo que usa «Crear
+ * coordinación» (el mismo contexto del motor de commit que el módulo actual).
  */
 export function useCartaInstrucciones(embarqueId: number | null) {
   const fuente = useDatosCartaPrivada({ embarqueId });
@@ -93,6 +97,13 @@ export function useCartaInstrucciones(embarqueId: number | null) {
 
   const link = useLinkCliente(fuente, embarqueId);
   const documentos = useDocumentosOperador(embarqueId, fuente.codFile);
+  const commitContext = useCommitContextCts({ datos: fuente, embarqueId });
+  const seguimiento = useSeguimientoOperador({
+    embarqueId,
+    embarqueData: fuente.embarqueData,
+    entidadIdCliente: entidadIdCliente == null ? null : Number(entidadIdCliente),
+    esPreCliente: fuente.esClientePreCliente,
+  });
 
   return {
     datos,
@@ -106,5 +117,11 @@ export function useCartaInstrucciones(embarqueId: number | null) {
     guardar,
     guardando: isPending,
     documentos,
+    seguimiento,
+    crear: {
+      commitContext,
+      embarqueData: fuente.embarqueData,
+      idServicio: fuente.idServicio,
+    },
   };
 }

@@ -32,6 +32,12 @@ declare module "@/features/coordinaciones" {
   export const useUpdateCoordinacionEstado: any;
   export const useUpdateCoordinacionFechaMov: any;
 }
+/** STUB (sin código real en el espejo): correlativos de guías, todo `any`. */
+declare module "@/features/correlativos" {
+  export const useAsignarMasterCoordinacion: any;
+  export const useAssignCorrelativoGuiaXCriterio: any;
+  export const useFetchGuiasCoordinacion: any;
+}
 declare module "@/features/archivos" {
   /** STUB (sin código real en el espejo): lo que importa embarques, todo `any`. */
   export const useGuardarArchivo: any;
@@ -55,18 +61,6 @@ declare module "@/features/gastos" {
   export const useListarCoordinacionGastos: any;
   export const useListarCoordinacionGastosCriterio: any;
   export const useObtenerUltimaVersionCoordinacionGastos: any;
-}
-declare module "@/features/entidades";
-declare module "@/features/entidades/*";
-declare module "@/features/entidades/api/use-busqueda-entidad-criterio" {
-  /** PROVISIONAL (solo los campos que usa actividades): reemplazar por el tipo real. */
-  export interface EntidadCriterioResultado {
-    entidad_id: number;
-    entidad_nombre?: string | null;
-    codigo_entidad?: string | null;
-    cod_tipo?: number | null;
-    [campo: string]: unknown;
-  }
 }
 declare module "@/features/wms-hn/*";
 declare module "@/features/accesos/*";

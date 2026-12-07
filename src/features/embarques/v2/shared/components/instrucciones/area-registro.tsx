@@ -1,6 +1,7 @@
 "use client";
 
-import { Eye, Save } from "lucide-react";
+import { Eye, RefreshCw, Save } from "lucide-react";
+import { useState } from "react";
 import { BannerInformativo } from "@/shared/components/banner-informativo";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -13,11 +14,16 @@ import {
 } from "@/shared/components/ui/table";
 import type { RegistroHistorial } from "../../lib/instrucciones/datos-maqueta";
 import { faltantes, type ValoresArea } from "../../lib/instrucciones/estado";
-import type { ActorInstrucciones, AreaInstruccion } from "../../lib/instrucciones/tipos";
+import type {
+  ActorInstrucciones,
+  AreaInstruccion,
+  BotonCampo,
+  OpcionesArea,
+} from "../../lib/instrucciones/tipos";
 import { FormularioArea } from "./formulario-area";
 
 /* ==========================================================================
- * ÁREA DE REGISTRO (MAQUETA)
+ * ÁREA DE REGISTRO
  *
  * Seguimiento, como `secciones/seguimiento.tsx` del módulo actual: a la
  * izquierda el formulario «Registrar Seguimiento» (`FormularioArea` con los
@@ -27,9 +33,34 @@ import { FormularioArea } from "./formulario-area";
  * «Pendiente de guardar». «Guardar» (con todos los obligatorios) agrega el
  * registro al historial en pantalla y vacía el formulario; «Ver actividad»
  * está deshabilitado en la maqueta.
+ *
+ * Con `real` (operador con embarque): el historial, los contactos, «Guardar»
+ * (crea la actividad), «Recargar», «Ver actividad» y los botones de los campos
+ * («Editar» / «Nuevo» contacto, `alBoton`) son los del servidor.
  * ========================================================================== */
 
+/** Seguimiento real (#385): lo da la vista del operador (`useSeguimientoOperador`). */
+export type RegistroReal = {
+  historial: readonly RegistroHistorial[];
+  cargando: boolean;
+  /** Opciones de los selects del formulario (contactos del cliente). */
+  opciones: OpcionesArea;
+  /** Crea el registro; `true` si se guardó (entonces se vacía el formulario). */
+  registrar: (valores: ValoresArea) => Promise<boolean>;
+  registrando: boolean;
+  recargar: () => void;
+  /** Abre el registro (con `id`). */
+  ver: (id: string) => void;
+  /** Botones junto a un campo (`campo.botones`): con el valor del campo. */
+  alBoton?: ((campo: string, boton: BotonCampo["icono"], valor: string) => void) | undefined;
+};
+
 const fecha = new Intl.DateTimeFormat("es-GT", { dateStyle: "short", timeStyle: "short" });
+/** Fecha del historial; vacía o inválida → «—» (`format` lanza con una fecha inválida). */
+const formatoFecha = (valor: string) => {
+  const dia = new Date(valor);
+  return Number.isNaN(dia.getTime()) ? "—" : fecha.format(dia);
+};
 
 export function AreaRegistro({
   area,
@@ -38,6 +69,7 @@ export function AreaRegistro({
   onValores,
   registros,
   onRegistros,
+  real,
 }: {
   area: AreaInstruccion;
   actor: ActorInstrucciones;
@@ -45,24 +77,36 @@ export function AreaRegistro({
   onValores: (valores: ValoresArea) => void;
   registros: readonly RegistroHistorial[];
   onRegistros: (registros: readonly RegistroHistorial[]) => void;
+  real?: RegistroReal | undefined;
 }) {
+  /** Sube al registrar: el formulario se vuelve a montar vacío. */
+  const [vaciados, setVaciados] = useState(0);
   const campos = area.grupos.flatMap((grupo) => grupo.campos);
   const completo = faltantes(campos, valores).length === 0;
   const singular = area.registro?.singular ?? "registro";
 
-  const registrar = () => {
+  const registrar = async () => {
+    if (real) {
+      if (await real.registrar(valores)) {
+        onValores({});
+        setVaciados((n) => n + 1);
+      }
+      return;
+    }
     onRegistros([
       ...registros,
       { estado: "Programada", fecha: valores.fecha || new Date().toISOString() },
     ]);
     onValores({});
+    setVaciados((n) => n + 1);
   };
+  const lista = real?.historial ?? registros;
 
   return (
     <div className="flex flex-col gap-4 md:flex-row">
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <BannerInformativo
-          ocultar={registros.length > 0}
+          ocultar={lista.length > 0 || real?.cargando === true}
           severidad={completo ? "info" : "warning"}
           titulo={completo ? "Pendiente de guardar" : "Faltan completar campos"}
           mensaje={
@@ -74,7 +118,7 @@ export function AreaRegistro({
         <h3 className="text-sm font-semibold">{area.registro?.titulo}</h3>
         <FormularioArea
           // Al registrar se vacía el formulario: los campos se vuelven a montar.
-          key={registros.length}
+          key={vaciados}
           area={area}
           actor={actor}
           valores={valores}
@@ -83,9 +127,15 @@ export function AreaRegistro({
           onValores={onValores}
           onNuevos={() => undefined}
           conGuardar={false}
+          opciones={real?.opciones}
+          alBoton={real?.alBoton}
         />
         <div className="flex justify-end">
-          <Button type="button" disabled={!completo} onClick={registrar}>
+          <Button
+            type="button"
+            disabled={!completo || real?.registrando === true}
+            onClick={() => void registrar()}
+          >
             <Save />
             Guardar
           </Button>
@@ -96,7 +146,15 @@ export function AreaRegistro({
         aria-label="Historial de actividades"
         className="flex min-w-0 flex-1 flex-col gap-2 rounded-md border bg-card p-2"
       >
-        <h3 className="text-sm font-medium">Historial</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-medium">Historial</h3>
+          {real ? (
+            <Button type="button" variant="outline" size="sm" onClick={real.recargar}>
+              <RefreshCw />
+              Recargar
+            </Button>
+          ) : null}
+        </div>
         <div className="overflow-x-auto rounded-md border">
           <Table>
             <TableHeader>
@@ -109,21 +167,19 @@ export function AreaRegistro({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {registros.length === 0 ? (
+              {lista.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={3} className="text-center text-muted-foreground">
-                    No hay actividades registradas para este embarque.
+                    {real?.cargando === true
+                      ? "Cargando historial..."
+                      : "No hay actividades registradas para este embarque."}
                   </TableCell>
                 </TableRow>
               ) : (
-                registros.map((registro, indice) => (
-                  // Los registros no tienen id en la maqueta; la posición es su identidad.
-                  // biome-ignore lint/suspicious/noArrayIndexKey: registros sin id propio.
-                  <TableRow key={indice}>
+                lista.map((registro, indice) => (
+                  <TableRow key={registro.id ?? indice}>
                     <TableCell>{registro.estado}</TableCell>
-                    <TableCell className="tabular-nums">
-                      {fecha.format(new Date(registro.fecha))}
-                    </TableCell>
+                    <TableCell className="tabular-nums">{formatoFecha(registro.fecha)}</TableCell>
                     <TableCell>
                       <Button
                         type="button"
@@ -131,7 +187,10 @@ export function AreaRegistro({
                         size="icon"
                         aria-label="Ver actividad"
                         title="Ver actividad"
-                        disabled
+                        disabled={real == null || registro.id == null}
+                        onClick={() => {
+                          if (registro.id != null) real?.ver(registro.id);
+                        }}
                       >
                         <Eye className="size-3.5" />
                       </Button>

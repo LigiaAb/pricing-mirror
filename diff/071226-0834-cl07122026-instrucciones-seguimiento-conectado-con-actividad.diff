@@ -1,0 +1,739 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index b6dc1a9..045257f 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -4,8 +4,8 @@
+ la carta real (Shipper, Consignatario, Notificación, Producto, Facturación en consulta, Detalles y Fechas) con
+ `useCartaInstrucciones`, los documentos de la coordinación (`useDocumentosOperador`), los Gastos
+ (`useGastosOperador`) y las Rutas (`useRutasOperador`), que el back copia de la cotización al crear la
+-coordinación; Seguimiento sigue con datos de ejemplo, y los botones de
+-acción, deshabilitados. Sin `embarqueId`, maqueta.
++coordinación, y el Seguimiento (`useSeguimientoOperador`: actividades tipo 35 del embarque, como
++`SeguimientoSection`); «Crear coordinación» sigue deshabilitado. Sin `embarqueId`, maqueta.
+ 
+ - Muestra las áreas de `areasDe("operador")` (`v2/shared/lib/instrucciones/areas.ts`): las del cliente más
+   Gastos, Rutas y Seguimiento.
+@@ -27,6 +27,8 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | `PaginaInstruccionesOperador({ id })`: página `[id]` de la lista (decodifica con `decodeId`), «Volver a la lista» y la carta del embarque | `components/pagina-instrucciones-operador.tsx` |
+ | «Link cliente» (#385): diálogo que genera el link de la vista del cliente de v2 (`/public/cts-instrucciones`), con la opción de enviarlo por correo y «Copiar» | `components/dialogo-link-cliente.tsx` |
+ | `useLinkCliente`: mismo endpoint y payload que v1 (`genera-link-carta-instrucciones-v2`), con la ruta de v2; no guarda el link en la coordinación | `hooks/use-link-cliente.ts` |
++| `useSeguimientoOperador`: Seguimiento como `SeguimientoSection` del módulo actual: «Guardar» crea la actividad tipo 35 («Coordinación: [embarque]»), historial = actividades del usuario de ese tipo con el embarque en el asunto, contactos del cliente (3 o Pre-Cliente 5); lógica pura en `lib/seguimiento.ts` | `hooks/use-seguimiento-operador.ts` |
++| «Nuevo» / «Editar» contacto del cliente en Seguimiento (`NuevoContactoEntidad`) | `components/dialogo-contacto-seguimiento.tsx` |
+ | `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                  | `hooks/use-lista-instrucciones.ts`            |
+ | `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)                                                      | `hooks/use-carta-instrucciones.ts`            |
+ | `useDocumentosOperador`: documentos de la coordinación con los endpoints privados (`useAccionesDocumentos`), como `use-documentos-coordinacion.ts` del módulo actual | `hooks/use-documentos-operador.ts` |
+diff --git a/src/features/embarques/v2/instrucciones/components/dialogo-contacto-seguimiento.tsx b/src/features/embarques/v2/instrucciones/components/dialogo-contacto-seguimiento.tsx
+new file mode 100644
+index 0000000..70cb34b
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/components/dialogo-contacto-seguimiento.tsx
+@@ -0,0 +1,54 @@
++"use client";
++
++import { NuevoContactoEntidad } from "@/features/entidades";
++import { DialogComponent } from "@/shared/components/dialog-component";
++import type { SeguimientoOperador } from "../hooks/use-seguimiento-operador";
++
++/** Contacto a crear (`id` vacío) o editar en Seguimiento. */
++export type ContactoSeguimiento = { id: string };
++
++/**
++ * «Nuevo» / «Editar» contacto del cliente en Seguimiento, como el diálogo de
++ * `SeguimientoSection` del módulo actual (`NuevoContactoEntidad`). Al guardar
++ * se cierra y se vuelven a leer los contactos.
++ */
++export function DialogoContactoSeguimiento({
++  contacto,
++  seguimiento,
++  onCerrar,
++}: {
++  contacto: ContactoSeguimiento | null;
++  seguimiento: SeguimientoOperador;
++  onCerrar: () => void;
++}) {
++  const { entidadIdCliente } = seguimiento;
++  if (entidadIdCliente == null) return null;
++  const editar =
++    contacto == null || contacto.id === "" ? undefined : seguimiento.contactoDe(contacto.id);
++  const cerrar = () => {
++    seguimiento.recargar();
++    onCerrar();
++  };
++  return (
++    <DialogComponent
++      open={contacto != null}
++      titulo={editar == null ? "Nuevo Contacto" : "Editar Contacto"}
++      onClose={onCerrar}
++      width="50vw"
++    >
++      <NuevoContactoEntidad
++        // Se vuelve a montar por contacto: el formulario toma sus valores al montar.
++        key={editar?.entidadcontacto_id ?? "nuevo"}
++        entidadId={entidadIdCliente}
++        codTipo={seguimiento.codTipoCliente}
++        {...(editar == null
++          ? {}
++          : {
++              contactoId: editar.entidadcontacto_id,
++              initialValues: { ...editar },
++            })}
++        onSubmit={cerrar}
++      />
++    </DialogComponent>
++  );
++}
+diff --git a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+index 1372450..2240aeb 100644
+--- a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
++++ b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+ import { Link, PlusCircle } from "lucide-react";
++import { useState } from "react";
+ import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Button } from "@/shared/components/ui/button";
+ import { Skeleton } from "@/shared/components/ui/skeleton";
+@@ -12,6 +13,10 @@ import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-
+ import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
+ import { useGastosOperador } from "../hooks/use-gastos-operador";
+ import { useRutasOperador } from "../hooks/use-rutas-operador";
++import {
++  type ContactoSeguimiento,
++  DialogoContactoSeguimiento,
++} from "./dialogo-contacto-seguimiento";
+ import { DialogoLinkCliente } from "./dialogo-link-cliente";
+ import { TablaGastos } from "./tabla-gastos";
+ import { TablaRutas } from "./tabla-rutas";
+@@ -24,8 +29,8 @@ import { TablaRutas } from "./tabla-rutas";
+  * Con `embarqueId` lee y guarda la carta real (#385: Shipper, Consignatario,
+  * Notificación, Producto, Facturación, Detalles y Fechas) y las Rutas del
+  * embarque (`useRutasOperador`: las del Scalling de la cotización) y sus
+- * Gastos (`useGastosOperador`: copiados de la cotización); lo demás sigue con
+- * datos de ejemplo. Los selects usan los catálogos del módulo actual
++ * Gastos (`useGastosOperador`: copiados de la cotización) y el Seguimiento
++ * (actividades del embarque, con «Nuevo» / «Editar» contacto). Los selects usan los catálogos del módulo actual
+  * (`CatalogosCarta`, con llenado automático). «Link cliente» genera el link de
+  * la vista del cliente de v2 (`DialogoLinkCliente`); «Crear coordinación» sigue
+  * deshabilitado. Sin `embarqueId`, maqueta.
+@@ -35,8 +40,18 @@ export function VistaInstruccionesOperador({
+ }: {
+   embarqueId?: number | null | undefined;
+ }) {
+-  const { datos, fuenteCatalogos, link, sinCarta, cargando, guardar, guardando, documentos } =
+-    useCartaInstrucciones(embarqueId);
++  const {
++    datos,
++    fuenteCatalogos,
++    link,
++    sinCarta,
++    cargando,
++    guardar,
++    guardando,
++    documentos,
++    seguimiento,
++  } = useCartaInstrucciones(embarqueId);
++  const [contacto, setContacto] = useState<ContactoSeguimiento | null>(null);
+   const rutas = useRutasOperador(embarqueId);
+   const gastos = useGastosOperador(embarqueId);
+ 
+@@ -59,7 +74,18 @@ export function VistaInstruccionesOperador({
+         actor="operador"
+         {...(embarqueId == null || datos == null
+           ? {}
+-          : { datos, onGuardar: guardar, guardando, ConCatalogos: CatalogosCarta, documentos })}
++          : {
++              datos,
++              onGuardar: guardar,
++              guardando,
++              ConCatalogos: CatalogosCarta,
++              documentos,
++              registro: {
++                ...seguimiento,
++                alBoton: (_campo, boton, valor) =>
++                  setContacto({ id: boton === "editar" ? valor : "" }),
++              },
++            })}
+         contenido={{
+           gastos: <TablaGastos gastos={embarqueId == null ? undefined : gastos} />,
+           rutas: <TablaRutas rutas={embarqueId == null ? undefined : rutas} />,
+@@ -81,6 +107,11 @@ export function VistaInstruccionesOperador({
+           </>
+         }
+       />
++      <DialogoContactoSeguimiento
++        contacto={contacto}
++        seguimiento={seguimiento}
++        onCerrar={() => setContacto(null)}
++      />
+     </ProveedorCatalogos>
+   );
+ }
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+index 0d2b535..3007632 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+@@ -17,6 +17,7 @@ import {
+ } from "../../shared/lib/instrucciones/carta-real";
+ import { useDocumentosOperador } from "./use-documentos-operador";
+ import { useLinkCliente } from "./use-link-cliente";
++import { useSeguimientoOperador } from "./use-seguimiento-operador";
+ 
+ const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
+ 
+@@ -27,7 +28,8 @@ const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto")
+  * módulo actual: coordinación + carta del cliente) y la traduce a las áreas de
+  * v2 (`cartaDesdeFuente`). `guardar` escribe un área en la carta con el mismo
+  * endpoint privado y payload que el módulo actual, y vuelve a leerla.
+- * `documentos`: los de la coordinación (área Documentos).
++ * `documentos`: los de la coordinación (área Documentos); `seguimiento`: las
++ * actividades del embarque (área Seguimiento).
+  */
+ export function useCartaInstrucciones(embarqueId: number | null) {
+   const fuente = useDatosCartaPrivada({ embarqueId });
+@@ -93,6 +95,12 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+ 
+   const link = useLinkCliente(fuente, embarqueId);
+   const documentos = useDocumentosOperador(embarqueId, fuente.codFile);
++  const seguimiento = useSeguimientoOperador({
++    embarqueId,
++    embarqueData: fuente.embarqueData,
++    entidadIdCliente: entidadIdCliente == null ? null : Number(entidadIdCliente),
++    esPreCliente: fuente.esClientePreCliente,
++  });
+ 
+   return {
+     datos,
+@@ -106,5 +114,6 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+     guardar,
+     guardando: isPending,
+     documentos,
++    seguimiento,
+   };
+ }
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-seguimiento-operador.ts b/src/features/embarques/v2/instrucciones/hooks/use-seguimiento-operador.ts
+new file mode 100644
+index 0000000..33668d3
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/hooks/use-seguimiento-operador.ts
+@@ -0,0 +1,131 @@
++"use client";
++
++import { useRouter } from "next/navigation";
++import { useCallback, useMemo } from "react";
++import { actividades } from "@/features/actividades";
++import { SEGUIMIENTO_COD_TIPO_CTS, TIPO_ENTIDAD } from "@/features/embarques/lib/constantes";
++import { type EntidadContacto, useFetchEntidadContacto } from "@/features/entidades";
++import { deInputDateTimeLocal } from "@/shared/lib/date";
++import { encodeId } from "@/shared/lib/sqids";
++import { asText } from "@/shared/lib/text";
++import { useAuthStore } from "@/shared/stores/auth-store";
++import type { RegistroReal } from "../../shared/components/instrucciones/area-registro";
++import {
++  asuntoSeguimiento,
++  campoEmbarque,
++  esDelEmbarque,
++  fechaSeguimiento,
++} from "../lib/seguimiento";
++
++/**
++ * Seguimiento del embarque para la vista del operador, como `SeguimientoSection`
++ * del módulo actual: «Guardar» crea una actividad tipo 35 (`insertar-actividad`)
++ * con el asunto «Coordinación: [embarque]»; el historial son las actividades del
++ * usuario de ese tipo cuyo asunto trae el embarque (`lista-actividades`), y los
++ * contactos, los del cliente (cliente 3 o Pre-Cliente 5).
++ */
++export function useSeguimientoOperador({
++  embarqueId,
++  embarqueData,
++  entidadIdCliente,
++  esPreCliente,
++}: {
++  embarqueId: number | null;
++  embarqueData: unknown;
++  entidadIdCliente: number | null;
++  esPreCliente: boolean;
++}): SeguimientoOperador {
++  const router = useRouter();
++  const codUsuario = useAuthStore((state) => state.user?.cod_usuario) ?? null;
++  const codTipoCliente = esPreCliente ? TIPO_ENTIDAD.preCliente : TIPO_ENTIDAD.cliente;
++
++  const consulta = actividades.useLista(
++    { cod_asesor: codUsuario, cod_tipo: SEGUIMIENTO_COD_TIPO_CTS },
++    { enabled: embarqueId != null && codUsuario != null },
++  );
++  const { mutateAsync, isPending } = actividades.useInsertar({
++    meta: { successMessage: "Seguimiento registrado correctamente" },
++  });
++  const contactos = useFetchEntidadContacto(
++    { cod_tipo: codTipoCliente, entidad_id: entidadIdCliente ?? 0 },
++    { enabled: entidadIdCliente != null },
++  );
++
++  const historial = useMemo(
++    () =>
++      embarqueId == null
++        ? []
++        : (consulta.data ?? [])
++            .filter((actividad) => esDelEmbarque(actividad, embarqueId))
++            .map((actividad) => ({
++              id: String(actividad.cod_actividad),
++              estado: actividad.estado_desc,
++              fecha: actividad.fecha_programada,
++            })),
++    [consulta.data, embarqueId],
++  );
++
++  const opciones = useMemo(
++    () => ({
++      contacto: (contactos.data?.data ?? []).map((contacto) => ({
++        value: String(contacto.entidadcontacto_id),
++        label: asText(contacto.entidadcontacto_nombre || contacto.entidad_nombre),
++      })),
++    }),
++    [contactos.data],
++  );
++
++  const registrar = useCallback(
++    async (valores: Readonly<Record<string, string>>) => {
++      const fechaProgramada = deInputDateTimeLocal(fechaSeguimiento(valores.fecha));
++      if (fechaProgramada == null || embarqueId == null) return false;
++      const contacto = valores.contacto ?? "";
++      try {
++        await mutateAsync({
++          asunto: asuntoSeguimiento(embarqueId),
++          descripcion: valores.descripcion ?? "",
++          cod_tipo: SEGUIMIENTO_COD_TIPO_CTS,
++          fecha_programada: fechaProgramada,
++          cod_cliente: entidadIdCliente,
++          cod_emp: campoEmbarque(embarqueData, "empresa"),
++          cod_cc: campoEmbarque(embarqueData, "centroCosto"),
++          cod_asesor: codUsuario,
++          contactos: contacto === "" ? [] : [Number(contacto) || contacto],
++          cod_documento: String(embarqueId),
++        });
++      } catch {
++        // El toast de error lo pone el QueryClient; lo escrito queda en pantalla.
++        return false;
++      }
++      return true;
++    },
++    [mutateAsync, embarqueId, embarqueData, entidadIdCliente, codUsuario],
++  );
++
++  const { refetch: refetchActividades } = consulta;
++  const { refetch: refetchContactos } = contactos;
++  return {
++    historial,
++    cargando: consulta.isLoading,
++    opciones,
++    registrar,
++    registrando: isPending,
++    recargar: () => {
++      void refetchActividades();
++      void refetchContactos();
++    },
++    ver: (id) => router.push(`/crm/calendario/actividad/${encodeId(Number(id))}`),
++    entidadIdCliente,
++    codTipoCliente,
++    contactoDe: (id) =>
++      contactos.data?.data.find((contacto) => String(contacto.entidadcontacto_id) === id),
++  };
++}
++
++export type SeguimientoOperador = RegistroReal & {
++  entidadIdCliente: number | null;
++  /** Tipo del cliente para sus contactos: 3 cliente o 5 Pre-Cliente. */
++  codTipoCliente: number;
++  /** Contacto del cliente por id (para «Editar»). */
++  contactoDe: (id: string) => EntidadContacto | undefined;
++};
+diff --git a/src/features/embarques/v2/instrucciones/lib/seguimiento.ts b/src/features/embarques/v2/instrucciones/lib/seguimiento.ts
+new file mode 100644
+index 0000000..dcd09b0
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/lib/seguimiento.ts
+@@ -0,0 +1,56 @@
++/**
++ * Seguimiento del embarque (área Seguimiento del operador): lo mismo que
++ * `SeguimientoSection` del módulo actual, sin React (se prueba con node).
++ */
++
++/** Asunto de la actividad: el historial la reconoce por «[embarque]». */
++export function asuntoSeguimiento(embarqueId: number): string {
++  return `Coordinación: [${embarqueId}]`;
++}
++
++/** La actividad es del embarque: su asunto trae «[embarque]» o trae su `embarque_id`. */
++export function esDelEmbarque(
++  actividad: { asunto: string } & Readonly<Record<string, unknown>>,
++  embarqueId: number,
++): boolean {
++  const id = String(embarqueId);
++  const propio = actividad.embarque_id ?? actividad.EMBARQUE_ID ?? actividad.embarqueId;
++  return actividad.asunto.includes(`[${id}]`) || (propio != null && String(propio) === id);
++}
++
++/**
++ * Fecha del campo (`yyyy-MM-ddTHH:mm:ss` o `yyyy-MM-dd`) a las 00:00, como el
++ * módulo actual (`deInputDateTimeLocal(`${fecha}T00:00`)`). Vacía → "".
++ */
++export function fechaSeguimiento(valor: string | undefined): string {
++  const dia = (valor ?? "").slice(0, 10);
++  return dia === "" ? "" : `${dia}T00:00`;
++}
++
++/** Nombres con que llega cada dato en la coordinación (los mismos que lee el módulo actual). */
++const ALIAS = {
++  empresa: ["empresa_id", "EMPRESA_ID", "empresaId", "cod_empresa"],
++  centroCosto: [
++    "cencos_id",
++    "CENCOS_ID",
++    "cencosId",
++    "cencod_id",
++    "CENCOD_ID",
++    "cencodId",
++    "centroId",
++    "centro_id",
++    "cod_cc",
++    "COD_CC",
++  ],
++} as const;
++
++/** Empresa o centro de costo de la coordinación (`null` si no viene). */
++export function campoEmbarque(embarque: unknown, campo: keyof typeof ALIAS): unknown {
++  if (embarque == null || typeof embarque !== "object") return null;
++  const datos = embarque as Readonly<Record<string, unknown>>;
++  for (const alias of ALIAS[campo]) {
++    const valor = datos[alias];
++    if (valor != null) return valor;
++  }
++  return null;
++}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/area-registro.tsx b/src/features/embarques/v2/shared/components/instrucciones/area-registro.tsx
+index 7ade512..ddb518e 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/area-registro.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/area-registro.tsx
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+-import { Eye, Save } from "lucide-react";
++import { Eye, RefreshCw, Save } from "lucide-react";
++import { useState } from "react";
+ import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Button } from "@/shared/components/ui/button";
+ import {
+@@ -13,11 +14,16 @@ import {
+ } from "@/shared/components/ui/table";
+ import type { RegistroHistorial } from "../../lib/instrucciones/datos-maqueta";
+ import { faltantes, type ValoresArea } from "../../lib/instrucciones/estado";
+-import type { ActorInstrucciones, AreaInstruccion } from "../../lib/instrucciones/tipos";
++import type {
++  ActorInstrucciones,
++  AreaInstruccion,
++  BotonCampo,
++  OpcionesArea,
++} from "../../lib/instrucciones/tipos";
+ import { FormularioArea } from "./formulario-area";
+ 
+ /* ==========================================================================
+- * ÁREA DE REGISTRO (MAQUETA)
++ * ÁREA DE REGISTRO
+  *
+  * Seguimiento, como `secciones/seguimiento.tsx` del módulo actual: a la
+  * izquierda el formulario «Registrar Seguimiento» (`FormularioArea` con los
+@@ -27,9 +33,34 @@ import { FormularioArea } from "./formulario-area";
+  * «Pendiente de guardar». «Guardar» (con todos los obligatorios) agrega el
+  * registro al historial en pantalla y vacía el formulario; «Ver actividad»
+  * está deshabilitado en la maqueta.
++ *
++ * Con `real` (operador con embarque): el historial, los contactos, «Guardar»
++ * (crea la actividad), «Recargar», «Ver actividad» y los botones de los campos
++ * («Editar» / «Nuevo» contacto, `alBoton`) son los del servidor.
+  * ========================================================================== */
+ 
++/** Seguimiento real (#385): lo da la vista del operador (`useSeguimientoOperador`). */
++export type RegistroReal = {
++  historial: readonly RegistroHistorial[];
++  cargando: boolean;
++  /** Opciones de los selects del formulario (contactos del cliente). */
++  opciones: OpcionesArea;
++  /** Crea el registro; `true` si se guardó (entonces se vacía el formulario). */
++  registrar: (valores: ValoresArea) => Promise<boolean>;
++  registrando: boolean;
++  recargar: () => void;
++  /** Abre el registro (con `id`). */
++  ver: (id: string) => void;
++  /** Botones junto a un campo (`campo.botones`): con el valor del campo. */
++  alBoton?: ((campo: string, boton: BotonCampo["icono"], valor: string) => void) | undefined;
++};
++
+ const fecha = new Intl.DateTimeFormat("es-GT", { dateStyle: "short", timeStyle: "short" });
++/** Fecha del historial; vacía o inválida → «—» (`format` lanza con una fecha inválida). */
++const formatoFecha = (valor: string) => {
++  const dia = new Date(valor);
++  return Number.isNaN(dia.getTime()) ? "—" : fecha.format(dia);
++};
+ 
+ export function AreaRegistro({
+   area,
+@@ -38,6 +69,7 @@ export function AreaRegistro({
+   onValores,
+   registros,
+   onRegistros,
++  real,
+ }: {
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+@@ -45,24 +77,36 @@ export function AreaRegistro({
+   onValores: (valores: ValoresArea) => void;
+   registros: readonly RegistroHistorial[];
+   onRegistros: (registros: readonly RegistroHistorial[]) => void;
++  real?: RegistroReal | undefined;
+ }) {
++  /** Sube al registrar: el formulario se vuelve a montar vacío. */
++  const [vaciados, setVaciados] = useState(0);
+   const campos = area.grupos.flatMap((grupo) => grupo.campos);
+   const completo = faltantes(campos, valores).length === 0;
+   const singular = area.registro?.singular ?? "registro";
+ 
+-  const registrar = () => {
++  const registrar = async () => {
++    if (real) {
++      if (await real.registrar(valores)) {
++        onValores({});
++        setVaciados((n) => n + 1);
++      }
++      return;
++    }
+     onRegistros([
+       ...registros,
+       { estado: "Programada", fecha: valores.fecha || new Date().toISOString() },
+     ]);
+     onValores({});
++    setVaciados((n) => n + 1);
+   };
++  const lista = real?.historial ?? registros;
+ 
+   return (
+     <div className="flex flex-col gap-4 md:flex-row">
+       <div className="flex min-w-0 flex-1 flex-col gap-3">
+         <BannerInformativo
+-          ocultar={registros.length > 0}
++          ocultar={lista.length > 0 || real?.cargando === true}
+           severidad={completo ? "info" : "warning"}
+           titulo={completo ? "Pendiente de guardar" : "Faltan completar campos"}
+           mensaje={
+@@ -74,7 +118,7 @@ export function AreaRegistro({
+         <h3 className="text-sm font-semibold">{area.registro?.titulo}</h3>
+         <FormularioArea
+           // Al registrar se vacía el formulario: los campos se vuelven a montar.
+-          key={registros.length}
++          key={vaciados}
+           area={area}
+           actor={actor}
+           valores={valores}
+@@ -83,9 +127,15 @@ export function AreaRegistro({
+           onValores={onValores}
+           onNuevos={() => undefined}
+           conGuardar={false}
++          opciones={real?.opciones}
++          alBoton={real?.alBoton}
+         />
+         <div className="flex justify-end">
+-          <Button type="button" disabled={!completo} onClick={registrar}>
++          <Button
++            type="button"
++            disabled={!completo || real?.registrando === true}
++            onClick={() => void registrar()}
++          >
+             <Save />
+             Guardar
+           </Button>
+@@ -96,7 +146,15 @@ export function AreaRegistro({
+         aria-label="Historial de actividades"
+         className="flex min-w-0 flex-1 flex-col gap-2 rounded-md border bg-card p-2"
+       >
+-        <h3 className="text-sm font-medium">Historial</h3>
++        <div className="flex items-center justify-between gap-2">
++          <h3 className="text-sm font-medium">Historial</h3>
++          {real ? (
++            <Button type="button" variant="outline" size="sm" onClick={real.recargar}>
++              <RefreshCw />
++              Recargar
++            </Button>
++          ) : null}
++        </div>
+         <div className="overflow-x-auto rounded-md border">
+           <Table>
+             <TableHeader>
+@@ -109,21 +167,19 @@ export function AreaRegistro({
+               </TableRow>
+             </TableHeader>
+             <TableBody>
+-              {registros.length === 0 ? (
++              {lista.length === 0 ? (
+                 <TableRow>
+                   <TableCell colSpan={3} className="text-center text-muted-foreground">
+-                    No hay actividades registradas para este embarque.
++                    {real?.cargando === true
++                      ? "Cargando historial..."
++                      : "No hay actividades registradas para este embarque."}
+                   </TableCell>
+                 </TableRow>
+               ) : (
+-                registros.map((registro, indice) => (
+-                  // Los registros no tienen id en la maqueta; la posición es su identidad.
+-                  // biome-ignore lint/suspicious/noArrayIndexKey: registros sin id propio.
+-                  <TableRow key={indice}>
++                lista.map((registro, indice) => (
++                  <TableRow key={registro.id ?? indice}>
+                     <TableCell>{registro.estado}</TableCell>
+-                    <TableCell className="tabular-nums">
+-                      {fecha.format(new Date(registro.fecha))}
+-                    </TableCell>
++                    <TableCell className="tabular-nums">{formatoFecha(registro.fecha)}</TableCell>
+                     <TableCell>
+                       <Button
+                         type="button"
+@@ -131,7 +187,10 @@ export function AreaRegistro({
+                         size="icon"
+                         aria-label="Ver actividad"
+                         title="Ver actividad"
+-                        disabled
++                        disabled={real == null || registro.id == null}
++                        onClick={() => {
++                          if (registro.id != null) real?.ver(registro.id);
++                        }}
+                       >
+                         <Eye className="size-3.5" />
+                       </Button>
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index 63c5bb8..fb151a4 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -11,6 +11,7 @@ import type {
+   ActorInstrucciones,
+   AlCambiarCampo,
+   AreaInstruccion,
++  BotonCampo,
+   CampoInstruccion,
+   CondicionInstruccion,
+   OpcionesArea,
+@@ -49,8 +50,8 @@ import { Pendiente, SoloConsulta } from "../utils";
+  * Avisos arriba del área, como `detalles-publica.tsx`: azul «Aún no se ha
+  * guardado» (`area.avisoSinGuardar`) mientras faltan campos o hay cambios, y
+  * ámbar (`campo.avisoVacio`) mientras ese campo está vacío, para quien lo edita.
+- * `campo.botones`: botones deshabilitados junto al campo (Seguimiento: «Editar»
+- * y «Nuevo» contacto). Un campo con `condicion` que la carta no cumple no se muestra; uno con
++ * `campo.botones`: botones junto al campo (Seguimiento: «Editar» y «Nuevo»
++ * contacto); funcionan con `alBoton`, sin él, deshabilitados. Un campo con `condicion` que la carta no cumple no se muestra; uno con
+  * `hastaCompletar` sale en «Solo consulta» si la carta está Completada.
+  * ========================================================================== */
+ 
+@@ -87,6 +88,7 @@ export function FormularioArea({
+   alCambiar,
+   recargar,
+   agregar = {},
++  alBoton,
+ }: {
+   area: AreaInstruccion;
+   actor: ActorInstrucciones;
+@@ -122,6 +124,8 @@ export function FormularioArea({
+   recargar?: (() => void) | undefined;
+   /** Acción de «Agregar» por clave (`campo.agregar`); sin ella, deshabilitado. */
+   agregar?: Partial<Record<string, () => void>> | undefined;
++  /** Acción de los botones de un campo (`campo.botones`), con su valor; sin ella, deshabilitados. */
++  alBoton?: ((campo: string, boton: BotonCampo["icono"], valor: string) => void) | undefined;
+ }) {
+   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
+   const [version, setVersion] = useState(0);
+@@ -292,7 +296,15 @@ export function FormularioArea({
+                     {permiso
+                       ? campo.botones?.map((boton) =>
+                           boton.conValor && !valores[campo.key] ? null : (
+-                            <Button key={boton.etiqueta} type="button" variant="outline" disabled>
++                            <Button
++                              key={boton.etiqueta}
++                              type="button"
++                              variant="outline"
++                              disabled={alBoton == null}
++                              onClick={() =>
++                                alBoton?.(campo.key, boton.icono, valores[campo.key] ?? "")
++                              }
++                            >
+                               {boton.icono === "nuevo" ? <Plus /> : <Pencil />}
+                               {boton.etiqueta}
+                             </Button>
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index f4f6ca7..df072fe 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -32,7 +32,7 @@ import type {
+ } from "../../lib/instrucciones/tipos";
+ import { SEPARADOR_CASILLAS } from "../campos";
+ import { EncabezadoPaso } from "../utils";
+-import { AreaRegistro } from "./area-registro";
++import { AreaRegistro, type RegistroReal } from "./area-registro";
+ import { BitacoraSheet, type FiltroBitacora } from "./bitacora-sheet";
+ import { type AccionesDocumentos, DocumentosArea } from "./documentos-area";
+ import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
+@@ -60,7 +60,8 @@ import { TablaFilasArea } from "./tabla-filas-area";
+  * y cada cambio de filas de Producto guardan en la carta. Documentos lo dibuja
+  * `DocumentosArea` (los de CROPA, según lo marcado en Detalles; con `documentos`,
+  * los del servidor, y entonces cuentan para «Completar»); Seguimiento,
+- * `AreaRegistro` (formulario e historial, `REGISTROS_MAQUETA`). La bitácora
++ * `AreaRegistro` (formulario e historial: con `registro`, los del servidor; sin él,
++ * `REGISTROS_MAQUETA`). La bitácora
+  * (`BitacoraSheet`, solo el operador) se abre desde el encabezado (toda la carta)
+  * o desde cada área.
+  * ========================================================================== */
+@@ -89,6 +90,7 @@ export function VistaInstrucciones({
+   guardando = false,
+   ConCatalogos,
+   documentos,
++  registro,
+ }: {
+   actor: ActorInstrucciones;
+   /**
+@@ -114,6 +116,8 @@ export function VistaInstrucciones({
+   ConCatalogos?: React.ComponentType<PropsConCatalogos> | undefined;
+   /** Documentos en servidor y sus acciones (#385). Sin ellos, datos de ejemplo. */
+   documentos?: { subidos: DocumentosSubidos; acciones: AccionesDocumentos } | undefined;
++  /** Seguimiento real (área de registro, #385). Sin él, historial de ejemplo. */
++  registro?: RegistroReal | undefined;
+ }) {
+   const carta = datos?.carta ?? CARTA_MAQUETA;
+   const subidos = documentos?.subidos ?? DOCUMENTOS_MAQUETA;
+@@ -198,6 +202,7 @@ export function VistaInstrucciones({
+         onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
+         registros={registros[area.id] ?? []}
+         onRegistros={(r) => setRegistros((previos) => ({ ...previos, [area.id]: r }))}
++        real={registro}
+       />
+     ) : (
+       contenido[area.id]
+@@ -216,7 +221,8 @@ export function VistaInstrucciones({
+             filasGuardadas: filasGuardadas[area.id],
+             preCliente: esPreCliente(area),
+             condiciones: carta.condiciones,
+-            registros: registros[area.id]?.length,
++            registros:
++              area.registro && registro ? registro.historial.length : registros[area.id]?.length,
+           })
+         : null,
+     ]),
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+index 2f62efd..be57b04 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+@@ -51,7 +51,8 @@ export const DOCUMENTOS_MAQUETA: DocumentosSubidos = {
+ };
+ 
+ /** Registro del historial de un área de registro (Seguimiento: estado y fecha programada de la actividad). */
+-export type RegistroHistorial = { estado: string; fecha: string };
++/** Un registro del historial (`id`: el del servidor, p. ej. la actividad; la maqueta no lo trae). */
++export type RegistroHistorial = { id?: string | undefined; estado: string; fecha: string };
+ 
+ /** Historial de ejemplo de las áreas de registro (Seguimiento: 2 actividades, como `TablaActividadesCTS`). */
+ export const REGISTROS_MAQUETA: Partial<Record<IdAreaInstruccion, readonly RegistroHistorial[]>> = {
