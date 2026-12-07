@@ -283,7 +283,9 @@ define (`formularios`, ej. OPS 1.1, 1.2 y 2.1 en Expo Aérea).
 `operaciones/components/asignacion-guias.tsx` con `operaciones/hooks/use-guias-embarque.ts`, mismos endpoints que el
 paso 1 de «Seleccionar destino» del módulo actual: `useFetchGuiasCoordinacion` (HAWB / MAWB),
 `useListarMasterDisponiblesCoordinacion` (consolidado) y `useAsignarMasterCoordinacion` (con `num_guia_master` la
-elegida; sin número, una nueva o la de directo), y verifica que quedó asignada. Con la guía asignada la tarjeta
+elegida; sin número, una nueva o la de directo), y verifica que quedó asignada. OPS 1.1 asigna la HAWB con
+`useAssignCorrelativoGuiaXCriterio` (el de «Crear coordinación»; aéreo consolidado y directo, courier no) si aún no
+existe; OPS 1.2 espera la HAWB, porque el backend no asigna master sin ella. Con la guía asignada la tarjeta
 queda Hecha y solo consulta. Courier no lleva master (sin acción). La tarjeta común acepta `estado`, `onAccion`,
 `accionDeshabilitada` y `procesando` para los formularios conectados (sin `onAccion`, el botón sigue deshabilitado).
 
