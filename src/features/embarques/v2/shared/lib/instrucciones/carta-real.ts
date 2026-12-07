@@ -274,13 +274,17 @@ export function cartaDesdeFuente(
         telefono: texto(notificacion.telefono),
         telefonoEmergencia: texto(notificacion.telefonoEmergencia),
       },
+      // Facturación nunca parte de la carta: `construirFacturacionPublica` cae a
+      // datos del exportador (`contactoExportador`, `nit`…), o sea, del shipper.
+      // Como `facturacion-publica.tsx`, solo el maestro de la entidad cliente
+      // (`CatalogosFacturacion` → `facturacionDelMaestro`); sin maestro, vacía.
       facturacion: {
-        cliente: texto(facturacion.cliente),
-        direccionFiscal: texto(facturacion.direccionFiscal),
-        clienteContacto: texto(facturacion.clienteContacto),
-        clienteContactoEmail: texto(facturacion.clienteContactoEmail),
-        clienteContactoTelefono: texto(facturacion.clienteContactoTelefono),
-        numero: texto(facturacion.numero),
+        cliente: "",
+        direccionFiscal: "",
+        clienteContacto: "",
+        clienteContactoEmail: "",
+        clienteContactoTelefono: "",
+        numero: "",
       },
       detalles,
       fechas: { fecha_recoleccion: texto(exportador.fechaRecoleccion) },
