@@ -6,11 +6,11 @@ import { type CartaInstrucciones, ESTADOS_CARTA } from "../../lib/instrucciones/
 import { Dato } from "../utils";
 
 /* ==========================================================================
- * ENCABEZADO DE LA CARTA DE INSTRUCCIONES
+ * ENCABEZADO DE LA CARTA DE INSTRUCCIONES (MAQUETA)
  *
  * Título, estado de la carta (solo el operador: al cliente no le sirve),
  * datos del embarque y botones de acción (cada vista pasa los suyos,
- * deshabilitados en la maqueta). «Operación» solo sale si la carta la trae.
+ * deshabilitados en la maqueta).
  * ========================================================================== */
 
 export function EncabezadoInstrucciones({
@@ -44,7 +44,7 @@ export function EncabezadoInstrucciones({
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <Dato label="Cod File" valor={carta.codFile} />
         <Dato label="Transporte" valor={carta.transporte} />
-        {carta.operacion === "" ? null : <Dato label="Operación" valor={carta.operacion} />}
+        <Dato label="Operación" valor={carta.operacion} />
       </div>
     </div>
   );
