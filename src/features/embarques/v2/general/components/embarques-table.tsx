@@ -104,11 +104,17 @@ export function EmbarquesTable({
   seleccionado,
   onSeleccionar,
   filtro,
+  cargando = false,
+  recargando = false,
+  onRecargar,
 }: {
   data: EmbarqueMaqueta[];
   seleccionado: EmbarqueMaqueta | null;
   onSeleccionar: (embarque: EmbarqueMaqueta) => void;
   filtro?: React.ReactNode;
+  cargando?: boolean | undefined;
+  recargando?: boolean | undefined;
+  onRecargar?: (() => void) | undefined;
 }) {
   const columns = React.useMemo(
     () => crearColumnas({ seleccionado, onVer: onSeleccionar }),
@@ -125,6 +131,8 @@ export function EmbarquesTable({
       emptyTitle="No hay embarques"
       emptyMessage="No se encontraron embarques."
       extraActions={filtro}
+      isLoading={cargando}
+      {...(onRecargar ? { onRefresh: onRecargar, isRefreshing: recargando } : {})}
     />
   );
 }

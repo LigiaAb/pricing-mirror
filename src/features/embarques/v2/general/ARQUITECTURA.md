@@ -1,6 +1,7 @@
 # Embarques v2 · Vista general (maqueta)
 
-**Estado: solo maquetado.** No hay API ni lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
+**Estado: maqueta, salvo la tabla y el tracking interactivo** (conectados, ver *Pantalla*). Lo demás sin API ni
+lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
 campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
 
 ## Carpetas de `v2/`
@@ -73,7 +74,11 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 
 ## Pantalla (`components/vista-general.tsx`)
 
-1. **Tabla de embarques** — `embarques-table.tsx` (`DataTable`, mismo patrón que Cotizaciones).
+1. **Tabla de embarques** — `embarques-table.tsx` (`DataTable`, mismo patrón que Cotizaciones). Coordinaciones
+   reales con tracking (`seg_coord_id`) de `hooks/use-embarques-tracking.ts` (mismo query que la tabla de
+   tracking del módulo actual). Solo trae File, cliente, transporte, origen, destino, servicio y estado;
+   **pendiente**: `pasoActual` (va en 1 hasta definir el mapeo estado del tracking → paso), carrier, ETD, ETA y
+   guías. Resumen, tabs e Información siguen con la maqueta.
 2. **Resumen del seleccionado** (siempre visible) — `resumen-embarque.tsx`: franja con file/estado,
    botones **Actividades** (Sheet de detalle) y **Tracking** (Sheet del tracking interactivo), datos breves y el
    **tracking general** de 6 pasos (`tracking-general.tsx`, solo visual).
@@ -82,8 +87,11 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 4. **Sheet de tracking interactivo** — `tracking-sheet.tsx`. Solo el componente existente
    `TrackingDetalle` (`@/features/tracking`), con los datos del embarque seleccionado
    (`CoordinacionTracking` en `shared/lib/tipos.ts`: mismos nombres que `Coordinacion`). `puedeRetroceder={false}`;
-   `ocupado` mientras se guarda. `VistaGeneral` recibe `codTipoTracking` y `onActualizarEstadoTracking(embarque,
-   payload)`: ahí la pantalla actualiza el estado (API) y reconsulta. No agregar otro contenido aquí.
+   `ocupado` mientras se guarda. Conectado en `useEmbarquesTracking` como `TrackingVista` del módulo actual:
+   `codTipoDe` (catálogo `EMBARQUE_AEREO_EXPORTACIOES` del transporte) y `actualizar` (seguimiento con
+   `useActualizarEstadoEmbKb`; si responde `success: false` no sigue; luego `useUpdateCoordinacionEstado` con
+   el estado de tracking; un solo toast y reconsulta). `codTipoTracking` y `onActualizarEstadoTracking` de
+   `VistaGeneral` lo reemplazan si la pantalla los pasa. No agregar otro contenido aquí.
 5. **Sheet de actividades** — `detalle-actividades-sheet.tsx`: detalle del Excel por paso y área,
    independiente del tracking interactivo.
 

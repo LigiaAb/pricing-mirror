@@ -40,7 +40,6 @@ src/features/embarques/components/tracking/tracking-embarques-table.tsx: error T
 src/features/embarques/components/tracking/tracking-embarques-table.tsx: error TS7006: Parameter 'item' implicitly has an 'any' type.
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS2307: Cannot find module '@/app/(protected)/embarques/embarques/cts/[id]/detalle-cts-client' or its corresponding type declarations.
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS2307: Cannot find module '@/features/gestion-aduanal/api/tracking/mutations' or its corresponding type declarations.
-src/features/embarques/components/tracking/tracking-vista.tsx: error TS2307: Cannot find module '@/features/tracking-embarques/api/mutations' or its corresponding type declarations.
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS7006: Parameter 'error' implicitly has an 'any' type.
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS7031: Binding element 'data' implicitly has an 'any' type.
 src/features/embarques/hooks/use-detalle-embarque.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.

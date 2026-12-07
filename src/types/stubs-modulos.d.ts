@@ -62,6 +62,10 @@ declare module "@/features/gastos" {
   export const useListarCoordinacionGastosCriterio: any;
   export const useObtenerUltimaVersionCoordinacionGastos: any;
 }
+/** STUB (sin código real en el espejo): seguimiento del tracking de embarques, todo `any`. */
+declare module "@/features/tracking-embarques/api/mutations" {
+  export const useActualizarEstadoEmbKb: any;
+}
 declare module "@/features/wms-hn/*";
 declare module "@/features/accesos/*";
 // Imágenes del proyecto real (next/image-types): no están en el espejo.
