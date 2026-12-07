@@ -93,6 +93,8 @@ export function useCartaCliente({
       cargasCarta: publica.cargas,
       showCropaDocs: publica.showCropaDocs,
       codFile: String(publica.listaCoordinacion.codFile ?? publica.codFile ?? ""),
+      // Transporte del encabezado (`transporteDe`).
+      catalogos: publica.catalogos,
     }),
     [publica, filaCarta],
   );
