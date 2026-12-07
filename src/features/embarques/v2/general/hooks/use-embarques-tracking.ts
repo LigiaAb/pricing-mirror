@@ -8,7 +8,11 @@ import {
   coordinacionesQueryOptions,
   useUpdateCoordinacionEstado,
 } from "@/features/coordinaciones";
-import { COD_CC_EMBARQUES, COD_EMPRESA_EMBARQUES } from "@/features/embarques/lib/constantes";
+import {
+  COD_CC_EMBARQUES,
+  COD_EMPRESA_EMBARQUES,
+  ESTADO_CTS,
+} from "@/features/embarques/lib/constantes";
 import { useContextoOperativoStore } from "@/features/shell";
 import type { ActualizarEstadoTrackingPayload } from "@/features/tracking";
 import { useActualizarEstadoEmbKb } from "@/features/tracking-embarques/api/mutations";
@@ -55,7 +59,8 @@ type Movimiento = { embarque: CoordinacionTracking; payload: ActualizarEstadoTra
  * endpoints que la pantalla de tracking del módulo actual (`TrackingVista`):
  *
  * - `embarques`: coordinaciones de la empresa y centro de costo con tracking
- *   (`seg_coord_id`).
+ *   (`seg_coord_id`) y con las instrucciones finalizadas: las que siguen en CTS
+ *   (estado 75) no salen; «Crear coordinación» de Instrucciones las pasa a 40.
  * - `codTipoDe`: tipo de tracking del embarque (catálogo
  *   `EMBARQUE_AEREO_EXPORTACIOES` del transporte, sin sufijo).
  * - `actualizar`: guarda el movimiento del tracking (estado del seguimiento y
@@ -76,7 +81,7 @@ export function useEmbarquesTracking() {
   const embarques = useMemo<EmbarqueMaqueta[]>(
     () =>
       ((query.data ?? []) as Coordinacion[])
-        .filter((fila) => !!fila.seg_coord_id)
+        .filter((fila) => !!fila.seg_coord_id && Number(fila.estadoId) !== ESTADO_CTS)
         .map(embarqueDeCoordinacion),
     [query.data],
   );
