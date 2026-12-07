@@ -1,0 +1,347 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 9023174..06aeca7 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -317,7 +317,10 @@ El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `ope
+ - OPS 2.1 (`components/solicitud-reserva.tsx`): formato General (`CAMPOS_RESERVA_GENERAL`, Excel «Solicitud de
+   reserva») o el de la aerolínea del tramo 1 (`formatoDeAerolinea`); campos prellenados con coordinación, cargas,
+   tramos y guías (`valorInicial`; el AWB es la MAWB). «Preparar solicitud» la registra en el histórico de la
+-  coordinación (`insertar-historico-coordinacion`, `ACTUALIZA`, `origen: "reserva"`). Pendiente: el documento.
++  coordinación (`insertar-historico-coordinacion`, `ACTUALIZA`, `origen: "reserva"`) y descarga su Excel
++  (`lib/documento-reserva.ts`, ExcelJS por `exportarExcel`): General, Iberia y Delta como formulario dato · valor
++  (el General junta UN / Clase / PI en «Si es carga DG incluir»); LATAM, una fila por guía (`disposicion`). Ya
++  registrada, «Descargar Excel» lo vuelve a generar con lo registrado.
+ - OPS 2.3 (`components/validacion-reserva.tsx`): Nro. Vuelo y Fecha de vuelo al tramo 1
+   (`actualizar-coordinacion-legs` con `payloadRuta`); booking y condiciones al histórico. Compara con la fecha de la
+   solicitud.
+diff --git a/src/features/embarques/v2/operaciones/components/solicitud-reserva.tsx b/src/features/embarques/v2/operaciones/components/solicitud-reserva.tsx
+index cd7e0bc..33eb9e5 100644
+--- a/src/features/embarques/v2/operaciones/components/solicitud-reserva.tsx
++++ b/src/features/embarques/v2/operaciones/components/solicitud-reserva.tsx
+@@ -1,6 +1,9 @@
+ "use client";
+ 
++import { Download } from "lucide-react";
+ import * as React from "react";
++import { toast } from "sonner";
++import { Button } from "@/shared/components/ui/button";
+ import { Field, FieldLabel } from "@/shared/components/ui/field";
+ import {
+   Select,
+@@ -14,6 +17,7 @@ import { type PropsActividad, TarjetaActividad } from "../../shared/components/t
+ import type { GestionActividad } from "../../shared/lib/gestion-actividades";
+ import type { CampoGestion } from "../../shared/lib/interacciones";
+ import { useReservaEmbarque } from "../hooks/use-reserva-embarque";
++import { descargarSolicitudReserva } from "../lib/documento-reserva";
+ import { FORMATOS_RESERVA } from "../lib/formatos-reserva";
+ import {
+   CAMPOS_RESERVA_GENERAL,
+@@ -34,20 +38,34 @@ import { AvisoReserva, CamposReserva, gestionSinCampos, ResumenRegistro } from "
+  * del tramo 1), sus campos se prellenan con los datos reales del embarque y
+  * «Preparar solicitud» la registra en el histórico de la coordinación (queda
+  * «Hecha»). Con solicitud registrada se consulta y se puede editar (registra
+- * una nueva). Pendiente: el documento (Excel, PDF…) y el envío (OPS 2.2).
++ * una nueva). Al registrarla se descarga su Excel según el formato
++ * (`lib/documento-reserva.ts`); ya registrada se puede volver a descargar.
++ * Pendiente: el envío (OPS 2.2).
+  * ========================================================================== */
+ 
+ /** Valor del Select para el formulario general (sin formato de aerolínea). */
+ const GENERAL = "General";
+ 
+ const PENDIENTE =
+-  "Se registra en el histórico del embarque. Pendiente: generar el documento (Excel, PDF…) y enviarlo (OPS 2.2, sin endpoint de correo en el back).";
++  "Se registra en el histórico del embarque y se descarga el Excel del formato. Pendiente: enviarlo (OPS 2.2, sin endpoint de correo en el back).";
+ 
+ function camposDeFormato(formato: string): readonly CampoGestion[] {
+   const elegido = FORMATOS_RESERVA.find((item) => item.nombre === formato);
+   return (elegido?.campos ?? CAMPOS_RESERVA_GENERAL).map(campoSolicitud);
+ }
+ 
++/** Descarga el Excel de la solicitud con su formato (General si no hay de aerolínea). */
++function descargar(formato: string, valores: Record<string, string>, datos: DatosReserva) {
++  const elegido = FORMATOS_RESERVA.find((item) => item.nombre === formato);
++  return descargarSolicitudReserva({
++    formato: elegido?.nombre ?? GENERAL,
++    disposicion: elegido?.disposicion ?? "formulario",
++    campos: camposDeFormato(formato),
++    valores,
++    guia: datos.mawb || datos.hawb,
++  });
++}
++
+ /** Valores de los campos: los ya escritos (o registrados) y, si faltan, los del embarque. */
+ function valoresPara(
+   campos: readonly CampoGestion[],
+@@ -112,6 +130,7 @@ function FormularioSolicitud({
+     solicitud?.formato || formatoDeAerolinea(datos.aerolinea)?.nombre || GENERAL;
+   const [editando, setEditando] = React.useState(solicitud == null);
+   const [formato, setFormato] = React.useState(formatoInicial);
++  const [descargando, setDescargando] = React.useState(false);
+   const [valores, setValores] = React.useState(() =>
+     valoresPara(camposDeFormato(formatoInicial), solicitud?.valores ?? {}, datos),
+   );
+@@ -119,6 +138,17 @@ function FormularioSolicitud({
+   const sinLlenar = faltantes(campos, valores);
+   const id = `${props.actividad.id.replace(/\s+/g, "-").toLowerCase()}-formato`;
+ 
++  const bajarExcel = async (deFormato: string, deValores: Record<string, string>) => {
++    setDescargando(true);
++    try {
++      await descargar(deFormato, deValores, datos);
++    } catch {
++      toast.error("No se pudo generar el Excel de la solicitud.");
++    } finally {
++      setDescargando(false);
++    }
++  };
++
+   // Registrada: solo consulta («Editar» vuelve al formulario con lo registrado).
+   if (solicitud != null && !editando) {
+     return (
+@@ -128,11 +158,23 @@ function FormularioSolicitud({
+         estado="hecha"
+         onAccion={() => setEditando(true)}
+         antesDeCampos={
+-          <ResumenRegistro
+-            registro={solicitud}
+-            campos={camposDeFormato(solicitud.formato || GENERAL)}
+-            titulo={`Solicitud registrada (formato ${solicitud.formato || GENERAL})`}
+-          />
++          <div className="space-y-3">
++            <ResumenRegistro
++              registro={solicitud}
++              campos={camposDeFormato(solicitud.formato || GENERAL)}
++              titulo={`Solicitud registrada (formato ${solicitud.formato || GENERAL})`}
++            />
++            <Button
++              type="button"
++              size="sm"
++              variant="outline"
++              disabled={descargando}
++              onClick={() => void bajarExcel(solicitud.formato || GENERAL, solicitud.valores)}
++            >
++              <Download className="size-4" aria-hidden="true" />
++              Descargar Excel
++            </Button>
++          </div>
+         }
+       />
+     );
+@@ -147,7 +189,12 @@ function FormularioSolicitud({
+     <TarjetaActividad
+       {...props}
+       gestion={gestionSinCampos(gestion, "Preparar solicitud", PENDIENTE)}
+-      onAccion={() => void registrar(formato, valoresPara(campos, valores, datos))}
++      onAccion={() => {
++        const registro = valoresPara(campos, valores, datos);
++        void registrar(formato, registro).then((ok) => {
++          if (ok) void bajarExcel(formato, registro);
++        });
++      }}
+       accionDeshabilitada={sinLlenar.length > 0}
+       procesando={registrando}
+       antesDeCampos={
+diff --git a/src/features/embarques/v2/operaciones/lib/documento-reserva.ts b/src/features/embarques/v2/operaciones/lib/documento-reserva.ts
+new file mode 100644
+index 0000000..f54c003
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/lib/documento-reserva.ts
+@@ -0,0 +1,145 @@
++/* ==========================================================================
++ * DOCUMENTO DE LA SOLICITUD DE RESERVA · OPS 2.1 (EXCEL)
++ *
++ * Arma el Excel con los valores de la solicitud, según el formato elegido:
++ *   formulario → General, Iberia y Delta: título y dos columnas (dato · valor),
++ *                en el orden del formato. En el General, UN / Clase / PI van en
++ *                una sola línea («Si es carga DG incluir UN:___ Clase:___ PI:___»).
++ *   fila       → LATAM: una fila por guía, una columna por campo.
++ * Fechas como fecha de Excel (dd/mm/yyyy) y números como número; vacío = vacío.
++ * ========================================================================== */
++
++import type { CeldaExcel } from "@/shared/lib/excel";
++import type { CampoGestion } from "../../shared/lib/interacciones";
++import type { DisposicionReserva } from "./formatos-reserva";
++
++/** Etiquetas DG del formato General que el documento junta en una línea. */
++const LINEA_DG = {
++  etiqueta: "Si es carga DG incluir",
++  partes: [
++    ["UN", "UN (carga DG)"],
++    ["Clase", "Clase (carga DG)"],
++    ["PI", "PI (carga DG)"],
++  ],
++} as const;
++
++const ETIQUETAS_DG: readonly string[] = LINEA_DG.partes.map(([, etiqueta]) => etiqueta);
++
++/** «YYYY-MM-DD…» como fecha local (sin correr el día por la zona horaria). */
++function fechaLocal(valor: string): Date | null {
++  const partes = /^(\d{4})-(\d{2})-(\d{2})/.exec(valor);
++  if (partes == null) return null;
++  const fecha = new Date(Number(partes[1]), Number(partes[2]) - 1, Number(partes[3]));
++  return Number.isNaN(fecha.getTime()) ? null : fecha;
++}
++
++/** Valor de un campo como celda: fecha, número o texto. */
++export function celdaReserva(campo: CampoGestion, valor: string): CeldaExcel {
++  const limpio = valor.trim();
++  if (limpio === "") return "";
++  if (campo.tipo === "fecha" || campo.tipo === "fecha-hora") {
++    const fecha = fechaLocal(limpio);
++    return fecha == null
++      ? limpio
++      : { dato: fecha, formato: { tipo: "date", formato: "dd/mm/yyyy" } };
++  }
++  if (campo.tipo === "numero") {
++    const numero = Number(limpio.replace(/,/g, ""));
++    return Number.isFinite(numero) ? numero : limpio;
++  }
++  if (campo.tipo === "area") {
++    return { dato: limpio, alignFormat: { wrapText: true, vertical: "top" } };
++  }
++  return limpio;
++}
++
++/** Filas dato · valor del formulario (con la línea DG del General si aplica). */
++export function filasFormulario(
++  campos: readonly CampoGestion[],
++  valores: Record<string, string>,
++): CeldaExcel[][] {
++  const conDg = ETIQUETAS_DG.every((etiqueta) => campos.some((c) => c.label === etiqueta));
++  const filas: CeldaExcel[][] = [];
++  for (const campo of campos) {
++    const indiceDg = ETIQUETAS_DG.indexOf(campo.label);
++    if (conDg && indiceDg > 0) continue;
++    if (conDg && indiceDg === 0) {
++      const linea = LINEA_DG.partes
++        .map(([corto, etiqueta]) => `${corto}: ${(valores[etiqueta] ?? "").trim() || "___"}`)
++        .join("   ");
++      filas.push([{ dato: LINEA_DG.etiqueta, textFormat: { bold: true } }, linea]);
++      continue;
++    }
++    filas.push([
++      { dato: campo.label, textFormat: { bold: true } },
++      celdaReserva(campo, valores[campo.label] ?? ""),
++    ]);
++  }
++  return filas;
++}
++
++/** Nombre de archivo seguro: «Solicitud de reserva <formato> <guía>.xlsx». */
++export function nombreArchivoReserva(formato: string, guia: string): string {
++  const base = ["Solicitud de reserva", formato, guia]
++    .map((parte) => parte.trim())
++    .filter(Boolean)
++    .join(" ")
++    .replace(/[\\/:*?"<>|]+/g, "-");
++  return `${base}.xlsx`;
++}
++
++/** Genera y descarga el Excel de la solicitud (ExcelJS se carga al pedirlo). */
++export async function descargarSolicitudReserva({
++  formato,
++  disposicion,
++  campos,
++  valores,
++  guia,
++}: {
++  /** «General» o el nombre del formato de la aerolínea. */
++  formato: string;
++  disposicion: DisposicionReserva;
++  campos: readonly CampoGestion[];
++  valores: Record<string, string>;
++  /** MAWB o HAWB del embarque (nombre del archivo y encabezado). */
++  guia: string;
++}): Promise<void> {
++  const { exportarExcel } = await import("@/shared/lib/excel");
++  const encabezado = guia === "" ? [] : { Guía: guia };
++  const nombreArchivo = nombreArchivoReserva(formato, guia);
++
++  if (disposicion === "fila") {
++    await exportarExcel({
++      nombreArchivo,
++      titulo: `SOLICITUD DE RESERVA · ${formato.toUpperCase()}`,
++      encabezado,
++      hojas: [
++        {
++          nombre: "Reserva",
++          columnas: campos.map((campo) => campo.label),
++          filas: [campos.map((campo) => celdaReserva(campo, valores[campo.label] ?? ""))],
++          mostrarCuadricula: true,
++        },
++      ],
++    });
++    return;
++  }
++
++  await exportarExcel({
++    nombreArchivo,
++    titulo:
++      formato === "General"
++        ? "SOLICITUD DE RESERVA"
++        : `SOLICITUD DE RESERVA · ${formato.toUpperCase()}`,
++    encabezado,
++    hojas: [
++      {
++        nombre: "Reserva",
++        columnas: ["Dato", "Valor"],
++        filas: filasFormulario(campos, valores),
++        mostrarCuadricula: true,
++        anchos: [46, 60],
++      },
++    ],
++  });
++}
+diff --git a/src/features/embarques/v2/operaciones/lib/formatos-reserva.ts b/src/features/embarques/v2/operaciones/lib/formatos-reserva.ts
+index 44c22b1..6a11c24 100644
+--- a/src/features/embarques/v2/operaciones/lib/formatos-reserva.ts
++++ b/src/features/embarques/v2/operaciones/lib/formatos-reserva.ts
+@@ -10,11 +10,13 @@
+  * de OPS 2.1 (`gestion-actividades.ts`).
+  *
+  * `key` = mismo dato que en Información (se consulta si ya se ingresó).
+- * Pendiente: formato del documento que se genera (Excel, PDF, Word…) (#127).
++ * El Excel de la solicitud se arma según `disposicion` (`documento-reserva.ts`).
+  * ========================================================================== */
+ 
+ import type { CampoGestion } from "../../shared/lib/interacciones";
+ 
++export type DisposicionReserva = "formulario" | "fila";
++
+ export type FormatoReserva = {
+   /** Nombre del formato en pantalla. */
+   nombre: string;
+@@ -22,6 +24,8 @@ export type FormatoReserva = {
+   proveedor: string;
+   /** Cómo es el documento del Excel (referencia para generarlo). */
+   documento: string;
++  /** Excel generado: formulario dato · valor o una fila por guía (columnas = campos). */
++  disposicion: DisposicionReserva;
+   campos: readonly CampoGestion[];
+ };
+ 
+@@ -37,6 +41,7 @@ export const FORMATOS_RESERVA: readonly FormatoReserva[] = [
+     nombre: "Iberia",
+     proveedor: "IBERIA",
+     documento: "Formulario de dos columnas (dato · valor)",
++    disposicion: "formulario",
+     campos: [
+       { label: "Fecha de entrega en aeropuerto", tipo: "fecha", requerido: true },
+       {
+@@ -88,6 +93,7 @@ export const FORMATOS_RESERVA: readonly FormatoReserva[] = [
+     nombre: "LATAM (LAN)",
+     proveedor: "LATAM",
+     documento: "Una fila por guía (MAWB + HAWB), columnas en inglés",
++    disposicion: "fila",
+     campos: [
+       { label: "Agencia" },
+       { label: "Shipper MAWB", tipo: "catalogo", requerido: true },
+@@ -155,6 +161,7 @@ export const FORMATOS_RESERVA: readonly FormatoReserva[] = [
+     nombre: "Delta Cargo",
+     proveedor: "DELTA",
+     documento: "Formulario de dos columnas (dato · valor)",
++    disposicion: "formulario",
+     campos: [
+       { label: "No. AWB", requerido: true },
+       {

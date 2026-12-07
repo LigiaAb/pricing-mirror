@@ -317,7 +317,10 @@ El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `ope
 - OPS 2.1 (`components/solicitud-reserva.tsx`): formato General (`CAMPOS_RESERVA_GENERAL`, Excel «Solicitud de
   reserva») o el de la aerolínea del tramo 1 (`formatoDeAerolinea`); campos prellenados con coordinación, cargas,
   tramos y guías (`valorInicial`; el AWB es la MAWB). «Preparar solicitud» la registra en el histórico de la
-  coordinación (`insertar-historico-coordinacion`, `ACTUALIZA`, `origen: "reserva"`). Pendiente: el documento.
+  coordinación (`insertar-historico-coordinacion`, `ACTUALIZA`, `origen: "reserva"`) y descarga su Excel
+  (`lib/documento-reserva.ts`, ExcelJS por `exportarExcel`): General, Iberia y Delta como formulario dato · valor
+  (el General junta UN / Clase / PI en «Si es carga DG incluir»); LATAM, una fila por guía (`disposicion`). Ya
+  registrada, «Descargar Excel» lo vuelve a generar con lo registrado.
 - OPS 2.3 (`components/validacion-reserva.tsx`): Nro. Vuelo y Fecha de vuelo al tramo 1
   (`actualizar-coordinacion-legs` con `payloadRuta`); booking y condiciones al histórico. Compara con la fecha de la
   solicitud.

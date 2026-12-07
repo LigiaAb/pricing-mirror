@@ -1,6 +1,9 @@
 "use client";
 
+import { Download } from "lucide-react";
 import * as React from "react";
+import { toast } from "sonner";
+import { Button } from "@/shared/components/ui/button";
 import { Field, FieldLabel } from "@/shared/components/ui/field";
 import {
   Select,
@@ -14,6 +17,7 @@ import { type PropsActividad, TarjetaActividad } from "../../shared/components/t
 import type { GestionActividad } from "../../shared/lib/gestion-actividades";
 import type { CampoGestion } from "../../shared/lib/interacciones";
 import { useReservaEmbarque } from "../hooks/use-reserva-embarque";
+import { descargarSolicitudReserva } from "../lib/documento-reserva";
 import { FORMATOS_RESERVA } from "../lib/formatos-reserva";
 import {
   CAMPOS_RESERVA_GENERAL,
@@ -34,18 +38,32 @@ import { AvisoReserva, CamposReserva, gestionSinCampos, ResumenRegistro } from "
  * del tramo 1), sus campos se prellenan con los datos reales del embarque y
  * «Preparar solicitud» la registra en el histórico de la coordinación (queda
  * «Hecha»). Con solicitud registrada se consulta y se puede editar (registra
- * una nueva). Pendiente: el documento (Excel, PDF…) y el envío (OPS 2.2).
+ * una nueva). Al registrarla se descarga su Excel según el formato
+ * (`lib/documento-reserva.ts`); ya registrada se puede volver a descargar.
+ * Pendiente: el envío (OPS 2.2).
  * ========================================================================== */
 
 /** Valor del Select para el formulario general (sin formato de aerolínea). */
 const GENERAL = "General";
 
 const PENDIENTE =
-  "Se registra en el histórico del embarque. Pendiente: generar el documento (Excel, PDF…) y enviarlo (OPS 2.2, sin endpoint de correo en el back).";
+  "Se registra en el histórico del embarque y se descarga el Excel del formato. Pendiente: enviarlo (OPS 2.2, sin endpoint de correo en el back).";
 
 function camposDeFormato(formato: string): readonly CampoGestion[] {
   const elegido = FORMATOS_RESERVA.find((item) => item.nombre === formato);
   return (elegido?.campos ?? CAMPOS_RESERVA_GENERAL).map(campoSolicitud);
+}
+
+/** Descarga el Excel de la solicitud con su formato (General si no hay de aerolínea). */
+function descargar(formato: string, valores: Record<string, string>, datos: DatosReserva) {
+  const elegido = FORMATOS_RESERVA.find((item) => item.nombre === formato);
+  return descargarSolicitudReserva({
+    formato: elegido?.nombre ?? GENERAL,
+    disposicion: elegido?.disposicion ?? "formulario",
+    campos: camposDeFormato(formato),
+    valores,
+    guia: datos.mawb || datos.hawb,
+  });
 }
 
 /** Valores de los campos: los ya escritos (o registrados) y, si faltan, los del embarque. */
@@ -112,12 +130,24 @@ function FormularioSolicitud({
     solicitud?.formato || formatoDeAerolinea(datos.aerolinea)?.nombre || GENERAL;
   const [editando, setEditando] = React.useState(solicitud == null);
   const [formato, setFormato] = React.useState(formatoInicial);
+  const [descargando, setDescargando] = React.useState(false);
   const [valores, setValores] = React.useState(() =>
     valoresPara(camposDeFormato(formatoInicial), solicitud?.valores ?? {}, datos),
   );
   const campos = camposDeFormato(formato);
   const sinLlenar = faltantes(campos, valores);
   const id = `${props.actividad.id.replace(/\s+/g, "-").toLowerCase()}-formato`;
+
+  const bajarExcel = async (deFormato: string, deValores: Record<string, string>) => {
+    setDescargando(true);
+    try {
+      await descargar(deFormato, deValores, datos);
+    } catch {
+      toast.error("No se pudo generar el Excel de la solicitud.");
+    } finally {
+      setDescargando(false);
+    }
+  };
 
   // Registrada: solo consulta («Editar» vuelve al formulario con lo registrado).
   if (solicitud != null && !editando) {
@@ -128,11 +158,23 @@ function FormularioSolicitud({
         estado="hecha"
         onAccion={() => setEditando(true)}
         antesDeCampos={
-          <ResumenRegistro
-            registro={solicitud}
-            campos={camposDeFormato(solicitud.formato || GENERAL)}
-            titulo={`Solicitud registrada (formato ${solicitud.formato || GENERAL})`}
-          />
+          <div className="space-y-3">
+            <ResumenRegistro
+              registro={solicitud}
+              campos={camposDeFormato(solicitud.formato || GENERAL)}
+              titulo={`Solicitud registrada (formato ${solicitud.formato || GENERAL})`}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={descargando}
+              onClick={() => void bajarExcel(solicitud.formato || GENERAL, solicitud.valores)}
+            >
+              <Download className="size-4" aria-hidden="true" />
+              Descargar Excel
+            </Button>
+          </div>
         }
       />
     );
@@ -147,7 +189,12 @@ function FormularioSolicitud({
     <TarjetaActividad
       {...props}
       gestion={gestionSinCampos(gestion, "Preparar solicitud", PENDIENTE)}
-      onAccion={() => void registrar(formato, valoresPara(campos, valores, datos))}
+      onAccion={() => {
+        const registro = valoresPara(campos, valores, datos);
+        void registrar(formato, registro).then((ok) => {
+          if (ok) void bajarExcel(formato, registro);
+        });
+      }}
       accionDeshabilitada={sinLlenar.length > 0}
       procesando={registrando}
       antesDeCampos={

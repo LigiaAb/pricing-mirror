@@ -10,10 +10,12 @@
  * de OPS 2.1 (`gestion-actividades.ts`).
  *
  * `key` = mismo dato que en Información (se consulta si ya se ingresó).
- * Pendiente: formato del documento que se genera (Excel, PDF, Word…) (#127).
+ * El Excel de la solicitud se arma según `disposicion` (`documento-reserva.ts`).
  * ========================================================================== */
 
 import type { CampoGestion } from "../../shared/lib/interacciones";
+
+export type DisposicionReserva = "formulario" | "fila";
 
 export type FormatoReserva = {
   /** Nombre del formato en pantalla. */
@@ -22,6 +24,8 @@ export type FormatoReserva = {
   proveedor: string;
   /** Cómo es el documento del Excel (referencia para generarlo). */
   documento: string;
+  /** Excel generado: formulario dato · valor o una fila por guía (columnas = campos). */
+  disposicion: DisposicionReserva;
   campos: readonly CampoGestion[];
 };
 
@@ -37,6 +41,7 @@ export const FORMATOS_RESERVA: readonly FormatoReserva[] = [
     nombre: "Iberia",
     proveedor: "IBERIA",
     documento: "Formulario de dos columnas (dato · valor)",
+    disposicion: "formulario",
     campos: [
       { label: "Fecha de entrega en aeropuerto", tipo: "fecha", requerido: true },
       {
@@ -88,6 +93,7 @@ export const FORMATOS_RESERVA: readonly FormatoReserva[] = [
     nombre: "LATAM (LAN)",
     proveedor: "LATAM",
     documento: "Una fila por guía (MAWB + HAWB), columnas en inglés",
+    disposicion: "fila",
     campos: [
       { label: "Agencia" },
       { label: "Shipper MAWB", tipo: "catalogo", requerido: true },
@@ -155,6 +161,7 @@ export const FORMATOS_RESERVA: readonly FormatoReserva[] = [
     nombre: "Delta Cargo",
     proveedor: "DELTA",
     documento: "Formulario de dos columnas (dato · valor)",
+    disposicion: "formulario",
     campos: [
       { label: "No. AWB", requerido: true },
       {
