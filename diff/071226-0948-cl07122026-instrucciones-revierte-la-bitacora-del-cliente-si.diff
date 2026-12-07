@@ -1,0 +1,219 @@
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+index 5d0313e..0151bb8 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+@@ -10,7 +10,7 @@ import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detall
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+ import type { FuenteCatalogos } from "../../shared/components/instrucciones/catalogos-carta";
+ import { areasDe } from "../../shared/lib/instrucciones/areas";
+-import { cambiosDeGuardado } from "../../shared/lib/instrucciones/bitacora";
++import { cambiosDeArea } from "../../shared/lib/instrucciones/bitacora";
+ import {
+   type CartaReal,
+   cartaDesdeFuente,
+@@ -67,10 +67,20 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+       }
+       await refetchCartaCliente();
+       // Bitácora: Producto, cuántos productos quedaron; las demás áreas, cada campo que cambió.
++      const { area, valores, guardados: antes, filas, opciones } = guardado;
+       void registrarBitacora({
+-        area: guardado.area.id,
++        area: area.id,
+         accion: "guardo",
+-        cambios: cambiosDeGuardado(guardado, fuente.cargasCarta.length),
++        cambios:
++          filas == null
++            ? cambiosDeArea(area, valores, antes, opciones)
++            : [
++                {
++                  campo: "Productos",
++                  antes: String(fuente.cargasCarta.length),
++                  despues: String(filas.length),
++                },
++              ],
+       });
+     },
+     [fuente, mutateAsync, refetchCartaCliente, registrarBitacora],
+diff --git a/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+index 8b2bb8f..2f0da33 100644
+--- a/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+@@ -3,8 +3,7 @@
+ **Estado: conectando** (#385; maqueta en #336). Es la vista que abre el cliente con el link. Lee y guarda la
+ carta real con los endpoints públicos (Shipper, Consignatario, Notificación, Producto, Facturación en consulta,
+ Detalles y Fechas) y «Completar» la cierra (estado 83). Documentos sube y reemplaza los PDF con los endpoints
+-públicos (`useDocumentosCliente`) y cuenta para «Completar». Cada guardado y «Completar» mandan su entrada de
+-la bitácora (`bitacora_carta`), que el back registra en el histórico del embarque del link.
++públicos (`useDocumentosCliente`) y cuenta para «Completar».
+ 
+ - Muestra las áreas de `areasDe("cliente")` (`v2/shared/lib/instrucciones/areas.ts`): sin Gastos, Rutas ni
+   Seguimiento.
+diff --git a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+index 3ecf38d..4f9906b 100644
+--- a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
++++ b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+@@ -7,24 +7,17 @@ import {
+   extraerJsonCartaInstrucciones,
+   useActualizarJsonCartaInstruccionesPublico,
+   useCartaInstruccionesData,
+-  validarPayloadActualizarJsonCartaInstrucciones,
+ } from "@/features/carta-instrucciones";
++import { actualizarJsonCartaInstruccionesPublico } from "@/features/carta-instrucciones/api/mutations";
+ import type { CartaJsonPayload } from "@/features/carta-instrucciones/lib/carta-model";
+ import { useCreateCoordinacionDocumentoPublico } from "@/features/coordinaciones";
+ import { useDatosCartaPublica } from "@/features/embarques/components/public/use-datos-carta-publica";
+ import { useInformacionPdfPublico } from "@/features/embarques/hooks/use-informacion-pdf-publico";
+ import type { CliInfo } from "@/features/embarques/lib/cli-info";
+ import { COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO } from "@/features/embarques/lib/constantes";
+-import type { ApiMutationResponse } from "@/shared/api/api-response";
+-import { httpPublic } from "@/shared/api/client";
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+ import type { FuenteCatalogos } from "../../../shared/components/instrucciones/catalogos-carta";
+ import { areasDe } from "../../../shared/lib/instrucciones/areas";
+-import {
+-  cambiosDeGuardado,
+-  jsonBitacora,
+-  type RegistroBitacora,
+-} from "../../../shared/lib/instrucciones/bitacora";
+ import {
+   type CartaReal,
+   cartaDesdeFuente,
+@@ -40,30 +33,6 @@ type JsonRecord = Record<string, unknown>;
+ 
+ const AREA_PRODUCTO = areasDe("cliente").find((area) => area.id === "producto");
+ 
+-/** Entrada de la bitácora del cliente (el back la registra con el guardado). */
+-type BitacoraCliente = Omit<RegistroBitacora, "origen" | "actor">;
+-
+-/**
+- * Guardado público de la carta: el mismo POST que `actualizarJsonCartaInstruccionesPublico`
+- * (mismo cuerpo validado y encabezados) más `bitacora_carta`, que el back registra en
+- * el histórico del embarque del link (el cliente no puede usar `insertar-historico-coordinacion`).
+- */
+-async function actualizarCartaPublica(payload: JsonRecord): Promise<ApiMutationResponse> {
+-  const { token_interaccion, version_app, bitacora_carta, ...resto } = payload;
+-  const body = {
+-    ...validarPayloadActualizarJsonCartaInstrucciones(resto),
+-    ...(typeof bitacora_carta === "string" ? { bitacora_carta } : {}),
+-  };
+-  const headers: Record<string, string> = {};
+-  if (typeof token_interaccion === "string" && token_interaccion !== "") {
+-    headers.Authorization = token_interaccion;
+-  }
+-  if (version_app != null) headers.version_app = String(version_app);
+-  return httpPublic.post<ApiMutationResponse>("/clientes/api/v2/actualizar-json-link", body, {
+-    headers,
+-  });
+-}
+-
+ /** Respuesta del guardado: `cod_mensaje` 1002 = la gestión ya culminó (carta Completada). */
+ function mensajeCulminada(respuesta: unknown): string | null {
+   const datos = ((respuesta ?? {}) as { data?: JsonRecord }).data ?? {};
+@@ -161,7 +130,7 @@ export function useCartaCliente({
+ 
+   /** El back responde HTTP 200 con `success: false` si no guardó; 1002 no es error. */
+   const mutationFn = async (payload: Record<string, unknown>) => {
+-    const respuesta = await actualizarCartaPublica(payload);
++    const respuesta = await actualizarJsonCartaInstruccionesPublico(payload);
+     if (mensajeCulminada(respuesta) == null) {
+       exigirExitoDeMutacion(respuesta, "Guardar instrucciones");
+     }
+@@ -186,7 +155,6 @@ export function useCartaCliente({
+       mutar: (payload: Record<string, unknown>) => Promise<unknown>,
+       payload: CartaJsonPayload,
+       codEstado?: number,
+-      bitacora?: BitacoraCliente,
+     ): Promise<"ok" | "culmino" | "error"> => {
+       let respuesta: unknown;
+       try {
+@@ -195,9 +163,6 @@ export function useCartaCliente({
+           token_interaccion: cliInfo.token_interaccion,
+           version_app: String(cliInfo.version_app ?? cliInfo.app_version ?? "0.0.2"),
+           ...(codEstado === undefined ? {} : { cod_estado: codEstado }),
+-          ...(bitacora == null
+-            ? {}
+-            : { bitacora_carta: jsonBitacora({ ...bitacora, actor: "cliente" }) }),
+         });
+       } catch {
+         // El toast de error lo pone el QueryClient; lo escrito queda en pantalla.
+@@ -238,14 +203,7 @@ export function useCartaCliente({
+         entidadesRelacionadas: publica.allEntidades,
+       });
+       if (payload == null) return;
+-      // Bitácora: como el operador (Producto, cuántos productos quedaron; las demás, cada campo).
+-      const cambios = cambiosDeGuardado(area, fuente.cargasCarta.length);
+-      await enviar(
+-        guardarJson,
+-        payload,
+-        undefined,
+-        cambios.length === 0 ? undefined : { area: area.area.id, accion: "guardo", cambios },
+-      );
++      await enviar(guardarJson, payload);
+     },
+     [fuente, publica.allEntidades, enviar, guardarJson],
+   );
+@@ -287,8 +245,6 @@ export function useCartaCliente({
+         completarJson,
+         payloadCompletar(fuente),
+         ESTADOS_CARTA.completada.codigo,
+-        // «Completó la carta» (sin área ni campos).
+-        { accion: "completo", cambios: [] },
+       );
+       if (resultado === "ok") setCulmino("");
+       return resultado !== "error";
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts b/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
+index 3e34c29..7544a37 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
+@@ -6,10 +6,7 @@
+  * (`COORDINACION_HISTORICO`, rutas `insertar-historico-coordinacion` y
+  * `lista-historico-coordinacion`) con el tipo `ACTUALIZA` y
+  * `origen: "carta-instrucciones"` (`registroBitacora` / `entradasDesdeHistorico`);
+- * sin datos reales, ejemplo (`BITACORA_MAQUETA`). El cliente no tiene usuario
+- * para esas rutas: lo suyo (guardar y «Completar») viaja en el mismo guardado de
+- * la carta (`bitacora_carta`, `jsonBitacora`) y el back lo registra en el
+- * histórico del embarque del link.
++ * sin datos reales, ejemplo (`BITACORA_MAQUETA`).
+  *
+  * Solo la ve el operador (`VE_BITACORA`); el cliente no tiene bitácora. Se
+  * registra todo: cada acción (guardar, agregar, editar, eliminar, subir,
+@@ -17,7 +14,6 @@
+  * ========================================================================== */
+ 
+ import { areasDe } from "./areas";
+-import type { GuardadoArea } from "./carta-real";
+ import type { ValoresArea } from "./estado";
+ import type { ActorInstrucciones, AreaInstruccion, IdAreaInstruccion, OpcionesArea } from "./tipos";
+ 
+@@ -204,22 +200,6 @@ export type RegistroBitacora = {
+   cambios: readonly CambioCampo[];
+ };
+ 
+-/**
+- * Cambios de un guardado: los campos que cambiaron o, en Producto (filas), cuántos
+- * productos quedaron (`productosAntes` = los guardados).
+- */
+-export function cambiosDeGuardado(guardado: GuardadoArea, productosAntes: number): CambioCampo[] {
+-  const { area, valores, guardados, filas, opciones } = guardado;
+-  return filas == null
+-    ? cambiosDeArea(area, valores, guardados, opciones)
+-    : [{ campo: "Productos", antes: String(productosAntes), despues: String(filas.length) }];
+-}
+-
+-/** `json_modificacion` del histórico (texto). */
+-export function jsonBitacora(registro: Omit<RegistroBitacora, "origen">): string {
+-  return JSON.stringify({ origen: ORIGEN_BITACORA, ...registro });
+-}
+-
+ /** Cuerpo de `insertar-historico-coordinacion` (el JSON va como texto). */
+ export function registroBitacora(
+   embarqueId: number,
+@@ -229,7 +209,7 @@ export function registroBitacora(
+     embarque_id: embarqueId,
+     cod_tipo: TIPO_HISTORICO_BITACORA,
+     json_previo: "{}",
+-    json_modificacion: jsonBitacora(registro),
++    json_modificacion: JSON.stringify({ origen: ORIGEN_BITACORA, ...registro }),
+   };
+ }
+ 
