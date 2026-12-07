@@ -32,7 +32,7 @@ import type {
 } from "../../lib/instrucciones/tipos";
 import { SEPARADOR_CASILLAS } from "../campos";
 import { EncabezadoPaso } from "../utils";
-import { AreaRegistro } from "./area-registro";
+import { AreaRegistro, type RegistroReal } from "./area-registro";
 import { BitacoraSheet, type FiltroBitacora } from "./bitacora-sheet";
 import { type AccionesDocumentos, DocumentosArea } from "./documentos-area";
 import { EncabezadoInstrucciones } from "./encabezado-instrucciones";
@@ -60,7 +60,8 @@ import { TablaFilasArea } from "./tabla-filas-area";
  * y cada cambio de filas de Producto guardan en la carta. Documentos lo dibuja
  * `DocumentosArea` (los de CROPA, según lo marcado en Detalles; con `documentos`,
  * los del servidor, y entonces cuentan para «Completar»); Seguimiento,
- * `AreaRegistro` (formulario e historial, `REGISTROS_MAQUETA`). La bitácora
+ * `AreaRegistro` (formulario e historial: con `registro`, los del servidor; sin él,
+ * `REGISTROS_MAQUETA`). La bitácora
  * (`BitacoraSheet`, solo el operador) se abre desde el encabezado (toda la carta)
  * o desde cada área.
  * ========================================================================== */
@@ -89,6 +90,7 @@ export function VistaInstrucciones({
   guardando = false,
   ConCatalogos,
   documentos,
+  registro,
 }: {
   actor: ActorInstrucciones;
   /**
@@ -114,6 +116,8 @@ export function VistaInstrucciones({
   ConCatalogos?: React.ComponentType<PropsConCatalogos> | undefined;
   /** Documentos en servidor y sus acciones (#385). Sin ellos, datos de ejemplo. */
   documentos?: { subidos: DocumentosSubidos; acciones: AccionesDocumentos } | undefined;
+  /** Seguimiento real (área de registro, #385). Sin él, historial de ejemplo. */
+  registro?: RegistroReal | undefined;
 }) {
   const carta = datos?.carta ?? CARTA_MAQUETA;
   const subidos = documentos?.subidos ?? DOCUMENTOS_MAQUETA;
@@ -198,6 +202,7 @@ export function VistaInstrucciones({
         onValores={(v) => setValores((previos) => ({ ...previos, [area.id]: v }))}
         registros={registros[area.id] ?? []}
         onRegistros={(r) => setRegistros((previos) => ({ ...previos, [area.id]: r }))}
+        real={registro}
       />
     ) : (
       contenido[area.id]
@@ -216,7 +221,8 @@ export function VistaInstrucciones({
             filasGuardadas: filasGuardadas[area.id],
             preCliente: esPreCliente(area),
             condiciones: carta.condiciones,
-            registros: registros[area.id]?.length,
+            registros:
+              area.registro && registro ? registro.historial.length : registros[area.id]?.length,
           })
         : null,
     ]),
