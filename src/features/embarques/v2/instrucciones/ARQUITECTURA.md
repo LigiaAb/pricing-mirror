@@ -1,7 +1,7 @@
 # Embarques v2 · Instrucciones del cliente: vista del operador
 
 **Estado: conectando** (#385). Es la vista interna de la carta de instrucciones. Con `embarqueId` lee y guarda
-la carta real (Shipper, Consignatario, Notificación, Producto, Facturación en consulta, Detalles y Fechas) con
+la carta real (Shipper, Consignatario, Notificación, Producto, Facturación en consulta, Detalles y Fechas, que solo se muestra con gasto de recolección, rubro 12) con
 `useCartaInstrucciones`, los documentos de la coordinación (`useDocumentosOperador`), los Gastos
 (`useGastosOperador`) y las Rutas (`useRutasOperador`), que el back copia de la cotización al crear la
 coordinación, y el Seguimiento (`useSeguimientoOperador`: actividades tipo 35 del embarque, como

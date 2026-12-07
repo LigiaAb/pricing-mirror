@@ -1,0 +1,188 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index c662838..9bffe8e 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -1,7 +1,7 @@
+ # Embarques v2 · Instrucciones del cliente: vista del operador
+ 
+ **Estado: conectando** (#385). Es la vista interna de la carta de instrucciones. Con `embarqueId` lee y guarda
+-la carta real (Shipper, Consignatario, Notificación, Producto, Facturación en consulta, Detalles y Fechas) con
++la carta real (Shipper, Consignatario, Notificación, Producto, Facturación en consulta, Detalles y Fechas, que solo se muestra con gasto de recolección, rubro 12) con
+ `useCartaInstrucciones`, los documentos de la coordinación (`useDocumentosOperador`), los Gastos
+ (`useGastosOperador`) y las Rutas (`useRutasOperador`), que el back copia de la cotización al crear la
+ coordinación, y el Seguimiento (`useSeguimientoOperador`: actividades tipo 35 del embarque, como
+diff --git a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+index 170523a..4f9906b 100644
+--- a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
++++ b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+@@ -92,6 +92,7 @@ export function useCartaCliente({
+       detallesData: publica.detallesData,
+       cargasCarta: publica.cargas,
+       showCropaDocs: publica.showCropaDocs,
++      showFechas: publica.showFechas,
+       codFile: String(publica.listaCoordinacion.codFile ?? publica.codFile ?? ""),
+       // Transporte del encabezado (`transporteDe`).
+       catalogos: publica.catalogos,
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 01dd996..37bfe14 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -7,7 +7,7 @@ import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Button } from "@/shared/components/ui/button";
+ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
+ import { TooltipProvider } from "@/shared/components/ui/tooltip";
+-import { areasDe } from "../../lib/instrucciones/areas";
++import { areasVisibles } from "../../lib/instrucciones/areas";
+ import { bitacoraDe, type EntradaBitacora, VE_BITACORA } from "../../lib/instrucciones/bitacora";
+ import {
+   AREAS_CARTA_REAL,
+@@ -45,7 +45,7 @@ import { TablaFilasArea } from "./tabla-filas-area";
+  * VISTA DE LA CARTA DE INSTRUCCIONES (MAQUETA)
+  *
+  * La misma para el cliente y el operador: cada uno ve sus áreas
+- * (`areasDe(actor)`) y pasa sus botones de acción. Mismo diseño que las tabs
++ * (`areasVisibles`: Fechas solo con gasto de recolección) y pasa sus botones de acción. Mismo diseño que las tabs
+  * del tracking (`TabsEmbarque`): tabs laterales en web y el área activa con
+  * `EncabezadoPaso`. El estado de la carta solo lo ve el operador. Los campos de
+  * cada área y su «Guardar» los dibuja `FormularioArea`; para cambiar de área
+@@ -147,8 +147,17 @@ export function VistaInstrucciones({
+     onGuardar != null && datos != null && AREAS_CARTA_REAL.includes(area.id)
+       ? onGuardar
+       : undefined;
+-  const areas = areasDe(actor);
+-  const [activa, setActiva] = useState(0);
++  const areas = areasVisibles(actor, carta.condiciones);
++  /**
++   * Área activa por id: Fechas aparece al cargar los gastos (gasto de recolección)
++   * y correría los índices de las que van después.
++   */
++  const [idActiva, setIdActiva] = useState<IdAreaInstruccion | null>(null);
++  const activa = Math.max(
++    0,
++    areas.findIndex((area) => area.id === idActiva),
++  );
++  const setActiva = (indice: number) => setIdActiva(areas[indice]?.id ?? null);
+   const conBitacora = VE_BITACORA.includes(actor);
+   const [bitacoraAbierta, setBitacoraAbierta] = useState(false);
+   const [filtroBitacora, setFiltroBitacora] = useState<FiltroBitacora>({ area: null, de: null });
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index c9deeca..b7baf77 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -40,6 +40,7 @@ import type {
+   ActorInstrucciones,
+   AreaInstruccion,
+   CampoInstruccion,
++  CondicionInstruccion,
+   GrupoCamposInstruccion,
+ } from "./tipos";
+ 
+@@ -369,6 +370,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     ayuda: "Indica la fecha y hora en que se realizará la recolección de tu carga.",
+     soloOperador: false,
+     aplica: "Solo si algún gasto es de recolección (rubro 12)",
++    condicion: "recoleccion",
+     avisoSinGuardar: ["cliente"],
+     grupos: [
+       {
+@@ -445,6 +447,19 @@ export function areasDe(actor: ActorInstrucciones): readonly AreaInstruccion[] {
+     : AREAS_INSTRUCCIONES.filter((area) => !area.soloOperador);
+ }
+ 
++/**
++ * Áreas que se muestran en la carta: las del actor cuya condición se cumple
++ * (Fechas solo con gasto de recolección, como `showFechas` del módulo actual).
++ */
++export function areasVisibles(
++  actor: ActorInstrucciones,
++  condiciones: readonly CondicionInstruccion[],
++): readonly AreaInstruccion[] {
++  return areasDe(actor).filter(
++    (area) => area.condicion == null || condiciones.includes(area.condicion),
++  );
++}
++
+ /**
+  * Si el actor puede editar el campo; si no, se muestra como «Solo consulta».
+  * Con la carta Completada, no edita lo que solo edita hasta completar (`hastaCompletar`).
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+index 70f4d2a..730dc29 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+@@ -18,9 +18,10 @@
+  * Las claves de los campos de v2 (`campos-embarque.ts`) son las mismas que usa
+  * la carta en `lista-coordinacion.carta_*` y en las cargas.
+  *
+- * Por ahora: Shipper, Consignatario, Notificación, Producto, Facturación
+- * (solo consulta), Detalles y Fechas. Gastos, Rutas, Documentos y Seguimiento
+- * siguen con datos de ejemplo.
++ * Áreas de la carta: Shipper, Consignatario, Notificación, Producto,
++ * Facturación (solo consulta), Detalles y Fechas (solo con gasto de recolección,
++ * `showFechas`). Gastos, Rutas, Documentos y Seguimiento tienen su propia
++ * consulta (hooks de cada vista).
+  * ========================================================================== */
+ 
+ import {
+@@ -77,6 +78,8 @@ export type FuenteCarta = {
+   detallesData: JsonRecord;
+   cargasCarta: JsonRecord[];
+   showCropaDocs: boolean;
++  /** Algún gasto es de recolección (rubro 12): se muestra Fechas. */
++  showFechas: boolean;
+   codFile: string;
+   /** Coordinación (vista del operador): su `tipoEmbarque` es el transporte. */
+   embarqueData?: unknown;
+@@ -221,6 +224,7 @@ function valoresCarga(
+ function condicionesDe(fuente: FuenteCarta, detalles: ValoresArea): CondicionInstruccion[] {
+   return [
+     ...(fuente.showCropaDocs ? (["documentos-cropa"] as const) : []),
++    ...(fuente.showFechas ? (["recoleccion"] as const) : []),
+     ...(Number(detalles.clasificacionCarga) === CLASIFICACION_CARGA_PELIGROSA
+       ? (["carga-peligrosa"] as const)
+       : []),
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+index be57b04..19d294f 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/datos-maqueta.ts
+@@ -40,8 +40,9 @@ export const CARTA_MAQUETA: CartaInstrucciones = {
+   preCliente: true,
+   // Hay un gasto de documentos CROPA: Detalles pide elegir al menos 1 documento.
+   // Carga peligrosa y con cobertura de seguro: Documentos pide la Hoja de
+-  // Seguridad (ya subida) y la Factura Cobertura Seguro (pendiente).
+-  condiciones: ["documentos-cropa", "carga-peligrosa", "cobertura-seguro"],
++  // Seguridad (ya subida) y la Factura Cobertura Seguro (pendiente). Hay un gasto de
++  // recolección: se muestra Fechas.
++  condiciones: ["documentos-cropa", "carga-peligrosa", "cobertura-seguro", "recoleccion"],
+ };
+ 
+ /** Documentos de ejemplo en servidor (`key` de `DOCUMENTOS_CARTA`). */
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index c4a59b3..5bb47a6 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -19,9 +19,14 @@ export type ActorInstrucciones = "cliente" | "operador";
+  * `documentos-cropa`: algún gasto es de documentos CROPA (rubro 127;
+  * `showCropaDocs` del módulo actual). `carga-peligrosa` (clasificación de carga
+  * peligrosa) y `cobertura-seguro`: piden la Hoja de Seguridad y la Factura
+- * Cobertura Seguro (Documentos).
++ * Cobertura Seguro (Documentos). `recoleccion`: algún gasto es de recolección
++ * (rubro 12; `showFechas` del módulo actual): sin ella no se muestra Fechas.
+  */
+-export type CondicionInstruccion = "documentos-cropa" | "carga-peligrosa" | "cobertura-seguro";
++export type CondicionInstruccion =
++  | "documentos-cropa"
++  | "carga-peligrosa"
++  | "cobertura-seguro"
++  | "recoleccion";
+ 
+ /** De dónde sale el dato del campo. */
+ export type OrigenCampoInstruccion = "cliente" | "operador" | "cotizacion" | "maestro-entidades";
+@@ -137,6 +142,8 @@ export type AreaInstruccion = {
+   soloOperador: boolean;
+   /** Cuándo aplica el área, si no es siempre (ej. Documentos). */
+   aplica?: string;
++  /** Solo se muestra con esta condición de la carta (ej. Fechas: gasto de recolección). */
++  condicion?: CondicionInstruccion;
+   copiar?: CopiarDeArea;
+   filas?: FilasArea;
+   /** Área de documentos (tarjetas para subir PDF, `DocumentosArea`) en lugar de campos. */

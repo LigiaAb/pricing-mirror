@@ -18,9 +18,10 @@
  * Las claves de los campos de v2 (`campos-embarque.ts`) son las mismas que usa
  * la carta en `lista-coordinacion.carta_*` y en las cargas.
  *
- * Por ahora: Shipper, Consignatario, Notificación, Producto, Facturación
- * (solo consulta), Detalles y Fechas. Gastos, Rutas, Documentos y Seguimiento
- * siguen con datos de ejemplo.
+ * Áreas de la carta: Shipper, Consignatario, Notificación, Producto,
+ * Facturación (solo consulta), Detalles y Fechas (solo con gasto de recolección,
+ * `showFechas`). Gastos, Rutas, Documentos y Seguimiento tienen su propia
+ * consulta (hooks de cada vista).
  * ========================================================================== */
 
 import {
@@ -77,6 +78,8 @@ export type FuenteCarta = {
   detallesData: JsonRecord;
   cargasCarta: JsonRecord[];
   showCropaDocs: boolean;
+  /** Algún gasto es de recolección (rubro 12): se muestra Fechas. */
+  showFechas: boolean;
   codFile: string;
   /** Coordinación (vista del operador): su `tipoEmbarque` es el transporte. */
   embarqueData?: unknown;
@@ -221,6 +224,7 @@ function valoresCarga(
 function condicionesDe(fuente: FuenteCarta, detalles: ValoresArea): CondicionInstruccion[] {
   return [
     ...(fuente.showCropaDocs ? (["documentos-cropa"] as const) : []),
+    ...(fuente.showFechas ? (["recoleccion"] as const) : []),
     ...(Number(detalles.clasificacionCarga) === CLASIFICACION_CARGA_PELIGROSA
       ? (["carga-peligrosa"] as const)
       : []),

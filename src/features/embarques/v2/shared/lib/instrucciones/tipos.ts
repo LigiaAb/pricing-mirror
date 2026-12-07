@@ -19,9 +19,14 @@ export type ActorInstrucciones = "cliente" | "operador";
  * `documentos-cropa`: algún gasto es de documentos CROPA (rubro 127;
  * `showCropaDocs` del módulo actual). `carga-peligrosa` (clasificación de carga
  * peligrosa) y `cobertura-seguro`: piden la Hoja de Seguridad y la Factura
- * Cobertura Seguro (Documentos).
+ * Cobertura Seguro (Documentos). `recoleccion`: algún gasto es de recolección
+ * (rubro 12; `showFechas` del módulo actual): sin ella no se muestra Fechas.
  */
-export type CondicionInstruccion = "documentos-cropa" | "carga-peligrosa" | "cobertura-seguro";
+export type CondicionInstruccion =
+  | "documentos-cropa"
+  | "carga-peligrosa"
+  | "cobertura-seguro"
+  | "recoleccion";
 
 /** De dónde sale el dato del campo. */
 export type OrigenCampoInstruccion = "cliente" | "operador" | "cotizacion" | "maestro-entidades";
@@ -137,6 +142,8 @@ export type AreaInstruccion = {
   soloOperador: boolean;
   /** Cuándo aplica el área, si no es siempre (ej. Documentos). */
   aplica?: string;
+  /** Solo se muestra con esta condición de la carta (ej. Fechas: gasto de recolección). */
+  condicion?: CondicionInstruccion;
   copiar?: CopiarDeArea;
   filas?: FilasArea;
   /** Área de documentos (tarjetas para subir PDF, `DocumentosArea`) en lugar de campos. */

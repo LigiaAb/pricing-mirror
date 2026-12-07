@@ -40,6 +40,7 @@ import type {
   ActorInstrucciones,
   AreaInstruccion,
   CampoInstruccion,
+  CondicionInstruccion,
   GrupoCamposInstruccion,
 } from "./tipos";
 
@@ -369,6 +370,7 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     ayuda: "Indica la fecha y hora en que se realizará la recolección de tu carga.",
     soloOperador: false,
     aplica: "Solo si algún gasto es de recolección (rubro 12)",
+    condicion: "recoleccion",
     avisoSinGuardar: ["cliente"],
     grupos: [
       {
@@ -443,6 +445,19 @@ export function areasDe(actor: ActorInstrucciones): readonly AreaInstruccion[] {
   return actor === "operador"
     ? AREAS_INSTRUCCIONES
     : AREAS_INSTRUCCIONES.filter((area) => !area.soloOperador);
+}
+
+/**
+ * Áreas que se muestran en la carta: las del actor cuya condición se cumple
+ * (Fechas solo con gasto de recolección, como `showFechas` del módulo actual).
+ */
+export function areasVisibles(
+  actor: ActorInstrucciones,
+  condiciones: readonly CondicionInstruccion[],
+): readonly AreaInstruccion[] {
+  return areasDe(actor).filter(
+    (area) => area.condicion == null || condiciones.includes(area.condicion),
+  );
 }
 
 /**

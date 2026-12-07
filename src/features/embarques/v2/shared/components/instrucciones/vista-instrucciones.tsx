@@ -7,7 +7,7 @@ import { BannerInformativo } from "@/shared/components/banner-informativo";
 import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
 import { TooltipProvider } from "@/shared/components/ui/tooltip";
-import { areasDe } from "../../lib/instrucciones/areas";
+import { areasVisibles } from "../../lib/instrucciones/areas";
 import { bitacoraDe, type EntradaBitacora, VE_BITACORA } from "../../lib/instrucciones/bitacora";
 import {
   AREAS_CARTA_REAL,
@@ -45,7 +45,7 @@ import { TablaFilasArea } from "./tabla-filas-area";
  * VISTA DE LA CARTA DE INSTRUCCIONES (MAQUETA)
  *
  * La misma para el cliente y el operador: cada uno ve sus áreas
- * (`areasDe(actor)`) y pasa sus botones de acción. Mismo diseño que las tabs
+ * (`areasVisibles`: Fechas solo con gasto de recolección) y pasa sus botones de acción. Mismo diseño que las tabs
  * del tracking (`TabsEmbarque`): tabs laterales en web y el área activa con
  * `EncabezadoPaso`. El estado de la carta solo lo ve el operador. Los campos de
  * cada área y su «Guardar» los dibuja `FormularioArea`; para cambiar de área
@@ -147,8 +147,17 @@ export function VistaInstrucciones({
     onGuardar != null && datos != null && AREAS_CARTA_REAL.includes(area.id)
       ? onGuardar
       : undefined;
-  const areas = areasDe(actor);
-  const [activa, setActiva] = useState(0);
+  const areas = areasVisibles(actor, carta.condiciones);
+  /**
+   * Área activa por id: Fechas aparece al cargar los gastos (gasto de recolección)
+   * y correría los índices de las que van después.
+   */
+  const [idActiva, setIdActiva] = useState<IdAreaInstruccion | null>(null);
+  const activa = Math.max(
+    0,
+    areas.findIndex((area) => area.id === idActiva),
+  );
+  const setActiva = (indice: number) => setIdActiva(areas[indice]?.id ?? null);
   const conBitacora = VE_BITACORA.includes(actor);
   const [bitacoraAbierta, setBitacoraAbierta] = useState(false);
   const [filtroBitacora, setFiltroBitacora] = useState<FiltroBitacora>({ area: null, de: null });
@@ -240,6 +249,7 @@ export function VistaInstrucciones({
    * Áreas reales (`AREAS_CARTA_REAL`, Documentos con `documentos` y Seguimiento con
    * `registro`) que aún no están completas: «Completar» del cliente y «Crear coordinación».
    * Para el operador no cuentan Rutas, Fechas ni Seguimiento (`AREAS_NO_BLOQUEAN_COORDINACION`).
+   * Facturación con Pre-Cliente bloquea y lo dice, como `tooltipCrearCoordinacion` del módulo actual.
    */
   const pendientes = areas
     .filter((area) => {
@@ -251,7 +261,11 @@ export function VistaInstrucciones({
         (area.registro != null && registro != null);
       return real && estado != null && estado.estado !== "completa";
     })
-    .map((area) => area.titulo);
+    .map((area) =>
+      estados[area.id]?.estado === "pre-cliente"
+        ? `${area.titulo} (el pre-cliente debe convertirse en cliente)`
+        : area.titulo,
+    );
 
   return (
     <TooltipProvider>

@@ -40,8 +40,9 @@ export const CARTA_MAQUETA: CartaInstrucciones = {
   preCliente: true,
   // Hay un gasto de documentos CROPA: Detalles pide elegir al menos 1 documento.
   // Carga peligrosa y con cobertura de seguro: Documentos pide la Hoja de
-  // Seguridad (ya subida) y la Factura Cobertura Seguro (pendiente).
-  condiciones: ["documentos-cropa", "carga-peligrosa", "cobertura-seguro"],
+  // Seguridad (ya subida) y la Factura Cobertura Seguro (pendiente). Hay un gasto de
+  // recolección: se muestra Fechas.
+  condiciones: ["documentos-cropa", "carga-peligrosa", "cobertura-seguro", "recoleccion"],
 };
 
 /** Documentos de ejemplo en servidor (`key` de `DOCUMENTOS_CARTA`). */

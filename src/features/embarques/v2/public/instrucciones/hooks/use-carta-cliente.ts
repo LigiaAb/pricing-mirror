@@ -92,6 +92,7 @@ export function useCartaCliente({
       detallesData: publica.detallesData,
       cargasCarta: publica.cargas,
       showCropaDocs: publica.showCropaDocs,
+      showFechas: publica.showFechas,
       codFile: String(publica.listaCoordinacion.codFile ?? publica.codFile ?? ""),
       // Transporte del encabezado (`transporteDe`).
       catalogos: publica.catalogos,
