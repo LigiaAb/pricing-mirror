@@ -3,8 +3,7 @@
 **Estado: conectando** (#385; maqueta en #336). Es la vista que abre el cliente con el link. Lee y guarda la
 carta real con los endpoints públicos (Shipper, Consignatario, Notificación, Producto, Facturación en consulta,
 Detalles y Fechas) y «Completar» la cierra (estado 83). Documentos sube y reemplaza los PDF con los endpoints
-públicos (`useDocumentosCliente`) y cuenta para «Completar». Cada guardado y «Completar» mandan su entrada de
-la bitácora (`bitacora_carta`), que el back registra en el histórico del embarque del link.
+públicos (`useDocumentosCliente`) y cuenta para «Completar».
 
 - Muestra las áreas de `areasDe("cliente")` (`v2/shared/lib/instrucciones/areas.ts`): sin Gastos, Rutas ni
   Seguimiento.

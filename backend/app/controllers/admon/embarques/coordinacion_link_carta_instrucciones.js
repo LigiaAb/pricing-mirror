@@ -210,11 +210,6 @@ module.exports.actualiza_json_carta_instrucciones = async (campos, accesoPublico
             await notificacion_carta_instrucciones_cts(link_id)
         }
 
-        // Bitácora de la carta del cliente (embarques v2, #385): solo en el guardado público y si la manda.
-        if(resultado.success && (accesoPublico || global.data_publica) && 'bitacora_carta' in campos){
-            await registra_bitacora_carta_publica(link_id, campos.bitacora_carta);
-        }
-
         return resultado;
 
     }else{
@@ -645,64 +640,6 @@ const notificacion_enlace_generado = async (cod_cotizacion_cabecera, embarque_id
             enlace: enlace || "http://appdev.cropa.com.gt/"
         })
     })
-}
-
-/**
- * Bitácora de la carta de instrucciones (embarques v2, #385) de lo que hace el cliente en el link:
- * el cliente no tiene usuario para insertar-historico-coordinacion, así que su guardado manda
- * `bitacora_carta` (texto JSON: origen, area, accion, cambios) y se registra aquí en
- * COORDINACION_HISTORICO, tipo ACTUALIZA, del embarque del token del link (no del cuerpo).
- * Si falla, el guardado de la carta queda igual (solo falta la entrada).
- */
-const ORIGEN_BITACORA_CARTA = 'carta-instrucciones';
-const ACCIONES_BITACORA_CARTA = ['guardo', 'agrego', 'edito', 'elimino', 'subio', 'completo'];
-const texto_bitacora = (valor) => String(valor ?? '').slice(0, 500);
-
-const registra_bitacora_carta_publica = async (link_id, bitacora) => {
-    try {
-        const registro = typeof bitacora === 'string' ? JSON.parse(bitacora) : bitacora;
-        if(!registro || registro.origen !== ORIGEN_BITACORA_CARTA || !ACCIONES_BITACORA_CARTA.includes(registro.accion)){
-            return;
-        }
-        const cambios = Array.isArray(registro.cambios) ? registro.cambios.slice(0, 200) : [];
-        const json_modificacion = {
-            origen : ORIGEN_BITACORA_CARTA,
-            actor : 'cliente',
-            accion : registro.accion,
-            cambios : cambios.map((cambio) => ({
-                campo : texto_bitacora(cambio?.campo),
-                antes : texto_bitacora(cambio?.antes),
-                despues : texto_bitacora(cambio?.despues),
-            })),
-        };
-        if(typeof registro.area === 'string' && registro.area !== ''){
-            json_modificacion.area = registro.area.slice(0, 40);
-        }
-
-        const enlace = await azureSqlClient("LINK_PUBLICO").where('LINK_ID', link_id).first();
-        const payload = jwt.verify(enlace?.TOKEN_ASIGNADO, process.env.CLAVE_TOKEN_PUBLICO);
-        if(!payload?.embarque_id) return;
-
-        const fila_tipo_historico = await azureSqlClient("TIPO")
-                                    .where("TIPO_TABLA", "HISTORICO_COORDINACION")
-                                    .where("TIPO_DESCRIPCION", "ACTUALIZA")
-                                    .first();
-        if(!fila_tipo_historico) return;
-
-        await azureSqlClient("COORDINACION_HISTORICO").insert({
-            "EMBARQUE_ID"           : payload.embarque_id,
-            "EMB_LEGS_ID"           : null,
-            "TIPO_ID_EVENTO"        : fila_tipo_historico.TIPO_ID,
-            "FECHA_EVENTO"          : await cropa_fecha_hora_actual(),
-            // Sin usuario interno: el mismo 99999 que usa cambio_estado_carta_instrucciones para el cliente.
-            "USUARIO_ID"            : 99999,
-            "JSON_PREVIO"           : '{}',
-            "JSON_MODIFICACIONES"   : JSON.stringify(json_modificacion)
-        });
-    } catch (error) {
-        console_log("Error al registrar la bitacora de la carta del cliente");
-        console_log(error.toString());
-    }
 }
 
 const notificacion_carta_instrucciones_cts = async (link_id) => {
