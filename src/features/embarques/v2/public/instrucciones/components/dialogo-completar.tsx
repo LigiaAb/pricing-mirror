@@ -2,6 +2,7 @@
 
 import { Download, FileText, Loader2, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { MAX_FILE_SIZE_MB } from "@/features/embarques/lib/constantes";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -53,6 +54,21 @@ export function DialogoCompletar({
 
   return (
     <>
+      {/* Descarga aparte (además de la del diálogo): con áreas pendientes sale como borrador. */}
+      <Button
+        type="button"
+        variant="outline"
+        disabled={ocupado}
+        title={faltan ? "Borrador: aún hay áreas sin completar" : undefined}
+        onClick={() => {
+          descargarPdf(faltan).catch(() =>
+            toast.error("No se pudo generar el PDF. Intente nuevamente."),
+          );
+        }}
+      >
+        {generandoPdf ? <Loader2 className="animate-spin" /> : <Download />}
+        {generandoPdf ? "Generando PDF..." : `Descargar formulario${faltan ? " (borrador)" : ""}`}
+      </Button>
       <Button
         type="button"
         variant="success"
