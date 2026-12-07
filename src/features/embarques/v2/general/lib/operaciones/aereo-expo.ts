@@ -42,6 +42,7 @@ import {
 import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
 import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
 import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
+import { DraftGuia } from "../../../operaciones/components/draft-guia";
 import { GestionSeguro } from "../../../operaciones/components/gestion-seguro";
 import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
 import {
@@ -356,12 +357,15 @@ export const AEREO_EXPO: DefinicionOperacion = {
     // Guías según el servicio; solicitud de reserva según la aerolínea.
     "OPS 1.1": AsignacionGuias,
     "OPS 1.2": AsignacionGuias,
+    // Draft de la guía con el generador de la guía aérea del módulo actual.
+    "OPS 1.3": DraftGuia,
     "OPS 2.1": SolicitudReserva,
     // Seguro con proveedor externo: datos para copiar y redirección (#412).
     "OPS 9.4": GestionSeguro,
   },
-  // Con el back: HAWB (crear coordinación) y MAWB (seleccionar destino de v1).
-  conectadas: ["OPS 1.1", "OPS 1.2"],
+  // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
+  // draft de la guía (PDF de la guía aérea de v1 con datos reales).
+  conectadas: ["OPS 1.1", "OPS 1.2", "OPS 1.3"],
   informacion: {
     rutas: CAMPOS_RUTA,
     fechas: CAMPOS_FECHAS,

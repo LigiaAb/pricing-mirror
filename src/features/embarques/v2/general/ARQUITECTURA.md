@@ -302,6 +302,14 @@ existe; OPS 1.2 espera la HAWB, porque el backend no asigna master sin ella. Con
 queda Hecha y solo consulta. Courier no lleva master (sin acción). La tarjeta común acepta `estado`, `onAccion`,
 `accionDeshabilitada` y `procesando` para los formularios conectados (sin `onAccion`, el botón sigue deshabilitado).
 
+### Draft de la guía (OPS 1.3, conectado)
+
+`operaciones/components/draft-guia.tsx` con `operaciones/hooks/use-draft-guia.ts`: «Generar draft» abre el PDF de la
+guía aérea del módulo actual (`usePdfEmbarque` → `pdf-generator-embarques`, con `isDraft`: marca de agua «DRAFT»)
+con coordinación, cargas, tramos, guías, gastos y entidades reales. Antes del botón muestra los datos del control
+(Shipper, Consignatario, bultos, peso, destino, HAWB y MAWB) de las mismas consultas. El back no registra que el
+draft se generó: el estado de la tarjeta sigue el del paso.
+
 ## Perfiles: Operaciones, Bodegas, Combex
 
 `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por

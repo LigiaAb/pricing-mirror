@@ -1,0 +1,246 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 737b964..52664fa 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -302,6 +302,14 @@ existe; OPS 1.2 espera la HAWB, porque el backend no asigna master sin ella. Con
+ queda Hecha y solo consulta. Courier no lleva master (sin acción). La tarjeta común acepta `estado`, `onAccion`,
+ `accionDeshabilitada` y `procesando` para los formularios conectados (sin `onAccion`, el botón sigue deshabilitado).
+ 
++### Draft de la guía (OPS 1.3, conectado)
++
++`operaciones/components/draft-guia.tsx` con `operaciones/hooks/use-draft-guia.ts`: «Generar draft» abre el PDF de la
++guía aérea del módulo actual (`usePdfEmbarque` → `pdf-generator-embarques`, con `isDraft`: marca de agua «DRAFT»)
++con coordinación, cargas, tramos, guías, gastos y entidades reales. Antes del botón muestra los datos del control
++(Shipper, Consignatario, bultos, peso, destino, HAWB y MAWB) de las mismas consultas. El back no registra que el
++draft se generó: el estado de la tarjeta sigue el del paso.
++
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index 46968e4..dfec8c2 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -42,6 +42,7 @@ import {
+ import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
+ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
+ import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
++import { DraftGuia } from "../../../operaciones/components/draft-guia";
+ import { GestionSeguro } from "../../../operaciones/components/gestion-seguro";
+ import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
+ import {
+@@ -356,12 +357,15 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     // Guías según el servicio; solicitud de reserva según la aerolínea.
+     "OPS 1.1": AsignacionGuias,
+     "OPS 1.2": AsignacionGuias,
++    // Draft de la guía con el generador de la guía aérea del módulo actual.
++    "OPS 1.3": DraftGuia,
+     "OPS 2.1": SolicitudReserva,
+     // Seguro con proveedor externo: datos para copiar y redirección (#412).
+     "OPS 9.4": GestionSeguro,
+   },
+-  // Con el back: HAWB (crear coordinación) y MAWB (seleccionar destino de v1).
+-  conectadas: ["OPS 1.1", "OPS 1.2"],
++  // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
++  // draft de la guía (PDF de la guía aérea de v1 con datos reales).
++  conectadas: ["OPS 1.1", "OPS 1.2", "OPS 1.3"],
+   informacion: {
+     rutas: CAMPOS_RUTA,
+     fechas: CAMPOS_FECHAS,
+diff --git a/src/features/embarques/v2/operaciones/components/draft-guia.tsx b/src/features/embarques/v2/operaciones/components/draft-guia.tsx
+new file mode 100644
+index 0000000..4448ea0
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/components/draft-guia.tsx
+@@ -0,0 +1,67 @@
++"use client";
++
++import { Info } from "lucide-react";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import { Dato } from "../../shared/components/utils";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import { type DatosDraftGuia, useDraftGuia } from "../hooks/use-draft-guia";
++
++/* ==========================================================================
++ * DRAFT DE LA GUÍA · OPS 1.3
++ *
++ * Conectado con el generador de la guía aérea del módulo actual
++ * (`hooks/use-draft-guia.ts` → `usePdfEmbarque`): «Generar draft» abre el PDF
++ * con los datos reales del embarque y la marca de agua «DRAFT».
++ * Antes del botón, los datos que pide el control (remitente, consignatario,
++ * piezas, peso y destino) y las guías, para revisarlos.
++ * El back no registra que el draft se generó: el estado sigue el del paso.
++ * ========================================================================== */
++
++const SIN_DATO = "—";
++
++function valor(textoValor: string, cargando: boolean): string {
++  if (textoValor) return textoValor;
++  return cargando ? "Consultando…" : SIN_DATO;
++}
++
++function DatosControl({ datos, cargando }: { datos: DatosDraftGuia; cargando: boolean }) {
++  const peso = datos.peso > 0 ? `${datos.peso} ${datos.unidadPeso}`.trim() : "";
++  const bultos = datos.bultos > 0 ? String(datos.bultos) : "";
++
++  return (
++    <section className="space-y-2">
++      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++        <Dato label="Shipper" valor={valor(datos.shipper, cargando)} />
++        <Dato label="Consignatario" valor={valor(datos.consignatario, cargando)} />
++        <Dato label="Cantidad (bultos)" valor={valor(bultos, cargando)} />
++        <Dato label="Peso bruto" valor={valor(peso, cargando)} />
++        <Dato label="Aeropuerto Destino" valor={valor(datos.destino, cargando)} />
++        <Dato label="No. HAWB" valor={valor(datos.hawb, cargando)} />
++        <Dato label="No. MAWB" valor={valor(datos.mawb, cargando)} />
++      </div>
++      {!cargando && !datos.hawb ? (
++        <p className="flex items-start gap-2 rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
++          <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
++          Sin HAWB (OPS 1.1) el draft sale sin número de guía.
++        </p>
++      ) : null}
++    </section>
++  );
++}
++
++export function DraftGuia({ gestion, ...props }: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++  const draft = useDraftGuia(embarque?.id ?? null);
++
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestion}
++      {...(embarque ? { onAccion: () => void draft.generar() } : {})}
++      accionDeshabilitada={draft.cargando}
++      procesando={draft.generando}
++      antesDeCampos={<DatosControl datos={draft.datos} cargando={draft.cargando} />}
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/operaciones/hooks/use-draft-guia.ts b/src/features/embarques/v2/operaciones/hooks/use-draft-guia.ts
+new file mode 100644
+index 0000000..b4ce0ed
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/hooks/use-draft-guia.ts
+@@ -0,0 +1,97 @@
++"use client";
++
++import {
++  useCoordinacion,
++  useCoordinacionCargas,
++  useCoordinacionLegs,
++} from "@/features/coordinaciones";
++import { usePdfEmbarque } from "@/features/embarques/hooks/use-pdf-embarque";
++import { useGuiasEmbarque } from "./use-guias-embarque";
++
++type JsonRecord = Record<string, unknown>;
++
++/** Lista de la API leída como registros sueltos (los hooks de coordinaciones no traen tipos). */
++const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor).trim();
++
++const numero = (valor: unknown): number => {
++  const n = Number(valor ?? 0);
++  return Number.isFinite(n) ? n : 0;
++};
++
++/** Primer valor no vacío, como texto. */
++function primero(...valores: unknown[]): string {
++  return valores.map(texto).find((valor) => valor !== "") ?? "";
++}
++
++/** Datos que el operador revisa antes de generar el draft (control de OPS 1.3). */
++export type DatosDraftGuia = {
++  shipper: string;
++  consignatario: string;
++  bultos: number;
++  peso: number;
++  /** Unidad de peso de las cargas (vacía si son distintas). */
++  unidadPeso: string;
++  destino: string;
++  hawb: string;
++  mawb: string;
++};
++
++/**
++ * Draft de la guía aérea (OPS 1.3) con el mismo generador que el detalle del
++ * módulo actual (`usePdfEmbarque` → `pdf-generator-embarques`): coordinación,
++ * cargas, tramos, guías, gastos y entidades reales; siempre con la marca de
++ * agua «DRAFT» (`isDraft`). Los datos de control salen de las mismas consultas
++ * (React Query las comparte con el generador).
++ */
++export function useDraftGuia(embarqueId: number | null) {
++  const { data: coordinacion, isLoading: cargandoCoordinacion } = useCoordinacion(
++    embarqueId ?? undefined,
++  );
++  const datos: JsonRecord = (coordinacion as JsonRecord | null | undefined) ?? {};
++  const { data: cargasData, isLoading: cargandoCargas } = useCoordinacionCargas(
++    embarqueId == null ? undefined : String(embarqueId),
++  );
++  // Mismos parámetros que `usePdfEmbarque` (comparten la consulta).
++  const idLegs = numero(datos.embarqueId);
++  const { data: legsData } = useCoordinacionLegs(
++    idLegs > 0 ? idLegs : undefined,
++    numero(datos.centroId) || 16,
++    numero(datos.empresaId) || 1,
++  );
++  const guias = useGuiasEmbarque(embarqueId);
++  const { handleDownloadPdf, isGeneratingPdf } = usePdfEmbarque({
++    embarque_id: embarqueId,
++    isDraft: true,
++  });
++
++  const cargas = registros(cargasData);
++  const unidades = new Set(
++    cargas.map((carga) => primero(carga.tipoDescripcion, carga.tipoUnidadMedidaId) || "Kg"),
++  );
++  const ultimoTramo = [...registros(legsData)]
++    .sort((a, b) => numero(a.orden) - numero(b.orden))
++    .at(-1);
++
++  const draft: DatosDraftGuia = {
++    shipper: texto(datos.entidadShipperNombre),
++    consignatario: texto(datos.entidadConsignatarioNombre),
++    bultos: cargas.reduce((total, carga) => total + numero(carga.bultos), 0),
++    peso: cargas.reduce((total, carga) => total + numero(carga.peso), 0),
++    unidadPeso: unidades.size === 1 ? ([...unidades][0] ?? "") : "",
++    // Como el PDF: destino del último tramo; sin tramos, el de la coordinación.
++    destino: primero(ultimoTramo?.puntoenlaceNombreDestino, datos.puntoEnlaceDestino),
++    hawb: guias.hawb,
++    mawb: guias.mawb,
++  };
++
++  return {
++    datos: draft,
++    cargando: embarqueId != null && (cargandoCoordinacion || cargandoCargas || guias.cargando),
++    generando: isGeneratingPdf,
++    /** Abre el draft en una pestaña nueva (vista previa del PDF). */
++    generar: () => handleDownloadPdf(),
++  };
++}
+diff --git a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+index dc815fa..6a7150a 100644
+--- a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+@@ -39,14 +39,8 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+   "OPS 1.3": {
+     interaccion: "documento",
+     accion: "Generar draft",
+-    campos: [
+-      { key: "shipper.entidad_id", label: "Shipper", tipo: "catalogo" },
+-      { key: "consignatario.entidad_id", label: "Consignatario", tipo: "catalogo" },
+-      { key: "cargas.cantidad", label: "Cantidad (bultos)", tipo: "numero" },
+-      { key: "cargas.pesoTotal", label: "Peso total (kg)", tipo: "numero" },
+-      { key: "rutas.puertoIdDestino", label: "Aeropuerto Destino", tipo: "catalogo" },
+-    ],
+-    pendiente: "Vista previa del draft. Se genera después de la instrucción de embarque.",
++    // Conectado (`DraftGuia`): los datos de control salen del embarque, sin captura.
++    sinBase: true,
+   },
+ 
+   /* ---------- Paso 1 · Coordinación y reserva · Reservas ---------- */
