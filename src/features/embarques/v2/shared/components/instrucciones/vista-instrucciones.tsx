@@ -240,6 +240,7 @@ export function VistaInstrucciones({
    * Áreas reales (`AREAS_CARTA_REAL`, Documentos con `documentos` y Seguimiento con
    * `registro`) que aún no están completas: «Completar» del cliente y «Crear coordinación».
    * Para el operador no cuentan Rutas, Fechas ni Seguimiento (`AREAS_NO_BLOQUEAN_COORDINACION`).
+   * Facturación con Pre-Cliente bloquea y lo dice, como `tooltipCrearCoordinacion` del módulo actual.
    */
   const pendientes = areas
     .filter((area) => {
@@ -251,7 +252,11 @@ export function VistaInstrucciones({
         (area.registro != null && registro != null);
       return real && estado != null && estado.estado !== "completa";
     })
-    .map((area) => area.titulo);
+    .map((area) =>
+      estados[area.id]?.estado === "pre-cliente"
+        ? `${area.titulo} (el pre-cliente debe convertirse en cliente)`
+        : area.titulo,
+    );
 
   return (
     <TooltipProvider>
