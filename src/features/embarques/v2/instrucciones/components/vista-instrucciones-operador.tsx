@@ -17,6 +17,7 @@ import {
   type ContactoSeguimiento,
   DialogoContactoSeguimiento,
 } from "./dialogo-contacto-seguimiento";
+import { DialogoCrearCoordinacion } from "./dialogo-crear-coordinacion";
 import { DialogoLinkCliente } from "./dialogo-link-cliente";
 import { TablaGastos } from "./tabla-gastos";
 import { TablaRutas } from "./tabla-rutas";
@@ -32,8 +33,9 @@ import { TablaRutas } from "./tabla-rutas";
  * Gastos (`useGastosOperador`: copiados de la cotización) y el Seguimiento
  * (actividades del embarque, con «Nuevo» / «Editar» contacto). Los selects usan los catálogos del módulo actual
  * (`CatalogosCarta`, con llenado automático). «Link cliente» genera el link de
- * la vista del cliente de v2 (`DialogoLinkCliente`); «Crear coordinación» sigue
- * deshabilitado. Sin `embarqueId`, maqueta.
+ * la vista del cliente de v2 (`DialogoLinkCliente`); «Crear coordinación»
+ * (`DialogoCrearCoordinacion`) se habilita con todas las áreas completas y
+ * guardadas. Sin `embarqueId`, maqueta.
  */
 export function VistaInstruccionesOperador({
   embarqueId = null,
@@ -50,6 +52,7 @@ export function VistaInstruccionesOperador({
     guardando,
     documentos,
     seguimiento,
+    crear,
   } = useCartaInstrucciones(embarqueId);
   const [contacto, setContacto] = useState<ContactoSeguimiento | null>(null);
   const rutas = useRutasOperador(embarqueId);
@@ -90,7 +93,7 @@ export function VistaInstruccionesOperador({
           gastos: <TablaGastos gastos={embarqueId == null ? undefined : gastos} />,
           rutas: <TablaRutas rutas={embarqueId == null ? undefined : rutas} />,
         }}
-        acciones={
+        acciones={({ pendientes }) => (
           <>
             {embarqueId == null || datos == null ? (
               <Button type="button" variant="outline" disabled>
@@ -100,12 +103,20 @@ export function VistaInstruccionesOperador({
             ) : (
               <DialogoLinkCliente {...link} cartaCompletada={datos.carta.estado === "completada"} />
             )}
-            <Button type="button" variant="success" disabled>
-              <PlusCircle />
-              Crear coordinación
-            </Button>
+            {embarqueId == null || datos == null ? (
+              <Button type="button" variant="success" disabled>
+                <PlusCircle />
+                Crear coordinación
+              </Button>
+            ) : (
+              <DialogoCrearCoordinacion
+                embarqueId={embarqueId}
+                crear={crear}
+                pendientes={pendientes}
+              />
+            )}
           </>
-        }
+        )}
       />
       <DialogoContactoSeguimiento
         contacto={contacto}

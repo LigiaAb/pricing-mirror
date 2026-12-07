@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 07/12/2026
 
+- **Embarques v2 / Instrucciones del cliente** (`cl/modest-babbage-csunas`) (#385, **Crear coordinación**): el botón funciona igual que en v1 (aplica la carta a la coordinación con el motor de commit, guía House si es Consolidado o estado 40) y vuelve a la lista de v2; se habilita con todas las áreas completas y guardadas (Seguimiento incluido). Stub de `@/features/correlativos`: 5 errores previos resueltos (línea base). Diff: `071226-0843-cl07122026-instrucciones-crear-coordinacion-conectado.diff`.
 - **Embarques v2 / Instrucciones del cliente** (`cl/modest-babbage-csunas`) (#385, **Seguimiento**): deja de ser maqueta en la vista del operador, igual que `SeguimientoSection` de v1: «Guardar» crea la actividad tipo 35 «Coordinación: [embarque]», historial real (con «Ver actividad» y «Recargar»), contactos del cliente y «Nuevo» / «Editar» contacto. Sin cambios de diseño. Diff: `071226-0834-cl07122026-instrucciones-seguimiento-conectado-con-actividad.diff`.
 
 ## 04/12/2026

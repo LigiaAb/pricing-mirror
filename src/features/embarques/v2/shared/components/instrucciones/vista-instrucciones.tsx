@@ -232,11 +232,17 @@ export function VistaInstrucciones({
       estados[area.id] = estadoDocumentos(actor, carta.condiciones, subidos);
     }
   }
-  /** Áreas reales (`AREAS_CARTA_REAL` y Documentos con `documentos`) que aún no están completas. */
+  /**
+   * Áreas reales (`AREAS_CARTA_REAL`, Documentos con `documentos` y Seguimiento con
+   * `registro`) que aún no están completas: «Completar» del cliente y «Crear coordinación».
+   */
   const pendientes = areas
     .filter((area) => {
       const estado = estados[area.id];
-      const real = AREAS_CARTA_REAL.includes(area.id) || (area.documentos && documentos != null);
+      const real =
+        AREAS_CARTA_REAL.includes(area.id) ||
+        (area.documentos && documentos != null) ||
+        (area.registro != null && registro != null);
       return real && estado != null && estado.estado !== "completa";
     })
     .map((area) => area.titulo);

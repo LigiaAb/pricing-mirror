@@ -4,8 +4,6 @@ src/features/actividades/components/calendario/calendario-actividades.tsx: error
 src/features/actividades/components/calendario/tabla-actividades-dia.tsx: error TS2307: Cannot find module '@/features/cxc' or its corresponding type declarations.
 src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/components/cts-detalle/use-datos-carta-privada.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
-src/features/embarques/components/modales/crear-coordinacion-modal.tsx: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
-src/features/embarques/components/modales/seleccionar-destino/use-seleccionar-destino.ts: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
 src/features/embarques/components/modales/seleccionar-destino/use-seleccionar-destino.ts: error TS7006: Parameter 'f' implicitly has an 'any' type.
 src/features/embarques/components/pages/client-cts-page.tsx: error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'number'.
 src/features/embarques/components/pages/client-cts-page.tsx: error TS7006: Parameter 'row' implicitly has an 'any' type.
@@ -16,7 +14,6 @@ src/features/embarques/components/pages/client-cts-page.tsx: error TS7006: Param
 src/features/embarques/components/public/use-flags-carta-publica.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/components/public/use-flags-carta-publica.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/components/reportes/reporte-contenedores.tsx: error TS2305: Module '"@/features/catalogos"' has no exported member 'opcionesDeTipo'.
-src/features/embarques/components/secciones/cca.tsx: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
 src/features/embarques/components/secciones/cca.tsx: error TS2339: Property 'costoRubro' does not exist on type '{ codTipoPago?: unknown; }'.
 src/features/embarques/components/secciones/cca.tsx: error TS2339: Property 'costoRubro' does not exist on type '{ codTipoPago?: unknown; }'.
 src/features/embarques/components/secciones/cca.tsx: error TS2339: Property 'rateCosto' does not exist on type '{ codTipoPago?: unknown; }'.
@@ -46,12 +43,10 @@ src/features/embarques/components/tracking/tracking-vista.tsx: error TS2307: Can
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS2307: Cannot find module '@/features/tracking-embarques/api/mutations' or its corresponding type declarations.
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS7006: Parameter 'error' implicitly has an 'any' type.
 src/features/embarques/components/tracking/tracking-vista.tsx: error TS7031: Binding element 'data' implicitly has an 'any' type.
-src/features/embarques/hooks/use-detalle-embarque.ts: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
 src/features/embarques/hooks/use-detalle-embarque.ts: error TS7006: Parameter 'g' implicitly has an 'any' type.
 src/features/embarques/hooks/use-documentos-coordinacion.ts: error TS7006: Parameter 'doc' implicitly has an 'any' type.
 src/features/embarques/hooks/use-documentos-coordinacion.ts: error TS7006: Parameter 'doc' implicitly has an 'any' type.
 src/features/embarques/hooks/use-documentos-coordinacion.ts: error TS7006: Parameter 'sd' implicitly has an 'any' type.
-src/features/embarques/hooks/use-pdf-embarque.ts: error TS2307: Cannot find module '@/features/correlativos' or its corresponding type declarations.
 src/features/embarques/hooks/use-pdf-embarque.ts: error TS7006: Parameter 'item' implicitly has an 'any' type.
 src/features/embarques/hooks/use-pdf-embarque.ts: error TS7006: Parameter 'r' implicitly has an 'any' type.
 src/features/embarques/lib/pdf-generator-embarques.ts: error TS2345: Argument of type '(doc: jsPDF, barcodeValue: string, options?: Options | undefined) => jsPDF' is not assignable to parameter of type '(doc: jsPDF, value: string, options: Record<string, unknown>) => void'.

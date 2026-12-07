@@ -1,0 +1,401 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index 045257f..19ac687 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -5,12 +5,13 @@ la carta real (Shipper, Consignatario, Notificación, Producto, Facturación en
+ `useCartaInstrucciones`, los documentos de la coordinación (`useDocumentosOperador`), los Gastos
+ (`useGastosOperador`) y las Rutas (`useRutasOperador`), que el back copia de la cotización al crear la
+ coordinación, y el Seguimiento (`useSeguimientoOperador`: actividades tipo 35 del embarque, como
+-`SeguimientoSection`); «Crear coordinación» sigue deshabilitado. Sin `embarqueId`, maqueta.
++`SeguimientoSection`). «Crear coordinación» hace lo mismo que el módulo actual y se habilita con todas las
++áreas completas y guardadas. Sin `embarqueId`, maqueta.
+ 
+ - Muestra las áreas de `areasDe("operador")` (`v2/shared/lib/instrucciones/areas.ts`): las del cliente más
+   Gastos, Rutas y Seguimiento.
+ - Un campo que el operador no edita sale deshabilitado con «Solo consulta» (`editaCampo(campo, "operador")`).
+-- Botones de acción: **Link cliente** y **Crear coordinación** (deshabilitados).
++- Botones de acción: **Link cliente** y **Crear coordinación**.
+ - La asignación de guías no va aquí: pasa al tracking (#334).
+ 
+ Lo que comparte con la vista del cliente va en `v2/shared/`. Esta carpeta no importa de
+@@ -28,6 +29,7 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | «Link cliente» (#385): diálogo que genera el link de la vista del cliente de v2 (`/public/cts-instrucciones`), con la opción de enviarlo por correo y «Copiar» | `components/dialogo-link-cliente.tsx` |
+ | `useLinkCliente`: mismo endpoint y payload que v1 (`genera-link-carta-instrucciones-v2`), con la ruta de v2; no guarda el link en la coordinación | `hooks/use-link-cliente.ts` |
+ | `useSeguimientoOperador`: Seguimiento como `SeguimientoSection` del módulo actual: «Guardar» crea la actividad tipo 35 («Coordinación: [embarque]»), historial = actividades del usuario de ese tipo con el embarque en el asunto, contactos del cliente (3 o Pre-Cliente 5); lógica pura en `lib/seguimiento.ts` | `hooks/use-seguimiento-operador.ts` |
++| «Crear coordinación» (`DialogoCrearCoordinacion`): como `CrearCoordinacionModal` del módulo actual (motor de commit de la carta, guía House si es Consolidado o estado 40, «sin seguimiento» = creada) y vuelve a la lista de v2; deshabilitado con áreas pendientes (tooltip con cuáles) | `components/dialogo-crear-coordinacion.tsx` |
+ | «Nuevo» / «Editar» contacto del cliente en Seguimiento (`NuevoContactoEntidad`) | `components/dialogo-contacto-seguimiento.tsx` |
+ | `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                  | `hooks/use-lista-instrucciones.ts`            |
+ | `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)                                                      | `hooks/use-carta-instrucciones.ts`            |
+diff --git a/src/features/embarques/v2/instrucciones/components/dialogo-crear-coordinacion.tsx b/src/features/embarques/v2/instrucciones/components/dialogo-crear-coordinacion.tsx
+new file mode 100644
+index 0000000..b7d93fa
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/components/dialogo-crear-coordinacion.tsx
+@@ -0,0 +1,217 @@
++"use client";
++
++import { useQueryClient } from "@tanstack/react-query";
++import { Loader2, PlusCircle } from "lucide-react";
++import { usePathname, useRouter } from "next/navigation";
++import type * as React from "react";
++import { useState } from "react";
++import { useUpdateCoordinacionEstado } from "@/features/coordinaciones";
++import { useAssignCorrelativoGuiaXCriterio } from "@/features/correlativos";
++import {
++  type CommitContextInput,
++  useCommitPendingChanges,
++} from "@/features/embarques/hooks/use-commit-pending-changes";
++import { assertOk } from "@/features/embarques/lib/commit-engine/helpers";
++import {
++  ESTADO_COORDINACION_CREADA,
++  ID_SERVICIO_CONSOLIDADO,
++} from "@/features/embarques/lib/constantes";
++import {
++  AlertDialog,
++  AlertDialogAction,
++  AlertDialogCancel,
++  AlertDialogContent,
++  AlertDialogDescription,
++  AlertDialogFooter,
++  AlertDialogHeader,
++  AlertDialogTitle,
++} from "@/shared/components/ui/alert-dialog";
++import { Button } from "@/shared/components/ui/button";
++import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/tooltip";
++import { campoTexto } from "../lib/coordinacion";
++
++/** Lo que necesita «Crear coordinación» (lo da `useCartaInstrucciones`). */
++export type CrearCoordinacion = {
++  commitContext: CommitContextInput;
++  embarqueData: unknown;
++  idServicio: unknown;
++};
++
++type Paso = "confirmar" | "creando" | "creada" | "error";
++
++/**
++ * «Crear coordinación» de la vista del operador, con los mismos pasos que
++ * `CrearCoordinacionModal` del módulo actual: aplica a la coordinación lo
++ * guardado en la carta (`useCommitPendingChanges`) y, si el servicio es
++ * Consolidado (10), asigna la guía House; si no, pasa el embarque a
++ * «coordinación creada» (40). Un error «sin seguimiento» cuenta como creada
++ * sin guía (regla del módulo actual). Al terminar vuelve a la lista de v2 (no a
++ * la de v1). Deshabilitado mientras haya áreas sin completar (`pendientes`).
++ */
++export function DialogoCrearCoordinacion({
++  embarqueId,
++  crear,
++  pendientes,
++}: {
++  embarqueId: number;
++  crear: CrearCoordinacion;
++  pendientes: readonly string[];
++}) {
++  const [abierto, setAbierto] = useState(false);
++  const [paso, setPaso] = useState<Paso>("confirmar");
++  const [mensaje, setMensaje] = useState("");
++  const [guia, setGuia] = useState<string | null>(null);
++  const codFile = campoTexto(crear.embarqueData, ["cod_file", "COD_FILE", "codFile"]);
++  const esConsolidado = Number(crear.idServicio) === ID_SERVICIO_CONSOLIDADO;
++  const { mutateAsync: asignarCorrelativo } = useAssignCorrelativoGuiaXCriterio({
++    meta: { silent: true },
++  });
++  const { mutateAsync: actualizarEstado } = useUpdateCoordinacionEstado({
++    meta: { silent: true },
++  });
++  const { commitPendingChanges } = useCommitPendingChanges(crear.commitContext);
++  const queryClient = useQueryClient();
++  const router = useRouter();
++  const rutaLista = (usePathname() ?? "").replace(/\/[^/]+\/?$/, "") || "/";
++
++  const terminar = (guiaAsignada: string | null) => {
++    void queryClient.invalidateQueries({ queryKey: ["coordinaciones"] });
++    void queryClient.invalidateQueries({ queryKey: ["coordinacion-fecha-mov"] });
++    void queryClient.invalidateQueries({ queryKey: ["datos-entidad-relacionada-privado"] });
++    void queryClient.invalidateQueries({ queryKey: ["entidades"] });
++    setGuia(guiaAsignada);
++    setPaso("creada");
++  };
++
++  const crearCoordinacion = async () => {
++    setPaso("creando");
++    try {
++      await commitPendingChanges();
++      if (esConsolidado) {
++        if (codFile === "") {
++          throw new Error("No se encontró el código de file (cod_file) en el embarque.");
++        }
++        const respuesta = (await asignarCorrelativo({
++          embarque_id: embarqueId,
++          cod_file: codFile,
++        })) as Record<string, unknown>;
++        assertOk(respuesta, "asignar la guía");
++        const datos = (respuesta.data ?? {}) as Record<string, unknown>;
++        const asignada =
++          datos.guia_asignada ?? respuesta.guia_coordinacion ?? respuesta.guia_asignada;
++        terminar(asignada == null ? "Asignada" : String(asignada));
++      } else {
++        const respuesta = await actualizarEstado({
++          embarque_id: embarqueId,
++          cod_file: codFile,
++          cod_estado_actual: campoTexto(crear.embarqueData, ["estadoId", "estado_id", "ESTADO_ID"]),
++          cod_estado_siguiente: ESTADO_COORDINACION_CREADA,
++        });
++        assertOk(respuesta, "actualizar el estado de la coordinación");
++        terminar(null);
++      }
++    } catch (error) {
++      const texto =
++        error instanceof Error && error.message !== ""
++          ? error.message
++          : "Ocurrió un error al aplicar los cambios pendientes o al asignar el correlativo.";
++      if (texto.toLowerCase().includes("sin seguimiento")) {
++        terminar(null);
++        return;
++      }
++      setMensaje(texto);
++      setPaso("error");
++    }
++  };
++
++  const abrir = () => {
++    setPaso("confirmar");
++    setMensaje("");
++    setAbierto(true);
++  };
++
++  // El Action de radix cierra al hacer clic: debe seguir abierto mientras crea.
++  const alConfirmar = (evento: React.MouseEvent) => {
++    evento.preventDefault();
++    if (paso === "confirmar") void crearCoordinacion();
++    else if (paso === "creada") router.push(rutaLista);
++    else if (paso === "error") setAbierto(false);
++  };
++
++  const boton = (
++    <Button type="button" variant="success" disabled={pendientes.length > 0} onClick={abrir}>
++      <PlusCircle />
++      Crear coordinación
++    </Button>
++  );
++
++  return (
++    <>
++      {pendientes.length > 0 ? (
++        <Tooltip>
++          <TooltipTrigger asChild>
++            {/* Un botón deshabilitado no recibe el mouse: el tooltip va en el span. */}
++            <span className="inline-flex">{boton}</span>
++          </TooltipTrigger>
++          <TooltipContent>Complete y guarde antes: {pendientes.join(", ")}.</TooltipContent>
++        </Tooltip>
++      ) : (
++        boton
++      )}
++      <AlertDialog
++        open={abierto}
++        onOpenChange={(abrirDialogo) => {
++          if (!abrirDialogo && paso !== "creando") setAbierto(false);
++        }}
++      >
++        <AlertDialogContent className="max-w-sm">
++          <AlertDialogHeader>
++            <AlertDialogTitle>
++              {paso === "error"
++                ? "Error"
++                : paso === "creada"
++                  ? "Coordinación creada"
++                  : "Crear coordinación"}
++            </AlertDialogTitle>
++            <AlertDialogDescription asChild>
++              <div className="space-y-2">
++                {paso === "creando" ? (
++                  <div className="flex flex-col items-center gap-3 py-4">
++                    <Loader2 className="size-12 animate-spin text-primary" />
++                    <p className="font-medium">Creando coordinación...</p>
++                  </div>
++                ) : paso === "creada" ? (
++                  <p>
++                    {guia == null
++                      ? "La coordinación se creó correctamente."
++                      : `La coordinación se creó con la guía House ${guia}.`}
++                  </p>
++                ) : paso === "error" ? (
++                  <p>{mensaje}</p>
++                ) : (
++                  <p>
++                    {esConsolidado
++                      ? "Se aplicará lo guardado en la carta y se asignará la guía House."
++                      : "Se aplicará lo guardado en la carta para crear la coordinación."}
++                  </p>
++                )}
++              </div>
++            </AlertDialogDescription>
++          </AlertDialogHeader>
++          <AlertDialogFooter>
++            {paso === "confirmar" ? <AlertDialogCancel>Cancelar</AlertDialogCancel> : null}
++            <AlertDialogAction onClick={alConfirmar} disabled={paso === "creando"}>
++              {paso === "confirmar"
++                ? "Crear coordinación"
++                : paso === "creada"
++                  ? "Volver a la lista"
++                  : paso === "error"
++                    ? "Cerrar"
++                    : "Creando..."}
++            </AlertDialogAction>
++          </AlertDialogFooter>
++        </AlertDialogContent>
++      </AlertDialog>
++    </>
++  );
++}
+diff --git a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+index 2240aeb..31249d3 100644
+--- a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
++++ b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+@@ -17,6 +17,7 @@ import {
+   type ContactoSeguimiento,
+   DialogoContactoSeguimiento,
+ } from "./dialogo-contacto-seguimiento";
++import { DialogoCrearCoordinacion } from "./dialogo-crear-coordinacion";
+ import { DialogoLinkCliente } from "./dialogo-link-cliente";
+ import { TablaGastos } from "./tabla-gastos";
+ import { TablaRutas } from "./tabla-rutas";
+@@ -32,8 +33,9 @@ import { TablaRutas } from "./tabla-rutas";
+  * Gastos (`useGastosOperador`: copiados de la cotización) y el Seguimiento
+  * (actividades del embarque, con «Nuevo» / «Editar» contacto). Los selects usan los catálogos del módulo actual
+  * (`CatalogosCarta`, con llenado automático). «Link cliente» genera el link de
+- * la vista del cliente de v2 (`DialogoLinkCliente`); «Crear coordinación» sigue
+- * deshabilitado. Sin `embarqueId`, maqueta.
++ * la vista del cliente de v2 (`DialogoLinkCliente`); «Crear coordinación»
++ * (`DialogoCrearCoordinacion`) se habilita con todas las áreas completas y
++ * guardadas. Sin `embarqueId`, maqueta.
+  */
+ export function VistaInstruccionesOperador({
+   embarqueId = null,
+@@ -50,6 +52,7 @@ export function VistaInstruccionesOperador({
+     guardando,
+     documentos,
+     seguimiento,
++    crear,
+   } = useCartaInstrucciones(embarqueId);
+   const [contacto, setContacto] = useState<ContactoSeguimiento | null>(null);
+   const rutas = useRutasOperador(embarqueId);
+@@ -90,7 +93,7 @@ export function VistaInstruccionesOperador({
+           gastos: <TablaGastos gastos={embarqueId == null ? undefined : gastos} />,
+           rutas: <TablaRutas rutas={embarqueId == null ? undefined : rutas} />,
+         }}
+-        acciones={
++        acciones={({ pendientes }) => (
+           <>
+             {embarqueId == null || datos == null ? (
+               <Button type="button" variant="outline" disabled>
+@@ -100,12 +103,20 @@ export function VistaInstruccionesOperador({
+             ) : (
+               <DialogoLinkCliente {...link} cartaCompletada={datos.carta.estado === "completada"} />
+             )}
+-            <Button type="button" variant="success" disabled>
+-              <PlusCircle />
+-              Crear coordinación
+-            </Button>
++            {embarqueId == null || datos == null ? (
++              <Button type="button" variant="success" disabled>
++                <PlusCircle />
++                Crear coordinación
++              </Button>
++            ) : (
++              <DialogoCrearCoordinacion
++                embarqueId={embarqueId}
++                crear={crear}
++                pendientes={pendientes}
++              />
++            )}
+           </>
+-        }
++        )}
+       />
+       <DialogoContactoSeguimiento
+         contacto={contacto}
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+index 3007632..efccb01 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+@@ -5,6 +5,7 @@ import {
+   actualizarJsonCartaInstruccionesPrivado,
+   useActualizarJsonCartaInstruccionesPrivado,
+ } from "@/features/carta-instrucciones";
++import { useCommitContextCts } from "@/features/embarques/components/cts-detalle/use-commit-context-cts";
+ import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detalle/use-datos-carta-privada";
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+ import type { FuenteCatalogos } from "../../shared/components/instrucciones/catalogos-carta";
+@@ -29,7 +30,8 @@ const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto")
+  * v2 (`cartaDesdeFuente`). `guardar` escribe un área en la carta con el mismo
+  * endpoint privado y payload que el módulo actual, y vuelve a leerla.
+  * `documentos`: los de la coordinación (área Documentos); `seguimiento`: las
+- * actividades del embarque (área Seguimiento).
++ * actividades del embarque (área Seguimiento); `crear`: lo que usa «Crear
++ * coordinación» (el mismo contexto del motor de commit que el módulo actual).
+  */
+ export function useCartaInstrucciones(embarqueId: number | null) {
+   const fuente = useDatosCartaPrivada({ embarqueId });
+@@ -95,6 +97,7 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+ 
+   const link = useLinkCliente(fuente, embarqueId);
+   const documentos = useDocumentosOperador(embarqueId, fuente.codFile);
++  const commitContext = useCommitContextCts({ datos: fuente, embarqueId });
+   const seguimiento = useSeguimientoOperador({
+     embarqueId,
+     embarqueData: fuente.embarqueData,
+@@ -115,5 +118,10 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+     guardando: isPending,
+     documentos,
+     seguimiento,
++    crear: {
++      commitContext,
++      embarqueData: fuente.embarqueData,
++      idServicio: fuente.idServicio,
++    },
+   };
+ }
+diff --git a/src/features/embarques/v2/instrucciones/lib/coordinacion.ts b/src/features/embarques/v2/instrucciones/lib/coordinacion.ts
+new file mode 100644
+index 0000000..2fe967a
+--- /dev/null
++++ b/src/features/embarques/v2/instrucciones/lib/coordinacion.ts
+@@ -0,0 +1,12 @@
++/** Datos de la coordinación (`useCoordinacion`), que llegan con distintos nombres. */
++
++/** Primer valor no vacío de `alias` en la coordinación, como texto ("" si no viene). */
++export function campoTexto(embarque: unknown, alias: readonly string[]): string {
++  if (embarque == null || typeof embarque !== "object") return "";
++  const datos = embarque as Readonly<Record<string, unknown>>;
++  for (const clave of alias) {
++    const valor = datos[clave];
++    if (valor != null && valor !== "") return String(valor);
++  }
++  return "";
++}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index df072fe..7ae218d 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -232,11 +232,17 @@ export function VistaInstrucciones({
+       estados[area.id] = estadoDocumentos(actor, carta.condiciones, subidos);
+     }
+   }
+-  /** Áreas reales (`AREAS_CARTA_REAL` y Documentos con `documentos`) que aún no están completas. */
++  /**
++   * Áreas reales (`AREAS_CARTA_REAL`, Documentos con `documentos` y Seguimiento con
++   * `registro`) que aún no están completas: «Completar» del cliente y «Crear coordinación».
++   */
+   const pendientes = areas
+     .filter((area) => {
+       const estado = estados[area.id];
+-      const real = AREAS_CARTA_REAL.includes(area.id) || (area.documentos && documentos != null);
++      const real =
++        AREAS_CARTA_REAL.includes(area.id) ||
++        (area.documentos && documentos != null) ||
++        (area.registro != null && registro != null);
+       return real && estado != null && estado.estado !== "completa";
+     })
+     .map((area) => area.titulo);
