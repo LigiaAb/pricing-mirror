@@ -13,6 +13,7 @@ import {
   AREAS_CARTA_REAL,
   AREAS_NO_BLOQUEAN_COORDINACION,
   type CartaReal,
+  clavesModificadas,
   type GuardadoArea,
 } from "../../lib/instrucciones/carta-real";
 import {
@@ -145,7 +146,23 @@ export function VistaInstrucciones({
   /** Guarda en la carta las áreas que ya son reales (`AREAS_CARTA_REAL`). */
   const guardarDe = (area: AreaInstruccion) =>
     onGuardar != null && datos != null && AREAS_CARTA_REAL.includes(area.id)
-      ? onGuardar
+      ? async (guardado: GuardadoArea) => {
+          await onGuardar(guardado);
+          // Lo que el usuario cambió deja de contar como llenado al cargar: su base
+          // pasa a ser la carta ya releída. Sin esto, tras guardar otro contacto la
+          // base seguía siendo el llenado (el contacto anterior) y el área quedaba
+          // «sin guardar» aunque la carta sí lo tenía.
+          const cambiados = clavesModificadas(guardado.valores, guardado.guardados);
+          if (cambiados.length === 0) return;
+          setRellenos((previos) => ({
+            ...previos,
+            [area.id]: Object.fromEntries(
+              Object.entries(previos[area.id] ?? {}).filter(
+                ([clave]) => !cambiados.includes(clave),
+              ),
+            ),
+          }));
+        }
       : undefined;
   const areas = areasVisibles(actor, carta.condiciones);
   /**

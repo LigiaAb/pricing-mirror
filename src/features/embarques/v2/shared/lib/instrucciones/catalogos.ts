@@ -118,12 +118,29 @@ export const opcionesEntidades = (entidades: readonly JsonRecord[]) =>
     (e) => resolveEntidadNombre(e),
   );
 
-export const opcionesContactos = (entidad: JsonRecord | null) =>
-  opcionesDe(
-    Array.isArray(entidad?.data_contactos) ? (entidad.data_contactos as JsonRecord[]) : [],
+/**
+ * Contactos de la entidad elegida. Si la entidad no trae contactos (la relación
+ * puede llegar sin sub-registros), el contacto guardado en la carta como única
+ * opción, como `contactoOptions` de `use-entidad-public-opciones.ts` (v1): sin
+ * él, el select quedaba vacío aunque la carta tuviera contacto.
+ */
+export function opcionesContactos(
+  entidad: JsonRecord | null,
+  valores: Readonly<Record<string, string>> = {},
+): OpcionCatalogoCampo[] {
+  const contactos = Array.isArray(entidad?.data_contactos)
+    ? (entidad.data_contactos as JsonRecord[])
+    : [];
+  const opciones = opcionesDe(
+    contactos,
     (c) => c.entidadcontacto_id,
     (c) => c.entidadcontacto_nombre,
   );
+  if (opciones.length > 0) return opciones;
+  const id = valores.entidadcontacto_id ?? "";
+  if (id === "") return [];
+  return [{ value: id, label: valores.entidad_contacto_nombre || id }];
+}
 
 /** Parche de `autofill.ts` → texto (las casillas van unidas con `SEPARADOR_CASILLAS`). */
 function aTexto(parche: JsonRecord): Record<string, string> {
