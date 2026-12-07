@@ -355,6 +355,7 @@ export function VistaInstrucciones({
                         alCambiar={catalogos?.alCambiar}
                         recargar={catalogos?.recargar}
                         agregar={catalogos?.agregar}
+                        sinOpciones={catalogos?.sinOpciones}
                       />
                     ),
                   )}

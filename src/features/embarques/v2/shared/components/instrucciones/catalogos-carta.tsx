@@ -212,7 +212,10 @@ function CatalogosEntidad({
     };
   }, [geo, entidades, actual]);
 
-  return children({ opciones, alCambiar: alCambiarEntidad(buscar, actual) });
+  // Como el módulo actual: sin entidades que ofrecer (ya consultadas), captura
+  // de una nueva (y de su contacto, por depender de ella).
+  const sinOpciones = relacion != null && opciones.entidad_id.length === 0 ? ["entidad_id"] : [];
+  return children({ opciones, alCambiar: alCambiarEntidad(buscar, actual), sinOpciones });
 }
 
 function CatalogosDetalles({ area, valores, children, rellenar }: PropsConCatalogos) {

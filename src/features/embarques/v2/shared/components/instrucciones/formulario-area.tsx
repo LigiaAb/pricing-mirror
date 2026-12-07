@@ -6,7 +6,12 @@ import { BannerInformativo } from "@/shared/components/banner-informativo";
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils";
 import { editaCampo } from "../../lib/instrucciones/areas";
-import { campoVisible, estadoArea, type ValoresArea } from "../../lib/instrucciones/estado";
+import {
+  campoVisible,
+  estadoArea,
+  nuevosEfectivos,
+  type ValoresArea,
+} from "../../lib/instrucciones/estado";
 import type {
   ActorInstrucciones,
   AlCambiarCampo,
@@ -37,7 +42,11 @@ import { Pendiente, SoloConsulta } from "../utils";
  * (`campo.requiere`), como la entidad y el contacto del módulo actual: un campo
  * se habilita solo con un valor elegido en su selector o en modo «Nuevo»;
  * «Nuevo» (alterna con «Cancelar») bloquea el selector y vacía lo que depende
- * de él; «Cancelar» vuelve a lo guardado.
+ * de él; «Cancelar» vuelve a lo guardado. Como el módulo actual, un selector
+ * también está en «Nuevo» sin pulsarlo (`nuevosEfectivos`): sin opciones
+ * (`sinOpciones`: el cliente no tiene entidades de ese rol, queda bloqueado y
+ * sin botón), vacío con datos guardados que dependen de él (entidad nueva ya
+ * guardada) o porque su selector está en «Nuevo» (entidad nueva → contacto nuevo).
  *
  * `area.copiar` agrega un botón que llena campos con los de otra área (ej.
  * «Copiar de consignatario»); si el origen está vacío, deja lo que había.
@@ -89,6 +98,7 @@ export function FormularioArea({
   recargar,
   agregar = {},
   alBoton,
+  sinOpciones,
 }: {
   area: AreaInstruccion;
   actor: ActorInstrucciones;
@@ -126,6 +136,8 @@ export function FormularioArea({
   agregar?: Partial<Record<string, () => void>> | undefined;
   /** Acción de los botones de un campo (`campo.botones`), con su valor; sin ella, deshabilitados. */
   alBoton?: ((campo: string, boton: BotonCampo["icono"], valor: string) => void) | undefined;
+  /** Selectores con «Nuevo» sin opciones que ofrecer: pasan solos a «Nuevo» (`CatalogosArea`). */
+  sinOpciones?: readonly string[] | undefined;
 }) {
   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
   const [version, setVersion] = useState(0);
@@ -138,9 +150,10 @@ export function FormularioArea({
   const porClave = new Map(campos.map((campo) => [campo.key, campo]));
   const requiereDe = (clave: string | undefined) =>
     clave == null ? undefined : porClave.get(clave)?.requiere;
+  const enNuevo = nuevosEfectivos(campos, valores, nuevos, sinOpciones);
   /** El selector tiene valor (o está en «Nuevo») y lo de arriba también. */
   const activo = (clave: string): boolean =>
-    (nuevos.includes(clave) || Boolean(valores[clave])) &&
+    (enNuevo.todos.includes(clave) || Boolean(valores[clave])) &&
     (requiereDe(clave) == null || activo(requiereDe(clave) ?? ""));
   const desciendeDe = (clave: string, ancestro: string): boolean => {
     const padre = requiereDe(clave);
@@ -243,8 +256,13 @@ export function FormularioArea({
               if (!campoVisible(campo, condiciones)) return null;
               const permiso = editaCampo(campo, actor, cartaCompletada);
               const habilitado = campo.requiere == null || activo(campo.requiere);
-              const editable = permiso && habilitado && !nuevos.includes(campo.key);
-              const conNuevo = campo.nuevo === true && permiso && habilitado;
+              const editable =
+                permiso &&
+                habilitado &&
+                !nuevos.includes(campo.key) &&
+                !enNuevo.fijos.includes(campo.key);
+              const conNuevo =
+                campo.nuevo === true && permiso && habilitado && !enNuevo.fijos.includes(campo.key);
               const conAgregar = campo.agregar?.includes(actor) === true && !valores[campo.key];
               return (
                 <div
