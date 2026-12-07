@@ -1,0 +1,1216 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 52664fa..9023174 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -1,6 +1,6 @@
+ # Embarques v2 · Vista general (maqueta)
+ 
+-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías e Información** (conectados, ver *Pantalla*). Lo demás sin API ni
++**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte) e Información** (conectados, ver *Pantalla*). Lo demás sin API ni
+ lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
+ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
+ 
+@@ -246,8 +246,8 @@ que la carta de instrucciones del operador y la CTS del módulo actual:
+ - Fechas: Fecha Inicio (lista de coordinaciones), recolección y entrega COMBEX (fechas de movimiento 266 y 324; la
+   recolección, si no se registró, la de la carta), ETD (salida del primer tramo) y ETA (llegada del último). Las
+   que solo registra el Excel quedan vacías.
+-- Rutas y Fechas siguen vacías hasta confirmar la reserva (`reservaConfirmada`): con `pasoActual` en 1 (pendiente
+-  el mapeo) aún no se ven en los embarques reales. «Documentos de exportación» y «Editar» siguen en maqueta.
++- Rutas y Fechas siguen vacías hasta confirmar la reserva (`reservaConfirmada`, o la validación de OPS 2.3 registrada
++  en el histórico: `useRegistrosReserva`). «Documentos de exportación» y «Editar» siguen en maqueta.
+ `key` es el nombre del dato en el módulo actual, para conectar la API sin traducir; el origen de cada lista
+ está anotado en el archivo. Cómo se combina cada campo en su card lo decide `pasos/paso-informacion.tsx`. Las actividades que
+ piden un dato que ya existe usan el mismo nombre (p. ej. _Aerolínea_, _Nro. Vuelo_, _Cantidad (bultos)_).
+@@ -286,8 +286,8 @@ define (`formularios`, ej. OPS 1.1, 1.2 y 2.1 en Expo Aérea).
+ - Un formulario propio de un actor (fuera de la tarjeta común): en `<actor>/components/`, asignado en
+   `formularios` de la operación (recibe `PropsActividad` y `gestion`).
+   Ej.: OPS 2.1 (`operaciones/components/solicitud-reserva.tsx`) elige el formato de reserva de la aerolínea
+-  (`operaciones/lib/formatos-reserva.ts`: Iberia, LATAM, Delta; o General) y pasa sus campos a la tarjeta común; el
+-  selector va en `antesDeCampos` de `TarjetaActividad`.
++  (`operaciones/lib/formatos-reserva.ts`: Iberia, LATAM, Delta; o General) y pinta sus campos controlados en
++  `antesDeCampos` de `TarjetaActividad` (`components/campos-reserva.tsx`), sin los de la tarjeta.
+ - Un campo nuevo para todo un tipo: `base` del tipo en `INTERACCIONES`. Una actividad cuya acción conectada no guarda
+   esos campos los quita con `sinBase: true` (ej. OPS 1.1 y 1.2 sin Observaciones; OPS 2.1 con formato de aerolínea, solo General la lleva).
+ 
+@@ -310,6 +310,20 @@ con coordinación, cargas, tramos, guías, gastos y entidades reales. Antes del
+ (Shipper, Consignatario, bultos, peso, destino, HAWB y MAWB) de las mismas consultas. El back no registra que el
+ draft se generó: el estado de la tarjeta sigue el del paso.
+ 
++### Reserva (OPS 2.1 y 2.3 conectadas en parte; 2.2 y 2.4 en pausa)
++
++El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `operaciones/lib/reserva.ts` +
++`operaciones/hooks/use-reserva-embarque.ts`:
++- OPS 2.1 (`components/solicitud-reserva.tsx`): formato General (`CAMPOS_RESERVA_GENERAL`, Excel «Solicitud de
++  reserva») o el de la aerolínea del tramo 1 (`formatoDeAerolinea`); campos prellenados con coordinación, cargas,
++  tramos y guías (`valorInicial`; el AWB es la MAWB). «Preparar solicitud» la registra en el histórico de la
++  coordinación (`insertar-historico-coordinacion`, `ACTUALIZA`, `origen: "reserva"`). Pendiente: el documento.
++- OPS 2.3 (`components/validacion-reserva.tsx`): Nro. Vuelo y Fecha de vuelo al tramo 1
++  (`actualizar-coordinacion-legs` con `payloadRuta`); booking y condiciones al histórico. Compara con la fecha de la
++  solicitud.
++- Con su último registro en el histórico, la tarjeta queda Hecha (solo consulta, «Editar» registra uno nuevo).
++- OPS 2.2 y 2.4 (correos): maqueta con aviso de pendiente hasta que exista el endpoint de correo.
++
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+diff --git a/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx b/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
+index 4ec8b29..b1777fd 100644
+--- a/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
++++ b/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
+@@ -19,6 +19,7 @@ import { useCallback, useState } from "react";
+ import { Button } from "@/shared/components/ui/button";
+ import { Skeleton } from "@/shared/components/ui/skeleton";
+ import { cn } from "@/shared/lib/utils";
++import { useRegistrosReserva } from "../../../operaciones/hooks/use-reserva-embarque";
+ import { SEPARADOR_CASILLAS } from "../../../shared/components/campos";
+ import {
+   CatalogosCarta,
+@@ -61,7 +62,9 @@ export function PasoInformacion({
+   editable?: boolean | undefined;
+ }) {
+   const info = useInformacionEmbarque(embarque.id, embarque.fechaInicio ?? "");
+-  const conReserva = reservaConfirmada(useOperacion(), embarque.pasoActual);
++  // Confirmada por el paso del embarque o por la validación registrada (OPS 2.3).
++  const { validacion } = useRegistrosReserva(embarque.id);
++  const conReserva = reservaConfirmada(useOperacion(), embarque.pasoActual) || validacion != null;
+ 
+   return (
+     <div className="space-y-4">
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index dfec8c2..0990a1e 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -45,6 +45,7 @@ import { AsignacionGuias } from "../../../operaciones/components/asignacion-guia
+ import { DraftGuia } from "../../../operaciones/components/draft-guia";
+ import { GestionSeguro } from "../../../operaciones/components/gestion-seguro";
+ import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
++import { ValidacionReserva } from "../../../operaciones/components/validacion-reserva";
+ import {
+   GESTION_JEFE,
+   GESTION_OPERACIONES,
+@@ -359,13 +360,16 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "OPS 1.2": AsignacionGuias,
+     // Draft de la guía con el generador de la guía aérea del módulo actual.
+     "OPS 1.3": DraftGuia,
++    // Reserva (#456): solicitud y validación con datos reales; los correos (2.2, 2.4), en pausa.
+     "OPS 2.1": SolicitudReserva,
++    "OPS 2.3": ValidacionReserva,
+     // Seguro con proveedor externo: datos para copiar y redirección (#412).
+     "OPS 9.4": GestionSeguro,
+   },
+   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
+-  // draft de la guía (PDF de la guía aérea de v1 con datos reales).
+-  conectadas: ["OPS 1.1", "OPS 1.2", "OPS 1.3"],
++  // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
++  // validación de la reserva (histórico de la coordinación y tramo 1).
++  conectadas: ["OPS 1.1", "OPS 1.2", "OPS 1.3", "OPS 2.1", "OPS 2.3"],
+   informacion: {
+     rutas: CAMPOS_RUTA,
+     fechas: CAMPOS_FECHAS,
+diff --git a/src/features/embarques/v2/operaciones/components/campos-reserva.tsx b/src/features/embarques/v2/operaciones/components/campos-reserva.tsx
+new file mode 100644
+index 0000000..4c473de
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/components/campos-reserva.tsx
+@@ -0,0 +1,131 @@
++"use client";
++
++import { Info } from "lucide-react";
++import { formatearFecha, formatearFechaHora, quitarZonaHoraria } from "@/shared/lib/date";
++import { cn } from "@/shared/lib/utils";
++import { CampoPorTipo } from "../../shared/components/campos";
++import { Dato } from "../../shared/components/utils";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import type { CampoGestion } from "../../shared/lib/interacciones";
++import type { RegistroReserva } from "../lib/reserva";
++
++/* ==========================================================================
++ * PIEZAS COMUNES DE LA RESERVA (OPS 2.1 Y OPS 2.3)
++ *
++ * La tarjeta común no guarda lo que se escribe en sus campos: aquí van
++ * controlados (etiqueta → valor) para registrarlos con la acción conectada.
++ * ========================================================================== */
++
++export function AvisoReserva({ texto }: { texto: string }) {
++  return (
++    <p className="flex items-start gap-2 rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
++      <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
++      {texto}
++    </p>
++  );
++}
++
++/**
++ * Gestión para la tarjeta sin sus campos (los pinta la actividad, controlados),
++ * con el botón y el aviso de pendiente indicados.
++ */
++export function gestionSinCampos(
++  gestion: GestionActividad,
++  accion: string,
++  pendiente?: string,
++): GestionActividad {
++  return {
++    interaccion: gestion.interaccion,
++    accion,
++    sinBase: true,
++    ...(gestion.requiere == null ? {} : { requiere: gestion.requiere }),
++    ...(pendiente == null ? {} : { pendiente }),
++  };
++}
++
++function slug(texto: string): string {
++  return texto
++    .normalize("NFD")
++    .replace(/[̀-ͯ]/g, "")
++    .toLowerCase()
++    .replace(/[^a-z0-9]+/g, "-")
++    .replace(/^-|-$/g, "");
++}
++
++/** Campos editables (controlados por etiqueta). */
++export function CamposReserva({
++  prefijo,
++  campos,
++  valores,
++  onCambio,
++}: {
++  /** Distingue los ids (actividad y formato). */
++  prefijo: string;
++  campos: readonly CampoGestion[];
++  valores: Record<string, string>;
++  onCambio: (etiqueta: string, valor: string) => void;
++}) {
++  return (
++    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++      {campos.map((campo) => (
++        <CampoPorTipo
++          key={`${prefijo}-${campo.label}`}
++          id={`${slug(prefijo)}-${slug(campo.label)}`}
++          campo={campo}
++          valor={valores[campo.label] ?? ""}
++          onCambio={(valor) => onCambio(campo.label, valor)}
++        />
++      ))}
++    </div>
++  );
++}
++
++/** Valor para mostrar: las fechas con formato local; vacío = «—». */
++export function valorLegible(campo: CampoGestion | undefined, valor: string): string {
++  if (valor === "") return "—";
++  if (campo?.tipo === "fecha") return formatearFecha(quitarZonaHoraria(valor)) || valor;
++  if (campo?.tipo === "fecha-hora") return formatearFechaHora(quitarZonaHoraria(valor)) || valor;
++  return valor;
++}
++
++/** Lo registrado en el histórico (solo consulta), con fecha y usuario. */
++export function ResumenRegistro({
++  registro,
++  campos,
++  titulo,
++}: {
++  registro: RegistroReserva;
++  campos: readonly CampoGestion[];
++  titulo: string;
++}) {
++  const etiquetas = [
++    ...campos.map((campo) => campo.label),
++    ...Object.keys(registro.valores).filter((clave) => !campos.some((c) => c.label === clave)),
++  ];
++  const registrado = [registro.usuario, formatearFechaHora(registro.fecha)]
++    .filter(Boolean)
++    .join(" · ");
++
++  return (
++    <section className="space-y-2">
++      <p className="text-xs text-muted-foreground">
++        <span className="font-medium text-foreground">{titulo}</span>
++        {registrado ? ` · ${registrado}` : null}
++      </p>
++      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++        {etiquetas.map((etiqueta) => {
++          const campo = campos.find((c) => c.label === etiqueta);
++          const ancho = campo?.tipo === "area";
++          return (
++            <div key={etiqueta} className={cn("whitespace-pre-line", ancho && "sm:col-span-2")}>
++              <Dato
++                label={etiqueta}
++                valor={valorLegible(campo, registro.valores[etiqueta] ?? "")}
++              />
++            </div>
++          );
++        })}
++      </div>
++    </section>
++  );
++}
+diff --git a/src/features/embarques/v2/operaciones/components/solicitud-reserva.tsx b/src/features/embarques/v2/operaciones/components/solicitud-reserva.tsx
+index fee55be..cd7e0bc 100644
+--- a/src/features/embarques/v2/operaciones/components/solicitud-reserva.tsx
++++ b/src/features/embarques/v2/operaciones/components/solicitud-reserva.tsx
+@@ -9,59 +9,184 @@ import {
+   SelectTrigger,
+   SelectValue,
+ } from "@/shared/components/ui/select";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
+ import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
+ import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import type { CampoGestion } from "../../shared/lib/interacciones";
++import { useReservaEmbarque } from "../hooks/use-reserva-embarque";
+ import { FORMATOS_RESERVA } from "../lib/formatos-reserva";
++import {
++  CAMPOS_RESERVA_GENERAL,
++  campoSolicitud,
++  type DatosReserva,
++  faltantes,
++  formatoDeAerolinea,
++  type RegistroReserva,
++  valorInicial,
++} from "../lib/reserva";
++import { AvisoReserva, CamposReserva, gestionSinCampos, ResumenRegistro } from "./campos-reserva";
++
++/* ==========================================================================
++ * SOLICITUD DE RESERVA · OPS 2.1
++ *
++ * Conectado en parte (ver `lib/reserva.ts`): se elige el formato (General o el
++ * de la aerolínea, `lib/formatos-reserva.ts`; por defecto el de la aerolínea
++ * del tramo 1), sus campos se prellenan con los datos reales del embarque y
++ * «Preparar solicitud» la registra en el histórico de la coordinación (queda
++ * «Hecha»). Con solicitud registrada se consulta y se puede editar (registra
++ * una nueva). Pendiente: el documento (Excel, PDF…) y el envío (OPS 2.2).
++ * ========================================================================== */
+ 
+ /** Valor del Select para el formulario general (sin formato de aerolínea). */
+-const GENERAL = "general";
++const GENERAL = "General";
++
++const PENDIENTE =
++  "Se registra en el histórico del embarque. Pendiente: generar el documento (Excel, PDF…) y enviarlo (OPS 2.2, sin endpoint de correo en el back).";
++
++function camposDeFormato(formato: string): readonly CampoGestion[] {
++  const elegido = FORMATOS_RESERVA.find((item) => item.nombre === formato);
++  return (elegido?.campos ?? CAMPOS_RESERVA_GENERAL).map(campoSolicitud);
++}
++
++/** Valores de los campos: los ya escritos (o registrados) y, si faltan, los del embarque. */
++function valoresPara(
++  campos: readonly CampoGestion[],
++  previos: Record<string, string>,
++  datos: DatosReserva,
++): Record<string, string> {
++  return Object.fromEntries(
++    campos.map((campo) => [campo.label, previos[campo.label] || valorInicial(campo, datos)]),
++  );
++}
+ 
+-/**
+- * OPS 2.1 "Preparar solicitud de reserva": se elige el formato de la
+- * aerolínea (`lib/formatos-reserva.ts`) y la tarjeta muestra sus campos.
+- * "General" = campos de OPS 2.1 en `lib/gestion-actividades.ts`.
+- * Cuando se conecte el catálogo, el formato saldrá de la aerolínea elegida
+- * (búsqueda por nombre, `proveedor`).
+- */
+ export function SolicitudReserva({
+   gestion,
+   ...props
+ }: PropsActividad & { gestion: GestionActividad }) {
+-  const [formato, setFormato] = React.useState(GENERAL);
+-  const elegido = FORMATOS_RESERVA.find((item) => item.nombre === formato);
++  const embarque = useEmbarqueSeleccionado();
++  const reserva = useReservaEmbarque(embarque?.id ?? null, props.servicio);
++
++  // Sin embarque (fuera de la vista general): maqueta.
++  if (embarque == null) return <TarjetaActividad {...props} gestion={gestion} />;
++
++  if (reserva.cargando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Preparar solicitud")}
++        accionDeshabilitada
++        antesDeCampos={<AvisoReserva texto="Consultando datos del embarque…" />}
++      />
++    );
++  }
++
++  return (
++    <FormularioSolicitud
++      // Se reinicia al cambiar de embarque o al registrar una solicitud nueva.
++      key={`${embarque.id}-${reserva.solicitud?.id ?? "nueva"}`}
++      {...props}
++      gestion={gestion}
++      datos={reserva.datos}
++      solicitud={reserva.solicitud}
++      registrar={reserva.registrarSolicitud}
++      registrando={reserva.registrando}
++    />
++  );
++}
++
++function FormularioSolicitud({
++  gestion,
++  datos,
++  solicitud,
++  registrar,
++  registrando,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  datos: DatosReserva;
++  solicitud: RegistroReserva | null;
++  registrar: (formato: string, valores: Record<string, string>) => Promise<boolean>;
++  registrando: boolean;
++}) {
++  const formatoInicial =
++    solicitud?.formato || formatoDeAerolinea(datos.aerolinea)?.nombre || GENERAL;
++  const [editando, setEditando] = React.useState(solicitud == null);
++  const [formato, setFormato] = React.useState(formatoInicial);
++  const [valores, setValores] = React.useState(() =>
++    valoresPara(camposDeFormato(formatoInicial), solicitud?.valores ?? {}, datos),
++  );
++  const campos = camposDeFormato(formato);
++  const sinLlenar = faltantes(campos, valores);
+   const id = `${props.actividad.id.replace(/\s+/g, "-").toLowerCase()}-formato`;
+ 
++  // Registrada: solo consulta («Editar» vuelve al formulario con lo registrado).
++  if (solicitud != null && !editando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Editar solicitud")}
++        estado="hecha"
++        onAccion={() => setEditando(true)}
++        antesDeCampos={
++          <ResumenRegistro
++            registro={solicitud}
++            campos={camposDeFormato(solicitud.formato || GENERAL)}
++            titulo={`Solicitud registrada (formato ${solicitud.formato || GENERAL})`}
++          />
++        }
++      />
++    );
++  }
++
++  const cambiarFormato = (nuevo: string) => {
++    setFormato(nuevo);
++    setValores((previos) => valoresPara(camposDeFormato(nuevo), previos, datos));
++  };
++
+   return (
+     <TarjetaActividad
+       {...props}
+-      gestion={
+-        elegido
+-          ? {
+-              ...gestion,
+-              campos: elegido.campos,
+-              // Sin Observaciones: no forma parte del formato de la aerolínea.
+-              sinBase: true,
+-              pendiente: `Documento de ${elegido.nombre}: ${elegido.documento}. Falta definir el formato del archivo (Excel, PDF, Word…).`,
+-            }
+-          : gestion
+-      }
++      gestion={gestionSinCampos(gestion, "Preparar solicitud", PENDIENTE)}
++      onAccion={() => void registrar(formato, valoresPara(campos, valores, datos))}
++      accionDeshabilitada={sinLlenar.length > 0}
++      procesando={registrando}
+       antesDeCampos={
+-        <Field className="max-w-sm">
+-          <FieldLabel htmlFor={id}>Formato de reserva (aerolínea)</FieldLabel>
+-          <Select value={formato} onValueChange={setFormato}>
+-            <SelectTrigger id={id} className="w-full">
+-              <SelectValue />
+-            </SelectTrigger>
+-            <SelectContent>
+-              <SelectItem value={GENERAL}>General</SelectItem>
+-              {FORMATOS_RESERVA.map((item) => (
+-                <SelectItem key={item.nombre} value={item.nombre}>
+-                  {item.nombre}
+-                </SelectItem>
+-              ))}
+-            </SelectContent>
+-          </Select>
+-        </Field>
++        <div className="space-y-3">
++          <Field className="max-w-sm">
++            <FieldLabel htmlFor={id}>Formato de reserva (aerolínea)</FieldLabel>
++            <Select value={formato} onValueChange={cambiarFormato}>
++              <SelectTrigger id={id} className="w-full">
++                <SelectValue />
++              </SelectTrigger>
++              <SelectContent>
++                <SelectItem value={GENERAL}>General</SelectItem>
++                {FORMATOS_RESERVA.map((item) => (
++                  <SelectItem key={item.nombre} value={item.nombre}>
++                    {item.nombre}
++                  </SelectItem>
++                ))}
++              </SelectContent>
++            </Select>
++          </Field>
++          <CamposReserva
++            prefijo={`${props.actividad.id}-${formato}`}
++            campos={campos}
++            valores={valores}
++            onCambio={(etiqueta, valor) =>
++              setValores((previos) => ({ ...previos, [etiqueta]: valor }))
++            }
++          />
++          {sinLlenar.length > 0 ? <AvisoReserva texto={`Falta: ${sinLlenar.join(", ")}.`} /> : null}
++          {solicitud == null ? null : (
++            <button
++              type="button"
++              className="text-xs text-muted-foreground underline underline-offset-2"
++              onClick={() => setEditando(false)}
++            >
++              Cancelar edición
++            </button>
++          )}
++        </div>
+       }
+     />
+   );
+diff --git a/src/features/embarques/v2/operaciones/components/validacion-reserva.tsx b/src/features/embarques/v2/operaciones/components/validacion-reserva.tsx
+new file mode 100644
+index 0000000..2de594a
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/components/validacion-reserva.tsx
+@@ -0,0 +1,194 @@
++"use client";
++
++import * as React from "react";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import { Dato } from "../../shared/components/utils";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import type { CampoGestion } from "../../shared/lib/interacciones";
++import { useReservaEmbarque } from "../hooks/use-reserva-embarque";
++import { CAMPOS_VALIDACION, faltantes, type RegistroReserva } from "../lib/reserva";
++import {
++  AvisoReserva,
++  CamposReserva,
++  gestionSinCampos,
++  ResumenRegistro,
++  valorLegible,
++} from "./campos-reserva";
++
++/* ==========================================================================
++ * VALIDACIÓN DE LA RESERVA · OPS 2.3
++ *
++ * Conectado en parte (ver `lib/reserva.ts`): «Validar reserva» guarda Nro. Vuelo
++ * y Fecha de vuelo en el tramo 1 (`actualizar-coordinacion-legs`, el mismo que
++ * edita Rutas en la carta) y registra booking y condiciones en el histórico de
++ * la coordinación (el back no tiene dónde guardar el booking). Con el registro,
++ * «Hecha»; se puede editar (registra uno nuevo). Compara la fecha de vuelo con
++ * la de la solicitud (OPS 2.1).
++ * ========================================================================== */
++
++/** Campos de OPS 2.3 (`lib/gestion-actividades.ts`), con las etiquetas que se registran. */
++const CAMPOS: readonly CampoGestion[] = [
++  { label: CAMPOS_VALIDACION.vuelo, requerido: true },
++  { label: CAMPOS_VALIDACION.fecha, tipo: "fecha", requerido: true },
++  { label: CAMPOS_VALIDACION.booking },
++  { label: CAMPOS_VALIDACION.condiciones, tipo: "area" },
++];
++
++const CAMPO_FECHA = CAMPOS[1];
++
++/** Fecha de salida de la solicitud (la etiqueta cambia según el formato). */
++function fechaSolicitada(solicitud: RegistroReserva | null): string {
++  const clave = Object.keys(solicitud?.valores ?? {}).find((etiqueta) =>
++    /fecha (de )?salida/i.test(etiqueta),
++  );
++  return clave == null ? "" : (solicitud?.valores[clave] ?? "");
++}
++
++/** Mismo día (las fechas llegan ISO, con o sin hora). */
++const mismoDia = (a: string, b: string): boolean => a.slice(0, 10) === b.slice(0, 10);
++
++export function ValidacionReserva({
++  gestion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++  const reserva = useReservaEmbarque(embarque?.id ?? null, props.servicio);
++
++  if (embarque == null) return <TarjetaActividad {...props} gestion={gestion} />;
++
++  if (reserva.cargando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Validar reserva")}
++        accionDeshabilitada
++        antesDeCampos={<AvisoReserva texto="Consultando la reserva…" />}
++      />
++    );
++  }
++
++  if (!reserva.conTramos) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Validar reserva")}
++        antesDeCampos={
++          <AvisoReserva texto="El embarque no tiene tramos: agregue la ruta en la carta de instrucciones (vuelo y fecha se guardan en el tramo 1)." />
++        }
++      />
++    );
++  }
++
++  return (
++    <FormularioValidacion
++      key={`${embarque.id}-${reserva.validacion?.id ?? "nueva"}`}
++      {...props}
++      gestion={gestion}
++      inicial={
++        reserva.validacion?.valores ?? {
++          [CAMPOS_VALIDACION.vuelo]: reserva.vuelo,
++          [CAMPOS_VALIDACION.fecha]: reserva.datos.fechaSalida,
++        }
++      }
++      solicitud={reserva.solicitud}
++      validacion={reserva.validacion}
++      validar={reserva.validar}
++      validando={reserva.validando}
++    />
++  );
++}
++
++function FormularioValidacion({
++  gestion,
++  inicial,
++  solicitud,
++  validacion,
++  validar,
++  validando,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  inicial: Record<string, string>;
++  solicitud: RegistroReserva | null;
++  validacion: RegistroReserva | null;
++  validar: (valores: Record<string, string>) => Promise<boolean>;
++  validando: boolean;
++}) {
++  const [editando, setEditando] = React.useState(validacion == null);
++  const [valores, setValores] = React.useState(inicial);
++  const sinLlenar = faltantes(CAMPOS, valores);
++
++  const solicitada = fechaSolicitada(solicitud);
++  const confirmada = valores[CAMPOS_VALIDACION.fecha] ?? "";
++  const comparacion = (
++    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
++      <Dato
++        label="Solicitud de reserva"
++        valor={solicitud == null ? "Sin solicitud" : valorLegible(CAMPO_FECHA, solicitada)}
++      />
++      <Dato label="Fecha de vuelo" valor={valorLegible(CAMPO_FECHA, confirmada)} />
++      <Dato
++        label="Diferencia"
++        valor={
++          solicitada === "" || confirmada === ""
++            ? "—"
++            : mismoDia(solicitada, confirmada)
++              ? "Coincide"
++              : "Distinta fecha"
++        }
++      />
++    </div>
++  );
++
++  if (validacion != null && !editando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Editar validación")}
++        estado="hecha"
++        onAccion={() => setEditando(true)}
++        antesDeCampos={
++          <div className="space-y-3">
++            {comparacion}
++            <ResumenRegistro registro={validacion} campos={CAMPOS} titulo="Reserva validada" />
++          </div>
++        }
++      />
++    );
++  }
++
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(gestion, "Validar reserva")}
++      onAccion={() => void validar(valores)}
++      accionDeshabilitada={sinLlenar.length > 0}
++      procesando={validando}
++      antesDeCampos={
++        <div className="space-y-3">
++          {comparacion}
++          <CamposReserva
++            prefijo={props.actividad.id}
++            campos={CAMPOS}
++            valores={valores}
++            onCambio={(etiqueta, valor) =>
++              setValores((previos) => ({ ...previos, [etiqueta]: valor }))
++            }
++          />
++          {sinLlenar.length > 0 ? <AvisoReserva texto={`Falta: ${sinLlenar.join(", ")}.`} /> : null}
++          <AvisoReserva texto="Nro. Vuelo y Fecha de vuelo se guardan en el tramo 1 del embarque; booking y condiciones, en su histórico." />
++          {validacion == null ? null : (
++            <button
++              type="button"
++              className="text-xs text-muted-foreground underline underline-offset-2"
++              onClick={() => setEditando(false)}
++            >
++              Cancelar edición
++            </button>
++          )}
++        </div>
++      }
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/operaciones/hooks/use-reserva-embarque.ts b/src/features/embarques/v2/operaciones/hooks/use-reserva-embarque.ts
+new file mode 100644
+index 0000000..9f5a236
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/hooks/use-reserva-embarque.ts
+@@ -0,0 +1,247 @@
++"use client";
++
++import { useMutation, useQuery } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import {
++  useActualizarCoordinacionLegs,
++  useCoordinacion,
++  useCoordinacionCargas,
++  useCoordinacionLegs,
++} from "@/features/coordinaciones";
++import { http } from "@/shared/api/client";
++import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
++import { filasRutas, payloadRuta } from "../../instrucciones/lib/rutas";
++import {
++  type ActividadReserva,
++  CAMPOS_VALIDACION,
++  type DatosReserva,
++  registroHistoricoReserva,
++  registrosReserva,
++  ultimoRegistro,
++} from "../lib/reserva";
++import { useGuiasEmbarque } from "./use-guias-embarque";
++
++type JsonRecord = Record<string, unknown>;
++
++const ENDPOINTS = {
++  lista: "/api/appweb/lista-historico-coordinacion",
++  insertar: "/api/appweb/insertar-historico-coordinacion",
++} as const;
++
++/** Lista de la API leída como registros sueltos (los hooks de coordinaciones no traen tipos). */
++const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor).trim();
++
++const numero = (valor: unknown): number => {
++  const n = Number(valor ?? 0);
++  return Number.isFinite(n) ? n : 0;
++};
++
++/** Primer valor no vacío, como texto. */
++function primero(...valores: unknown[]): string {
++  return valores.map(texto).find((valor) => valor !== "") ?? "";
++}
++
++/** Filas de la respuesta (`{ data: { data: [...] } }` o `{ data: [...] }`). */
++function filasDe(respuesta: unknown): unknown[] {
++  const externo = (respuesta as { data?: unknown } | null)?.data;
++  const interno = (externo as { data?: unknown } | null)?.data;
++  if (Array.isArray(interno)) return interno;
++  return Array.isArray(externo) ? externo : [];
++}
++
++/**
++ * Histórico de la coordinación: misma consulta (y clave) que la bitácora de
++ * Instrucciones (`use-bitacora-operador.ts`); aquí se leen solo los registros
++ * de la reserva. Lo usan OPS 2.1, OPS 2.3 e Información (reserva confirmada).
++ */
++export function useRegistrosReserva(embarqueId: number | null) {
++  const consulta = useQuery({
++    queryKey: ["historico-coordinacion", embarqueId],
++    queryFn: () => http.get<unknown>(ENDPOINTS.lista, { params: { embarque_id: embarqueId } }),
++    enabled: embarqueId != null,
++  });
++  const lista = useMemo(() => registrosReserva(filasDe(consulta.data)), [consulta.data]);
++  return {
++    solicitud: ultimoRegistro(lista, "OPS 2.1"),
++    validacion: ultimoRegistro(lista, "OPS 2.3"),
++    cargando: embarqueId != null && consulta.isLoading,
++    recargar: consulta.refetch,
++  };
++}
++
++/** Medidas de las cargas: una línea por carga con medidas («bultos = L x A x H»). */
++function medidasDe(cargas: readonly JsonRecord[]): string {
++  return cargas
++    .filter((carga) => numero(carga.largo) + numero(carga.ancho) + numero(carga.alto) > 0)
++    .map(
++      (carga) =>
++        `${numero(carga.bultos)} = ${numero(carga.largo)} x ${numero(carga.ancho)} x ${numero(carga.alto)}`,
++    )
++    .join("\n");
++}
++
++/** Valores únicos no vacíos, separados por coma. */
++const unicos = (valores: readonly string[]): string =>
++  [...new Set(valores.filter((valor) => valor !== ""))].join(", ");
++
++/**
++ * Reserva aérea del embarque (OPS 2.1 y OPS 2.3, ver `lib/reserva.ts`):
++ * - `datos`: coordinación, cargas, tramos y guías reales (mismas consultas que
++ *   el draft de la guía, React Query las comparte) para prellenar la solicitud.
++ * - `registrarSolicitud`: registra la solicitud en el histórico.
++ * - `validar`: vuelo y fecha de salida al tramo 1 y booking / condiciones al
++ *   histórico. Un solo toast por acción.
++ */
++export function useReservaEmbarque(embarqueId: number | null, servicio: string) {
++  const { data: coordinacion, isLoading: cargandoCoordinacion } = useCoordinacion(
++    embarqueId ?? undefined,
++  );
++  const c = useMemo(() => (coordinacion ?? {}) as JsonRecord, [coordinacion]);
++  const { data: cargasData, isLoading: cargandoCargas } = useCoordinacionCargas(
++    embarqueId == null ? undefined : String(embarqueId),
++  );
++  const idLegs = numero(c.embarqueId);
++  const {
++    data: legsData,
++    isLoading: cargandoLegs,
++    refetch: recargarLegs,
++  } = useCoordinacionLegs(
++    idLegs > 0 ? idLegs : undefined,
++    numero(c.centroId) || 16,
++    numero(c.empresaId) || 1,
++  );
++  const guias = useGuiasEmbarque(embarqueId);
++  const historico = useRegistrosReserva(embarqueId);
++  const { recargar: recargarHistorico } = historico;
++
++  const legs = registros(legsData);
++  const tramos = [...legs].sort((a, b) => numero(a.orden) - numero(b.orden));
++  const primerTramo = tramos[0];
++  const ultimoTramo = tramos.at(-1);
++  const cargas = registros(cargasData);
++  const unaCarga = cargas.length === 1 ? cargas[0] : undefined;
++
++  const datos: DatosReserva = {
++    servicio,
++    hawb: guias.hawb,
++    mawb: guias.mawb,
++    shipper: texto(c.entidadShipperNombre),
++    consignatario: texto(c.entidadConsignatarioNombre),
++    aerolinea: texto(primerTramo?.entidadNombreProv),
++    origen: primero(primerTramo?.puntoenlaceNombreOrigen, c.puntoEnlaceOrigen),
++    // Como el draft: destino del último tramo; sin tramos, el de la coordinación.
++    destino: primero(ultimoTramo?.puntoenlaceNombreDestino, c.puntoEnlaceDestino),
++    fechaSalida: primero(primerTramo?.fechaSalida, primerTramo?.fecha_salida),
++    piezas: cargas.reduce((total, carga) => total + numero(carga.bultos), 0),
++    peso: cargas.reduce((total, carga) => total + numero(carga.peso), 0),
++    descripcion: unicos(cargas.map((carga) => primero(carga.descripcionCarga, carga.descripcion))),
++    partida: unicos(cargas.map((carga) => texto(carga.partidaArancelaria))),
++    medidas: medidasDe(cargas),
++    largo: numero(unaCarga?.largo) > 0 ? texto(unaCarga?.largo) : "",
++    ancho: numero(unaCarga?.ancho) > 0 ? texto(unaCarga?.ancho) : "",
++    alto: numero(unaCarga?.alto) > 0 ? texto(unaCarga?.alto) : "",
++  };
++
++  const registrar = useCallback(
++    async (registro: {
++      actividad: ActividadReserva;
++      formato?: string;
++      valores: Record<string, string>;
++    }) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      const respuesta = await http.post<unknown>(
++        ENDPOINTS.insertar,
++        registroHistoricoReserva(embarqueId, registro),
++      );
++      exigirExitoDeMutacion(respuesta, "Registrar en el histórico");
++      await recargarHistorico();
++    },
++    [embarqueId, recargarHistorico],
++  );
++
++  const solicitud = useMutation({
++    mutationFn: (registro: { formato: string; valores: Record<string, string> }) =>
++      registrar({ actividad: "OPS 2.1", ...registro }),
++    meta: { successMessage: "Solicitud de reserva registrada" },
++  });
++
++  // Una acción = un toast: el tramo se actualiza en silencio.
++  const { mutateAsync: actualizarTramo } = useActualizarCoordinacionLegs({
++    meta: { silent: true },
++  });
++  const validacion = useMutation({
++    mutationFn: async (valores: Record<string, string>) => {
++      const fila = filasRutas(legs)[0];
++      if (primerTramo == null || fila?.id == null) {
++        throw new Error(
++          "El embarque no tiene tramos: agregue la ruta en la carta de instrucciones.",
++        );
++      }
++      const payload = {
++        ...payloadRuta(
++          { ...fila.valores, flightNumber: valores[CAMPOS_VALIDACION.vuelo] ?? "" },
++          { id: fila.id, guardado: primerTramo, orden: numero(primerTramo.orden) || 1 },
++          c,
++        ),
++        fecha_salida: valores[CAMPOS_VALIDACION.fecha] || null,
++      };
++      const respuesta: unknown = await actualizarTramo(payload);
++      exigirExitoDeMutacion(respuesta, "Actualizar el tramo");
++      await recargarLegs();
++      await registrar({ actividad: "OPS 2.3", valores });
++    },
++    meta: { successMessage: "Reserva validada" },
++  });
++
++  const { mutateAsync: registrarSolicitudAsync } = solicitud;
++  const { mutateAsync: validarAsync } = validacion;
++
++  /** `true` si quedó registrada (el toast de error lo pone el QueryClient). */
++  const registrarSolicitud = useCallback(
++    async (formato: string, valores: Record<string, string>): Promise<boolean> => {
++      try {
++        await registrarSolicitudAsync({ formato, valores });
++        return true;
++      } catch {
++        return false;
++      }
++    },
++    [registrarSolicitudAsync],
++  );
++
++  /** `true` si quedó validada (el toast de error lo pone el QueryClient). */
++  const validar = useCallback(
++    async (valores: Record<string, string>): Promise<boolean> => {
++      try {
++        await validarAsync(valores);
++        return true;
++      } catch {
++        return false;
++      }
++    },
++    [validarAsync],
++  );
++
++  return {
++    datos,
++    /** Vuelo del tramo 1 (lo que ya trae la ruta de la carta). */
++    vuelo: primero(primerTramo?.flightNumber, primerTramo?.flight_number),
++    conTramos: primerTramo != null,
++    solicitud: historico.solicitud,
++    validacion: historico.validacion,
++    cargando:
++      embarqueId != null &&
++      (cargandoCoordinacion ||
++        cargandoCargas ||
++        (idLegs > 0 && cargandoLegs) ||
++        guias.cargando ||
++        historico.cargando),
++    registrarSolicitud,
++    registrando: solicitud.isPending,
++    validar,
++    validando: validacion.isPending,
++  };
++}
+diff --git a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+index 6a7150a..120ca78 100644
+--- a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+@@ -12,6 +12,7 @@
+  * ========================================================================== */
+ 
+ import type { DefinicionesGestion } from "../../shared/lib/gestion-actividades";
++import { CAMPOS_RESERVA_GENERAL } from "./reserva";
+ 
+ export const GESTION_OPERACIONES: DefinicionesGestion = {
+   /* ---------- Paso 1 · Coordinación y reserva · Asignación de guías ---------- */
+@@ -47,26 +48,14 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+   "OPS 2.1": {
+     interaccion: "formulario",
+     accion: "Preparar solicitud",
+-    campos: [
+-      { key: "rutas.codEntidadProv", label: "Aerolínea", tipo: "catalogo", requerido: true },
+-      {
+-        key: "rutas.puertoIdDestino",
+-        label: "Aeropuerto Destino",
+-        tipo: "catalogo",
+-        requerido: true,
+-      },
+-      { label: "Fecha de vuelo", tipo: "fecha", requerido: true },
+-      { key: "cargas.cantidad", label: "Cantidad (bultos)", tipo: "numero", requerido: true },
+-      { key: "cargas.pesoTotal", label: "Peso total (kg)", tipo: "numero", requerido: true },
+-      { key: "cargas.largo", label: "Largo", tipo: "numero" },
+-      { key: "cargas.alto", label: "Alto", tipo: "numero" },
+-      { key: "cargas.ancho", label: "Ancho", tipo: "numero" },
+-    ],
++    // Formato «General» (sin aerolínea con formato propio); conectado en `SolicitudReserva`.
++    campos: CAMPOS_RESERVA_GENERAL,
+   },
+   "OPS 2.2": {
+     interaccion: "notificacion",
+     accion: "Enviar solicitud",
+     requiere: ["OPS 2.1"],
++    pendiente: "En pausa: el back no tiene envío de correo a la línea aérea.",
+     campos: [
+       { label: "Tarifa", tipo: "numero" },
+       { label: "PP / CC", tipo: "seleccion", requerido: true, opciones: ["PP", "CC"] },
+@@ -91,6 +80,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+     interaccion: "notificacion",
+     accion: "Enviar confirmación al cliente",
+     requiere: ["OPS 2.3"],
++    pendiente: "En pausa: el back no tiene envío de correo al cliente.",
+   },
+ 
+   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
+diff --git a/src/features/embarques/v2/operaciones/lib/reserva.ts b/src/features/embarques/v2/operaciones/lib/reserva.ts
+new file mode 100644
+index 0000000..7bf11fc
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/lib/reserva.ts
+@@ -0,0 +1,235 @@
++/* ==========================================================================
++ * RESERVA AÉREA · OPS 2.1 (SOLICITUD) Y OPS 2.3 (VALIDACIÓN)
++ *
++ * El back no tiene tabla de reserva, endpoint de booking ni envío de correo.
++ * Conexión parcial (#456):
++ *   OPS 2.1 → la solicitud (formato General o de la aerolínea) se prellena con
++ *             los datos reales del embarque y se registra en el histórico de la
++ *             coordinación (`insertar-historico-coordinacion`, tipo `ACTUALIZA`,
++ *             `origen: "reserva"`), como la bitácora de Instrucciones.
++ *   OPS 2.3 → vuelo y fecha de salida se guardan en el tramo 1
++ *             (`actualizar-coordinacion-legs`); booking y condiciones, en el
++ *             histórico (mismo origen).
++ *   OPS 2.2 y 2.4 (correos) siguen en pausa hasta que exista el endpoint.
++ * La actividad queda «Hecha» con su último registro en el histórico.
++ * ========================================================================== */
++
++import type { CampoGestion } from "../../shared/lib/interacciones";
++import { FORMATOS_RESERVA, type FormatoReserva } from "./formatos-reserva";
++
++/** Marca de los registros de la reserva en el histórico de la coordinación. */
++export const ORIGEN_RESERVA = "reserva";
++
++/** Tipo del histórico (`TIPO_TABLA` HISTORICO_COORDINACION), el mismo de la bitácora. */
++const TIPO_HISTORICO = "ACTUALIZA";
++
++export type ActividadReserva = "OPS 2.1" | "OPS 2.3";
++
++/** Formato «General» (Excel «Solicitud de reserva» del flujo aéreo general). */
++export const CAMPOS_RESERVA_GENERAL: readonly CampoGestion[] = [
++  { label: "AWB" },
++  {
++    label: "Directo o Consolidado",
++    tipo: "seleccion",
++    requerido: true,
++    opciones: ["Directo", "Consolidado"],
++  },
++  {
++    label: "Pago: Prepaid / Collect",
++    tipo: "seleccion",
++    requerido: true,
++    opciones: ["Prepaid", "Collect"],
++  },
++  { key: "shipper.entidad_id", label: "Shipper", requerido: true },
++  { key: "consignatario.entidad_id", label: "Consignatario", requerido: true },
++  { key: "fechas.fecha_salida", label: "Fecha Salida", tipo: "fecha", requerido: true },
++  { key: "rutas.puertoIdDestino", label: "Destino", requerido: true },
++  { key: "cargas.cantidad", label: "Piezas", tipo: "numero", requerido: true },
++  { key: "cargas.pesoTotal", label: "Peso Kg", tipo: "numero", requerido: true },
++  { key: "cargas.descripcion", label: "Descripción", tipo: "area", requerido: true },
++  { label: "Contacto Cropa" },
++  { label: "Medidas en Pulgadas (Largo x Ancho x Alto)", tipo: "area" },
++  { label: "UN (carga DG)" },
++  { label: "Clase (carga DG)" },
++  { label: "PI (carga DG)" },
++  { label: "Tarifa Costo (solo IB)", tipo: "numero" },
++];
++
++/** Datos reales del embarque con que se prellena la solicitud. */
++export type DatosReserva = {
++  servicio: string;
++  hawb: string;
++  mawb: string;
++  shipper: string;
++  consignatario: string;
++  aerolinea: string;
++  origen: string;
++  destino: string;
++  /** ISO (como la guarda el tramo). */
++  fechaSalida: string;
++  piezas: number;
++  peso: number;
++  descripcion: string;
++  partida: string;
++  /** Una línea por carga: «bultos = largo x ancho x alto» (sin conversión de unidad). */
++  medidas: string;
++  /** Medidas de la carga si es una sola (si hay varias, vacías). */
++  largo: string;
++  ancho: string;
++  alto: string;
++};
++
++const numeroTexto = (valor: number): string => (valor > 0 ? String(valor) : "");
++
++/** Servicio del embarque como opción del formato (Directo / Consolidado). */
++function servicioReserva(servicio: string): string {
++  const nombre = servicio.trim().toUpperCase();
++  if (nombre === "DIRECTO") return "Directo";
++  if (nombre === "CONSOLIDADO") return "Consolidado";
++  return "";
++}
++
++/** Valor del embarque por `key` del campo (mismo dato que en Información). */
++const POR_KEY: Record<string, (datos: DatosReserva) => string> = {
++  "shipper.entidad_id": (d) => d.shipper,
++  "consignatario.entidad_id": (d) => d.consignatario,
++  "fechas.fecha_salida": (d) => d.fechaSalida,
++  "rutas.puertoIdDestino": (d) => d.destino,
++  "rutas.puertoIdOrigen": (d) => d.origen,
++  "rutas.codEntidadProv": (d) => d.aerolinea,
++  "cargas.cantidad": (d) => numeroTexto(d.piezas),
++  "cargas.pesoTotal": (d) => numeroTexto(d.peso),
++  "cargas.descripcion": (d) => d.descripcion,
++  "cargas.partidaArancelaria": (d) => d.partida,
++  "cargas.largo": (d) => d.largo,
++  "cargas.ancho": (d) => d.ancho,
++  "cargas.alto": (d) => d.alto,
++};
++
++/** Valor del embarque por etiqueta (campos de los formatos sin `key`); el AWB es la MAWB (OPS 1.2). */
++const POR_ETIQUETA: Record<string, (datos: DatosReserva) => string> = {
++  AWB: (d) => d.mawb,
++  "Número de AWB": (d) => d.mawb,
++  "No. AWB": (d) => d.mawb,
++  "No. MAWB": (d) => d.mawb,
++  "No. HAWB": (d) => d.hawb,
++  "Directo o Consolidado": (d) => servicioReserva(d.servicio),
++  "Medidas en Pulgadas (Largo x Ancho x Alto)": (d) => d.medidas,
++};
++
++/** Valor inicial de un campo de la solicitud con los datos del embarque. */
++export function valorInicial(campo: CampoGestion, datos: DatosReserva): string {
++  const porKey = campo.key == null ? undefined : POR_KEY[campo.key];
++  return (porKey ?? POR_ETIQUETA[campo.label])?.(datos) ?? "";
++}
++
++/**
++ * En la solicitud, los catálogos se registran como texto: el documento lleva el
++ * nombre (no el id) y ya viene prellenado del embarque.
++ */
++export function campoSolicitud(campo: CampoGestion): CampoGestion {
++  return campo.tipo === "catalogo" ? { ...campo, tipo: "texto" } : campo;
++}
++
++/** Formato de la aerolínea del tramo (su `proveedor` en el nombre); sin formato, null. */
++export function formatoDeAerolinea(aerolinea: string): FormatoReserva | null {
++  const nombre = aerolinea.toUpperCase();
++  if (nombre === "") return null;
++  return FORMATOS_RESERVA.find((formato) => nombre.includes(formato.proveedor)) ?? null;
++}
++
++/** Campos requeridos sin valor (etiquetas). */
++export function faltantes(
++  campos: readonly CampoGestion[],
++  valores: Record<string, string>,
++): string[] {
++  return campos
++    .filter((campo) => campo.requerido && (valores[campo.label] ?? "").trim() === "")
++    .map((campo) => campo.label);
++}
++
++/** Un registro de la reserva en el histórico (el último de cada actividad manda). */
++export type RegistroReserva = {
++  id: string;
++  /** Hora de Guatemala, sin zona. */
++  fecha: string;
++  usuario: string;
++  actividad: ActividadReserva;
++  /** Formato de la solicitud (OPS 2.1): «General» o el de la aerolínea. */
++  formato: string;
++  /** Etiqueta del campo → valor. */
++  valores: Record<string, string>;
++};
++
++/** Cuerpo de `insertar-historico-coordinacion` (el JSON va como texto). */
++export function registroHistoricoReserva(
++  embarqueId: number,
++  registro: { actividad: ActividadReserva; formato?: string; valores: Record<string, string> },
++): Record<string, unknown> {
++  return {
++    embarque_id: embarqueId,
++    cod_tipo: TIPO_HISTORICO,
++    json_previo: "{}",
++    json_modificacion: JSON.stringify({ origen: ORIGEN_RESERVA, ...registro }),
++  };
++}
++
++const texto = (valor: unknown): string => (valor == null ? "" : String(valor));
++
++/** JSON del histórico: llega como texto o ya como objeto. */
++function json(valor: unknown): Record<string, unknown> | null {
++  if (valor != null && typeof valor === "object") return valor as Record<string, unknown>;
++  if (typeof valor !== "string" || valor === "") return null;
++  try {
++    const leido: unknown = JSON.parse(valor);
++    return leido != null && typeof leido === "object" ? (leido as Record<string, unknown>) : null;
++  } catch {
++    return null;
++  }
++}
++
++/** Filas de `lista-historico-coordinacion` → registros de la reserva (más reciente primero). */
++export function registrosReserva(filas: readonly unknown[]): RegistroReserva[] {
++  return filas
++    .flatMap((fila): RegistroReserva[] => {
++      if (fila == null || typeof fila !== "object") return [];
++      const datos = fila as Record<string, unknown>;
++      const registro = json(datos.JSON_MODIFICACIONES ?? datos.json_modificaciones);
++      if (registro?.origen !== ORIGEN_RESERVA) return [];
++      const actividad = registro.actividad;
++      if (actividad !== "OPS 2.1" && actividad !== "OPS 2.3") return [];
++      const crudos = json(registro.valores) ?? {};
++      return [
++        {
++          id: texto(datos.HISTORICO_EMB_ID ?? datos.historico_emb_id),
++          fecha: texto(datos.FECHA_EVENTO ?? datos.fecha_evento).replace(
++            /(Z|[+-]\d{2}:\d{2})$/,
++            "",
++          ),
++          usuario: texto(datos.USUARIO_EVENTO ?? datos.usuario_evento),
++          actividad,
++          formato: texto(registro.formato),
++          valores: Object.fromEntries(
++            Object.entries(crudos).map(([clave, valor]) => [clave, texto(valor)]),
++          ),
++        },
++      ];
++    })
++    .sort((a, b) => b.fecha.localeCompare(a.fecha) || Number(b.id) - Number(a.id));
++}
++
++/** Último registro de una actividad (null si no hay). */
++export function ultimoRegistro(
++  registros: readonly RegistroReserva[],
++  actividad: ActividadReserva,
++): RegistroReserva | null {
++  return registros.find((registro) => registro.actividad === actividad) ?? null;
++}
++
++/** Campos de OPS 2.3 (validación): etiquetas con que se registran. */
++export const CAMPOS_VALIDACION = {
++  vuelo: "Nro. Vuelo",
++  fecha: "Fecha de vuelo",
++  booking: "No. de booking",
++  condiciones: "Condiciones",
++} as const;
