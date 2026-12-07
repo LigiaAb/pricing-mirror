@@ -1,0 +1,106 @@
+diff --git a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+index 4f9906b..dfc6adb 100644
+--- a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
++++ b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+@@ -2,6 +2,7 @@
+ 
+ import { useQueryClient } from "@tanstack/react-query";
+ import { useCallback, useMemo, useState } from "react";
++import { toast } from "sonner";
+ import { useGuardarArchivoPublico } from "@/features/archivos";
+ import {
+   extraerJsonCartaInstrucciones,
+@@ -14,8 +15,10 @@ import { useCreateCoordinacionDocumentoPublico } from "@/features/coordinaciones
+ import { useDatosCartaPublica } from "@/features/embarques/components/public/use-datos-carta-publica";
+ import { useInformacionPdfPublico } from "@/features/embarques/hooks/use-informacion-pdf-publico";
+ import type { CliInfo } from "@/features/embarques/lib/cli-info";
++import { assertOk } from "@/features/embarques/lib/commit-engine/helpers";
+ import { COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO } from "@/features/embarques/lib/constantes";
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
++import { asText } from "@/shared/lib/text";
+ import type { FuenteCatalogos } from "../../../shared/components/instrucciones/catalogos-carta";
+ import { areasDe } from "../../../shared/lib/instrucciones/areas";
+ import {
+@@ -221,19 +224,26 @@ export function useCartaCliente({
+    */
+   const completar = useCallback(
+     async (instructivo: File): Promise<boolean> => {
++      let respuestaDocumento: unknown;
+       try {
+-        const rutaArchivo = await subirArchivo({
+-          archivo: instructivo,
+-          tipo_documento: "coordinaciones",
+-          embarque_id: embarqueId,
+-          cod_file: codFile,
+-        });
+-        await crearDocumento({
++        const rutaArchivo = asText(
++          await subirArchivo({
++            archivo: instructivo,
++            tipo_documento: "coordinaciones",
++            embarque_id: embarqueId,
++            cod_file: codFile,
++          }),
++        );
++        if (rutaArchivo === "") {
++          toast.error("No se pudo subir el instructivo firmado. Intente nuevamente.");
++          return false;
++        }
++        respuestaDocumento = await crearDocumento({
+           embarque_id: embarqueId,
+           cod_tipo_documento: COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO,
+           ubicacion: "coordinaciones",
+           tipo_documento: "coordinaciones",
+-          url_archivo: String(rutaArchivo),
++          url_archivo: rutaArchivo,
+           descripcion: "",
+           estado_cod: 1,
+         });
+@@ -241,6 +251,16 @@ export function useCartaCliente({
+         // El toast de error lo pone el QueryClient; la carta sigue abierta.
+         return false;
+       }
++      // El back responde HTTP 200 con `success: false` si no insertó el documento:
++      // entonces la carta no se completa (antes se cerraba sin el instructivo).
++      try {
++        assertOk(respuestaDocumento, "registrar el instructivo firmado");
++      } catch (error) {
++        toast.error(
++          error instanceof Error ? error.message : "No se registró el instructivo firmado",
++        );
++        return false;
++      }
+       const resultado = await enviar(
+         completarJson,
+         payloadCompletar(fuente),
+diff --git a/src/features/embarques/v2/shared/hooks/instrucciones/use-acciones-documentos.ts b/src/features/embarques/v2/shared/hooks/instrucciones/use-acciones-documentos.ts
+index c1c2533..2b9419d 100644
+--- a/src/features/embarques/v2/shared/hooks/instrucciones/use-acciones-documentos.ts
++++ b/src/features/embarques/v2/shared/hooks/instrucciones/use-acciones-documentos.ts
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+ import { useCallback, useMemo } from "react";
++import { assertOk } from "@/features/embarques/lib/commit-engine/helpers";
+ import type { AccionesDocumentos } from "../../components/instrucciones/documentos-area";
+ import {
+   type DocumentoServidor,
+@@ -83,11 +84,13 @@ export function useAccionesDocumentos({
+         estado_cod: 1,
+       };
+       const enServidor = subidos[doc.key]?.documentoIdCoord;
+-      if (enServidor == null) {
+-        await crearDocumento(payload);
+-      } else {
+-        await actualizarDocumento({ documento_id_coord: enServidor, ...payload });
+-      }
++      // HTTP 200 con `success: false` = no se guardó: error (la tarjeta lo muestra).
++      assertOk(
++        enServidor == null
++          ? await crearDocumento(payload)
++          : await actualizarDocumento({ documento_id_coord: enServidor, ...payload }),
++        `guardar «${doc.nombre}»`,
++      );
+       await recargar();
+     },
+     [
