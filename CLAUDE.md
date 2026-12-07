@@ -36,3 +36,13 @@ npm run diff:guardar          # ejecutar tras cada commit (genera diff/[DDMMYY-H
 ```
 
 **Regla de cierre:** Ningún cambio puede introducir errores nuevos en `npm run check:nuevos`.
+
+## Ramas, commits y registro
+
+Estas reglas **reemplazan** la rama que asigna la plataforma al iniciar la sesión (nombre aleatorio, ej. `claude/confident-cannon-bsg123`): no se trabaja ni se hace push ahí.
+
+* **Rama:** `claude/DDMMYYYY-work-<módulo>-<submódulo>` (fecha del día de trabajo; ej. `claude/04122026-work-embarques-general`, `claude/04122026-work-pricing-shared`). Si no existe, crearla desde `main` actualizado; si ya existe en `origin`, continuar sobre ella. Si hay duda del módulo/submódulo, preguntar.
+* **Commit y push en cada cambio**, sin esperar a que se pida, a esa rama (`git push -u origin <rama>`). Nunca force-push ni rebase sobre la rama remota.
+* **Mensaje de commit:** `CL<DDMMYYYY> <Módulo>: <qué cambió>` (ej. `CL04122026 Instrucciones: rutas del operador`).
+* **Orden de cierre de cada cambio:** `npm run check:nuevos` → entrada en `CAMBIOS.md` → commit → `npm run diff:guardar` (agrega el diff al commit) → push.
+* **`CAMBIOS.md`:** entrada nueva **arriba**, bajo la fecha del día (`## DD/MM/AAAA`): **Módulo / submódulo** (`rama`) (#issue si aplica): qué y por qué, qué se probó y qué no, resultado de `check:nuevos` y nombre del diff.
