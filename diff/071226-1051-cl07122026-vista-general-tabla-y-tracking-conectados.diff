@@ -1,0 +1,346 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 0a28528..2c67a31 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -1,6 +1,7 @@
+ # Embarques v2 · Vista general (maqueta)
+ 
+-**Estado: solo maquetado.** No hay API ni lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
++**Estado: maqueta, salvo la tabla y el tracking interactivo** (conectados, ver *Pantalla*). Lo demás sin API ni
++lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
+ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
+ 
+ ## Carpetas de `v2/`
+@@ -73,7 +74,11 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+ 
+ ## Pantalla (`components/vista-general.tsx`)
+ 
+-1. **Tabla de embarques** — `embarques-table.tsx` (`DataTable`, mismo patrón que Cotizaciones).
++1. **Tabla de embarques** — `embarques-table.tsx` (`DataTable`, mismo patrón que Cotizaciones). Coordinaciones
++   reales con tracking (`seg_coord_id`) de `hooks/use-embarques-tracking.ts` (mismo query que la tabla de
++   tracking del módulo actual). Solo trae File, cliente, transporte, origen, destino, servicio y estado;
++   **pendiente**: `pasoActual` (va en 1 hasta definir el mapeo estado del tracking → paso), carrier, ETD, ETA y
++   guías. Resumen, tabs e Información siguen con la maqueta.
+ 2. **Resumen del seleccionado** (siempre visible) — `resumen-embarque.tsx`: franja con file/estado,
+    botones **Actividades** (Sheet de detalle) y **Tracking** (Sheet del tracking interactivo), datos breves y el
+    **tracking general** de 6 pasos (`tracking-general.tsx`, solo visual).
+@@ -82,8 +87,11 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+ 4. **Sheet de tracking interactivo** — `tracking-sheet.tsx`. Solo el componente existente
+    `TrackingDetalle` (`@/features/tracking`), con los datos del embarque seleccionado
+    (`CoordinacionTracking` en `shared/lib/tipos.ts`: mismos nombres que `Coordinacion`). `puedeRetroceder={false}`;
+-   `ocupado` mientras se guarda. `VistaGeneral` recibe `codTipoTracking` y `onActualizarEstadoTracking(embarque,
+-   payload)`: ahí la pantalla actualiza el estado (API) y reconsulta. No agregar otro contenido aquí.
++   `ocupado` mientras se guarda. Conectado en `useEmbarquesTracking` como `TrackingVista` del módulo actual:
++   `codTipoDe` (catálogo `EMBARQUE_AEREO_EXPORTACIOES` del transporte) y `actualizar` (seguimiento con
++   `useActualizarEstadoEmbKb`; si responde `success: false` no sigue; luego `useUpdateCoordinacionEstado` con
++   el estado de tracking; un solo toast y reconsulta). `codTipoTracking` y `onActualizarEstadoTracking` de
++   `VistaGeneral` lo reemplazan si la pantalla los pasa. No agregar otro contenido aquí.
+ 5. **Sheet de actividades** — `detalle-actividades-sheet.tsx`: detalle del Excel por paso y área,
+    independiente del tracking interactivo.
+ 
+diff --git a/src/features/embarques/v2/general/components/embarques-table.tsx b/src/features/embarques/v2/general/components/embarques-table.tsx
+index 81970f0..62200bc 100644
+--- a/src/features/embarques/v2/general/components/embarques-table.tsx
++++ b/src/features/embarques/v2/general/components/embarques-table.tsx
+@@ -104,11 +104,17 @@ export function EmbarquesTable({
+   seleccionado,
+   onSeleccionar,
+   filtro,
++  cargando = false,
++  recargando = false,
++  onRecargar,
+ }: {
+   data: EmbarqueMaqueta[];
+   seleccionado: EmbarqueMaqueta | null;
+   onSeleccionar: (embarque: EmbarqueMaqueta) => void;
+   filtro?: React.ReactNode;
++  cargando?: boolean | undefined;
++  recargando?: boolean | undefined;
++  onRecargar?: (() => void) | undefined;
+ }) {
+   const columns = React.useMemo(
+     () => crearColumnas({ seleccionado, onVer: onSeleccionar }),
+@@ -125,6 +131,8 @@ export function EmbarquesTable({
+       emptyTitle="No hay embarques"
+       emptyMessage="No se encontraron embarques."
+       extraActions={filtro}
++      isLoading={cargando}
++      {...(onRecargar ? { onRefresh: onRecargar, isRefreshing: recargando } : {})}
+     />
+   );
+ }
+diff --git a/src/features/embarques/v2/general/components/vista-general.tsx b/src/features/embarques/v2/general/components/vista-general.tsx
+index 9e83a3e..7589d10 100644
+--- a/src/features/embarques/v2/general/components/vista-general.tsx
++++ b/src/features/embarques/v2/general/components/vista-general.tsx
+@@ -6,7 +6,7 @@ import { useAuthStore } from "@/shared/stores/auth-store";
+ import { OperacionContext } from "../../shared/components/operacion-context";
+ import { AbrirTrackingContext } from "../../shared/components/tarjeta-actividad";
+ import type { EmbarqueMaqueta, PerfilEmbarque } from "../../shared/lib/tipos";
+-import { EMBARQUES_MAQUETA } from "../lib/datos-maqueta";
++import { useEmbarquesTracking } from "../hooks/use-embarques-tracking";
+ import { operacionDeEmbarque } from "../lib/registro-operaciones";
+ import { DetalleActividadesSheet } from "./detalle-actividades-sheet";
+ import { EmbarquesTable } from "./embarques-table";
+@@ -15,7 +15,7 @@ import { TabsEmbarque } from "./tabs-embarque";
+ import { type ActualizarEstadoTracking, TrackingSheet } from "./tracking-sheet";
+ 
+ /* ==========================================================================
+- * VISTA GENERAL DE EMBARQUES (SOLO MAQUETA)
++ * VISTA GENERAL DE EMBARQUES (MAQUETA; TABLA Y TRACKING CONECTADOS)
+  *
+  * 1. Tabla de embarques.
+  * 2. Resumen del seleccionado + tracking general (solo visual).
+@@ -26,27 +26,35 @@ import { type ActualizarEstadoTracking, TrackingSheet } from "./tracking-sheet";
+  * Pasos, tabs y actividades salen de la operación del embarque seleccionado
+  * (`lib/registro-operaciones.ts`), que se entrega con `OperacionContext`.
+  * `perfil` permite reutilizar la vista en Operaciones, Bodegas y Combex.
+- * Sin API todavía: usa datos de `lib/datos-maqueta.ts`.
++ * Tabla y tracking interactivo con coordinaciones reales (`useEmbarquesTracking`);
++ * lo demás (resumen, tabs, Información) sigue con datos de `lib/datos-maqueta.ts`.
+  * ========================================================================== */
+ 
+ type VistaGeneralProps = {
+   perfil?: PerfilEmbarque;
+-  /** Tipo de tracking para `TrackingDetalle` (en la pantalla original: `tracking?.codTipo`). */
+-  codTipoTracking?: number;
++  /** Tipo de tracking para `TrackingDetalle`. Sin valor: el del transporte del embarque. */
++  codTipoTracking?: number | undefined;
+   /**
+-   * Al mover el tracking: la pantalla actualiza el estado (API) y reconsulta.
+-   * Recibe el embarque seleccionado y el movimiento.
++   * Al mover el tracking. Sin valor: lo guarda `useEmbarquesTracking` (mismos
++   * endpoints que el módulo actual) y reconsulta.
+    */
+-  onActualizarEstadoTracking?: ActualizarEstadoTracking;
++  onActualizarEstadoTracking?: ActualizarEstadoTracking | undefined;
+ };
+ 
+ export const VistaGeneral = ({
+   perfil = "operaciones",
+-  codTipoTracking = 0,
++  codTipoTracking,
+   onActualizarEstadoTracking,
+ }: VistaGeneralProps) => {
+   const authRaw = useAuthStore((state) => state.user);
+-  const [seleccionado, setSeleccionado] = React.useState<EmbarqueMaqueta | null>(null);
++  const tracking = useEmbarquesTracking();
++  const { embarques } = tracking;
++  // Por id: tras reconsultar, el seleccionado se toma de la lista nueva.
++  const [seleccionadoId, setSeleccionadoId] = React.useState<number | null>(null);
++  const seleccionado = React.useMemo(
++    () => embarques.find((embarque) => embarque.id === seleccionadoId) ?? null,
++    [embarques, seleccionadoId],
++  );
+   const [tab, setTab] = React.useState("informacion");
+   const [trackingOpen, setTrackingOpen] = React.useState(false);
+   const [actividadesOpen, setActividadesOpen] = React.useState(false);
+@@ -67,14 +75,14 @@ export const VistaGeneral = ({
+   const seccionRef = React.useRef<HTMLDivElement | null>(null);
+ 
+   const seleccionar = React.useCallback((embarque: EmbarqueMaqueta) => {
+-    setSeleccionado(embarque);
++    setSeleccionadoId(embarque.id);
+     setTab("informacion");
+   }, []);
+ 
+   React.useEffect(() => {
+-    if (!seleccionado) return;
++    if (seleccionadoId == null) return;
+     seccionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+-  }, [seleccionado]);
++  }, [seleccionadoId]);
+ 
+   return (
+     <OperacionContext value={operacion}>
+@@ -84,9 +92,12 @@ export const VistaGeneral = ({
+       ================================================================= */}
+         <section className="rounded-lg border bg-card p-4 shadow-sm">
+           <EmbarquesTable
+-            data={EMBARQUES_MAQUETA}
++            data={embarques}
+             seleccionado={seleccionado}
+             onSeleccionar={seleccionar}
++            cargando={tracking.cargando}
++            recargando={tracking.recargando}
++            onRecargar={() => void tracking.recargar()}
+           />
+         </section>
+ 
+@@ -132,8 +143,8 @@ export const VistaGeneral = ({
+           open={trackingOpen}
+           onOpenChange={setTrackingOpen}
+           embarque={seleccionado}
+-          codTipo={codTipoTracking}
+-          onActualizarEstado={onActualizarEstadoTracking}
++          codTipo={codTipoTracking ?? tracking.codTipoDe(seleccionado)}
++          onActualizarEstado={onActualizarEstadoTracking ?? tracking.actualizar}
+         />
+ 
+         <DetalleActividadesSheet
+diff --git a/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+new file mode 100644
+index 0000000..a7fb240
+--- /dev/null
++++ b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+@@ -0,0 +1,160 @@
++"use client";
++
++import { useMutation, useQuery } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { tipos } from "@/features/catalogos";
++import {
++  type Coordinacion,
++  coordinacionesQueryOptions,
++  useUpdateCoordinacionEstado,
++} from "@/features/coordinaciones";
++import { COD_CC_EMBARQUES, COD_EMPRESA_EMBARQUES } from "@/features/embarques/lib/constantes";
++import { useContextoOperativoStore } from "@/features/shell";
++import type { ActualizarEstadoTrackingPayload } from "@/features/tracking";
++import { useActualizarEstadoEmbKb } from "@/features/tracking-embarques/api/mutations";
++import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
++import type { CoordinacionTracking, EmbarqueMaqueta } from "../../shared/lib/tipos";
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor);
++
++/**
++ * Fila de la vista general a partir de una coordinación real. Solo trae lo que
++ * la lista de coordinaciones ya tiene (los mismos campos que la tabla de
++ * tracking del módulo actual); lo demás sigue de maqueta.
++ * Pendiente: `pasoActual` (cómo se mapea el estado del tracking a los pasos de
++ * la operación), carrier, ETD, ETA y guías.
++ */
++function embarqueDeCoordinacion(fila: Coordinacion): EmbarqueMaqueta {
++  const codFile = texto(fila.cod_file);
++  return {
++    coordinacion: fila.coordinacion,
++    cod_file: codFile,
++    estadoId: fila.estadoId,
++    seg_coord_id: Number(fila.seg_coord_id),
++    estado_id_tracking: Number(fila.estado_id_tracking ?? 0),
++    id: Number(fila.coordinacion),
++    codFile,
++    cliente: texto(fila.cliente),
++    tipoTransporte: texto(fila.tipoEmbarque),
++    servicio: texto(fila.servicio),
++    origen: texto(fila.paisOrigen),
++    destino: texto(fila.paisDestino),
++    carrier: "—",
++    etd: "",
++    eta: "",
++    estado: texto(fila.estado),
++    pasoActual: 1,
++  };
++}
++
++type Movimiento = { embarque: CoordinacionTracking; payload: ActualizarEstadoTrackingPayload };
++
++/**
++ * Embarques de la vista general y su tracking interactivo, con los mismos
++ * endpoints que la pantalla de tracking del módulo actual (`TrackingVista`):
++ *
++ * - `embarques`: coordinaciones de la empresa y centro de costo con tracking
++ *   (`seg_coord_id`).
++ * - `codTipoDe`: tipo de tracking del embarque (catálogo
++ *   `EMBARQUE_AEREO_EXPORTACIOES` del transporte, sin sufijo).
++ * - `actualizar`: guarda el movimiento del tracking (estado del seguimiento y
++ *   estado de tracking de la coordinación) y reconsulta. Un solo toast.
++ */
++export function useEmbarquesTracking() {
++  const empresa = useContextoOperativoStore((state) => state.currentEmpresa);
++  const centroCosto = useContextoOperativoStore((state) => state.currentCentroCosto);
++
++  const query = useQuery(
++    coordinacionesQueryOptions({
++      cod_empresa: empresa?.cod_empresa ?? COD_EMPRESA_EMBARQUES,
++      cod_cc: centroCosto?.cod_cc ?? COD_CC_EMBARQUES,
++    }),
++  );
++  const { refetch } = query;
++
++  const embarques = useMemo<EmbarqueMaqueta[]>(
++    () =>
++      ((query.data ?? []) as Coordinacion[])
++        .filter((fila) => !!fila.seg_coord_id)
++        .map(embarqueDeCoordinacion),
++    [query.data],
++  );
++
++  const { data: tiposTracking } = tipos.useLista({ tipo_tabla: "EMBARQUE_AEREO_EXPORTACIOES" });
++  const { data: tiposTransporte } = tipos.useLista({ tipo_tabla: "TRANSPORTE" });
++
++  const codTipoDe = useCallback(
++    (embarque: EmbarqueMaqueta | null): number => {
++      if (!embarque) return 0;
++      const transporte = tiposTransporte?.find(
++        (tipo) => String(tipo.nomTipo) === embarque.tipoTransporte,
++      );
++      if (!transporte) return 0;
++      const tracking = tiposTracking?.find((tipo) => {
++        const [tipoTransporte, sufijo] = tipo.nomTipo.split("-");
++        return transporte.nomTipo === (tipoTransporte ?? "") && !sufijo;
++      });
++      return tracking ? Number(tracking.codTipo) : 0;
++    },
++    [tiposTracking, tiposTransporte],
++  );
++
++  // Una acción = un toast: las mutaciones internas van en silencio.
++  const { mutateAsync: actualizarSeguimiento } = useActualizarEstadoEmbKb({
++    meta: { silent: true },
++  });
++  const { mutateAsync: actualizarEstadoCoordinacion } = useUpdateCoordinacionEstado({
++    meta: { silent: true },
++  });
++  const { mutateAsync: mover } = useMutation({
++    mutationFn: async ({ embarque, payload }: Movimiento) => {
++      const respuesta = await actualizarSeguimiento({
++        cod_interno: embarque.seg_coord_id ?? 0,
++        cod_estado: payload.codEstado,
++        fecha_segui: payload.fechaSeguimiento,
++        notificar_paso_actual: false,
++        ...(payload.observacion ? { observacion: payload.observacion } : {}),
++        ...(payload.descripcionPasoActual
++          ? { paso_descripcion: payload.descripcionPasoActual }
++          : {}),
++        ...(payload.descripcionPasoNuevo
++          ? { paso_descripcion_nuevo: payload.descripcionPasoNuevo }
++          : {}),
++        ...(payload.finalizando ? { estado_final: true } : {}),
++      });
++      // El backend responde HTTP 200 con `success: false` si no guardó.
++      exigirExitoDeMutacion(respuesta, "Actualizar tracking");
++      await actualizarEstadoCoordinacion({
++        embarque_id: Number(embarque.coordinacion),
++        cod_file: String(embarque.cod_file),
++        cod_estado_actual: Number(embarque.estadoId),
++        cod_estado_siguiente: embarque.estadoId ?? 0,
++        cod_estado_tracking: Number(payload.codEstado),
++      });
++    },
++    meta: { successMessage: "Tracking actualizado" },
++  });
++
++  const actualizar = useCallback(
++    async (embarque: CoordinacionTracking, payload: ActualizarEstadoTrackingPayload) => {
++      try {
++        await mover({ embarque, payload });
++      } catch {
++        // El toast de error lo pone el QueryClient; el tracking queda como estaba.
++        return;
++      }
++      await refetch();
++    },
++    [mover, refetch],
++  );
++
++  return {
++    embarques,
++    cargando: query.isLoading,
++    recargando: query.isFetching,
++    recargar: refetch,
++    codTipoDe,
++    actualizar,
++  };
++}
