@@ -3,6 +3,7 @@
 import { MousePointerClick, TriangleAlert } from "lucide-react";
 import * as React from "react";
 import { useAuthStore } from "@/shared/stores/auth-store";
+import { EmbarqueContext } from "../../shared/components/embarque-context";
 import { OperacionContext } from "../../shared/components/operacion-context";
 import { AbrirTrackingContext } from "../../shared/components/tarjeta-actividad";
 import type { EmbarqueMaqueta, PerfilEmbarque } from "../../shared/lib/tipos";
@@ -113,14 +114,18 @@ export const VistaGeneral = ({
             />
 
             <section className="rounded-lg border bg-card p-2 shadow-sm">
-              <AbrirTrackingContext value={abrirTracking}>
-                <TabsEmbarque
-                  embarque={seleccionado}
-                  perfil={perfilQuemadoDePruebas}
-                  value={tab}
-                  onValueChange={setTab}
-                />
-              </AbrirTrackingContext>
+              <EmbarqueContext value={seleccionado}>
+                <AbrirTrackingContext value={abrirTracking}>
+                  {/* Por embarque: lo capturado en las tarjetas no pasa a otro embarque. */}
+                  <TabsEmbarque
+                    key={seleccionado.id}
+                    embarque={seleccionado}
+                    perfil={perfilQuemadoDePruebas}
+                    value={tab}
+                    onValueChange={setTab}
+                  />
+                </AbrirTrackingContext>
+              </EmbarqueContext>
             </section>
           </div>
         ) : seleccionado ? (
