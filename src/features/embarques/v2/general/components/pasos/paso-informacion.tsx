@@ -19,6 +19,7 @@ import { useCallback, useState } from "react";
 import { Button } from "@/shared/components/ui/button";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { cn } from "@/shared/lib/utils";
+import { useRegistrosReserva } from "../../../operaciones/hooks/use-reserva-embarque";
 import { SEPARADOR_CASILLAS } from "../../../shared/components/campos";
 import {
   CatalogosCarta,
@@ -61,7 +62,9 @@ export function PasoInformacion({
   editable?: boolean | undefined;
 }) {
   const info = useInformacionEmbarque(embarque.id, embarque.fechaInicio ?? "");
-  const conReserva = reservaConfirmada(useOperacion(), embarque.pasoActual);
+  // Confirmada por el paso del embarque o por la validación registrada (OPS 2.3).
+  const { validacion } = useRegistrosReserva(embarque.id);
+  const conReserva = reservaConfirmada(useOperacion(), embarque.pasoActual) || validacion != null;
 
   return (
     <div className="space-y-4">

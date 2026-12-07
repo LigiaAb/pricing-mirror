@@ -1,6 +1,6 @@
 # Embarques v2 · Vista general (maqueta)
 
-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías e Información** (conectados, ver *Pantalla*). Lo demás sin API ni
+**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte) e Información** (conectados, ver *Pantalla*). Lo demás sin API ni
 lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
 campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
 
@@ -246,8 +246,8 @@ que la carta de instrucciones del operador y la CTS del módulo actual:
 - Fechas: Fecha Inicio (lista de coordinaciones), recolección y entrega COMBEX (fechas de movimiento 266 y 324; la
   recolección, si no se registró, la de la carta), ETD (salida del primer tramo) y ETA (llegada del último). Las
   que solo registra el Excel quedan vacías.
-- Rutas y Fechas siguen vacías hasta confirmar la reserva (`reservaConfirmada`): con `pasoActual` en 1 (pendiente
-  el mapeo) aún no se ven en los embarques reales. «Documentos de exportación» y «Editar» siguen en maqueta.
+- Rutas y Fechas siguen vacías hasta confirmar la reserva (`reservaConfirmada`, o la validación de OPS 2.3 registrada
+  en el histórico: `useRegistrosReserva`). «Documentos de exportación» y «Editar» siguen en maqueta.
 `key` es el nombre del dato en el módulo actual, para conectar la API sin traducir; el origen de cada lista
 está anotado en el archivo. Cómo se combina cada campo en su card lo decide `pasos/paso-informacion.tsx`. Las actividades que
 piden un dato que ya existe usan el mismo nombre (p. ej. _Aerolínea_, _Nro. Vuelo_, _Cantidad (bultos)_).
@@ -286,8 +286,8 @@ define (`formularios`, ej. OPS 1.1, 1.2 y 2.1 en Expo Aérea).
 - Un formulario propio de un actor (fuera de la tarjeta común): en `<actor>/components/`, asignado en
   `formularios` de la operación (recibe `PropsActividad` y `gestion`).
   Ej.: OPS 2.1 (`operaciones/components/solicitud-reserva.tsx`) elige el formato de reserva de la aerolínea
-  (`operaciones/lib/formatos-reserva.ts`: Iberia, LATAM, Delta; o General) y pasa sus campos a la tarjeta común; el
-  selector va en `antesDeCampos` de `TarjetaActividad`.
+  (`operaciones/lib/formatos-reserva.ts`: Iberia, LATAM, Delta; o General) y pinta sus campos controlados en
+  `antesDeCampos` de `TarjetaActividad` (`components/campos-reserva.tsx`), sin los de la tarjeta.
 - Un campo nuevo para todo un tipo: `base` del tipo en `INTERACCIONES`. Una actividad cuya acción conectada no guarda
   esos campos los quita con `sinBase: true` (ej. OPS 1.1 y 1.2 sin Observaciones; OPS 2.1 con formato de aerolínea, solo General la lleva).
 
@@ -309,6 +309,20 @@ guía aérea del módulo actual (`usePdfEmbarque` → `pdf-generator-embarques`,
 con coordinación, cargas, tramos, guías, gastos y entidades reales. Antes del botón muestra los datos del control
 (Shipper, Consignatario, bultos, peso, destino, HAWB y MAWB) de las mismas consultas. El back no registra que el
 draft se generó: el estado de la tarjeta sigue el del paso.
+
+### Reserva (OPS 2.1 y 2.3 conectadas en parte; 2.2 y 2.4 en pausa)
+
+El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `operaciones/lib/reserva.ts` +
+`operaciones/hooks/use-reserva-embarque.ts`:
+- OPS 2.1 (`components/solicitud-reserva.tsx`): formato General (`CAMPOS_RESERVA_GENERAL`, Excel «Solicitud de
+  reserva») o el de la aerolínea del tramo 1 (`formatoDeAerolinea`); campos prellenados con coordinación, cargas,
+  tramos y guías (`valorInicial`; el AWB es la MAWB). «Preparar solicitud» la registra en el histórico de la
+  coordinación (`insertar-historico-coordinacion`, `ACTUALIZA`, `origen: "reserva"`). Pendiente: el documento.
+- OPS 2.3 (`components/validacion-reserva.tsx`): Nro. Vuelo y Fecha de vuelo al tramo 1
+  (`actualizar-coordinacion-legs` con `payloadRuta`); booking y condiciones al histórico. Compara con la fecha de la
+  solicitud.
+- Con su último registro en el histórico, la tarjeta queda Hecha (solo consulta, «Editar» registra uno nuevo).
+- OPS 2.2 y 2.4 (correos): maqueta con aviso de pendiente hasta que exista el endpoint de correo.
 
 ## Perfiles: Operaciones, Bodegas, Combex
 

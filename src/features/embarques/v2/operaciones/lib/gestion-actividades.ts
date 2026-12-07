@@ -12,6 +12,7 @@
  * ========================================================================== */
 
 import type { DefinicionesGestion } from "../../shared/lib/gestion-actividades";
+import { CAMPOS_RESERVA_GENERAL } from "./reserva";
 
 export const GESTION_OPERACIONES: DefinicionesGestion = {
   /* ---------- Paso 1 · Coordinación y reserva · Asignación de guías ---------- */
@@ -47,26 +48,14 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
   "OPS 2.1": {
     interaccion: "formulario",
     accion: "Preparar solicitud",
-    campos: [
-      { key: "rutas.codEntidadProv", label: "Aerolínea", tipo: "catalogo", requerido: true },
-      {
-        key: "rutas.puertoIdDestino",
-        label: "Aeropuerto Destino",
-        tipo: "catalogo",
-        requerido: true,
-      },
-      { label: "Fecha de vuelo", tipo: "fecha", requerido: true },
-      { key: "cargas.cantidad", label: "Cantidad (bultos)", tipo: "numero", requerido: true },
-      { key: "cargas.pesoTotal", label: "Peso total (kg)", tipo: "numero", requerido: true },
-      { key: "cargas.largo", label: "Largo", tipo: "numero" },
-      { key: "cargas.alto", label: "Alto", tipo: "numero" },
-      { key: "cargas.ancho", label: "Ancho", tipo: "numero" },
-    ],
+    // Formato «General» (sin aerolínea con formato propio); conectado en `SolicitudReserva`.
+    campos: CAMPOS_RESERVA_GENERAL,
   },
   "OPS 2.2": {
     interaccion: "notificacion",
     accion: "Enviar solicitud",
     requiere: ["OPS 2.1"],
+    pendiente: "En pausa: el back no tiene envío de correo a la línea aérea.",
     campos: [
       { label: "Tarifa", tipo: "numero" },
       { label: "PP / CC", tipo: "seleccion", requerido: true, opciones: ["PP", "CC"] },
@@ -91,6 +80,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     interaccion: "notificacion",
     accion: "Enviar confirmación al cliente",
     requiere: ["OPS 2.3"],
+    pendiente: "En pausa: el back no tiene envío de correo al cliente.",
   },
 
   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
