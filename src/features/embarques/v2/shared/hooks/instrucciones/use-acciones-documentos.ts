@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import { assertOk } from "@/features/embarques/lib/commit-engine/helpers";
 import type { AccionesDocumentos } from "../../components/instrucciones/documentos-area";
 import {
   type DocumentoServidor,
@@ -83,11 +84,13 @@ export function useAccionesDocumentos({
         estado_cod: 1,
       };
       const enServidor = subidos[doc.key]?.documentoIdCoord;
-      if (enServidor == null) {
-        await crearDocumento(payload);
-      } else {
-        await actualizarDocumento({ documento_id_coord: enServidor, ...payload });
-      }
+      // HTTP 200 con `success: false` = no se guardó: error (la tarjeta lo muestra).
+      assertOk(
+        enServidor == null
+          ? await crearDocumento(payload)
+          : await actualizarDocumento({ documento_id_coord: enServidor, ...payload }),
+        `guardar «${doc.nombre}»`,
+      );
       await recargar();
     },
     [

@@ -2,6 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { useGuardarArchivoPublico } from "@/features/archivos";
 import {
   extraerJsonCartaInstrucciones,
@@ -14,8 +15,10 @@ import { useCreateCoordinacionDocumentoPublico } from "@/features/coordinaciones
 import { useDatosCartaPublica } from "@/features/embarques/components/public/use-datos-carta-publica";
 import { useInformacionPdfPublico } from "@/features/embarques/hooks/use-informacion-pdf-publico";
 import type { CliInfo } from "@/features/embarques/lib/cli-info";
+import { assertOk } from "@/features/embarques/lib/commit-engine/helpers";
 import { COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO } from "@/features/embarques/lib/constantes";
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+import { asText } from "@/shared/lib/text";
 import type { FuenteCatalogos } from "../../../shared/components/instrucciones/catalogos-carta";
 import { areasDe } from "../../../shared/lib/instrucciones/areas";
 import {
@@ -221,24 +224,41 @@ export function useCartaCliente({
    */
   const completar = useCallback(
     async (instructivo: File): Promise<boolean> => {
+      let respuestaDocumento: unknown;
       try {
-        const rutaArchivo = await subirArchivo({
-          archivo: instructivo,
-          tipo_documento: "coordinaciones",
-          embarque_id: embarqueId,
-          cod_file: codFile,
-        });
-        await crearDocumento({
+        const rutaArchivo = asText(
+          await subirArchivo({
+            archivo: instructivo,
+            tipo_documento: "coordinaciones",
+            embarque_id: embarqueId,
+            cod_file: codFile,
+          }),
+        );
+        if (rutaArchivo === "") {
+          toast.error("No se pudo subir el instructivo firmado. Intente nuevamente.");
+          return false;
+        }
+        respuestaDocumento = await crearDocumento({
           embarque_id: embarqueId,
           cod_tipo_documento: COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO,
           ubicacion: "coordinaciones",
           tipo_documento: "coordinaciones",
-          url_archivo: String(rutaArchivo),
+          url_archivo: rutaArchivo,
           descripcion: "",
           estado_cod: 1,
         });
       } catch {
         // El toast de error lo pone el QueryClient; la carta sigue abierta.
+        return false;
+      }
+      // El back responde HTTP 200 con `success: false` si no insertó el documento:
+      // entonces la carta no se completa (antes se cerraba sin el instructivo).
+      try {
+        assertOk(respuestaDocumento, "registrar el instructivo firmado");
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "No se registró el instructivo firmado",
+        );
         return false;
       }
       const resultado = await enviar(
