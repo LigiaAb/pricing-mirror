@@ -1,0 +1,50 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 2c67a31..c3f5f9e 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -76,7 +76,8 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+ 
+ 1. **Tabla de embarques** — `embarques-table.tsx` (`DataTable`, mismo patrón que Cotizaciones). Coordinaciones
+    reales con tracking (`seg_coord_id`) de `hooks/use-embarques-tracking.ts` (mismo query que la tabla de
+-   tracking del módulo actual). Solo trae File, cliente, transporte, origen, destino, servicio y estado;
++   tracking del módulo actual), sin las que siguen en CTS (estado 75, instrucciones sin finalizar; «Crear
++   coordinación» las pasa a 40). Solo trae File, cliente, transporte, origen, destino, servicio y estado;
+    **pendiente**: `pasoActual` (va en 1 hasta definir el mapeo estado del tracking → paso), carrier, ETD, ETA y
+    guías. Resumen, tabs e Información siguen con la maqueta.
+ 2. **Resumen del seleccionado** (siempre visible) — `resumen-embarque.tsx`: franja con file/estado,
+diff --git a/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+index a7fb240..53885a8 100644
+--- a/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
++++ b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+@@ -8,7 +8,11 @@ import {
+   coordinacionesQueryOptions,
+   useUpdateCoordinacionEstado,
+ } from "@/features/coordinaciones";
+-import { COD_CC_EMBARQUES, COD_EMPRESA_EMBARQUES } from "@/features/embarques/lib/constantes";
++import {
++  COD_CC_EMBARQUES,
++  COD_EMPRESA_EMBARQUES,
++  ESTADO_CTS,
++} from "@/features/embarques/lib/constantes";
+ import { useContextoOperativoStore } from "@/features/shell";
+ import type { ActualizarEstadoTrackingPayload } from "@/features/tracking";
+ import { useActualizarEstadoEmbKb } from "@/features/tracking-embarques/api/mutations";
+@@ -55,7 +59,8 @@ type Movimiento = { embarque: CoordinacionTracking; payload: ActualizarEstadoTra
+  * endpoints que la pantalla de tracking del módulo actual (`TrackingVista`):
+  *
+  * - `embarques`: coordinaciones de la empresa y centro de costo con tracking
+- *   (`seg_coord_id`).
++ *   (`seg_coord_id`) y con las instrucciones finalizadas: las que siguen en CTS
++ *   (estado 75) no salen; «Crear coordinación» de Instrucciones las pasa a 40.
+  * - `codTipoDe`: tipo de tracking del embarque (catálogo
+  *   `EMBARQUE_AEREO_EXPORTACIOES` del transporte, sin sufijo).
+  * - `actualizar`: guarda el movimiento del tracking (estado del seguimiento y
+@@ -76,7 +81,7 @@ export function useEmbarquesTracking() {
+   const embarques = useMemo<EmbarqueMaqueta[]>(
+     () =>
+       ((query.data ?? []) as Coordinacion[])
+-        .filter((fila) => !!fila.seg_coord_id)
++        .filter((fila) => !!fila.seg_coord_id && Number(fila.estadoId) !== ESTADO_CTS)
+         .map(embarqueDeCoordinacion),
+     [query.data],
+   );

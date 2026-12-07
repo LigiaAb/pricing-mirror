@@ -76,7 +76,8 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 
 1. **Tabla de embarques** — `embarques-table.tsx` (`DataTable`, mismo patrón que Cotizaciones). Coordinaciones
    reales con tracking (`seg_coord_id`) de `hooks/use-embarques-tracking.ts` (mismo query que la tabla de
-   tracking del módulo actual). Solo trae File, cliente, transporte, origen, destino, servicio y estado;
+   tracking del módulo actual), sin las que siguen en CTS (estado 75, instrucciones sin finalizar; «Crear
+   coordinación» las pasa a 40). Solo trae File, cliente, transporte, origen, destino, servicio y estado;
    **pendiente**: `pasoActual` (va en 1 hasta definir el mapeo estado del tracking → paso), carrier, ETD, ETA y
    guías. Resumen, tabs e Información siguen con la maqueta.
 2. **Resumen del seleccionado** (siempre visible) — `resumen-embarque.tsx`: franja con file/estado,
