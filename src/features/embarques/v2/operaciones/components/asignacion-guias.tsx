@@ -11,7 +11,7 @@ import { useEmbarqueSeleccionado } from "../../shared/components/embarque-contex
 import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
 import { Dato } from "../../shared/components/utils";
 import type { GestionActividad } from "../../shared/lib/gestion-actividades";
-import { useAsignacionMaster } from "../hooks/use-guias-embarque";
+import { useAsignacionHawb, useAsignacionMaster } from "../hooks/use-guias-embarque";
 import {
   agruparMasters,
   filtrarMasters,
@@ -25,10 +25,13 @@ import {
  *
  * Conectado con los endpoints del módulo actual (`hooks/use-guias-embarque.ts`).
  * Reglas en `lib/guias.ts` (mismas del módulo actual):
- *   OPS 1.1 → la HAWB la asigna el sistema: solo se consulta (Hecha si existe).
- *   OPS 1.2 → según el servicio: consolidado elige de la lista de masters
- *             abiertas para consolidar (o crea una nueva); directo la asigna
- *             el sistema al presionar el botón; courier no lleva master.
+ *   OPS 1.1 → la HAWB la asigna el sistema (correlativo) al presionar
+ *             «Asignar HAWB» (consolidado y directo; en consolidado suele venir
+ *             ya de «Crear coordinación»). Con HAWB: solo consulta (Hecha).
+ *   OPS 1.2 → requiere la HAWB (el backend no asigna master sin ella). Según
+ *             el servicio: consolidado elige de la lista de masters abiertas
+ *             para consolidar (o crea una nueva); directo la asigna el sistema
+ *             al presionar el botón; courier no lleva master.
  *             Con la master ya asignada solo se consulta (Hecha).
  * Servicio sin regla: formulario general de `lib/gestion-actividades.ts`.
  * ========================================================================== */
@@ -151,34 +154,58 @@ function valorGuia(guia: string, cargando: boolean): string {
   return cargando ? "Consultando…" : "Sin asignar";
 }
 
-export function AsignacionGuias({
-  gestion,
-  ...props
-}: PropsActividad & { gestion: GestionActividad }) {
+export function AsignacionGuias(props: PropsActividad & { gestion: GestionActividad }) {
+  return props.actividad.id === "OPS 1.1" ? (
+    <AsignacionHawb {...props} />
+  ) : (
+    <AsignacionMawb {...props} />
+  );
+}
+
+/** OPS 1.1: HAWB por correlativo del sistema. */
+function AsignacionHawb({ gestion, ...props }: PropsActividad & { gestion: GestionActividad }) {
   const embarque = useEmbarqueSeleccionado();
-  const esHawb = props.actividad.id === "OPS 1.1";
+  const servicio = servicioGuias(props.servicio);
+  const guias = useAsignacionHawb(embarque ? { id: embarque.id, codFile: embarque.codFile } : null);
+  const conAccion = servicio === "consolidado" || servicio === "directo";
+  const tarjeta = { ...props, gestion: { ...gestion, campos: [], accion: "Asignar HAWB" } };
+  const dato = <Dato label="No. HAWB" valor={valorGuia(guias.hawb, guias.cargando)} />;
+
+  if (guias.hawb) return <TarjetaActividad {...tarjeta} estado="hecha" antesDeCampos={dato} />;
+
+  return (
+    <TarjetaActividad
+      {...tarjeta}
+      {...(conAccion ? { onAccion: () => void guias.asignar() } : {})}
+      accionDeshabilitada={guias.cargando}
+      procesando={guias.asignando}
+      antesDeCampos={
+        <div className="space-y-2">
+          <Aviso
+            texto={
+              conAccion
+                ? "La HAWB la asigna el sistema (correlativo, sin duplicados ni saltos) al presionar «Asignar HAWB»."
+                : servicio === "courier"
+                  ? "Courier: la guía no se asigna por correlativo."
+                  : "El servicio del embarque no tiene asignación de HAWB por sistema."
+            }
+          />
+          {dato}
+        </div>
+      }
+    />
+  );
+}
+
+/** OPS 1.2: MAWB según el servicio (requiere la HAWB). */
+function AsignacionMawb({ gestion, ...props }: PropsActividad & { gestion: GestionActividad }) {
+  const embarque = useEmbarqueSeleccionado();
   const servicio: ServicioGuias | null = servicioGuias(props.servicio);
   const guias = useAsignacionMaster(
     embarque ? { id: embarque.id, codFile: embarque.codFile } : null,
-    !esHawb && servicio === "consolidado",
+    servicio === "consolidado",
   );
   const [seleccionada, setSeleccionada] = React.useState("");
-
-  if (esHawb) {
-    return (
-      <TarjetaActividad
-        {...props}
-        gestion={{ ...gestion, campos: [], accion: "Confirmar HAWB" }}
-        {...(guias.hawb ? { estado: "hecha" as const } : {})}
-        antesDeCampos={
-          <div className="space-y-2">
-            <Aviso texto="La HAWB la asigna el sistema (correlativo, sin duplicados ni saltos)." />
-            <Dato label="No. HAWB" valor={valorGuia(guias.hawb, guias.cargando)} />
-          </div>
-        }
-      />
-    );
-  }
 
   if (!servicio) return <TarjetaActividad {...props} gestion={gestion} />;
 
@@ -192,6 +219,24 @@ export function AsignacionGuias({
         {...tarjeta}
         estado="hecha"
         antesDeCampos={<Dato label="No. MAWB" valor={guias.mawb} />}
+      />
+    );
+  }
+
+  // Sin HAWB el backend no asigna master («No existe una guía asignada»).
+  if (servicio !== "courier" && !guias.hawb) {
+    return (
+      <TarjetaActividad
+        {...tarjeta}
+        antesDeCampos={
+          <Aviso
+            texto={
+              guias.cargando
+                ? "Consultando guías…"
+                : "Primero asigne la HAWB (OPS 1.1): la master se relaciona con ella."
+            }
+          />
+        }
       />
     );
   }

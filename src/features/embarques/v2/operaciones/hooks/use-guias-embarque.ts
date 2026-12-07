@@ -3,7 +3,11 @@
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { useListarMasterDisponiblesCoordinacion } from "@/features/coordinaciones";
-import { useAsignarMasterCoordinacion, useFetchGuiasCoordinacion } from "@/features/correlativos";
+import {
+  useAsignarMasterCoordinacion,
+  useAssignCorrelativoGuiaXCriterio,
+  useFetchGuiasCoordinacion,
+} from "@/features/correlativos";
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
 import type { MasterDisponibleRow } from "../lib/guias";
 
@@ -26,6 +30,49 @@ export function useGuiasEmbarque(embarqueId: number | null) {
     cargando: embarqueId != null && isLoading,
     recargar: refetch,
   };
+}
+
+/**
+ * Asignación de la HAWB (OPS 1.1) con el mismo endpoint que «Crear
+ * coordinación» del módulo actual (`asignar-correlativo-guia-x-criterio`):
+ * el backend toma el correlativo HAWB (aéreo consolidado o directo; courier no
+ * lleva). Si el backend responde que ya tenía guía, solo se reconsulta. Después
+ * verifica que quedó asignada. Un solo toast.
+ */
+export function useAsignacionHawb(embarque: { id: number; codFile: string } | null) {
+  const embarqueId = embarque?.id ?? null;
+  const codFile = embarque?.codFile ?? "";
+  const guias = useGuiasEmbarque(embarqueId);
+  const { recargar: recargarGuias } = guias;
+
+  // Una acción = un toast: la mutación interna va en silencio.
+  const { mutateAsync: asignarCorrelativo } = useAssignCorrelativoGuiaXCriterio({
+    meta: { silent: true },
+  });
+  const { mutateAsync, isPending } = useMutation({
+    mutationFn: async () => {
+      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
+      if (!codFile) throw new Error("No se encontró el código de file del embarque.");
+      const respuesta = await asignarCorrelativo({ embarque_id: embarqueId, cod_file: codFile });
+      // «Ya existe una guía asignada»: no es error, la verificación la muestra.
+      const { data: guiasActualizadas } = await recargarGuias();
+      const fila = (guiasActualizadas as Record<string, unknown>[] | undefined)?.[0];
+      if (texto(fila?.correlativoGuia)) return;
+      exigirExitoDeMutacion(respuesta, "Asignar HAWB");
+      throw new Error("La HAWB no pudo confirmarse. Intente de nuevo.");
+    },
+    meta: { successMessage: "HAWB asignada" },
+  });
+
+  const asignar = useCallback(async () => {
+    try {
+      await mutateAsync();
+    } catch {
+      // El toast de error lo pone el QueryClient.
+    }
+  }, [mutateAsync]);
+
+  return { ...guias, asignar, asignando: isPending };
 }
 
 /**

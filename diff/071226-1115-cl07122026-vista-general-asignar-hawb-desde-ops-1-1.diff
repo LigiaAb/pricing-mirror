@@ -1,0 +1,220 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 2c2b46d..6c9e6ee 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -283,7 +283,9 @@ define (`formularios`, ej. OPS 1.1, 1.2 y 2.1 en Expo Aérea).
+ `operaciones/components/asignacion-guias.tsx` con `operaciones/hooks/use-guias-embarque.ts`, mismos endpoints que el
+ paso 1 de «Seleccionar destino» del módulo actual: `useFetchGuiasCoordinacion` (HAWB / MAWB),
+ `useListarMasterDisponiblesCoordinacion` (consolidado) y `useAsignarMasterCoordinacion` (con `num_guia_master` la
+-elegida; sin número, una nueva o la de directo), y verifica que quedó asignada. Con la guía asignada la tarjeta
++elegida; sin número, una nueva o la de directo), y verifica que quedó asignada. OPS 1.1 asigna la HAWB con
++`useAssignCorrelativoGuiaXCriterio` (el de «Crear coordinación»; aéreo consolidado y directo, courier no) si aún no
++existe; OPS 1.2 espera la HAWB, porque el backend no asigna master sin ella. Con la guía asignada la tarjeta
+ queda Hecha y solo consulta. Courier no lleva master (sin acción). La tarjeta común acepta `estado`, `onAccion`,
+ `accionDeshabilitada` y `procesando` para los formularios conectados (sin `onAccion`, el botón sigue deshabilitado).
+ 
+diff --git a/src/features/embarques/v2/operaciones/components/asignacion-guias.tsx b/src/features/embarques/v2/operaciones/components/asignacion-guias.tsx
+index 9373970..192f3bf 100644
+--- a/src/features/embarques/v2/operaciones/components/asignacion-guias.tsx
++++ b/src/features/embarques/v2/operaciones/components/asignacion-guias.tsx
+@@ -11,7 +11,7 @@ import { useEmbarqueSeleccionado } from "../../shared/components/embarque-contex
+ import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
+ import { Dato } from "../../shared/components/utils";
+ import type { GestionActividad } from "../../shared/lib/gestion-actividades";
+-import { useAsignacionMaster } from "../hooks/use-guias-embarque";
++import { useAsignacionHawb, useAsignacionMaster } from "../hooks/use-guias-embarque";
+ import {
+   agruparMasters,
+   filtrarMasters,
+@@ -25,10 +25,13 @@ import {
+  *
+  * Conectado con los endpoints del módulo actual (`hooks/use-guias-embarque.ts`).
+  * Reglas en `lib/guias.ts` (mismas del módulo actual):
+- *   OPS 1.1 → la HAWB la asigna el sistema: solo se consulta (Hecha si existe).
+- *   OPS 1.2 → según el servicio: consolidado elige de la lista de masters
+- *             abiertas para consolidar (o crea una nueva); directo la asigna
+- *             el sistema al presionar el botón; courier no lleva master.
++ *   OPS 1.1 → la HAWB la asigna el sistema (correlativo) al presionar
++ *             «Asignar HAWB» (consolidado y directo; en consolidado suele venir
++ *             ya de «Crear coordinación»). Con HAWB: solo consulta (Hecha).
++ *   OPS 1.2 → requiere la HAWB (el backend no asigna master sin ella). Según
++ *             el servicio: consolidado elige de la lista de masters abiertas
++ *             para consolidar (o crea una nueva); directo la asigna el sistema
++ *             al presionar el botón; courier no lleva master.
+  *             Con la master ya asignada solo se consulta (Hecha).
+  * Servicio sin regla: formulario general de `lib/gestion-actividades.ts`.
+  * ========================================================================== */
+@@ -151,35 +154,59 @@ function valorGuia(guia: string, cargando: boolean): string {
+   return cargando ? "Consultando…" : "Sin asignar";
+ }
+ 
+-export function AsignacionGuias({
+-  gestion,
+-  ...props
+-}: PropsActividad & { gestion: GestionActividad }) {
++export function AsignacionGuias(props: PropsActividad & { gestion: GestionActividad }) {
++  return props.actividad.id === "OPS 1.1" ? (
++    <AsignacionHawb {...props} />
++  ) : (
++    <AsignacionMawb {...props} />
++  );
++}
++
++/** OPS 1.1: HAWB por correlativo del sistema. */
++function AsignacionHawb({ gestion, ...props }: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++  const servicio = servicioGuias(props.servicio);
++  const guias = useAsignacionHawb(embarque ? { id: embarque.id, codFile: embarque.codFile } : null);
++  const conAccion = servicio === "consolidado" || servicio === "directo";
++  const tarjeta = { ...props, gestion: { ...gestion, campos: [], accion: "Asignar HAWB" } };
++  const dato = <Dato label="No. HAWB" valor={valorGuia(guias.hawb, guias.cargando)} />;
++
++  if (guias.hawb) return <TarjetaActividad {...tarjeta} estado="hecha" antesDeCampos={dato} />;
++
++  return (
++    <TarjetaActividad
++      {...tarjeta}
++      {...(conAccion ? { onAccion: () => void guias.asignar() } : {})}
++      accionDeshabilitada={guias.cargando}
++      procesando={guias.asignando}
++      antesDeCampos={
++        <div className="space-y-2">
++          <Aviso
++            texto={
++              conAccion
++                ? "La HAWB la asigna el sistema (correlativo, sin duplicados ni saltos) al presionar «Asignar HAWB»."
++                : servicio === "courier"
++                  ? "Courier: la guía no se asigna por correlativo."
++                  : "El servicio del embarque no tiene asignación de HAWB por sistema."
++            }
++          />
++          {dato}
++        </div>
++      }
++    />
++  );
++}
++
++/** OPS 1.2: MAWB según el servicio (requiere la HAWB). */
++function AsignacionMawb({ gestion, ...props }: PropsActividad & { gestion: GestionActividad }) {
+   const embarque = useEmbarqueSeleccionado();
+-  const esHawb = props.actividad.id === "OPS 1.1";
+   const servicio: ServicioGuias | null = servicioGuias(props.servicio);
+   const guias = useAsignacionMaster(
+     embarque ? { id: embarque.id, codFile: embarque.codFile } : null,
+-    !esHawb && servicio === "consolidado",
++    servicio === "consolidado",
+   );
+   const [seleccionada, setSeleccionada] = React.useState("");
+ 
+-  if (esHawb) {
+-    return (
+-      <TarjetaActividad
+-        {...props}
+-        gestion={{ ...gestion, campos: [], accion: "Confirmar HAWB" }}
+-        {...(guias.hawb ? { estado: "hecha" as const } : {})}
+-        antesDeCampos={
+-          <div className="space-y-2">
+-            <Aviso texto="La HAWB la asigna el sistema (correlativo, sin duplicados ni saltos)." />
+-            <Dato label="No. HAWB" valor={valorGuia(guias.hawb, guias.cargando)} />
+-          </div>
+-        }
+-      />
+-    );
+-  }
+-
+   if (!servicio) return <TarjetaActividad {...props} gestion={gestion} />;
+ 
+   const accion = servicio === "courier" ? "Confirmar" : "Asignar master";
+@@ -196,6 +223,24 @@ export function AsignacionGuias({
+     );
+   }
+ 
++  // Sin HAWB el backend no asigna master («No existe una guía asignada»).
++  if (servicio !== "courier" && !guias.hawb) {
++    return (
++      <TarjetaActividad
++        {...tarjeta}
++        antesDeCampos={
++          <Aviso
++            texto={
++              guias.cargando
++                ? "Consultando guías…"
++                : "Primero asigne la HAWB (OPS 1.1): la master se relaciona con ella."
++            }
++          />
++        }
++      />
++    );
++  }
++
+   switch (servicio) {
+     case "consolidado":
+       return (
+diff --git a/src/features/embarques/v2/operaciones/hooks/use-guias-embarque.ts b/src/features/embarques/v2/operaciones/hooks/use-guias-embarque.ts
+index 26fff45..6c78f7f 100644
+--- a/src/features/embarques/v2/operaciones/hooks/use-guias-embarque.ts
++++ b/src/features/embarques/v2/operaciones/hooks/use-guias-embarque.ts
+@@ -3,7 +3,11 @@
+ import { useMutation } from "@tanstack/react-query";
+ import { useCallback, useMemo } from "react";
+ import { useListarMasterDisponiblesCoordinacion } from "@/features/coordinaciones";
+-import { useAsignarMasterCoordinacion, useFetchGuiasCoordinacion } from "@/features/correlativos";
++import {
++  useAsignarMasterCoordinacion,
++  useAssignCorrelativoGuiaXCriterio,
++  useFetchGuiasCoordinacion,
++} from "@/features/correlativos";
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+ import type { MasterDisponibleRow } from "../lib/guias";
+ 
+@@ -28,6 +32,49 @@ export function useGuiasEmbarque(embarqueId: number | null) {
+   };
+ }
+ 
++/**
++ * Asignación de la HAWB (OPS 1.1) con el mismo endpoint que «Crear
++ * coordinación» del módulo actual (`asignar-correlativo-guia-x-criterio`):
++ * el backend toma el correlativo HAWB (aéreo consolidado o directo; courier no
++ * lleva). Si el backend responde que ya tenía guía, solo se reconsulta. Después
++ * verifica que quedó asignada. Un solo toast.
++ */
++export function useAsignacionHawb(embarque: { id: number; codFile: string } | null) {
++  const embarqueId = embarque?.id ?? null;
++  const codFile = embarque?.codFile ?? "";
++  const guias = useGuiasEmbarque(embarqueId);
++  const { recargar: recargarGuias } = guias;
++
++  // Una acción = un toast: la mutación interna va en silencio.
++  const { mutateAsync: asignarCorrelativo } = useAssignCorrelativoGuiaXCriterio({
++    meta: { silent: true },
++  });
++  const { mutateAsync, isPending } = useMutation({
++    mutationFn: async () => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      if (!codFile) throw new Error("No se encontró el código de file del embarque.");
++      const respuesta = await asignarCorrelativo({ embarque_id: embarqueId, cod_file: codFile });
++      // «Ya existe una guía asignada»: no es error, la verificación la muestra.
++      const { data: guiasActualizadas } = await recargarGuias();
++      const fila = (guiasActualizadas as Record<string, unknown>[] | undefined)?.[0];
++      if (texto(fila?.correlativoGuia)) return;
++      exigirExitoDeMutacion(respuesta, "Asignar HAWB");
++      throw new Error("La HAWB no pudo confirmarse. Intente de nuevo.");
++    },
++    meta: { successMessage: "HAWB asignada" },
++  });
++
++  const asignar = useCallback(async () => {
++    try {
++      await mutateAsync();
++    } catch {
++      // El toast de error lo pone el QueryClient.
++    }
++  }, [mutateAsync]);
++
++  return { ...guias, asignar, asignando: isPending };
++}
++
+ /**
+  * Asignación de la MAWB (OPS 1.2), igual que el paso 1 de «Seleccionar
+  * destino» del módulo actual (`use-seleccionar-destino.ts`):
