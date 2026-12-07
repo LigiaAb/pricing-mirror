@@ -11,6 +11,7 @@ import { areasDe } from "../../lib/instrucciones/areas";
 import { bitacoraDe, type EntradaBitacora, VE_BITACORA } from "../../lib/instrucciones/bitacora";
 import {
   AREAS_CARTA_REAL,
+  AREAS_NO_BLOQUEAN_COORDINACION,
   type CartaReal,
   type GuardadoArea,
 } from "../../lib/instrucciones/carta-real";
@@ -238,9 +239,11 @@ export function VistaInstrucciones({
   /**
    * Áreas reales (`AREAS_CARTA_REAL`, Documentos con `documentos` y Seguimiento con
    * `registro`) que aún no están completas: «Completar» del cliente y «Crear coordinación».
+   * Para el operador no cuentan Rutas, Fechas ni Seguimiento (`AREAS_NO_BLOQUEAN_COORDINACION`).
    */
   const pendientes = areas
     .filter((area) => {
+      if (actor === "operador" && AREAS_NO_BLOQUEAN_COORDINACION.includes(area.id)) return false;
       const estado = estados[area.id];
       const real =
         AREAS_CARTA_REAL.includes(area.id) ||
