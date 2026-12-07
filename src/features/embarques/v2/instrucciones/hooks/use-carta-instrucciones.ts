@@ -10,12 +10,14 @@ import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detall
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
 import type { FuenteCatalogos } from "../../shared/components/instrucciones/catalogos-carta";
 import { areasDe } from "../../shared/lib/instrucciones/areas";
+import { cambiosDeArea } from "../../shared/lib/instrucciones/bitacora";
 import {
   type CartaReal,
   cartaDesdeFuente,
   type GuardadoArea,
   payloadDeArea,
 } from "../../shared/lib/instrucciones/carta-real";
+import { useBitacoraOperador } from "./use-bitacora-operador";
 import { useDocumentosOperador } from "./use-documentos-operador";
 import { useLinkCliente } from "./use-link-cliente";
 import { useSeguimientoOperador } from "./use-seguimiento-operador";
@@ -50,6 +52,8 @@ export function useCartaInstrucciones(embarqueId: number | null) {
     [fuente],
   );
 
+  const bitacora = useBitacoraOperador(embarqueId);
+  const { registrar: registrarBitacora } = bitacora;
   const { refetchCartaCliente } = fuente;
   const guardar = useCallback(
     async (guardado: GuardadoArea) => {
@@ -62,8 +66,24 @@ export function useCartaInstrucciones(embarqueId: number | null) {
         return;
       }
       await refetchCartaCliente();
+      // Bitácora: Producto, cuántos productos quedaron; las demás áreas, cada campo que cambió.
+      const { area, valores, guardados: antes, filas, opciones } = guardado;
+      void registrarBitacora({
+        area: area.id,
+        accion: "guardo",
+        cambios:
+          filas == null
+            ? cambiosDeArea(area, valores, antes, opciones)
+            : [
+                {
+                  campo: "Productos",
+                  antes: String(fuente.cargasCarta.length),
+                  despues: String(filas.length),
+                },
+              ],
+      });
     },
-    [fuente, mutateAsync, refetchCartaCliente],
+    [fuente, mutateAsync, refetchCartaCliente, registrarBitacora],
   );
 
   const {
@@ -118,6 +138,8 @@ export function useCartaInstrucciones(embarqueId: number | null) {
     guardando: isPending,
     documentos,
     seguimiento,
+    /** Bitácora de la carta (histórico de la coordinación). */
+    bitacora,
     crear: {
       commitContext,
       embarqueData: fuente.embarqueData,

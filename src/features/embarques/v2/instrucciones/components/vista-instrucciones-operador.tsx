@@ -53,6 +53,7 @@ export function VistaInstruccionesOperador({
     documentos,
     seguimiento,
     crear,
+    bitacora,
   } = useCartaInstrucciones(embarqueId);
   const [contacto, setContacto] = useState<ContactoSeguimiento | null>(null);
   const rutas = useRutasOperador(embarqueId);
@@ -83,8 +84,22 @@ export function VistaInstruccionesOperador({
               guardando,
               ConCatalogos: CatalogosCarta,
               documentos,
+              bitacora: bitacora.entradas ?? [],
               registro: {
                 ...seguimiento,
+                registrar: async (valores) => {
+                  const ok = await seguimiento.registrar(valores);
+                  if (ok) {
+                    void bitacora.registrar({
+                      area: "seguimiento",
+                      accion: "agrego",
+                      cambios: [
+                        { campo: "Seguimiento", antes: "", despues: valores.descripcion ?? "" },
+                      ],
+                    });
+                  }
+                  return ok;
+                },
                 alBoton: (_campo, boton, valor) =>
                   setContacto({ id: boton === "editar" ? valor : "" }),
               },

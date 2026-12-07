@@ -19,11 +19,15 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import { cn } from "@/shared/lib/utils";
 import { areasDe } from "../../lib/instrucciones/areas";
-import { ACCIONES_BITACORA, bitacoraDe } from "../../lib/instrucciones/bitacora";
+import {
+  ACCIONES_BITACORA,
+  bitacoraDe,
+  type EntradaBitacora,
+} from "../../lib/instrucciones/bitacora";
 import type { ActorInstrucciones, IdAreaInstruccion } from "../../lib/instrucciones/tipos";
 
 /* ==========================================================================
- * BITÁCORA DE CAMBIOS (MAQUETA)
+ * BITÁCORA DE CAMBIOS
  *
  * Sheet lateral, como el de actividades de v2/general (`detalle-actividades-sheet.tsx`):
  * de la más reciente a la más antigua, cada cambio con quién (cliente u
@@ -49,6 +53,7 @@ export function BitacoraSheet({
   onAbierta,
   filtro,
   onFiltro,
+  entradas: reales,
 }: {
   actor: ActorInstrucciones;
   /** Bajo el título (ej. el Cod File y el cliente). */
@@ -57,6 +62,8 @@ export function BitacoraSheet({
   onAbierta: (abierta: boolean) => void;
   filtro: FiltroBitacora;
   onFiltro: (filtro: FiltroBitacora) => void;
+  /** Entradas reales (histórico de la coordinación); sin ellas, de ejemplo. */
+  entradas?: readonly EntradaBitacora[] | undefined;
 }) {
   const areas = areasDe(actor);
   const titulos = new Map(areas.map((area) => [area.id, area.titulo]));
@@ -64,6 +71,7 @@ export function BitacoraSheet({
     actor,
     area: filtro.area ?? undefined,
     de: filtro.de ?? undefined,
+    ...(reales == null ? {} : { entradas: reales }),
   });
 
   return (

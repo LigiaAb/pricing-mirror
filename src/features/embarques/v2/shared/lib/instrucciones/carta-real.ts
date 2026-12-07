@@ -39,7 +39,12 @@ import {
 import { SEPARADOR_CASILLAS } from "../../components/campos";
 import type { CartaInstrucciones } from "./datos-maqueta";
 import type { ValoresArea } from "./estado";
-import type { AreaInstruccion, CondicionInstruccion, IdAreaInstruccion } from "./tipos";
+import type {
+  AreaInstruccion,
+  CondicionInstruccion,
+  IdAreaInstruccion,
+  OpcionesArea,
+} from "./tipos";
 
 type JsonRecord = Record<string, unknown>;
 type PorArea<T> = Partial<Record<IdAreaInstruccion, T>>;
@@ -350,6 +355,8 @@ export type GuardadoArea = {
   guardados: ValoresArea;
   /** Filas en pantalla (Producto). */
   filas?: readonly ValoresArea[] | undefined;
+  /** Opciones de los selects del área: etiquetas de los cambios en la bitácora. */
+  opciones?: OpcionesArea | undefined;
 };
 
 /** Lo ya guardado en la carta: base de cada guardado (no se pierden las otras áreas). */
