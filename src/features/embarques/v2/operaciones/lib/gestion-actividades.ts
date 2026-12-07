@@ -39,14 +39,8 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
   "OPS 1.3": {
     interaccion: "documento",
     accion: "Generar draft",
-    campos: [
-      { key: "shipper.entidad_id", label: "Shipper", tipo: "catalogo" },
-      { key: "consignatario.entidad_id", label: "Consignatario", tipo: "catalogo" },
-      { key: "cargas.cantidad", label: "Cantidad (bultos)", tipo: "numero" },
-      { key: "cargas.pesoTotal", label: "Peso total (kg)", tipo: "numero" },
-      { key: "rutas.puertoIdDestino", label: "Aeropuerto Destino", tipo: "catalogo" },
-    ],
-    pendiente: "Vista previa del draft. Se genera después de la instrucción de embarque.",
+    // Conectado (`DraftGuia`): los datos de control salen del embarque, sin captura.
+    sinBase: true,
   },
 
   /* ---------- Paso 1 · Coordinación y reserva · Reservas ---------- */
