@@ -1,0 +1,58 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index c5a1246..c662838 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -29,7 +29,7 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | «Link cliente» (#385): diálogo que genera el link de la vista del cliente de v2 (`/public/cts-instrucciones`), con la opción de enviarlo por correo y «Copiar» | `components/dialogo-link-cliente.tsx` |
+ | `useLinkCliente`: mismo endpoint y payload que v1 (`genera-link-carta-instrucciones-v2`), con la ruta de v2; no guarda el link en la coordinación | `hooks/use-link-cliente.ts` |
+ | `useSeguimientoOperador`: Seguimiento como `SeguimientoSection` del módulo actual: «Guardar» crea la actividad tipo 35 («Coordinación: [embarque]»), historial = actividades del usuario de ese tipo con el embarque en el asunto, contactos del cliente (3 o Pre-Cliente 5); lógica pura en `lib/seguimiento.ts` | `hooks/use-seguimiento-operador.ts` |
+-| «Crear coordinación» (`DialogoCrearCoordinacion`): como `CrearCoordinacionModal` del módulo actual (motor de commit de la carta, guía House si es Consolidado o estado 40, «sin seguimiento» = creada) y vuelve a la lista de v2; deshabilitado con áreas pendientes (tooltip con cuáles) | `components/dialogo-crear-coordinacion.tsx` |
++| «Crear coordinación» (`DialogoCrearCoordinacion`): como `CrearCoordinacionModal` del módulo actual (motor de commit de la carta, guía House si es Consolidado o estado 40, «sin seguimiento» = creada) y vuelve a la lista de v2; deshabilitado con áreas pendientes (tooltip con cuáles); Rutas, Fechas y Seguimiento no bloquean (`AREAS_NO_BLOQUEAN_COORDINACION`) | `components/dialogo-crear-coordinacion.tsx` |
+ | `useBitacoraOperador`: bitácora real en el histórico de la coordinación (`lista-historico-coordinacion` / `insertar-historico-coordinacion`, tipo `ACTUALIZA`, `origen: "carta-instrucciones"`); se registra cada guardado de área (campos antes → después), cada seguimiento, cada tramo de Rutas guardado (`cambiosRuta`) y cada documento subido. Aún no: lo que hace el cliente (guardar y «Completar»), porque no hay ruta pública del histórico | `hooks/use-bitacora-operador.ts` |
+ | «Nuevo» / «Editar» contacto del cliente en Seguimiento (`NuevoContactoEntidad`) | `components/dialogo-contacto-seguimiento.tsx` |
+ | `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                  | `hooks/use-lista-instrucciones.ts`            |
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index 6111879..2c07675 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -11,6 +11,7 @@ import { areasDe } from "../../lib/instrucciones/areas";
+ import { bitacoraDe, type EntradaBitacora, VE_BITACORA } from "../../lib/instrucciones/bitacora";
+ import {
+   AREAS_CARTA_REAL,
++  AREAS_NO_BLOQUEAN_COORDINACION,
+   type CartaReal,
+   type GuardadoArea,
+ } from "../../lib/instrucciones/carta-real";
+@@ -238,9 +239,11 @@ export function VistaInstrucciones({
+   /**
+    * Áreas reales (`AREAS_CARTA_REAL`, Documentos con `documentos` y Seguimiento con
+    * `registro`) que aún no están completas: «Completar» del cliente y «Crear coordinación».
++   * Para el operador no cuentan Rutas, Fechas ni Seguimiento (`AREAS_NO_BLOQUEAN_COORDINACION`).
+    */
+   const pendientes = areas
+     .filter((area) => {
++      if (actor === "operador" && AREAS_NO_BLOQUEAN_COORDINACION.includes(area.id)) return false;
+       const estado = estados[area.id];
+       const real =
+         AREAS_CARTA_REAL.includes(area.id) ||
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+index a2d4e51..70f4d2a 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+@@ -124,6 +124,16 @@ export const AREAS_CARTA_REAL: readonly IdAreaInstruccion[] = [
+   "fechas",
+ ];
+ 
++/**
++ * Áreas que no bloquean «Crear coordinación» del operador: Rutas, Fechas y Seguimiento
++ * (como `STEPS_NO_BLOQUEANTES` del módulo actual). Se ven incompletas, pero no frenan.
++ */
++export const AREAS_NO_BLOQUEAN_COORDINACION: readonly IdAreaInstruccion[] = [
++  "rutas",
++  "fechas",
++  "seguimiento",
++];
++
+ const texto = (valor: unknown): string =>
+   valor === undefined || valor === null ? "" : String(valor);
+ 

@@ -1,0 +1,136 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index cd493c1..c5a1246 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -30,7 +30,7 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | `useLinkCliente`: mismo endpoint y payload que v1 (`genera-link-carta-instrucciones-v2`), con la ruta de v2; no guarda el link en la coordinación | `hooks/use-link-cliente.ts` |
+ | `useSeguimientoOperador`: Seguimiento como `SeguimientoSection` del módulo actual: «Guardar» crea la actividad tipo 35 («Coordinación: [embarque]»), historial = actividades del usuario de ese tipo con el embarque en el asunto, contactos del cliente (3 o Pre-Cliente 5); lógica pura en `lib/seguimiento.ts` | `hooks/use-seguimiento-operador.ts` |
+ | «Crear coordinación» (`DialogoCrearCoordinacion`): como `CrearCoordinacionModal` del módulo actual (motor de commit de la carta, guía House si es Consolidado o estado 40, «sin seguimiento» = creada) y vuelve a la lista de v2; deshabilitado con áreas pendientes (tooltip con cuáles) | `components/dialogo-crear-coordinacion.tsx` |
+-| `useBitacoraOperador`: bitácora real en el histórico de la coordinación (`lista-historico-coordinacion` / `insertar-historico-coordinacion`, tipo `ACTUALIZA`, `origen: "carta-instrucciones"`); se registra cada guardado de área (campos antes → después) y cada seguimiento. Aún no: Rutas, Documentos, Completar ni lo que guarda el cliente | `hooks/use-bitacora-operador.ts` |
++| `useBitacoraOperador`: bitácora real en el histórico de la coordinación (`lista-historico-coordinacion` / `insertar-historico-coordinacion`, tipo `ACTUALIZA`, `origen: "carta-instrucciones"`); se registra cada guardado de área (campos antes → después), cada seguimiento, cada tramo de Rutas guardado (`cambiosRuta`) y cada documento subido. Aún no: lo que hace el cliente (guardar y «Completar»), porque no hay ruta pública del histórico | `hooks/use-bitacora-operador.ts` |
+ | «Nuevo» / «Editar» contacto del cliente en Seguimiento (`NuevoContactoEntidad`) | `components/dialogo-contacto-seguimiento.tsx` |
+ | `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                  | `hooks/use-lista-instrucciones.ts`            |
+ | `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)                                                      | `hooks/use-carta-instrucciones.ts`            |
+diff --git a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+index 207a999..9461b12 100644
+--- a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
++++ b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+@@ -12,7 +12,8 @@ import {
+ import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
+ import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
+ import { useGastosOperador } from "../hooks/use-gastos-operador";
+-import { useRutasOperador } from "../hooks/use-rutas-operador";
++import { type RutasOperador, useRutasOperador } from "../hooks/use-rutas-operador";
++import { cambiosRuta } from "../lib/rutas";
+ import {
+   type ContactoSeguimiento,
+   DialogoContactoSeguimiento,
+@@ -56,9 +57,47 @@ export function VistaInstruccionesOperador({
+     bitacora,
+   } = useCartaInstrucciones(embarqueId);
+   const [contacto, setContacto] = useState<ContactoSeguimiento | null>(null);
+-  const rutas = useRutasOperador(embarqueId);
++  const rutasServidor = useRutasOperador(embarqueId);
+   const gastos = useGastosOperador(embarqueId);
+ 
++  // Bitácora: cada tramo guardado (campos que cambiaron) y cada documento subido.
++  const rutas: RutasOperador = {
++    ...rutasServidor,
++    guardar: async (fila, indice, valores) => {
++      const ok = await rutasServidor.guardar(fila, indice, valores);
++      if (ok) {
++        void bitacora.registrar({
++          area: "rutas",
++          accion: fila.id == null ? "agrego" : "edito",
++          cambios: cambiosRuta(fila, valores, rutasServidor.opciones, indice),
++        });
++      }
++      return ok;
++    },
++  };
++  const documentosConBitacora: typeof documentos = {
++    ...documentos,
++    acciones: {
++      ...documentos.acciones,
++      guardar: async (doc, archivo, descripcion) => {
++        const previo = documentos.subidos[doc.key]?.urlArchivo ?? "";
++        // Si falla, lanza (la tarjeta muestra el error) y no se registra.
++        await documentos.acciones.guardar(doc, archivo, descripcion);
++        void bitacora.registrar({
++          area: "documentos",
++          accion: "subio",
++          cambios: [
++            {
++              campo: doc.nombre,
++              antes: previo.split(/[\\/]/).pop() ?? "",
++              despues: archivo.name,
++            },
++          ],
++        });
++      },
++    },
++  };
++
+   if (embarqueId != null && sinCarta) {
+     return (
+       <BannerInformativo
+@@ -83,7 +122,7 @@ export function VistaInstruccionesOperador({
+               onGuardar: guardar,
+               guardando,
+               ConCatalogos: CatalogosCarta,
+-              documentos,
++              documentos: documentosConBitacora,
+               bitacora: bitacora.entradas ?? [],
+               registro: {
+                 ...seguimiento,
+diff --git a/src/features/embarques/v2/instrucciones/lib/rutas.ts b/src/features/embarques/v2/instrucciones/lib/rutas.ts
+index 7990189..1b9e39b 100644
+--- a/src/features/embarques/v2/instrucciones/lib/rutas.ts
++++ b/src/features/embarques/v2/instrucciones/lib/rutas.ts
+@@ -97,3 +97,46 @@ export function payloadRuta(
+     costo_real: decimal(guardado.costoReal),
+   };
+ }
++
++/** Opciones con que se muestran los tramos (aerolíneas, países y aeropuertos). */
++type OpcionesRuta = {
++  aerolineas: readonly { value: string; label: string }[];
++  paises: readonly { value: string; label: string }[];
++  puertos: readonly { value: string; label: string }[];
++};
++
++/** Campos del tramo para la bitácora (los de `CAMPOS_RUTA`). */
++const CAMPOS_BITACORA_RUTA: readonly { key: string; label: string; lista?: keyof OpcionesRuta }[] =
++  [
++    { key: "codEntidadProv", label: "Aerolínea", lista: "aerolineas" },
++    { key: "codPaisOrigen", label: "País Origen", lista: "paises" },
++    { key: "puertoIdOrigen", label: "Aeropuerto Origen", lista: "puertos" },
++    { key: "codPaisDestino", label: "País Destino", lista: "paises" },
++    { key: "puertoIdDestino", label: "Aeropuerto Destino", lista: "puertos" },
++    { key: "flightNumber", label: "Nro. Vuelo" },
++  ];
++
++/**
++ * Bitácora de un tramo guardado: cada campo que cambió, con el nombre del
++ * catálogo (o el que trae el tramo) y el número de tramo.
++ */
++export function cambiosRuta(
++  fila: FilaRuta,
++  valores: ValoresRuta,
++  opciones: OpcionesRuta | undefined,
++  indice: number,
++): { campo: string; antes: string; despues: string }[] {
++  const nombre = (campo: (typeof CAMPOS_BITACORA_RUTA)[number], valor: string, previo: boolean) =>
++    (campo.lista == null
++      ? undefined
++      : opciones?.[campo.lista].find((opcion) => opcion.value === valor)?.label) ??
++    (previo ? fila.nombres[campo.key] : undefined) ??
++    valor;
++  return CAMPOS_BITACORA_RUTA.filter(
++    (campo) => (fila.valores[campo.key] ?? "") !== (valores[campo.key] ?? ""),
++  ).map((campo) => ({
++    campo: `${campo.label} (tramo ${indice + 1})`,
++    antes: nombre(campo, fila.valores[campo.key] ?? "", true),
++    despues: nombre(campo, valores[campo.key] ?? "", false),
++  }));
++}

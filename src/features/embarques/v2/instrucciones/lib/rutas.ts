@@ -97,3 +97,46 @@ export function payloadRuta(
     costo_real: decimal(guardado.costoReal),
   };
 }
+
+/** Opciones con que se muestran los tramos (aerolíneas, países y aeropuertos). */
+type OpcionesRuta = {
+  aerolineas: readonly { value: string; label: string }[];
+  paises: readonly { value: string; label: string }[];
+  puertos: readonly { value: string; label: string }[];
+};
+
+/** Campos del tramo para la bitácora (los de `CAMPOS_RUTA`). */
+const CAMPOS_BITACORA_RUTA: readonly { key: string; label: string; lista?: keyof OpcionesRuta }[] =
+  [
+    { key: "codEntidadProv", label: "Aerolínea", lista: "aerolineas" },
+    { key: "codPaisOrigen", label: "País Origen", lista: "paises" },
+    { key: "puertoIdOrigen", label: "Aeropuerto Origen", lista: "puertos" },
+    { key: "codPaisDestino", label: "País Destino", lista: "paises" },
+    { key: "puertoIdDestino", label: "Aeropuerto Destino", lista: "puertos" },
+    { key: "flightNumber", label: "Nro. Vuelo" },
+  ];
+
+/**
+ * Bitácora de un tramo guardado: cada campo que cambió, con el nombre del
+ * catálogo (o el que trae el tramo) y el número de tramo.
+ */
+export function cambiosRuta(
+  fila: FilaRuta,
+  valores: ValoresRuta,
+  opciones: OpcionesRuta | undefined,
+  indice: number,
+): { campo: string; antes: string; despues: string }[] {
+  const nombre = (campo: (typeof CAMPOS_BITACORA_RUTA)[number], valor: string, previo: boolean) =>
+    (campo.lista == null
+      ? undefined
+      : opciones?.[campo.lista].find((opcion) => opcion.value === valor)?.label) ??
+    (previo ? fila.nombres[campo.key] : undefined) ??
+    valor;
+  return CAMPOS_BITACORA_RUTA.filter(
+    (campo) => (fila.valores[campo.key] ?? "") !== (valores[campo.key] ?? ""),
+  ).map((campo) => ({
+    campo: `${campo.label} (tramo ${indice + 1})`,
+    antes: nombre(campo, fila.valores[campo.key] ?? "", true),
+    despues: nombre(campo, valores[campo.key] ?? "", false),
+  }));
+}
