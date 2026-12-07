@@ -18,6 +18,8 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
   "OPS 1.1": {
     interaccion: "formulario",
     accion: "Asignar HAWB",
+    // Sin Observaciones: «Asignar HAWB» no las guarda (correlativo del sistema).
+    sinBase: true,
     campos: [
       { label: "No. HAWB", requerido: true },
       { label: "Fecha de asignación", tipo: "fecha" },
@@ -26,6 +28,8 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
   "OPS 1.2": {
     interaccion: "formulario",
     accion: "Registrar MAWB",
+    // Sin Observaciones: la asignación de la master no las guarda.
+    sinBase: true,
     campos: [
       { label: "No. MAWB", requerido: true },
       { key: "rutas.codEntidadProv", label: "Aerolínea", tipo: "catalogo", requerido: true },

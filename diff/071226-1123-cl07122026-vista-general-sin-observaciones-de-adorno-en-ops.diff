@@ -1,0 +1,59 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 6c9e6ee..e5c4d42 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -276,7 +276,8 @@ define (`formularios`, ej. OPS 1.1, 1.2 y 2.1 en Expo Aérea).
+   Ej.: OPS 2.1 (`operaciones/components/solicitud-reserva.tsx`) elige el formato de reserva de la aerolínea
+   (`operaciones/lib/formatos-reserva.ts`: Iberia, LATAM, Delta; o General) y pasa sus campos a la tarjeta común; el
+   selector va en `antesDeCampos` de `TarjetaActividad`.
+-- Un campo nuevo para todo un tipo: `base` del tipo en `INTERACCIONES`.
++- Un campo nuevo para todo un tipo: `base` del tipo en `INTERACCIONES`. Una actividad cuya acción conectada no guarda
++  esos campos los quita con `sinBase: true` (ej. OPS 1.1 y 1.2 sin Observaciones).
+ 
+ ### Guías (OPS 1.1 y 1.2, conectadas)
+ 
+diff --git a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+index 5508b30..dc815fa 100644
+--- a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+@@ -18,6 +18,8 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+   "OPS 1.1": {
+     interaccion: "formulario",
+     accion: "Asignar HAWB",
++    // Sin Observaciones: «Asignar HAWB» no las guarda (correlativo del sistema).
++    sinBase: true,
+     campos: [
+       { label: "No. HAWB", requerido: true },
+       { label: "Fecha de asignación", tipo: "fecha" },
+@@ -26,6 +28,8 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+   "OPS 1.2": {
+     interaccion: "formulario",
+     accion: "Registrar MAWB",
++    // Sin Observaciones: la asignación de la master no las guarda.
++    sinBase: true,
+     campos: [
+       { label: "No. MAWB", requerido: true },
+       { key: "rutas.codEntidadProv", label: "Aerolínea", tipo: "catalogo", requerido: true },
+diff --git a/src/features/embarques/v2/shared/lib/gestion-actividades.ts b/src/features/embarques/v2/shared/lib/gestion-actividades.ts
+index b4cd582..c933d1c 100644
+--- a/src/features/embarques/v2/shared/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/shared/lib/gestion-actividades.ts
+@@ -26,6 +26,8 @@ export type GestionActividad = {
+   requiere?: readonly string[];
+   /** Parte que aún no se maqueta en detalle. */
+   pendiente?: string;
++  /** Sin los campos `base` del tipo (ej. Observaciones que la acción conectada no guarda). */
++  sinBase?: boolean;
+ };
+ 
+ /** Definiciones de un actor: id de la actividad (`"OPS 2.1"`) → cómo se trabaja. */
+@@ -33,7 +35,8 @@ export type DefinicionesGestion = Record<string, GestionActividad>;
+ 
+ /** Campos de la actividad: los propios y después los base de su tipo. */
+ export function camposDe(gestion: GestionActividad): CampoGestion[] {
+-  return [...(gestion.campos ?? []), ...INTERACCIONES[gestion.interaccion].base];
++  const base = gestion.sinBase ? [] : INTERACCIONES[gestion.interaccion].base;
++  return [...(gestion.campos ?? []), ...base];
+ }
+ 
+ export function accionDe(gestion: GestionActividad): string {

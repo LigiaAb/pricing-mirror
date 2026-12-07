@@ -26,6 +26,8 @@ export type GestionActividad = {
   requiere?: readonly string[];
   /** Parte que aún no se maqueta en detalle. */
   pendiente?: string;
+  /** Sin los campos `base` del tipo (ej. Observaciones que la acción conectada no guarda). */
+  sinBase?: boolean;
 };
 
 /** Definiciones de un actor: id de la actividad (`"OPS 2.1"`) → cómo se trabaja. */
@@ -33,7 +35,8 @@ export type DefinicionesGestion = Record<string, GestionActividad>;
 
 /** Campos de la actividad: los propios y después los base de su tipo. */
 export function camposDe(gestion: GestionActividad): CampoGestion[] {
-  return [...(gestion.campos ?? []), ...INTERACCIONES[gestion.interaccion].base];
+  const base = gestion.sinBase ? [] : INTERACCIONES[gestion.interaccion].base;
+  return [...(gestion.campos ?? []), ...base];
 }
 
 export function accionDe(gestion: GestionActividad): string {

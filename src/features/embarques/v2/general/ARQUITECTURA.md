@@ -276,7 +276,8 @@ define (`formularios`, ej. OPS 1.1, 1.2 y 2.1 en Expo Aérea).
   Ej.: OPS 2.1 (`operaciones/components/solicitud-reserva.tsx`) elige el formato de reserva de la aerolínea
   (`operaciones/lib/formatos-reserva.ts`: Iberia, LATAM, Delta; o General) y pasa sus campos a la tarjeta común; el
   selector va en `antesDeCampos` de `TarjetaActividad`.
-- Un campo nuevo para todo un tipo: `base` del tipo en `INTERACCIONES`.
+- Un campo nuevo para todo un tipo: `base` del tipo en `INTERACCIONES`. Una actividad cuya acción conectada no guarda
+  esos campos los quita con `sinBase: true` (ej. OPS 1.1 y 1.2 sin Observaciones).
 
 ### Guías (OPS 1.1 y 1.2, conectadas)
 
