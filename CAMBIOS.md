@@ -6,6 +6,8 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 08/12/2026
 
+- **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#501, **Despacho y salida conectada**): CBX 10.1–10.7 y OPS 10.4 registran en el histórico (`origen: "despacho-salida"`); 10.1 compara con la reserva, 10.2 arma el aviso de salida (consolidado sin la master), 10.3 guarda vuelo/ETD/ETA en los tramos con aviso al cliente, 10.4 toma la no salida (10.5) y 10.7 el CCA (9.5). Sin conectar: ATD como fecha de movimiento y correo. Diff: `081226-1230-cl08122026-general-despacho-y-salida-conectada-al-back.diff`.
+
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#499, **Guía final y documentación conectada**): OPS 9.1–CBX 9.10 registran en el histórico (`origen: "guia-final"`); 9.1 con el peso oficial comparado con el draft, 9.2/CBX 9.7 abren el PDF de la guía final, 9.3 arma el correo al cliente, 9.4 (seguro) y CBX 9.6 (MSDS) suben su documento, 9.9/9.10 con los cargos de OPS 8.1. Sin conectar: descartes, CCA, manifiesto, ND y NC. Diff: `081226-1223-cl08122026-general-guia-final-y-documentacion-conectada-al-b.diff`.
 
 - **Embarques v2 / Instrucciones** (`claude/08122026-work-embarques-general`) (#497, **Gastos solo venta**): el operador ve Due Agent y Due Carrier sin costo; el cliente ve Gastos con la venta agrupada como el «TOTAL AGRUPADO» de Cotizaciones (por nombre de grupo, moneda y tipo de pago; SUB TOTAL, IVA y TOTAL). Back: el resumen público trae versión y símbolo de moneda de cada gasto. Diff: `081226-1202-cl08122026-instrucciones-gastos-solo-venta-y-total-agrupado.diff` (+ back).

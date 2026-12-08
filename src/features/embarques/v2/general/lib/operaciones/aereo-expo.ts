@@ -42,6 +42,7 @@ import {
 import { DespachoBodega } from "../../../bodegas/components/despacho-bodega";
 import { RecepcionBodega } from "../../../bodegas/components/recepcion-bodega";
 import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
+import { DespachoSalida } from "../../../combex/components/despacho-salida";
 import { RecepcionCombex } from "../../../combex/components/recepcion-combex";
 import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
 import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
@@ -424,14 +425,23 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "CBX 9.8": GuiaFinal,
     "CBX 9.9": GuiaFinal,
     "CBX 9.10": GuiaFinal,
+    // Despacho y salida: histórico de la coordinación; el cambio de vuelo, en los tramos.
+    "CBX 10.1": DespachoSalida,
+    "CBX 10.2": DespachoSalida,
+    "CBX 10.3": DespachoSalida,
+    "OPS 10.4": DespachoSalida,
+    "CBX 10.5": DespachoSalida,
+    "CBX 10.6": DespachoSalida,
+    "CBX 10.7": DespachoSalida,
   },
   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
   // al destino, gestión aduanera, recepción en bodega, liberación y despacho y
-  // recepción en COMBEX, tarifas y cargos y guía final y documentación (histórico
-  // de la coordinación; los PDF de aduana, el seguro y la hoja de seguridad, como
-  // documentos de la coordinación).
+  // recepción en COMBEX, tarifas y cargos, guía final y documentación y despacho
+  // y salida (histórico de la coordinación; los PDF de aduana, el seguro y la hoja
+  // de seguridad, como documentos de la coordinación; el cambio de vuelo, en los
+  // tramos).
   conectadas: [
     "OPS 1.1",
     "OPS 1.2",
@@ -484,6 +494,13 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "CBX 9.8",
     "CBX 9.9",
     "CBX 9.10",
+    "CBX 10.1",
+    "CBX 10.2",
+    "CBX 10.3",
+    "OPS 10.4",
+    "CBX 10.5",
+    "CBX 10.6",
+    "CBX 10.7",
   ],
   informacion: {
     rutas: CAMPOS_RUTA,

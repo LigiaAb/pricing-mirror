@@ -125,7 +125,7 @@ function Calculados({ valores }: { valores: Record<string, string> }) {
 }
 
 /** PDF de la guía final (generador del módulo actual, sin la marca «DRAFT»). */
-function PdfGuiaFinal({
+export function PdfGuiaFinal({
   embarqueId,
   hawb,
   mawb,
