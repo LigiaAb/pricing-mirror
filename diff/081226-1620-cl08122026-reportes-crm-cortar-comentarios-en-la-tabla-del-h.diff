@@ -1,0 +1,31 @@
+diff --git a/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts b/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
+index 860de92..805239e 100644
+--- a/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
++++ b/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
+@@ -122,6 +122,9 @@ export async function consultar(params: ParamsReporte): Promise<Fila[]> {
+     }));
+ }
+ 
++/** Caracteres visibles del comentario en la tabla web. */
++const MAX_COMENTARIO = 60;
++
+ // ── Excel del reporte: el mismo de Reportes CRM (`ReporteActividades`) ──
+ 
+ /**
+@@ -322,7 +325,15 @@ export const reporteVisitasHistorico = definirReporte<Fila>({
+       valor: (f) => f.res?.NOM_TIPO ?? "",
+       agrupable: true,
+     },
+-    { id: "comentarios", label: "Comentarios", valor: (f) => f.res?.DESCRIPCION ?? "" },
++    {
++      id: "comentarios",
++      label: "Comentarios",
++      valor: (f) => f.res?.DESCRIPCION ?? "",
++      celda: (valor) => {
++        const texto = String(valor ?? "");
++        return texto.length > MAX_COMENTARIO ? `${texto.slice(0, MAX_COMENTARIO)}...` : texto;
++      },
++    },
+     {
+       id: "fecha_reprogramacion",
+       label: "Fecha de reprogramación",
