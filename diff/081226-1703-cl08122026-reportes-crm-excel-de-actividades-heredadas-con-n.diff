@@ -1,0 +1,13 @@
+diff --git a/src/features/reportes/contenido/crm/actividades-heredadas.tsx b/src/features/reportes/contenido/crm/actividades-heredadas.tsx
+index c82a29d..e3f602d 100644
+--- a/src/features/reportes/contenido/crm/actividades-heredadas.tsx
++++ b/src/features/reportes/contenido/crm/actividades-heredadas.tsx
+@@ -91,7 +91,7 @@ export function ActividadesHeredadas<TFila extends ActividadHeredada>({
+         titulo,
+         nombre: NOMBRE,
+         encabezado,
+-        resumen: tablaResumen(resumen, nivelesExcel(resumen.data, niveles)),
++        resumen: tablaResumen(resumen, nivelesExcel(resumen.data, niveles), true),
+         cargarExcel: loadExcelJS,
+         fechaInicio: params.fecha_inicio,
+         fechaFin: params.fecha_fin,
