@@ -1,7 +1,9 @@
 "use client";
 
 import { AlertTriangle } from "lucide-react";
+import * as React from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
+import { cn } from "@/shared/lib/utils";
 import { useOperacion } from "../../../shared/components/operacion-context";
 import {
   type PropsActividad,
@@ -52,6 +54,9 @@ const ORDEN_TIPOS: readonly TipoActividad[] = [
   "Excepción",
 ];
 
+/** Actividad elegida en el buscador de las tabs (`vez` cambia en cada búsqueda). */
+export type EnfoqueActividad = { id: string; vez: number };
+
 /** Agrupa actividades consecutivas con el mismo proceso. */
 function porProceso(actividades: readonly ActividadTracking[]) {
   const grupos: { proceso: string; actividades: ActividadTracking[] }[] = [];
@@ -68,11 +73,13 @@ export function PasoActividades({
   pasoActual,
   servicio,
   perfil,
+  enfoque,
 }: {
   paso: PasoEmbarque;
   pasoActual: number;
   servicio: string;
   perfil: PerfilEmbarque;
+  enfoque?: EnfoqueActividad | null | undefined;
 }) {
   const operacion = useOperacion();
   const actividades = actividadesDelPerfil(operacion, paso, perfil);
@@ -83,6 +90,30 @@ export function PasoActividades({
   const tipoInicial = porTipo.find((grupo) => grupo.actividades.length > 0)?.tipo;
   const pasoTracking = pasoDeTab(operacion, paso) ?? actividades[0]?.paso;
   const nombrePaso = pasoTrackingDe(operacion, pasoTracking)?.titulo;
+
+  // Buscador: abre la sub-tab del tipo, lleva a la tarjeta y la resalta un momento.
+  const [tipoElegido, setTipoElegido] = React.useState<TipoActividad | null>(null);
+  const tipo = porTipo.some((grupo) => grupo.tipo === tipoElegido && grupo.actividades.length > 0)
+    ? tipoElegido
+    : tipoInicial;
+  const [resaltada, setResaltada] = React.useState<EnfoqueActividad | null>(null);
+  const tarjetas = React.useRef(new Map<string, HTMLDivElement>());
+  const tipoEnfocado = enfoque
+    ? actividades.find((actividad) => actividad.id === enfoque.id)?.tipo
+    : undefined;
+
+  React.useEffect(() => {
+    if (!enfoque || !tipoEnfocado) return;
+    setTipoElegido(tipoEnfocado);
+    setResaltada(enfoque);
+  }, [enfoque, tipoEnfocado]);
+
+  React.useEffect(() => {
+    if (!resaltada) return;
+    tarjetas.current.get(resaltada.id)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const quitar = setTimeout(() => setResaltada(null), 2500);
+    return () => clearTimeout(quitar);
+  }, [resaltada]);
 
   return (
     <div className="space-y-4">
@@ -103,7 +134,14 @@ export function PasoActividades({
       ) : null}
 
       {tipoInicial ? (
-        <Tabs key={perfil} defaultValue={tipoInicial} className="space-y-3">
+        <Tabs
+          key={perfil}
+          value={tipo ?? tipoInicial}
+          onValueChange={(valor) =>
+            setTipoElegido(ORDEN_TIPOS.find((item) => item === valor) ?? null)
+          }
+          className="space-y-3"
+        >
           <TabsList className="h-auto flex-wrap justify-start">
             {porTipo.map((grupo) => (
               <TabsTrigger
@@ -132,13 +170,24 @@ export function PasoActividades({
                     {proceso.proceso}
                   </h4>
                   {proceso.actividades.map((actividad) => (
-                    <FormularioActividad
+                    <div
                       key={actividad.id}
-                      actividad={actividad}
-                      pasoActual={pasoActual}
-                      servicio={servicio}
-                      editable={puedeEditar(operacion, actividad, perfil)}
-                    />
+                      ref={(nodo) => {
+                        if (nodo) tarjetas.current.set(actividad.id, nodo);
+                        else tarjetas.current.delete(actividad.id);
+                      }}
+                      className={cn(
+                        "scroll-mt-4 rounded-lg transition-shadow",
+                        resaltada?.id === actividad.id && "ring-2 ring-primary ring-offset-2",
+                      )}
+                    >
+                      <FormularioActividad
+                        actividad={actividad}
+                        pasoActual={pasoActual}
+                        servicio={servicio}
+                        editable={puedeEditar(operacion, actividad, perfil)}
+                      />
+                    </div>
                   ))}
                 </section>
               ))}
