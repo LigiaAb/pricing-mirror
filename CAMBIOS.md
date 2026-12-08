@@ -6,6 +6,8 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 08/12/2026
 
+- **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#503, **Complementaria conectada**): CBX 11.1–11.5 y OPS 11.3 registran en el histórico (`origen: "complementaria"`); 11.1 con el Pago de DEPREX (4.1), 11.2 (requiere 10.1) arma la solicitud a la agencia y sube la DUA Complementaria, 11.3 arma la OC, 11.4 cuenta los días (aviso a los 3) y 11.5 exige la DUA para el cierre. Sin conectar: OC y correo. Diff: `081226-1234-cl08122026-general-complementaria-conectada-al-back.diff`.
+
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#501, **Despacho y salida conectada**): CBX 10.1–10.7 y OPS 10.4 registran en el histórico (`origen: "despacho-salida"`); 10.1 compara con la reserva, 10.2 arma el aviso de salida (consolidado sin la master), 10.3 guarda vuelo/ETD/ETA en los tramos con aviso al cliente, 10.4 toma la no salida (10.5) y 10.7 el CCA (9.5). Sin conectar: ATD como fecha de movimiento y correo. Diff: `081226-1230-cl08122026-general-despacho-y-salida-conectada-al-back.diff`.
 
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#499, **Guía final y documentación conectada**): OPS 9.1–CBX 9.10 registran en el histórico (`origen: "guia-final"`); 9.1 con el peso oficial comparado con el draft, 9.2/CBX 9.7 abren el PDF de la guía final, 9.3 arma el correo al cliente, 9.4 (seguro) y CBX 9.6 (MSDS) suben su documento, 9.9/9.10 con los cargos de OPS 8.1. Sin conectar: descartes, CCA, manifiesto, ND y NC. Diff: `081226-1223-cl08122026-general-guia-final-y-documentacion-conectada-al-b.diff`.

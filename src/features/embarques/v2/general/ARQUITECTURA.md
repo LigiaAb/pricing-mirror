@@ -1,6 +1,6 @@
 # Embarques v2 · Vista general (maqueta)
 
-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte), el despacho y salida (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte), el despacho y salida (en parte), la complementaria (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
 lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
 campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
 
@@ -418,6 +418,16 @@ cliente y destino, sin la master (también sin el botón del PDF de la MAWB, `Pd
 tramos) guarda el vuelo y la ETD en el tramo 1 y la ETA en el último (`actualizar-coordinacion-legs`, como OPS 2.3) y
 arma el aviso al cliente. OPS 10.4 requiere la no salida (CBX 10.5) y toma su nueva fecha y motivo. CBX 10.7 requiere
 el CCA de OPS 9.5 y lo muestra. Sin conectar: la ATD como fecha de movimiento (sin tipo en el back) y el envío de correo.
+
+### Complementaria (CBX 11.1 a CBX 11.5, conectada en parte)
+
+`combex/components/complementaria.tsx` + `combex/hooks/use-complementaria.ts` + `combex/lib/complementaria.ts` (#503):
+mismo formulario que el despacho y salida (campos de la gestión); lo capturado y lo calculado van al histórico
+(`origen: "complementaria"`). 11.1 muestra el Pago de DEPREX (OPS 4.1, requisito). 11.2 (requiere CBX 10.1) arma la
+solicitud a la agencia (OPS 4.2) con la DUCA simplificada (OPS 4.4) y sube la DUA Complementaria (documento de la
+coordinación, `dua_complementaria`). OPS 11.3 (requiere 11.2) arma la OC a la agencia. 11.4 (requiere 11.2) cuenta los
+días desde la solicitud (aviso al operador a los 3 días). 11.5 (requiere 11.4 y la DUA Complementaria subida) arma el
+aviso de cierre. Sin conectar: generación de la OC y envío de correo.
 
 ## Perfiles: Operaciones, Bodegas, Combex
 
