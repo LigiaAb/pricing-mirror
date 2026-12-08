@@ -1,6 +1,6 @@
 # Embarques v2 · Vista general (maqueta)
 
-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
 lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
 campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
 
@@ -351,6 +351,18 @@ coordinación (`useDocumentosOperador`, mismos tipos que Instrucciones): DEPREX 
 en 4.2; DUA Simplificada y Definitiva en 4.4. Solo los campos de la gestión de cada actividad (sin campos nuevos). 4.1 registra la referencia (File / HAWB / MAWB reales) y la
 moneda del catálogo; 4.2 busca la agencia en proveedores (`AsyncComboboxInput`); 4.4 muestra HAWB y MAWB para comparar.
 Sin endpoint de correo: la solicitud a la agencia se envía desde el correo del usuario.
+
+### Recepción en bodega (OPS 5.1 a Bodega 5.18, conectada en parte)
+
+`bodegas/components/recepcion-bodega.tsx` + `bodegas/hooks/use-recepcion-bodega.ts` + `bodegas/lib/recepcion.ts`
+(#489): un formulario con los campos de la gestión de cada actividad (`camposRecepcion`, sin campos nuevos). Lo
+capturado va al histórico (`origen: "recepcion-bodega"`); con registro queda Hecha («Editar» registra uno nuevo).
+OPS 5.1 se prellena con la dirección y la fecha de recolección de la carta y guarda la fecha como fecha de movimiento
+266 (la de Información). Proveedores (5.2, 5.11, 5.16) con `AsyncComboboxInput`; moneda del catálogo. 5.5, 5.6 y 5.14
+comparan con la carga declarada (5.14, con el repeso de 5.6). OPS 5.3 arma el correo al cliente con el transporte
+vigente (5.4 si es posterior a 5.2): copiar o abrir en el correo, y se registra. Sistema 5.9 queda Hecha con 5.5 y
+muestra sus avisos (ingreso y empaque). Sin conectar: archivos (fotografías, NRM y boletas no tienen tipo de documento),
+Bodega 5.7, 5.8 y 5.15 (en pausa).
 
 ## Perfiles: Operaciones, Bodegas, Combex
 
