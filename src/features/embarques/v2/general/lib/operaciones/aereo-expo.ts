@@ -43,6 +43,7 @@ import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
 import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
 import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
 import { DraftGuia } from "../../../operaciones/components/draft-guia";
+import { GestionAduanera } from "../../../operaciones/components/gestion-aduanera";
 import { GestionSeguro } from "../../../operaciones/components/gestion-seguro";
 import { PreavisoDestino } from "../../../operaciones/components/preaviso-destino";
 import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
@@ -366,14 +367,33 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "OPS 2.3": ValidacionReserva,
     // Preaviso al destino: agente, formato y registro en el histórico; el correo, desde el usuario.
     "OPS 3.1": PreavisoDestino,
+    // Gestión aduanera: histórico de la coordinación y documentos (DEPREX, factura, packing list, DUCA).
+    "OPS 4.1": GestionAduanera,
+    "OPS 4.2": GestionAduanera,
+    "OPS 4.3": GestionAduanera,
+    "OPS 4.4": GestionAduanera,
+    "CBX 4.5": GestionAduanera,
     // Seguro con proveedor externo: datos para copiar y redirección (#412).
     "OPS 9.4": GestionSeguro,
   },
   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
-  // al destino (histórico de la coordinación).
-  conectadas: ["OPS 1.1", "OPS 1.2", "OPS 1.3", "OPS 2.1", "OPS 2.3", "OPS 3.1"],
+  // al destino y gestión aduanera (histórico de la coordinación; los PDF, como
+  // documentos de la coordinación).
+  conectadas: [
+    "OPS 1.1",
+    "OPS 1.2",
+    "OPS 1.3",
+    "OPS 2.1",
+    "OPS 2.3",
+    "OPS 3.1",
+    "OPS 4.1",
+    "OPS 4.2",
+    "OPS 4.3",
+    "OPS 4.4",
+    "CBX 4.5",
+  ],
   informacion: {
     rutas: CAMPOS_RUTA,
     fechas: CAMPOS_FECHAS,

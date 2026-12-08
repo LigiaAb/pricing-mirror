@@ -1,6 +1,6 @@
 # Embarques v2 · Vista general (maqueta)
 
-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
 lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
 campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
 
@@ -339,6 +339,16 @@ El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `ope
 «Registrar preaviso» lo guarda en el histórico (`origen: "preaviso"`, helpers genéricos `registroHistorico` /
 `registrosDeOrigen` de `lib/reserva.ts`); con registro queda Hecha. Sin endpoint de correo: «Copiar texto», «Abrir en
 el correo» (`mailto:`) y «Ver draft para adjuntar» (`useDraftGuia`).
+
+### Gestión aduanera (OPS 4.1–4.4 y CBX 4.5, conectada en parte)
+
+`operaciones/components/gestion-aduanera.tsx` + `operaciones/hooks/use-gestion-aduanera.ts` + `operaciones/lib/aduana.ts`
+(#485): un formulario para las 5 actividades de la tab (`DEFINICIONES_ADUANA`). Lo capturado va al histórico
+(`origen: "aduana"`); con registro queda Hecha («Editar» registra uno nuevo). Los PDF se suben como documentos de la
+coordinación (`useDocumentosOperador`, mismos tipos que Instrucciones): DEPREX en 4.1; Factura, Lista de Empaque y Otros
+en 4.2; DUA Simplificada o Definitiva (según el tipo) en 4.4. 4.1 registra la referencia (File / HAWB / MAWB reales) y la
+moneda del catálogo; 4.2 busca la agencia en proveedores (`AsyncComboboxInput`); 4.4 muestra HAWB y MAWB para comparar.
+Sin endpoint de correo: la solicitud a la agencia se envía desde el correo del usuario.
 
 ## Perfiles: Operaciones, Bodegas, Combex
 
