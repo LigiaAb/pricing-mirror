@@ -34,6 +34,7 @@ import {
 import { ESTADOS_CARTA } from "../../../shared/lib/instrucciones/datos-maqueta";
 import type { ValoresArea } from "../../../shared/lib/instrucciones/estado";
 import { useDocumentosCliente } from "./use-documentos-cliente";
+import { useGastosCliente } from "./use-gastos-cliente";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -74,6 +75,7 @@ export function useCartaCliente({
 }) {
   const queryClient = useQueryClient();
   const publica = useDatosCartaPublica({ embarqueId, cliInfo, tokenReady });
+  const gastos = useGastosCliente({ cliInfo, tokenReady });
   // Misma consulta que usa `useDatosCartaPublica` (caché): da la fila (estado de la carta).
   const { filaCarta } = useCartaInstruccionesData({
     apiMode: "public",
@@ -316,5 +318,7 @@ export function useCartaCliente({
     descargarPdf,
     generandoPdf: pdf.isGeneratingPdf,
     documentos,
+    /** Gastos del embarque (solo venta) para el total agrupado. */
+    gastos,
   };
 }

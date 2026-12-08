@@ -6,6 +6,8 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 08/12/2026
 
+- **Embarques v2 / Instrucciones** (`claude/08122026-work-embarques-general`) (#497, **Gastos solo venta**): el operador ve Due Agent y Due Carrier sin costo; el cliente ve Gastos con la venta agrupada como el «TOTAL AGRUPADO» de Cotizaciones (por nombre de grupo, moneda y tipo de pago; SUB TOTAL, IVA y TOTAL). Back: el resumen público trae versión y símbolo de moneda de cada gasto. Diff: `081226-1202-cl08122026-instrucciones-gastos-solo-venta-y-total-agrupado.diff` (+ back).
+
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#495, **Tarifas y cargos conectada**): OPS 8.1 compara los gastos de la cotización (versión 1 de la coordinación) con los actuales (última versión) por rubro, con totales y profit por moneda; con diferencias exige «Autorizado por» y requiere el repeso de CBX 7.2. Se registra en el histórico (`origen: "tarifas"`). Diff: `081226-1156-cl08122026-general-tarifas-y-cargos-conectada-al-back.diff`.
 
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#493, **Recepción en COMBEX conectada**): CBX 7.1–7.8 (sin 7.4) registran en el histórico (`origen: "recepcion-combex"`) lo capturado y lo calculado; 7.2 y 7.6 comparan con bodega, 7.6 exige la DUCA escaneada, 7.5/7.6 «No aplica» si pasó por bodega y 7.8 arma el correo al cliente. Sin conectar: archivos y 7.4. Diff: `081226-1151-cl08122026-general-recepcion-en-combex-conectada-al-back.diff`.

@@ -1913,6 +1913,12 @@ module.exports.get_resumen_coordinacion = async (campos) => {
     }))
 
     const consulta_gastos = await getlista_coordinacion_gastos({embarque_id})
+    // Simbolo de la moneda de venta: la vista publica de la carta no tiene catalogo de monedas.
+    const ids_moneda = [...new Set(consulta_gastos.map(gasto => gasto.COD_MONEDA_VENTA).filter(id => id != null))]
+    const monedas = ids_moneda.length === 0 ? [] : await azureSqlClient({ M: "MONEDA" })
+        .whereIn("M.MONEDA_ID", ids_moneda)
+        .select("M.MONEDA_ID", "M.MONEDA_SIMBOLO")
+    const simbolo_moneda = new Map(monedas.map(moneda => [String(moneda.MONEDA_ID), moneda.MONEDA_SIMBOLO]))
     const gastos = consulta_gastos
     .map(gasto => ({
         "EMB_GASTO_ID": gasto.EMB_GASTO_ID,
@@ -1927,6 +1933,8 @@ module.exports.get_resumen_coordinacion = async (campos) => {
         "COD_TIPO_PAGO": gasto.COD_TIPO_PAGO,
         "RATE_VENTA": gasto.RATE_VENTA,
         "SERVICIO_SIGLAS": gasto.SERVICIO_SIGLAS,
+        "EMBARQUE_VERSION": gasto.EMBARQUE_VERSION,
+        "SIMBOLO_MONEDA_VENTA": simbolo_moneda.get(String(gasto.COD_MONEDA_VENTA)) ?? null,
     }))
 
     return {
