@@ -1,0 +1,743 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 60bc587..f6189bf 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -1,6 +1,6 @@
+ # Embarques v2 · Vista general (maqueta)
+ 
+-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
++**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+ lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
+ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
+ 
+@@ -340,6 +340,16 @@ El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `ope
+ `registrosDeOrigen` de `lib/reserva.ts`); con registro queda Hecha. Sin endpoint de correo: «Copiar texto», «Abrir en
+ el correo» (`mailto:`) y «Ver draft para adjuntar» (`useDraftGuia`).
+ 
++### Gestión aduanera (OPS 4.1–4.4 y CBX 4.5, conectada en parte)
++
++`operaciones/components/gestion-aduanera.tsx` + `operaciones/hooks/use-gestion-aduanera.ts` + `operaciones/lib/aduana.ts`
++(#485): un formulario para las 5 actividades de la tab (`DEFINICIONES_ADUANA`). Lo capturado va al histórico
++(`origen: "aduana"`); con registro queda Hecha («Editar» registra uno nuevo). Los PDF se suben como documentos de la
++coordinación (`useDocumentosOperador`, mismos tipos que Instrucciones): DEPREX en 4.1; Factura, Lista de Empaque y Otros
++en 4.2; DUA Simplificada o Definitiva (según el tipo) en 4.4. 4.1 registra la referencia (File / HAWB / MAWB reales) y la
++moneda del catálogo; 4.2 busca la agencia en proveedores (`AsyncComboboxInput`); 4.4 muestra HAWB y MAWB para comparar.
++Sin endpoint de correo: la solicitud a la agencia se envía desde el correo del usuario.
++
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index 0ec2cc5..dd11729 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -43,6 +43,7 @@ import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
+ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
+ import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
+ import { DraftGuia } from "../../../operaciones/components/draft-guia";
++import { GestionAduanera } from "../../../operaciones/components/gestion-aduanera";
+ import { GestionSeguro } from "../../../operaciones/components/gestion-seguro";
+ import { PreavisoDestino } from "../../../operaciones/components/preaviso-destino";
+ import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
+@@ -366,14 +367,33 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "OPS 2.3": ValidacionReserva,
+     // Preaviso al destino: agente, formato y registro en el histórico; el correo, desde el usuario.
+     "OPS 3.1": PreavisoDestino,
++    // Gestión aduanera: histórico de la coordinación y documentos (DEPREX, factura, packing list, DUCA).
++    "OPS 4.1": GestionAduanera,
++    "OPS 4.2": GestionAduanera,
++    "OPS 4.3": GestionAduanera,
++    "OPS 4.4": GestionAduanera,
++    "CBX 4.5": GestionAduanera,
+     // Seguro con proveedor externo: datos para copiar y redirección (#412).
+     "OPS 9.4": GestionSeguro,
+   },
+   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
+   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
+   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
+-  // al destino (histórico de la coordinación).
+-  conectadas: ["OPS 1.1", "OPS 1.2", "OPS 1.3", "OPS 2.1", "OPS 2.3", "OPS 3.1"],
++  // al destino y gestión aduanera (histórico de la coordinación; los PDF, como
++  // documentos de la coordinación).
++  conectadas: [
++    "OPS 1.1",
++    "OPS 1.2",
++    "OPS 1.3",
++    "OPS 2.1",
++    "OPS 2.3",
++    "OPS 3.1",
++    "OPS 4.1",
++    "OPS 4.2",
++    "OPS 4.3",
++    "OPS 4.4",
++    "CBX 4.5",
++  ],
+   informacion: {
+     rutas: CAMPOS_RUTA,
+     fechas: CAMPOS_FECHAS,
+diff --git a/src/features/embarques/v2/operaciones/components/gestion-aduanera.tsx b/src/features/embarques/v2/operaciones/components/gestion-aduanera.tsx
+new file mode 100644
+index 0000000..98720b5
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/components/gestion-aduanera.tsx
+@@ -0,0 +1,342 @@
++"use client";
++
++import { Eye, FileCheck2, Loader2 } from "lucide-react";
++import * as React from "react";
++import {
++  buscarEntidadesPorNombre,
++  type EntidadEncontrada,
++  MIN_CARACTERES_BUSQUEDA_ENTIDAD,
++  TIPO_ENTIDAD,
++} from "@/features/entidades";
++import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
++import { Button } from "@/shared/components/ui/button";
++import { Field, FieldLabel } from "@/shared/components/ui/field";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
++import { ZonaPdf } from "../../shared/components/instrucciones/documentos-area";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import { Dato } from "../../shared/components/utils";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import {
++  DOCUMENTOS_CARTA,
++  type DocumentosSubidos,
++} from "../../shared/lib/instrucciones/documentos";
++import type { CampoGestion } from "../../shared/lib/interacciones";
++import { useGestionAduanera } from "../hooks/use-gestion-aduanera";
++import {
++  type ActividadAduana,
++  CAMPOS_ADUANA,
++  camposConMonedas,
++  capturadosAduana,
++  DEFINICIONES_ADUANA,
++  documentosDe,
++  esActividadAduana,
++  referenciaDeprex,
++} from "../lib/aduana";
++import { faltantes, type RegistroHistorico } from "../lib/reserva";
++import { AvisoReserva, CamposReserva, gestionSinCampos, ResumenRegistro } from "./campos-reserva";
++
++/* ==========================================================================
++ * GESTIÓN ADUANERA · OPS 4.1–4.4 Y CBX 4.5
++ *
++ * Un formulario para las 5 actividades de la tab (ver `lib/aduana.ts`): lo
++ * capturado va al histórico de la coordinación (queda «Hecha») y los PDF, a
++ * los documentos de la coordinación. OPS 4.2 busca la agencia de aduana en los
++ * proveedores; OPS 4.4 muestra las guías reales para compararlas con la DUCA.
++ * ========================================================================== */
++
++/** Las agencias de aduana se registran como proveedor. */
++const TIPOS_AGENCIA = [TIPO_ENTIDAD.PROVEEDOR, TIPO_ENTIDAD.PRE_PROVEEDOR] as const;
++
++const buscarAgencias = (termino: string) => buscarEntidadesPorNombre(termino, TIPOS_AGENCIA);
++
++type Guias = { codFile: string; hawb: string; mawb: string };
++
++/** Lo calculado que se registra con lo capturado (OPS 4.1: la referencia; OPS 4.4: las guías). */
++function valoresCompletos(
++  actividad: ActividadAduana,
++  valores: Record<string, string>,
++  guias: Guias,
++): Record<string, string> {
++  if (actividad === "OPS 4.1") {
++    const referencia = referenciaDeprex(valores[CAMPOS_ADUANA.asociado] ?? "", guias);
++    return { ...valores, [CAMPOS_ADUANA.referencia]: referencia };
++  }
++  if (actividad === "OPS 4.4") return { HAWB: guias.hawb, MAWB: guias.mawb, ...valores };
++  return valores;
++}
++
++/** Campos requeridos sin valor y la referencia del DEPREX sin guía asignada. */
++function sinLlenar(
++  actividad: ActividadAduana,
++  campos: readonly CampoGestion[],
++  completos: Record<string, string>,
++): string[] {
++  const lista = faltantes(campos, completos);
++  if (actividad === "OPS 4.2" && !completos[CAMPOS_ADUANA.agenciaId]) {
++    lista.unshift(CAMPOS_ADUANA.agencia);
++  }
++  const asociado = completos[CAMPOS_ADUANA.asociado] ?? "";
++  if (actividad === "OPS 4.1" && asociado !== "" && !completos[CAMPOS_ADUANA.referencia]) {
++    lista.push(`${asociado} (aún sin asignar)`);
++  }
++  return lista;
++}
++
++/** Documentos de la actividad: subido (Ver PDF y reemplazar) o zona para subirlo. */
++function DocumentosAduana({
++  keys,
++  subidos,
++  editable,
++  subiendo,
++  onSubir,
++  onVer,
++}: {
++  keys: readonly string[];
++  subidos: DocumentosSubidos;
++  editable: boolean;
++  subiendo: string | null;
++  onSubir: (key: string, archivo: File) => void;
++  onVer: (urlArchivo: string) => void;
++}) {
++  const docs = DOCUMENTOS_CARTA.filter((doc) => keys.includes(doc.key));
++  if (docs.length === 0) return null;
++  return (
++    <section className="space-y-2">
++      <p className="text-xs font-medium text-muted-foreground">Documentos del embarque</p>
++      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
++        {docs.map((doc) => {
++          const url = subidos[doc.key]?.urlArchivo ?? "";
++          const cargando = subiendo === doc.key;
++          return (
++            <div key={doc.key} className="space-y-2 rounded-lg border p-3">
++              <div className="flex items-center justify-between gap-2">
++                <span className="flex items-center gap-2 text-sm font-medium">
++                  {url ? (
++                    <FileCheck2 className="size-4 text-emerald-600" aria-hidden="true" />
++                  ) : null}
++                  {doc.nombre}
++                </span>
++                {url ? (
++                  <Button type="button" size="sm" variant="ghost" onClick={() => onVer(url)}>
++                    <Eye className="size-4" aria-hidden="true" />
++                    Ver PDF
++                  </Button>
++                ) : (
++                  <span className="text-xs text-muted-foreground">Pendiente</span>
++                )}
++              </div>
++              {cargando ? (
++                <p className="flex items-center gap-2 text-xs text-muted-foreground">
++                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
++                  Guardando…
++                </p>
++              ) : editable && subiendo == null ? (
++                <ZonaPdf
++                  compacta
++                  etiqueta={url ? "Reemplazar el PDF" : "Arrastra el PDF o haz clic"}
++                  onArchivo={(archivo) => onSubir(doc.key, archivo)}
++                />
++              ) : null}
++            </div>
++          );
++        })}
++      </div>
++    </section>
++  );
++}
++
++export function GestionAduanera({
++  gestion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++  const id = props.actividad.id;
++
++  // Sin embarque (fuera de la vista general) o actividad ajena: maqueta.
++  if (embarque == null || !esActividadAduana(id)) {
++    return <TarjetaActividad {...props} gestion={gestion} />;
++  }
++  return (
++    <ConEmbarque
++      {...props}
++      gestion={gestion}
++      actividadAduana={id}
++      embarqueId={embarque.id}
++      codFile={embarque.codFile || embarque.cod_file}
++    />
++  );
++}
++
++function ConEmbarque({
++  gestion,
++  actividadAduana,
++  embarqueId,
++  codFile,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadAduana: ActividadAduana;
++  embarqueId: number;
++  codFile: string;
++}) {
++  const aduana = useGestionAduanera(embarqueId, codFile, actividadAduana);
++  const definicion = DEFINICIONES_ADUANA[actividadAduana];
++
++  if (aduana.cargando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, definicion.accion)}
++        accionDeshabilitada
++        antesDeCampos={<AvisoReserva texto="Consultando datos del embarque…" />}
++      />
++    );
++  }
++
++  return (
++    <FormularioAduana
++      // Se reinicia al cambiar de embarque o al registrar uno nuevo.
++      key={`${embarqueId}-${aduana.registro?.id ?? "nuevo"}`}
++      {...props}
++      gestion={gestion}
++      actividadAduana={actividadAduana}
++      registrado={aduana.registro}
++      aduana={aduana}
++    />
++  );
++}
++
++function FormularioAduana({
++  gestion,
++  actividadAduana,
++  registrado,
++  aduana,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadAduana: ActividadAduana;
++  registrado: RegistroHistorico | null;
++  aduana: ReturnType<typeof useGestionAduanera>;
++}) {
++  const definicion = DEFINICIONES_ADUANA[actividadAduana];
++  const campos = camposConMonedas(definicion.campos, aduana.opcionesMoneda);
++  const [editando, setEditando] = React.useState(registrado == null);
++  const [valores, setValores] = React.useState<Record<string, string>>(() =>
++    capturadosAduana(actividadAduana, registrado?.valores ?? {}),
++  );
++  const completos = valoresCompletos(actividadAduana, valores, aduana.guias);
++  const pendientes = sinLlenar(actividadAduana, campos, completos);
++  const prefijo = `${props.actividad.id}-aduana`;
++  const documentos = (
++    <DocumentosAduana
++      keys={documentosDe(
++        actividadAduana,
++        registrado != null && !editando ? registrado.valores : valores,
++      )}
++      subidos={aduana.documentos}
++      editable={props.editable}
++      subiendo={aduana.subiendoDocumento}
++      onSubir={aduana.subirDocumento}
++      onVer={aduana.verDocumento}
++    />
++  );
++  const guias =
++    actividadAduana === "OPS 4.4" ? (
++      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++        <Dato label="HAWB" valor={aduana.guias.hawb || "—"} />
++        <Dato label="MAWB" valor={aduana.guias.mawb || "—"} />
++      </div>
++    ) : null;
++
++  // Registrado: solo consulta («Editar» vuelve al formulario con lo registrado).
++  if (registrado != null && !editando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Editar")}
++        estado="hecha"
++        onAccion={() => setEditando(true)}
++        antesDeCampos={
++          <div className="space-y-3">
++            <ResumenRegistro registro={registrado} campos={campos} titulo={definicion.registrado} />
++            {documentos}
++          </div>
++        }
++      />
++    );
++  }
++
++  const cambiar = (etiqueta: string, valor: string) =>
++    setValores((previos) => ({ ...previos, [etiqueta]: valor }));
++  const agenciaId = Number(valores[CAMPOS_ADUANA.agenciaId] ?? "");
++  const agencia: EntidadEncontrada | null =
++    agenciaId > 0
++      ? { entidadId: agenciaId, codigoEntidad: "", nombre: valores[CAMPOS_ADUANA.agencia] ?? "" }
++      : null;
++  const idAgencia = `${props.actividad.id.replace(/\s+/g, "-").toLowerCase()}-agencia`;
++  const referencia = completos[CAMPOS_ADUANA.referencia];
++
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(gestion, definicion.accion, definicion.pendiente)}
++      onAccion={() => void aduana.registrar(completos)}
++      accionDeshabilitada={pendientes.length > 0}
++      procesando={aduana.registrando}
++      antesDeCampos={
++        <div className="space-y-3">
++          {guias}
++          {actividadAduana === "OPS 4.2" ? (
++            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++              <Field className="sm:col-span-2">
++                <FieldLabel htmlFor={idAgencia}>
++                  {CAMPOS_ADUANA.agencia} <span className="text-destructive">*</span>
++                </FieldLabel>
++                <AsyncComboboxInput<EntidadEncontrada>
++                  id={idAgencia}
++                  value={agencia}
++                  onChange={(elegida) =>
++                    setValores((previos) => ({
++                      ...previos,
++                      [CAMPOS_ADUANA.agencia]: elegida?.nombre ?? "",
++                      [CAMPOS_ADUANA.agenciaId]: elegida == null ? "" : String(elegida.entidadId),
++                    }))
++                  }
++                  fetchOptions={buscarAgencias}
++                  queryKey="aduana-agencia"
++                  getOptionValue={(opcion) => opcion.entidadId}
++                  getOptionLabel={(opcion) => opcion.nombre}
++                  getOptionDescription={(opcion) => opcion.codigoEntidad || undefined}
++                  minSearchLength={MIN_CARACTERES_BUSQUEDA_ENTIDAD}
++                  placeholder="Buscar agencia (proveedor)..."
++                  searchPlaceholder="Escriba al menos 3 letras..."
++                  emptyMessage="Sin agencias con ese nombre"
++                  clearable
++                />
++              </Field>
++            </div>
++          ) : null}
++          <CamposReserva prefijo={prefijo} campos={campos} valores={valores} onCambio={cambiar} />
++          {referencia ? (
++            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++              <Dato label={CAMPOS_ADUANA.referencia} valor={referencia} />
++            </div>
++          ) : null}
++          {documentos}
++          {pendientes.length > 0 ? (
++            <AvisoReserva texto={`Falta: ${pendientes.join(", ")}.`} />
++          ) : null}
++          {registrado == null ? null : (
++            <button
++              type="button"
++              className="text-xs text-muted-foreground underline underline-offset-2"
++              onClick={() => setEditando(false)}
++            >
++              Cancelar edición
++            </button>
++          )}
++        </div>
++      }
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/operaciones/hooks/use-gestion-aduanera.ts b/src/features/embarques/v2/operaciones/hooks/use-gestion-aduanera.ts
+new file mode 100644
+index 0000000..0db6e4f
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/hooks/use-gestion-aduanera.ts
+@@ -0,0 +1,108 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { monedas } from "@/features/catalogos";
++import { useDocumentosOperador } from "../../instrucciones/hooks/use-documentos-operador";
++import { DOCUMENTOS_CARTA } from "../../shared/lib/instrucciones/documentos";
++import { ACTIVIDADES_ADUANA, type ActividadAduana, ORIGEN_ADUANA } from "../lib/aduana";
++import { registroHistorico, registrosDeOrigen, ultimoRegistro } from "../lib/reserva";
++import { useGuiasEmbarque } from "./use-guias-embarque";
++import { insertarHistorico, useHistoricoCoordinacion } from "./use-reserva-embarque";
++
++/**
++ * Gestión aduanera de una actividad (OPS 4.1–4.4 y CBX 4.5, ver `lib/aduana.ts`):
++ * - `registro`: su último registro en el histórico (`origen: "aduana"`).
++ * - `registrar`: guarda lo capturado en el histórico (un solo toast).
++ * - `documentos` / `subirDocumento` / `verDocumento`: PDF de la coordinación
++ *   (mismos endpoints que los documentos de Instrucciones).
++ * - `guias` y `monedas`: datos reales para la referencia, la comparación y la moneda.
++ * Las consultas se comparten entre las actividades (React Query).
++ */
++export function useGestionAduanera(
++  embarqueId: number | null,
++  codFile: string,
++  actividad: ActividadAduana,
++) {
++  const historico = useHistoricoCoordinacion(embarqueId);
++  const guias = useGuiasEmbarque(embarqueId);
++  const documentos = useDocumentosOperador(embarqueId, codFile);
++  const { data: listaMonedas = [], isLoading: cargandoMonedas } = monedas.useLista({
++    es_operativa: true,
++  });
++  const { recargar } = historico;
++  const { guardar, ver } = documentos.acciones;
++
++  const registro = useMemo(
++    () =>
++      ultimoRegistro(
++        registrosDeOrigen(historico.filas, ORIGEN_ADUANA, ACTIVIDADES_ADUANA),
++        actividad,
++      ),
++    [historico.filas, actividad],
++  );
++
++  const opcionesMoneda = useMemo(
++    () =>
++      [
++        ...new Set(
++          listaMonedas
++            .map((m) => (m.moneda_abreviatura || m.simbolo_moneda || m.nom_moneda).trim())
++            .filter((texto) => texto !== ""),
++        ),
++      ].sort(),
++    [listaMonedas],
++  );
++
++  const mutacion = useMutation({
++    mutationFn: async (valores: Record<string, string>) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      await insertarHistorico(registroHistorico(embarqueId, ORIGEN_ADUANA, { actividad, valores }));
++      await recargar();
++    },
++    meta: { successMessage: "Gestión aduanera registrada" },
++  });
++  const { mutateAsync } = mutacion;
++
++  /** `true` si quedó registrado (el toast de error lo pone el QueryClient). */
++  const registrar = useCallback(
++    async (valores: Record<string, string>): Promise<boolean> => {
++      try {
++        await mutateAsync(valores);
++        return true;
++      } catch {
++        return false;
++      }
++    },
++    [mutateAsync],
++  );
++
++  const subida = useMutation({
++    mutationFn: async ({ key, archivo }: { key: string; archivo: File }) => {
++      const doc = DOCUMENTOS_CARTA.find((d) => d.key === key);
++      if (doc == null) throw new Error(`Documento desconocido: ${key}.`);
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      await guardar(doc, archivo, "");
++    },
++    meta: { successMessage: "Documento guardado" },
++  });
++  const { mutate: subir, variables: subiendo, isPending: subiendoDocumento } = subida;
++
++  // Sin mensaje de éxito: solo abre el PDF (el error sí lleva toast).
++  const verDocumento = useMutation({ mutationFn: (urlArchivo: string) => ver(urlArchivo) });
++
++  return {
++    registro,
++    cargando: historico.cargando || guias.cargando || cargandoMonedas,
++    registrar,
++    registrando: mutacion.isPending,
++    guias: { codFile, hawb: guias.hawb, mawb: guias.mawb },
++    opcionesMoneda,
++    documentos: documentos.subidos,
++    cargandoDocumentos: documentos.acciones.cargando,
++    subirDocumento: (key: string, archivo: File) => subir({ key, archivo }),
++    /** Documento que se está subiendo (`key`), o null. */
++    subiendoDocumento: subiendoDocumento ? (subiendo?.key ?? null) : null,
++    verDocumento: (urlArchivo: string) => verDocumento.mutate(urlArchivo),
++  };
++}
+diff --git a/src/features/embarques/v2/operaciones/lib/aduana.ts b/src/features/embarques/v2/operaciones/lib/aduana.ts
+new file mode 100644
+index 0000000..dfbd823
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/lib/aduana.ts
+@@ -0,0 +1,198 @@
++/* ==========================================================================
++ * GESTIÓN ADUANERA · OPS 4.1–4.4 Y CBX 4.5
++ *
++ * El back no tiene tabla de DEPREX, servicio de aduana ni DUCA, ni envío de
++ * correo. Conexión (como la reserva y el preaviso):
++ *   - Lo capturado se registra en el histórico de la coordinación
++ *     (`insertar-historico-coordinacion`, `origen: "aduana"`); con su último
++ *     registro la actividad queda «Hecha».
++ *   - Los PDF (comprobante del DEPREX, factura, packing list y DUCA) se suben
++ *     como documentos de la coordinación, con los mismos tipos que el módulo
++ *     actual (`DOCUMENTOS_CARTA`): se ven también en Instrucciones.
++ *   - OPS 4.4 compara la DUCA con las guías reales (HAWB / MAWB).
++ * ========================================================================== */
++
++import type { CampoGestion } from "../../shared/lib/interacciones";
++
++/** Marca de los registros de la gestión aduanera en el histórico de la coordinación. */
++export const ORIGEN_ADUANA = "aduana";
++
++export const ACTIVIDADES_ADUANA = ["OPS 4.1", "OPS 4.2", "OPS 4.3", "OPS 4.4", "CBX 4.5"] as const;
++
++export type ActividadAduana = (typeof ACTIVIDADES_ADUANA)[number];
++
++export function esActividadAduana(id: string): id is ActividadAduana {
++  return ACTIVIDADES_ADUANA.some((actividad) => actividad === id);
++}
++
++/** Etiquetas con que se registran los campos. */
++export const CAMPOS_ADUANA = {
++  asociado: "Asociado a",
++  referencia: "Referencia",
++  monto: "Monto",
++  moneda: "Moneda",
++  saldo: "Saldo disponible",
++  agencia: "Agencia de aduana",
++  agenciaId: "Id de la agencia",
++  correo: "Correo de la agencia",
++  medio: "Medio de aviso",
++  noDuca: "No. DUCA",
++  tipoDuca: "Tipo de DUCA",
++  coincide: "Coincide con la guía",
++  motivo: "Motivo",
++  observaciones: "Observaciones",
++} as const;
++
++export const ASOCIADO_A = ["File", "HAWB", "MAWB"] as const;
++
++export const TIPOS_DUCA = ["Simplificada", "Definitiva"] as const;
++
++/** Documento de la coordinación (`DOCUMENTOS_CARTA`) que corresponde a cada tipo de DUCA. */
++const DOCUMENTO_DUCA: Record<(typeof TIPOS_DUCA)[number], string> = {
++  Simplificada: "dua_simplificada",
++  Definitiva: "dua_definitiva",
++};
++
++const OBSERVACIONES: CampoGestion = { label: CAMPOS_ADUANA.observaciones, tipo: "area" };
++
++/** Moneda: lista del catálogo (`opciones` se llena con las monedas operativas). */
++const moneda = (requerido: boolean): CampoGestion => ({
++  label: CAMPOS_ADUANA.moneda,
++  tipo: "seleccion",
++  requerido,
++});
++
++export type DefinicionAduana = {
++  /** Texto del botón para registrar. */
++  accion: string;
++  /** Título del resumen registrado. */
++  registrado: string;
++  /** Campos que se capturan (la agencia de OPS 4.2 va aparte, con búsqueda en el servidor). */
++  campos: readonly CampoGestion[];
++  /** Documentos de la coordinación (`key` de `DOCUMENTOS_CARTA`) que se suben aquí. */
++  documentos: readonly string[];
++  /** Aviso de lo que aún no hace el back. */
++  pendiente?: string;
++};
++
++export const DEFINICIONES_ADUANA: Record<ActividadAduana, DefinicionAduana> = {
++  "OPS 4.1": {
++    accion: "Registrar Pago de DEPREX",
++    registrado: "Pago de DEPREX registrado",
++    campos: [
++      {
++        label: CAMPOS_ADUANA.asociado,
++        tipo: "seleccion",
++        requerido: true,
++        opciones: ASOCIADO_A,
++      },
++      { label: CAMPOS_ADUANA.monto, tipo: "numero", requerido: true },
++      moneda(true),
++      { label: CAMPOS_ADUANA.saldo, tipo: "numero" },
++      OBSERVACIONES,
++    ],
++    documentos: ["deprex"],
++    pendiente:
++      "Se registra en el histórico del embarque; el comprobante se guarda como documento DEPREX.",
++  },
++  "OPS 4.2": {
++    accion: "Registrar solicitud",
++    registrado: "Servicio de aduana solicitado",
++    campos: [{ label: CAMPOS_ADUANA.correo }, OBSERVACIONES],
++    documentos: ["factura_electronica", "lista_empaque", "otros"],
++    pendiente:
++      "El back no tiene envío de correo: enviar la solicitud a la agencia desde el correo del usuario con los documentos adjuntos.",
++  },
++  "OPS 4.3": {
++    accion: "Registrar aviso al cliente",
++    registrado: "Pre-DUCA enviada al cliente",
++    campos: [
++      {
++        label: CAMPOS_ADUANA.medio,
++        tipo: "seleccion",
++        requerido: true,
++        opciones: ["Correo", "Teléfono", "WhatsApp"],
++      },
++      OBSERVACIONES,
++    ],
++    documentos: [],
++    pendiente: "Paso externo: solo se registra que el cliente recibió la pre-DUCA.",
++  },
++  "OPS 4.4": {
++    accion: "Registrar DUCA",
++    registrado: "DUCA registrada",
++    campos: [
++      { label: CAMPOS_ADUANA.noDuca, requerido: true },
++      {
++        label: CAMPOS_ADUANA.tipoDuca,
++        tipo: "seleccion",
++        requerido: true,
++        opciones: TIPOS_DUCA,
++      },
++      {
++        label: CAMPOS_ADUANA.coincide,
++        tipo: "seleccion",
++        requerido: true,
++        opciones: ["Sí", "No"],
++      },
++      OBSERVACIONES,
++    ],
++    documentos: [],
++  },
++  "CBX 4.5": {
++    accion: "Registrar solicitud de saldo",
++    registrado: "Saldo para rectificación solicitado",
++    campos: [
++      { label: CAMPOS_ADUANA.monto, tipo: "numero", requerido: true },
++      moneda(true),
++      { label: CAMPOS_ADUANA.motivo, tipo: "area", requerido: true },
++    ],
++    documentos: [],
++  },
++};
++
++/** Campos de la actividad con las monedas del catálogo en el campo Moneda. */
++export function camposConMonedas(
++  campos: readonly CampoGestion[],
++  monedas: readonly string[],
++): CampoGestion[] {
++  return campos.map((campo) =>
++    campo.label === CAMPOS_ADUANA.moneda ? { ...campo, opciones: monedas } : campo,
++  );
++}
++
++/** Documentos de la actividad: los fijos y, en OPS 4.4, el del tipo de DUCA elegido. */
++export function documentosDe(
++  actividad: ActividadAduana,
++  valores: Record<string, string>,
++): readonly string[] {
++  const definicion = DEFINICIONES_ADUANA[actividad];
++  if (actividad !== "OPS 4.4") return definicion.documentos;
++  const tipo = TIPOS_DUCA.find((t) => t === valores[CAMPOS_ADUANA.tipoDuca]);
++  return tipo == null ? [] : [DOCUMENTO_DUCA[tipo]];
++}
++
++/** Guía o file a la que se asocia el DEPREX (OPS 4.1). */
++export function referenciaDeprex(
++  asociado: string,
++  guias: { codFile: string; hawb: string; mawb: string },
++): string {
++  if (asociado === "File") return guias.codFile;
++  if (asociado === "HAWB") return guias.hawb;
++  if (asociado === "MAWB") return guias.mawb;
++  return "";
++}
++
++/** Solo lo capturado de la actividad (al editar, lo calculado se toma de nuevo). */
++export function capturadosAduana(
++  actividad: ActividadAduana,
++  valores: Record<string, string>,
++): Record<string, string> {
++  const etiquetas = [
++    ...DEFINICIONES_ADUANA[actividad].campos.map((campo) => campo.label),
++    ...(actividad === "OPS 4.2" ? [CAMPOS_ADUANA.agencia, CAMPOS_ADUANA.agenciaId] : []),
++  ];
++  return Object.fromEntries(
++    Object.entries(valores).filter(([etiqueta, valor]) => etiquetas.includes(etiqueta) && valor),
++  );
++}
