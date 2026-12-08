@@ -1,6 +1,6 @@
 # Embarques v2 · Vista general (maqueta)
 
-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
 lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
 campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
 
@@ -395,6 +395,18 @@ con la moneda de venta; totales, profit real y cotizado por moneda. Rubros con d
 exigen «Autorizado por». Requisitos: repeso oficial (CBX 7.2) y gastos en la coordinación. Lo confirmado y lo
 calculado (totales, profit, peso oficial, versión, rubros con diferencia) van al histórico (`origen: "tarifas"`).
 El recálculo con el peso oficial sigue en la coordinación del módulo actual.
+
+### Guía final y documentación (OPS 9.1 a CBX 9.10, conectada en parte)
+
+`operaciones/components/guia-final.tsx` + `operaciones/hooks/use-guia-final.ts` + `operaciones/lib/guia-final.ts`
+(#499): mismo formulario que la recepción en COMBEX (campos de la gestión, sin campos nuevos); lo capturado y lo
+calculado van al histórico (`origen: "guia-final"`). 9.1 se prellena con el peso oficial (CBX 7.2) y las piezas y
+se compara con el draft (carga declarada); requiere CBX 7.2 y OPS 8.1. 9.2 y CBX 9.7 abren el PDF de la guía final
+(`usePdfEmbarque` sin «DRAFT»: MAWB y HAWB). 9.3 arma el correo al cliente (guía, peso y cargos de OPS 8.1). 9.4
+muestra los datos reales para el proveedor de seguros (`DatosParaProveedor`) y exige la Factura Cobertura Seguro;
+CBX 9.6, la Hoja de Seguridad MSDS (documentos de la coordinación). 9.9 y 9.10 muestran venta y profit de OPS 8.1
+(9.9 prellena el agente en destino de OPS 3.1). Requisitos: 9.2 ← 9.1; 9.3, 9.7 y 9.8 ← 9.2. Sin conectar: descartes,
+CCA a la aerolínea, impresión de manifiesto, ND y NC.
 
 ## Perfiles: Operaciones, Bodegas, Combex
 

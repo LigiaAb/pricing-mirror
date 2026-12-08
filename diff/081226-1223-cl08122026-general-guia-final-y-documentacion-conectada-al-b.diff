@@ -1,0 +1,876 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index ca677e1..7e962fb 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -1,6 +1,6 @@
+ # Embarques v2 · Vista general (maqueta)
+ 
+-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
++**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+ lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
+ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
+ 
+@@ -396,6 +396,18 @@ exigen «Autorizado por». Requisitos: repeso oficial (CBX 7.2) y gastos en la c
+ calculado (totales, profit, peso oficial, versión, rubros con diferencia) van al histórico (`origen: "tarifas"`).
+ El recálculo con el peso oficial sigue en la coordinación del módulo actual.
+ 
++### Guía final y documentación (OPS 9.1 a CBX 9.10, conectada en parte)
++
++`operaciones/components/guia-final.tsx` + `operaciones/hooks/use-guia-final.ts` + `operaciones/lib/guia-final.ts`
++(#499): mismo formulario que la recepción en COMBEX (campos de la gestión, sin campos nuevos); lo capturado y lo
++calculado van al histórico (`origen: "guia-final"`). 9.1 se prellena con el peso oficial (CBX 7.2) y las piezas y
++se compara con el draft (carga declarada); requiere CBX 7.2 y OPS 8.1. 9.2 y CBX 9.7 abren el PDF de la guía final
++(`usePdfEmbarque` sin «DRAFT»: MAWB y HAWB). 9.3 arma el correo al cliente (guía, peso y cargos de OPS 8.1). 9.4
++muestra los datos reales para el proveedor de seguros (`DatosParaProveedor`) y exige la Factura Cobertura Seguro;
++CBX 9.6, la Hoja de Seguridad MSDS (documentos de la coordinación). 9.9 y 9.10 muestran venta y profit de OPS 8.1
++(9.9 prellena el agente en destino de OPS 3.1). Requisitos: 9.2 ← 9.1; 9.3, 9.7 y 9.8 ← 9.2. Sin conectar: descartes,
++CCA a la aerolínea, impresión de manifiesto, ND y NC.
++
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index 9bddfe4..8bc50ee 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -47,7 +47,7 @@ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
+ import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
+ import { DraftGuia } from "../../../operaciones/components/draft-guia";
+ import { GestionAduanera } from "../../../operaciones/components/gestion-aduanera";
+-import { GestionSeguro } from "../../../operaciones/components/gestion-seguro";
++import { GuiaFinal } from "../../../operaciones/components/guia-final";
+ import { PreavisoDestino } from "../../../operaciones/components/preaviso-destino";
+ import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
+ import { TarifasCargos } from "../../../operaciones/components/tarifas-cargos";
+@@ -411,15 +411,27 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "CBX 7.8": RecepcionCombex,
+     // Tarifas y cargos: gastos reales contra la cotización; histórico de la coordinación.
+     "OPS 8.1": TarifasCargos,
+-    // Seguro con proveedor externo: datos para copiar y redirección (#412).
+-    "OPS 9.4": GestionSeguro,
++    // Guía final y documentación: histórico de la coordinación; PDF de la guía
++    // final; seguro (#412, datos para copiar y redirección) y hoja de seguridad
++    // como documentos de la coordinación.
++    "OPS 9.1": GuiaFinal,
++    "OPS 9.2": GuiaFinal,
++    "OPS 9.3": GuiaFinal,
++    "OPS 9.4": GuiaFinal,
++    "OPS 9.5": GuiaFinal,
++    "CBX 9.6": GuiaFinal,
++    "CBX 9.7": GuiaFinal,
++    "CBX 9.8": GuiaFinal,
++    "CBX 9.9": GuiaFinal,
++    "CBX 9.10": GuiaFinal,
+   },
+   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
+   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
+   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
+   // al destino, gestión aduanera, recepción en bodega, liberación y despacho y
+-  // recepción en COMBEX y tarifas y cargos (histórico de la coordinación; los PDF
+-  // de aduana, como documentos de la coordinación).
++  // recepción en COMBEX, tarifas y cargos y guía final y documentación (histórico
++  // de la coordinación; los PDF de aduana, el seguro y la hoja de seguridad, como
++  // documentos de la coordinación).
+   conectadas: [
+     "OPS 1.1",
+     "OPS 1.2",
+@@ -462,6 +474,16 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "CBX 7.7",
+     "CBX 7.8",
+     "OPS 8.1",
++    "OPS 9.1",
++    "OPS 9.2",
++    "OPS 9.3",
++    "OPS 9.4",
++    "OPS 9.5",
++    "CBX 9.6",
++    "CBX 9.7",
++    "CBX 9.8",
++    "CBX 9.9",
++    "CBX 9.10",
+   ],
+   informacion: {
+     rutas: CAMPOS_RUTA,
+diff --git a/src/features/embarques/v2/operaciones/components/gestion-seguro.tsx b/src/features/embarques/v2/operaciones/components/gestion-seguro.tsx
+index 34f9658..f9b06b3 100644
+--- a/src/features/embarques/v2/operaciones/components/gestion-seguro.tsx
++++ b/src/features/embarques/v2/operaciones/components/gestion-seguro.tsx
+@@ -8,8 +8,10 @@ import type { GestionActividad } from "../../shared/lib/gestion-actividades";
+ import { DATOS_SEGURO, LINK_PROVEEDOR_SEGURO } from "../lib/seguro";
+ 
+ /* ==========================================================================
+- * SEGURO · OPS 9.4 (SOLO MAQUETA) (#412)
++ * SEGURO · OPS 9.4 (#412)
+  *
++ * Con embarque, la conecta `guia-final.tsx` (#499): `DatosParaProveedor` recibe
++ * los datos reales y el documento se sube a la coordinación.
+  * Antes de los campos (subir el documento del proveedor, `lib/gestion-actividades.ts`):
+  * los datos del embarque con botón para copiar cada uno (o todos) y el botón
+  * «Redirección» a la plataforma del proveedor (`LINK_PROVEEDOR_SEGURO`).
+@@ -35,10 +37,18 @@ function useCopiar() {
+   return { copiado, copiar };
+ }
+ 
+-function DatosParaProveedor() {
++/** Datos para copiar; `valores` (por etiqueta) son los del embarque (OPS 9.4 conectada). */
++export function DatosParaProveedor({
++  valores = {},
++}: {
++  valores?: Readonly<Record<string, string>> | undefined;
++}) {
+   const { copiado, copiar } = useCopiar();
+-  // Sin datos del embarque todavía (maqueta).
+-  const datos = DATOS_SEGURO.map((dato) => ({ ...dato, valor: SIN_VALOR }));
++  // Sin datos del embarque (maqueta): cada valor se ve "—".
++  const datos = DATOS_SEGURO.map((dato) => ({
++    ...dato,
++    valor: valores[dato.label]?.trim() || SIN_VALOR,
++  }));
+   const conValor = datos.filter((dato) => dato.valor !== SIN_VALOR);
+   const todos = conValor.map((dato) => `${dato.label}: ${dato.valor}`).join("\n");
+ 
+diff --git a/src/features/embarques/v2/operaciones/components/guia-final.tsx b/src/features/embarques/v2/operaciones/components/guia-final.tsx
+new file mode 100644
+index 0000000..c303ab7
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/components/guia-final.tsx
+@@ -0,0 +1,321 @@
++"use client";
++
++import { FileText } from "lucide-react";
++import * as React from "react";
++import { usePdfEmbarque } from "@/features/embarques/hooks/use-pdf-embarque";
++import { Button } from "@/shared/components/ui/button";
++import { Comparacion, CorreoCliente } from "../../bodegas/components/recepcion-bodega";
++import { camposRecepcion, capturados } from "../../bodegas/lib/recepcion";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import { Dato } from "../../shared/components/utils";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import { useGuiaFinal } from "../hooks/use-guia-final";
++import { useReservaEmbarque } from "../hooks/use-reserva-embarque";
++import {
++  type ActividadGuiaFinal,
++  AVISO_CLIENTE_GUIA,
++  asuntoAvisoGuia,
++  CAMPOS_GUIA_FINAL,
++  CON_PDF_GUIA,
++  calculadosGuiaFinal,
++  comparacionGuiaFinal,
++  type DatosGuiaFinal,
++  DOCUMENTOS_GUIA_FINAL,
++  datosSeguro,
++  esActividadGuiaFinal,
++  inicialesGuiaFinal,
++  PENDIENTES_GUIA_FINAL,
++  type RegistrosGuiaFinal,
++  requisitosGuiaFinal,
++  textoAvisoGuia,
++} from "../lib/guia-final";
++import { faltantes, type RegistroHistorico } from "../lib/reserva";
++import { AvisoReserva, CamposReserva, gestionSinCampos, ResumenRegistro } from "./campos-reserva";
++import { DocumentosAduana } from "./gestion-aduanera";
++import { DatosParaProveedor, GestionSeguro } from "./gestion-seguro";
++
++/* ==========================================================================
++ * GUÍA FINAL Y DOCUMENTACIÓN · OPS 9.1 A CBX 9.10
++ *
++ * Un formulario para las actividades de la tab (ver `lib/guia-final.ts`) con
++ * los campos de su gestión: lo capturado y lo calculado van al histórico de la
++ * coordinación (queda «Hecha»). 9.1 compara con el draft; 9.2 y CBX 9.7 abren
++ * el PDF de la guía final; 9.3 arma el correo al cliente; 9.4 y CBX 9.6 suben
++ * su documento a la coordinación.
++ * ========================================================================== */
++
++type GuiaFinalDatos = ReturnType<typeof useGuiaFinal>;
++
++export function GuiaFinal({ gestion, ...props }: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++  const id = props.actividad.id;
++
++  // Sin embarque (fuera de la vista general) o actividad no conectada: maqueta.
++  if (embarque == null || !esActividadGuiaFinal(id)) {
++    return id === "OPS 9.4" ? (
++      <GestionSeguro {...props} gestion={gestion} />
++    ) : (
++      <TarjetaActividad {...props} gestion={gestion} />
++    );
++  }
++  return (
++    <ConEmbarque
++      {...props}
++      gestion={gestion}
++      actividadGuia={id}
++      embarqueId={embarque.id}
++      codFile={embarque.codFile || embarque.cod_file}
++      cliente={embarque.cliente}
++    />
++  );
++}
++
++function ConEmbarque({
++  actividadGuia,
++  embarqueId,
++  codFile,
++  cliente,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadGuia: ActividadGuiaFinal;
++  embarqueId: number;
++  codFile: string;
++  cliente: string;
++}) {
++  const guia = useGuiaFinal(embarqueId, codFile, actividadGuia);
++
++  if (guia.cargando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(props.gestion, props.gestion.accion ?? "Registrar")}
++        accionDeshabilitada
++        antesDeCampos={<AvisoReserva texto="Consultando datos del embarque…" />}
++      />
++    );
++  }
++  return (
++    <FormularioGuiaFinal
++      // Se reinicia al cambiar de embarque o al registrar uno nuevo.
++      key={`${embarqueId}-${guia.registro?.id ?? "nuevo"}`}
++      {...props}
++      actividadGuia={actividadGuia}
++      embarqueId={embarqueId}
++      codFile={codFile}
++      cliente={cliente}
++      registrado={guia.registro}
++      guia={guia}
++    />
++  );
++}
++
++/** Datos calculados (guías, peso, cargos): solo consulta. */
++function Calculados({ valores }: { valores: Record<string, string> }) {
++  const entradas = Object.entries(valores);
++  if (entradas.length === 0) return null;
++  return (
++    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++      {entradas.map(([etiqueta, valor]) => (
++        <Dato key={etiqueta} label={etiqueta} valor={valor || "—"} />
++      ))}
++    </div>
++  );
++}
++
++/** PDF de la guía final (generador del módulo actual, sin la marca «DRAFT»). */
++function PdfGuiaFinal({
++  embarqueId,
++  hawb,
++  mawb,
++}: {
++  embarqueId: number;
++  hawb: string;
++  mawb: string;
++}) {
++  const pdf = usePdfEmbarque({ embarque_id: embarqueId, isDraft: false });
++  if (!hawb && !mawb) return null;
++  return (
++    <div className="flex flex-wrap items-center gap-2">
++      {mawb ? (
++        <Button
++          type="button"
++          size="sm"
++          variant="outline"
++          disabled={pdf.isGeneratingPdf}
++          onClick={() => void pdf.handleDownloadPdf()}
++        >
++          <FileText aria-hidden="true" />
++          Guía master (MAWB)
++        </Button>
++      ) : null}
++      {hawb ? (
++        <Button
++          type="button"
++          size="sm"
++          variant="outline"
++          disabled={pdf.isGeneratingPdf}
++          onClick={() => void pdf.handleDownloadHousePdf()}
++        >
++          <FileText aria-hidden="true" />
++          Guía house (HAWB)
++        </Button>
++      ) : null}
++    </div>
++  );
++}
++
++/** OPS 9.4: datos del embarque para la plataforma del proveedor de seguros. */
++function DatosSeguro({
++  embarqueId,
++  servicio,
++  cliente,
++  datos,
++  registros,
++  valorAsegurado,
++}: {
++  embarqueId: number;
++  servicio: string;
++  cliente: string;
++  datos: DatosGuiaFinal;
++  registros: RegistrosGuiaFinal;
++  valorAsegurado: string;
++}) {
++  const reserva = useReservaEmbarque(embarqueId, servicio);
++  const valores = datosSeguro({ cliente, ...reserva.datos }, datos, registros, valorAsegurado);
++  return <DatosParaProveedor valores={valores} />;
++}
++
++function FormularioGuiaFinal({
++  gestion,
++  actividadGuia,
++  embarqueId,
++  codFile,
++  cliente,
++  registrado,
++  guia,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadGuia: ActividadGuiaFinal;
++  embarqueId: number;
++  codFile: string;
++  cliente: string;
++  registrado: RegistroHistorico | null;
++  guia: GuiaFinalDatos;
++}) {
++  const { datos, aduana, registrosTab } = guia;
++  const definicion = camposRecepcion(gestion, []);
++  const { campos } = definicion;
++  const accion = gestion.accion ?? "Registrar";
++  const esAviso = actividadGuia === AVISO_CLIENTE_GUIA;
++  const [editando, setEditando] = React.useState(registrado == null);
++  const [valores, setValores] = React.useState<Record<string, string>>(() =>
++    registrado == null
++      ? inicialesGuiaFinal(actividadGuia, datos, codFile)
++      : capturados(definicion, registrado.valores),
++  );
++  const calculados = calculadosGuiaFinal(actividadGuia, datos, registrosTab);
++  const titulo = props.actividad.resultado;
++  const { hawb, mawb } = datos.despacho;
++  const pdf = CON_PDF_GUIA.includes(actividadGuia) ? (
++    <PdfGuiaFinal embarqueId={embarqueId} hawb={hawb} mawb={mawb} />
++  ) : null;
++  const keysDocumentos = DOCUMENTOS_GUIA_FINAL[actividadGuia] ?? [];
++  const documentos =
++    keysDocumentos.length > 0 ? (
++      <DocumentosAduana
++        keys={keysDocumentos}
++        subidos={aduana.documentos}
++        editable={props.editable}
++        subiendo={aduana.subiendoDocumento}
++        onSubir={aduana.subirDocumento}
++        onVer={aduana.verDocumento}
++      />
++    ) : null;
++  const seguro = (valorAsegurado: string) =>
++    actividadGuia === "OPS 9.4" ? (
++      <DatosSeguro
++        embarqueId={embarqueId}
++        servicio={props.servicio}
++        cliente={cliente}
++        datos={datos}
++        registros={registrosTab}
++        valorAsegurado={valorAsegurado}
++      />
++    ) : null;
++
++  // Registrado: solo consulta («Editar» vuelve al formulario con lo registrado).
++  if (registrado != null && !editando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Editar")}
++        estado="hecha"
++        onAccion={() => setEditando(true)}
++        antesDeCampos={
++          <div className="space-y-3">
++            <ResumenRegistro registro={registrado} campos={campos} titulo={titulo} />
++            <Comparacion
++              filas={comparacionGuiaFinal(actividadGuia, registrado.valores, datos)}
++              referencia="Draft"
++            />
++            {pdf}
++            {seguro(registrado.valores[CAMPOS_GUIA_FINAL.valorAsegurado] ?? "")}
++            {documentos}
++          </div>
++        }
++      />
++    );
++  }
++
++  const completos = { ...calculados, ...valores };
++  const pendientes = [
++    ...faltantes(campos, valores),
++    ...requisitosGuiaFinal(actividadGuia, datos, registrosTab),
++  ];
++  const cambiar = (etiqueta: string, valor: string) =>
++    setValores((previos) => ({ ...previos, [etiqueta]: valor }));
++  const prefijo = `${props.actividad.id}-guia-final`;
++  const asunto = valores[CAMPOS_GUIA_FINAL.asunto] || asuntoAvisoGuia(codFile);
++
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(gestion, accion, PENDIENTES_GUIA_FINAL[actividadGuia])}
++      onAccion={() => void guia.registrar(completos)}
++      accionDeshabilitada={pendientes.length > 0}
++      procesando={guia.registrando}
++      antesDeCampos={
++        <div className="space-y-3">
++          {esAviso ? (
++            <CorreoCliente asunto={asunto} texto={textoAvisoGuia(datos, registrosTab)} />
++          ) : (
++            <Calculados valores={calculados} />
++          )}
++          {seguro(valores[CAMPOS_GUIA_FINAL.valorAsegurado] ?? "")}
++          <CamposReserva prefijo={prefijo} campos={campos} valores={valores} onCambio={cambiar} />
++          <Comparacion
++            filas={comparacionGuiaFinal(actividadGuia, valores, datos)}
++            referencia="Draft"
++          />
++          {pdf}
++          {documentos}
++          {pendientes.length > 0 ? (
++            <AvisoReserva texto={`Falta: ${pendientes.join(", ")}.`} />
++          ) : null}
++          {registrado == null ? null : (
++            <button
++              type="button"
++              className="text-xs text-muted-foreground underline underline-offset-2"
++              onClick={() => setEditando(false)}
++            >
++              Cancelar edición
++            </button>
++          )}
++        </div>
++      }
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/operaciones/hooks/use-guia-final.ts b/src/features/embarques/v2/operaciones/hooks/use-guia-final.ts
+new file mode 100644
+index 0000000..5459710
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/hooks/use-guia-final.ts
+@@ -0,0 +1,95 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { ultimos, useDespachoBodega } from "../../bodegas/hooks/use-despacho-bodega";
++import { ORIGEN_COMBEX } from "../../combex/lib/recepcion-combex";
++import {
++  ACTIVIDADES_GUIA_FINAL,
++  type ActividadGuiaFinal,
++  type DatosGuiaFinal,
++  ORIGEN_GUIA_FINAL,
++} from "../lib/guia-final";
++import { CAMPOS_PREAVISO, ORIGEN_PREAVISO } from "../lib/preaviso";
++import { registroHistorico, registrosDeOrigen } from "../lib/reserva";
++import { ACTIVIDADES_TARIFAS, ORIGEN_TARIFAS } from "../lib/tarifas-cargos";
++import { insertarHistorico, useHistoricoCoordinacion } from "./use-reserva-embarque";
++
++/**
++ * Guía final y documentación (OPS 9.1 a CBX 9.10, ver `lib/guia-final.ts`):
++ * - `registro` / `registrosTab`: último registro de la actividad y de cada una
++ *   de la tab en el histórico (`origen: "guia-final"`).
++ * - `datos`: los de la liberación y despacho (guías y carga declarada), el
++ *   repeso oficial (CBX 7.2), los cargos confirmados (OPS 8.1), el agente en
++ *   destino (OPS 3.1) y los documentos de la coordinación subidos.
++ * - `aduana`: documentos de la coordinación (seguro y hoja de seguridad).
++ * - `registrar`: guarda lo capturado en el histórico (un solo toast).
++ */
++export function useGuiaFinal(
++  embarqueId: number | null,
++  codFile: string,
++  actividad: ActividadGuiaFinal,
++) {
++  // Solo se usan sus datos (no registra): consultas compartidas por React Query.
++  const despacho = useDespachoBodega(embarqueId, codFile, "OPS 6.1");
++  const historico = useHistoricoCoordinacion(embarqueId);
++  const { recargar } = historico;
++  const { filas } = historico;
++
++  const todos = useMemo(
++    () => registrosDeOrigen(filas, ORIGEN_GUIA_FINAL, ACTIVIDADES_GUIA_FINAL),
++    [filas],
++  );
++  const registro = todos.find((r) => r.actividad === actividad) ?? null;
++  const registrosTab = useMemo(() => ultimos(todos), [todos]);
++
++  const subidos = despacho.aduana.documentos;
++  const datos = useMemo<DatosGuiaFinal>(() => {
++    const ultimo = (origen: string, actividades: readonly string[]) =>
++      registrosDeOrigen(filas, origen, actividades)[0]?.valores ?? null;
++    return {
++      despacho: despacho.datos,
++      repeso: ultimo(ORIGEN_COMBEX, ["CBX 7.2"]),
++      tarifas: ultimo(ORIGEN_TARIFAS, ACTIVIDADES_TARIFAS),
++      agenteDestino: ultimo(ORIGEN_PREAVISO, ["OPS 3.1"])?.[CAMPOS_PREAVISO.agente] ?? "",
++      documentos: Object.entries(subidos)
++        .filter(([, doc]) => Boolean(doc.urlArchivo))
++        .map(([key]) => key),
++    };
++  }, [filas, despacho.datos, subidos]);
++
++  const mutacion = useMutation({
++    mutationFn: async (valores: Record<string, string>) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      await insertarHistorico(
++        registroHistorico(embarqueId, ORIGEN_GUIA_FINAL, { actividad, valores }),
++      );
++      await recargar();
++    },
++    meta: { successMessage: "Guía final y documentación registrada" },
++  });
++  const { mutateAsync } = mutacion;
++
++  /** `true` si quedó registrado (el toast de error lo pone el QueryClient). */
++  const registrar = useCallback(
++    async (valores: Record<string, string>): Promise<boolean> => {
++      try {
++        await mutateAsync(valores);
++        return true;
++      } catch {
++        return false;
++      }
++    },
++    [mutateAsync],
++  );
++
++  return {
++    registro,
++    registrosTab,
++    datos,
++    aduana: despacho.aduana,
++    cargando: despacho.cargando || historico.cargando,
++    registrar,
++    registrando: mutacion.isPending,
++  };
++}
+diff --git a/src/features/embarques/v2/operaciones/lib/guia-final.ts b/src/features/embarques/v2/operaciones/lib/guia-final.ts
+new file mode 100644
+index 0000000..db972ca
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/lib/guia-final.ts
+@@ -0,0 +1,311 @@
++/* ==========================================================================
++ * GUÍA FINAL Y DOCUMENTACIÓN · OPS 9.1 A CBX 9.10
++ *
++ * El back no tiene emisión de guía final, descartes, CCA, manifiesto, ND ni NC,
++ * ni envío de correo. Conexión (como la recepción en COMBEX):
++ *   - Lo capturado se registra en el histórico de la coordinación
++ *     (`insertar-historico-coordinacion`, `origen: "guia-final"`); con su
++ *     último registro la actividad queda «Hecha».
++ *   - Los campos son los de la gestión de cada actividad (sin archivos); lo
++ *     calculado (guías, peso oficial, cargos de OPS 8.1) se registra con lo
++ *     capturado.
++ *   - OPS 9.1 se prellena con el peso oficial (CBX 7.2) y las piezas, y se
++ *     compara con el draft (carga declarada de la coordinación).
++ *   - OPS 9.2 y CBX 9.7 abren el PDF de la guía final (MAWB y HAWB) con el
++ *     generador del módulo actual, sin la marca «DRAFT».
++ *   - OPS 9.3 arma el correo al cliente con lo registrado (copiar o abrir en el
++ *     correo del usuario) y registra el envío.
++ *   - OPS 9.4 sube la Factura Cobertura Seguro y CBX 9.6 la Hoja de Seguridad
++ *     MSDS como documentos de la coordinación (los mismos de Instrucciones).
++ *   - CBX 9.9 y 9.10 muestran los cargos y el profit confirmados en OPS 8.1.
++ *
++ * Sin conectar: descartes (lógica por definir), solicitud del CCA a la
++ * aerolínea e impresión de manifiesto, ND y NC (sin endpoint en el back).
++ * ========================================================================== */
++
++import { type DatosDespacho, piezasEnBodega } from "../../bodegas/lib/despacho";
++import { type FilaComparacion, fila } from "../../bodegas/lib/recepcion";
++import { CAMPOS_COMBEX } from "../../combex/lib/recepcion-combex";
++import { CAMPOS_TARIFAS } from "./tarifas-cargos";
++
++/** Marca de los registros de la guía final en el histórico de la coordinación. */
++export const ORIGEN_GUIA_FINAL = "guia-final";
++
++export const ACTIVIDADES_GUIA_FINAL = [
++  "OPS 9.1",
++  "OPS 9.2",
++  "OPS 9.3",
++  "OPS 9.4",
++  "OPS 9.5",
++  "CBX 9.6",
++  "CBX 9.7",
++  "CBX 9.8",
++  "CBX 9.9",
++  "CBX 9.10",
++] as const;
++
++export type ActividadGuiaFinal = (typeof ACTIVIDADES_GUIA_FINAL)[number];
++
++export function esActividadGuiaFinal(id: string): id is ActividadGuiaFinal {
++  return ACTIVIDADES_GUIA_FINAL.some((actividad) => actividad === id);
++}
++
++/** Aviso al cliente (correo armado con lo registrado). */
++export const AVISO_CLIENTE_GUIA = "OPS 9.3";
++
++/** Actividades que abren el PDF de la guía final. */
++export const CON_PDF_GUIA: readonly ActividadGuiaFinal[] = ["OPS 9.2", "CBX 9.7"];
++
++/** Etiquetas de los campos que se usan fuera de su actividad (o se calculan). */
++export const CAMPOS_GUIA_FINAL = {
++  pesoOficial: "Peso oficial (kg)",
++  pesoCobrable: "Peso cobrable (kg)",
++  cantidad: "Cantidad (bultos)",
++  guiaFinal: "No. de guía final",
++  asunto: "Asunto",
++  destinatario: "Destinatario",
++  valorAsegurado: "Valor asegurado",
++} as const;
++
++/** Documentos de la coordinación que sube la actividad (`key` de `DOCUMENTOS_CARTA`). */
++export const DOCUMENTOS_GUIA_FINAL: Partial<Record<ActividadGuiaFinal, readonly string[]>> = {
++  "OPS 9.4": ["factura_cobertura_seguro"],
++  "CBX 9.6": ["documento_peligrosidad"],
++};
++
++/** Nombre de los documentos que se exigen. */
++const NOMBRE_DOCUMENTO: Record<string, string> = {
++  factura_cobertura_seguro: "Factura Cobertura Seguro",
++  documento_peligrosidad: "Hoja de Seguridad MSDS",
++};
++
++/** Actividades de la tab que deben estar registradas antes. */
++const REQUIERE: Partial<Record<ActividadGuiaFinal, readonly ActividadGuiaFinal[]>> = {
++  "OPS 9.2": ["OPS 9.1"],
++  "OPS 9.3": ["OPS 9.2"],
++  "CBX 9.7": ["OPS 9.2"],
++  "CBX 9.8": ["OPS 9.2"],
++};
++
++/** Requieren los cargos confirmados (OPS 8.1). */
++const REQUIERE_TARIFAS: readonly ActividadGuiaFinal[] = ["OPS 9.1", "CBX 9.9", "CBX 9.10"];
++
++const NOMBRES: Record<ActividadGuiaFinal, string> = {
++  "OPS 9.1": "datos finales (OPS 9.1)",
++  "OPS 9.2": "guía final emitida (OPS 9.2)",
++  "OPS 9.3": "aviso al cliente (OPS 9.3)",
++  "OPS 9.4": "seguro (OPS 9.4)",
++  "OPS 9.5": "CCA (OPS 9.5)",
++  "CBX 9.6": "hojas de seguridad (CBX 9.6)",
++  "CBX 9.7": "guías impresas (CBX 9.7)",
++  "CBX 9.8": "manifiestos (CBX 9.8)",
++  "CBX 9.9": "ND de destino (CBX 9.9)",
++  "CBX 9.10": "NC de profit (CBX 9.10)",
++};
++
++/** Avisos de lo que aún no hace el back, por actividad. */
++export const PENDIENTES_GUIA_FINAL: Partial<Record<ActividadGuiaFinal, string>> = {
++  "OPS 9.1":
++    "Los cargos de la línea aérea se recalculan en la coordinación del módulo actual («Recalcular»); aquí se registran los datos finales en el histórico del embarque.",
++  "OPS 9.2":
++    "El PDF es el de la guía aérea del módulo actual (MAWB y HAWB). El back no registra la emisión ni tiene el proceso de descartes (lógica por definir): se registra en el histórico del embarque.",
++  [AVISO_CLIENTE_GUIA]:
++    "El back no tiene envío de correo: enviar el texto al cliente desde el correo del usuario (con la guía final y las facturas) y registrar el envío.",
++  "OPS 9.4":
++    "El seguro se emite en la plataforma del proveedor; aquí se sube la Factura Cobertura Seguro (documento del embarque) y se registra.",
++  "OPS 9.5":
++    "El back no envía el CCA a la aerolínea: se registra el dato original y el corregido en el histórico del embarque.",
++  "CBX 9.7": "Las guías se imprimen desde el PDF de la guía final; se registra en el histórico.",
++  "CBX 9.8": "El back no imprime manifiestos: se registra en el histórico del embarque.",
++  "CBX 9.9":
++    "El back no genera la nota de débito: se registra en el histórico del embarque con el monto.",
++  "CBX 9.10":
++    "El back no genera la nota de crédito: se registra en el histórico del embarque con el monto.",
++};
++
++/** Registros de la tab (el último de cada actividad). */
++export type RegistrosGuiaFinal = Partial<
++  Record<ActividadGuiaFinal, { fecha: string; valores: Record<string, string> }>
++>;
++
++/** Lo que usa la tab, de otras tabs y de la coordinación. */
++export type DatosGuiaFinal = {
++  despacho: DatosDespacho;
++  /** Repeso oficial en COMBEX (CBX 7.2), si está registrado. */
++  repeso: Record<string, string> | null;
++  /** Tarifas y cargos confirmados (OPS 8.1), si están registrados. */
++  tarifas: Record<string, string> | null;
++  /** Agente en destino del preaviso (OPS 3.1). */
++  agenteDestino: string;
++  /** Documentos de la coordinación subidos (`key`). */
++  documentos: readonly string[];
++};
++
++const numeroTexto = (valor: number): string => (valor > 0 ? String(valor) : "");
++
++/** Valores con que se prellena un registro nuevo. */
++export function inicialesGuiaFinal(
++  actividad: ActividadGuiaFinal,
++  datos: DatosGuiaFinal,
++  codFile: string,
++): Record<string, string> {
++  const { despacho } = datos;
++  const sinVacios = (valores: Record<string, string>) =>
++    Object.fromEntries(Object.entries(valores).filter(([, valor]) => valor !== ""));
++  if (actividad === "OPS 9.1") {
++    return sinVacios({
++      [CAMPOS_GUIA_FINAL.pesoOficial]: datos.repeso?.[CAMPOS_COMBEX.pesoOficial] ?? "",
++      [CAMPOS_GUIA_FINAL.cantidad]: piezasEnBodega(despacho),
++    });
++  }
++  if (actividad === "OPS 9.2") {
++    return sinVacios({ [CAMPOS_GUIA_FINAL.guiaFinal]: despacho.mawb || despacho.hawb });
++  }
++  if (actividad === AVISO_CLIENTE_GUIA) {
++    return { [CAMPOS_GUIA_FINAL.asunto]: asuntoAvisoGuia(codFile) };
++  }
++  if (actividad === "CBX 9.9") {
++    return sinVacios({ [CAMPOS_GUIA_FINAL.destinatario]: datos.agenteDestino });
++  }
++  return {};
++}
++
++/** Datos calculados que se muestran y se registran con lo capturado. */
++export function calculadosGuiaFinal(
++  actividad: ActividadGuiaFinal,
++  datos: DatosGuiaFinal,
++  registros: RegistrosGuiaFinal,
++): Record<string, string> {
++  const guias = { HAWB: datos.despacho.hawb, MAWB: datos.despacho.mawb };
++  const finales = registros["OPS 9.1"]?.valores ?? {};
++  const tarifas = datos.tarifas ?? {};
++  if (actividad === "OPS 9.1") return guias;
++  if (actividad === "OPS 9.2" || actividad === "CBX 9.8") {
++    return {
++      ...guias,
++      [CAMPOS_GUIA_FINAL.cantidad]: finales[CAMPOS_GUIA_FINAL.cantidad] ?? "",
++      [CAMPOS_GUIA_FINAL.pesoOficial]: finales[CAMPOS_GUIA_FINAL.pesoOficial] ?? "",
++    };
++  }
++  if (actividad === "CBX 9.7") {
++    return {
++      ...guias,
++      [CAMPOS_GUIA_FINAL.guiaFinal]:
++        registros["OPS 9.2"]?.valores[CAMPOS_GUIA_FINAL.guiaFinal] ?? "",
++    };
++  }
++  if (actividad === "CBX 9.9") {
++    return { [CAMPOS_TARIFAS.totalVenta]: tarifas[CAMPOS_TARIFAS.totalVenta] ?? "" };
++  }
++  if (actividad === "CBX 9.10") {
++    return {
++      [CAMPOS_TARIFAS.profit]: tarifas[CAMPOS_TARIFAS.profit] ?? "",
++      [CAMPOS_TARIFAS.profitCotizado]: tarifas[CAMPOS_TARIFAS.profitCotizado] ?? "",
++    };
++  }
++  return {};
++}
++
++/** Requisitos de la actividad que aún no están registrados. */
++export function requisitosGuiaFinal(
++  actividad: ActividadGuiaFinal,
++  datos: DatosGuiaFinal,
++  registros: RegistrosGuiaFinal,
++): string[] {
++  const faltan = (REQUIERE[actividad] ?? [])
++    .filter((requerida) => registros[requerida] == null)
++    .map((requerida) => NOMBRES[requerida]);
++  if (actividad === "OPS 9.1" && datos.repeso == null) faltan.unshift("repeso oficial (CBX 7.2)");
++  if (REQUIERE_TARIFAS.includes(actividad) && datos.tarifas == null) {
++    faltan.push("tarifas y cargos confirmados (OPS 8.1)");
++  }
++  if (actividad === "OPS 9.2" && !datos.despacho.hawb && !datos.despacho.mawb) {
++    faltan.push("guías asignadas (OPS 1.1 y 1.2)");
++  }
++  for (const key of DOCUMENTOS_GUIA_FINAL[actividad] ?? []) {
++    if (!datos.documentos.includes(key)) faltan.push(NOMBRE_DOCUMENTO[key] ?? key);
++  }
++  return faltan;
++}
++
++/** OPS 9.1: peso oficial y bultos contra el draft (carga declarada de la coordinación). */
++export function comparacionGuiaFinal(
++  actividad: ActividadGuiaFinal,
++  valores: Record<string, string>,
++  datos: DatosGuiaFinal,
++): FilaComparacion[] {
++  if (actividad !== "OPS 9.1") return [];
++  const valor = (etiqueta: string) => valores[etiqueta] ?? "";
++  return [
++    fila(
++      "Peso (kg)",
++      numeroTexto(datos.despacho.pesoDeclarado),
++      valor(CAMPOS_GUIA_FINAL.pesoOficial),
++    ),
++    fila("Bultos", numeroTexto(datos.despacho.piezasDeclaradas), valor(CAMPOS_GUIA_FINAL.cantidad)),
++  ];
++}
++
++/* ---------- Aviso al cliente (OPS 9.3) ---------- */
++
++export function asuntoAvisoGuia(codFile: string): string {
++  return ["Guía final y cargos", codFile ? `File ${codFile}` : ""].filter(Boolean).join(" · ");
++}
++
++/** Texto del correo al cliente con la guía final, el peso y los cargos finales. */
++export function textoAvisoGuia(datos: DatosGuiaFinal, registros: RegistrosGuiaFinal): string {
++  const finales = registros["OPS 9.1"]?.valores ?? {};
++  const tarifas = datos.tarifas ?? {};
++  const valor = (texto: string) => texto.trim() || "—";
++  return [
++    "Estimado cliente:",
++    "",
++    "Le compartimos la guía final de su embarque con los datos definitivos:",
++    "",
++    `Guía final: ${valor(registros["OPS 9.2"]?.valores[CAMPOS_GUIA_FINAL.guiaFinal] ?? "")}`,
++    `HAWB: ${valor(datos.despacho.hawb)}`,
++    `MAWB: ${valor(datos.despacho.mawb)}`,
++    `Bultos: ${valor(finales[CAMPOS_GUIA_FINAL.cantidad] ?? "")}`,
++    `Peso oficial (kg): ${valor(finales[CAMPOS_GUIA_FINAL.pesoOficial] ?? "")}`,
++    `Peso cobrable (kg): ${valor(finales[CAMPOS_GUIA_FINAL.pesoCobrable] ?? "")}`,
++    `Cargos finales: ${valor(tarifas[CAMPOS_TARIFAS.totalVenta] ?? "")}`,
++    "",
++    "Adjuntamos la guía final y las facturas.",
++    "",
++    "Saludos cordiales,",
++  ].join("\n");
++}
++
++/** Datos para el proveedor de seguros (OPS 9.4), por etiqueta de `DATOS_SEGURO`. */
++export function datosSeguro(
++  embarque: {
++    cliente: string;
++    shipper: string;
++    consignatario: string;
++    origen: string;
++    destino: string;
++    fechaSalida: string;
++    descripcion: string;
++  },
++  datos: DatosGuiaFinal,
++  registros: RegistrosGuiaFinal,
++  valorAsegurado: string,
++): Record<string, string> {
++  const finales = registros["OPS 9.1"]?.valores ?? {};
++  return {
++    Cliente: embarque.cliente,
++    Shipper: embarque.shipper,
++    Consignatario: embarque.consignatario,
++    "No. HAWB": datos.despacho.hawb,
++    "No. MAWB": datos.despacho.mawb,
++    "Aeropuerto Origen": embarque.origen,
++    "Aeropuerto Destino": embarque.destino,
++    "Fecha de vuelo": embarque.fechaSalida.slice(0, 10),
++    "Descripción de la mercancía": embarque.descripcion,
++    "Cantidad (bultos)":
++      finales[CAMPOS_GUIA_FINAL.cantidad] ?? numeroTexto(datos.despacho.piezasDeclaradas),
++    "Peso total (kg)":
++      finales[CAMPOS_GUIA_FINAL.pesoOficial] ?? numeroTexto(datos.despacho.pesoDeclarado),
++    "Valor asegurable": valorAsegurado,
++  };
++}

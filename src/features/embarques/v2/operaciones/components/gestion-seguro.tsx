@@ -8,8 +8,10 @@ import type { GestionActividad } from "../../shared/lib/gestion-actividades";
 import { DATOS_SEGURO, LINK_PROVEEDOR_SEGURO } from "../lib/seguro";
 
 /* ==========================================================================
- * SEGURO · OPS 9.4 (SOLO MAQUETA) (#412)
+ * SEGURO · OPS 9.4 (#412)
  *
+ * Con embarque, la conecta `guia-final.tsx` (#499): `DatosParaProveedor` recibe
+ * los datos reales y el documento se sube a la coordinación.
  * Antes de los campos (subir el documento del proveedor, `lib/gestion-actividades.ts`):
  * los datos del embarque con botón para copiar cada uno (o todos) y el botón
  * «Redirección» a la plataforma del proveedor (`LINK_PROVEEDOR_SEGURO`).
@@ -35,10 +37,18 @@ function useCopiar() {
   return { copiado, copiar };
 }
 
-function DatosParaProveedor() {
+/** Datos para copiar; `valores` (por etiqueta) son los del embarque (OPS 9.4 conectada). */
+export function DatosParaProveedor({
+  valores = {},
+}: {
+  valores?: Readonly<Record<string, string>> | undefined;
+}) {
   const { copiado, copiar } = useCopiar();
-  // Sin datos del embarque todavía (maqueta).
-  const datos = DATOS_SEGURO.map((dato) => ({ ...dato, valor: SIN_VALOR }));
+  // Sin datos del embarque (maqueta): cada valor se ve "—".
+  const datos = DATOS_SEGURO.map((dato) => ({
+    ...dato,
+    valor: valores[dato.label]?.trim() || SIN_VALOR,
+  }));
   const conValor = datos.filter((dato) => dato.valor !== SIN_VALOR);
   const todos = conValor.map((dato) => `${dato.label}: ${dato.valor}`).join("\n");
 
