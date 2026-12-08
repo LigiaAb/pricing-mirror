@@ -86,17 +86,10 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
   "OPS 3.1": {
     interaccion: "notificacion",
-    accion: "Enviar preaviso",
+    accion: "Registrar preaviso",
     requiere: ["OPS 1.3"],
-    campos: [
-      { label: "Agente en destino", tipo: "catalogo", requerido: true },
-      {
-        label: "Formato",
-        tipo: "seleccion",
-        requerido: true,
-        opciones: ["Consolidado", "Directo"],
-      },
-    ],
+    // Conectado (`PreavisoDestino`): agente, formato y correo se capturan en la tarjeta.
+    sinBase: true,
   },
   "OPS 4.1": {
     interaccion: "formulario",

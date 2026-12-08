@@ -1,0 +1,793 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 85b34f0..0b672ed 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -328,6 +328,15 @@ El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `ope
+ - Con su último registro en el histórico, la tarjeta queda Hecha (solo consulta, «Editar» registra uno nuevo).
+ - OPS 2.2 y 2.4 (correos): maqueta con aviso de pendiente hasta que exista el endpoint de correo.
+ 
++### Preaviso al destino (OPS 3.1, conectado en parte)
++
++`operaciones/components/preaviso-destino.tsx` + `operaciones/hooks/use-preaviso-embarque.ts` + `operaciones/lib/preaviso.ts`
++(#479): datos reales del envío (los de la reserva y el vuelo del tramo 1), agente en destino con `AsyncComboboxInput`
++(`buscarEntidadesPorNombre`, PROVEEDOR / PRE-PROVEEDOR), formato según el servicio, correo y observaciones.
++«Registrar preaviso» lo guarda en el histórico (`origen: "preaviso"`, helpers genéricos `registroHistorico` /
++`registrosDeOrigen` de `lib/reserva.ts`); con registro queda Hecha. Sin endpoint de correo: «Copiar texto», «Abrir en
++el correo» (`mailto:`) y «Ver draft para adjuntar» (`useDraftGuia`).
++
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index 0990a1e..0ec2cc5 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -44,6 +44,7 @@ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
+ import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
+ import { DraftGuia } from "../../../operaciones/components/draft-guia";
+ import { GestionSeguro } from "../../../operaciones/components/gestion-seguro";
++import { PreavisoDestino } from "../../../operaciones/components/preaviso-destino";
+ import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
+ import { ValidacionReserva } from "../../../operaciones/components/validacion-reserva";
+ import {
+@@ -363,13 +364,16 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     // Reserva (#456): solicitud y validación con datos reales; los correos (2.2, 2.4), en pausa.
+     "OPS 2.1": SolicitudReserva,
+     "OPS 2.3": ValidacionReserva,
++    // Preaviso al destino: agente, formato y registro en el histórico; el correo, desde el usuario.
++    "OPS 3.1": PreavisoDestino,
+     // Seguro con proveedor externo: datos para copiar y redirección (#412).
+     "OPS 9.4": GestionSeguro,
+   },
+   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
+   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
+-  // validación de la reserva (histórico de la coordinación y tramo 1).
+-  conectadas: ["OPS 1.1", "OPS 1.2", "OPS 1.3", "OPS 2.1", "OPS 2.3"],
++  // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
++  // al destino (histórico de la coordinación).
++  conectadas: ["OPS 1.1", "OPS 1.2", "OPS 1.3", "OPS 2.1", "OPS 2.3", "OPS 3.1"],
+   informacion: {
+     rutas: CAMPOS_RUTA,
+     fechas: CAMPOS_FECHAS,
+diff --git a/src/features/embarques/v2/operaciones/components/campos-reserva.tsx b/src/features/embarques/v2/operaciones/components/campos-reserva.tsx
+index 4c473de..8ce1539 100644
+--- a/src/features/embarques/v2/operaciones/components/campos-reserva.tsx
++++ b/src/features/embarques/v2/operaciones/components/campos-reserva.tsx
+@@ -7,7 +7,7 @@ import { CampoPorTipo } from "../../shared/components/campos";
+ import { Dato } from "../../shared/components/utils";
+ import type { GestionActividad } from "../../shared/lib/gestion-actividades";
+ import type { CampoGestion } from "../../shared/lib/interacciones";
+-import type { RegistroReserva } from "../lib/reserva";
++import type { RegistroHistorico } from "../lib/reserva";
+ 
+ /* ==========================================================================
+  * PIEZAS COMUNES DE LA RESERVA (OPS 2.1 Y OPS 2.3)
+@@ -94,7 +94,7 @@ export function ResumenRegistro({
+   campos,
+   titulo,
+ }: {
+-  registro: RegistroReserva;
++  registro: RegistroHistorico;
+   campos: readonly CampoGestion[];
+   titulo: string;
+ }) {
+diff --git a/src/features/embarques/v2/operaciones/components/preaviso-destino.tsx b/src/features/embarques/v2/operaciones/components/preaviso-destino.tsx
+new file mode 100644
+index 0000000..6a63cf7
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/components/preaviso-destino.tsx
+@@ -0,0 +1,277 @@
++"use client";
++
++import { Copy, FileText, Mail } from "lucide-react";
++import * as React from "react";
++import { toast } from "sonner";
++import {
++  buscarEntidadesPorNombre,
++  type EntidadEncontrada,
++  MIN_CARACTERES_BUSQUEDA_ENTIDAD,
++  TIPO_ENTIDAD,
++} from "@/features/entidades";
++import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
++import { Button } from "@/shared/components/ui/button";
++import { Field, FieldLabel } from "@/shared/components/ui/field";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import { Dato } from "../../shared/components/utils";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import { usePreavisoEmbarque } from "../hooks/use-preaviso-embarque";
++import {
++  CAMPOS_CAPTURA_PREAVISO,
++  CAMPOS_PREAVISO,
++  DATOS_ENVIADOS,
++  type DatosPreaviso,
++  datosEnviados,
++  enlaceCorreoPreaviso,
++  faltantesPreaviso,
++  formatoDeServicio,
++  textoPreaviso,
++} from "../lib/preaviso";
++import type { RegistroHistorico } from "../lib/reserva";
++import { AvisoReserva, CamposReserva, gestionSinCampos, ResumenRegistro } from "./campos-reserva";
++
++/* ==========================================================================
++ * PREAVISO AL DESTINO · OPS 3.1
++ *
++ * Conectado en parte (ver `lib/preaviso.ts`): datos reales del embarque,
++ * agente en destino buscado en las entidades (proveedores), formato según el
++ * servicio y registro en el histórico de la coordinación (queda «Hecha»).
++ * Sin endpoint de correo: el texto se copia o se abre en el correo del usuario
++ * con el draft de la guía (OPS 1.3) para adjuntarlo.
++ * ========================================================================== */
++
++const PENDIENTE =
++  "Se registra en el histórico del embarque. El envío es desde el correo del usuario (el back no tiene envío de correo): adjuntar el draft de la guía.";
++
++/** Proveedores: los agentes en destino se registran como proveedor. */
++const TIPOS_AGENTE = [TIPO_ENTIDAD.PROVEEDOR, TIPO_ENTIDAD.PRE_PROVEEDOR] as const;
++
++const buscarAgentes = (termino: string) => buscarEntidadesPorNombre(termino, TIPOS_AGENTE);
++
++/** Lo registrado con los datos actuales del embarque (lo capturado manda). */
++function valoresCompletos(
++  valores: Record<string, string>,
++  datos: DatosPreaviso,
++): Record<string, string> {
++  return { ...datosEnviados(datos), ...valores };
++}
++
++/** Solo lo capturado (al editar, los datos del embarque se toman de nuevo). */
++function capturados(valores: Record<string, string>): Record<string, string> {
++  const etiquetas: readonly string[] = Object.values(CAMPOS_PREAVISO);
++  return Object.fromEntries(
++    Object.entries(valores).filter(([etiqueta, valor]) => etiquetas.includes(etiqueta) && valor),
++  );
++}
++
++function DatosEnvio({ valores }: { valores: Record<string, string> }) {
++  return (
++    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++      {Object.values(DATOS_ENVIADOS).map((etiqueta) => (
++        <Dato key={etiqueta} label={etiqueta} valor={valores[etiqueta] || "—"} />
++      ))}
++    </div>
++  );
++}
++
++/** Copiar, abrir en el correo y ver el draft para adjuntarlo. */
++function AccionesEnvio({
++  valores,
++  verDraft,
++  generandoDraft,
++}: {
++  valores: Record<string, string>;
++  verDraft: () => void;
++  generandoDraft: boolean;
++}) {
++  const copiar = () => {
++    void navigator.clipboard.writeText(textoPreaviso(valores)).then(
++      () => toast.success("Texto del preaviso copiado"),
++      () => toast.error("No se pudo copiar el texto."),
++    );
++  };
++  return (
++    <div className="flex flex-wrap gap-2">
++      <Button type="button" size="sm" variant="outline" onClick={copiar}>
++        <Copy className="size-4" aria-hidden="true" />
++        Copiar texto
++      </Button>
++      <Button size="sm" variant="outline" asChild>
++        <a href={enlaceCorreoPreaviso(valores)}>
++          <Mail className="size-4" aria-hidden="true" />
++          Abrir en el correo
++        </a>
++      </Button>
++      <Button
++        type="button"
++        size="sm"
++        variant="outline"
++        disabled={generandoDraft}
++        onClick={verDraft}
++      >
++        <FileText className="size-4" aria-hidden="true" />
++        Ver draft para adjuntar
++      </Button>
++    </div>
++  );
++}
++
++export function PreavisoDestino({
++  gestion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++  const preaviso = usePreavisoEmbarque(embarque?.id ?? null, props.servicio);
++
++  // Sin embarque (fuera de la vista general): maqueta.
++  if (embarque == null) return <TarjetaActividad {...props} gestion={gestion} />;
++
++  if (preaviso.cargando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Registrar preaviso")}
++        accionDeshabilitada
++        antesDeCampos={<AvisoReserva texto="Consultando datos del embarque…" />}
++      />
++    );
++  }
++
++  return (
++    <FormularioPreaviso
++      // Se reinicia al cambiar de embarque o al registrar un preaviso nuevo.
++      key={`${embarque.id}-${preaviso.preaviso?.id ?? "nuevo"}`}
++      {...props}
++      gestion={gestion}
++      datos={preaviso.datos}
++      registrado={preaviso.preaviso}
++      registrar={preaviso.registrar}
++      registrando={preaviso.registrando}
++      verDraft={preaviso.verDraft}
++      generandoDraft={preaviso.generandoDraft}
++    />
++  );
++}
++
++function FormularioPreaviso({
++  gestion,
++  datos,
++  registrado,
++  registrar,
++  registrando,
++  verDraft,
++  generandoDraft,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  datos: DatosPreaviso;
++  registrado: RegistroHistorico | null;
++  registrar: (formato: string, valores: Record<string, string>) => Promise<boolean>;
++  registrando: boolean;
++  verDraft: () => void;
++  generandoDraft: boolean;
++}) {
++  const [editando, setEditando] = React.useState(registrado == null);
++  const [valores, setValores] = React.useState<Record<string, string>>(() => ({
++    [CAMPOS_PREAVISO.formato]: formatoDeServicio(props.servicio),
++    ...capturados(registrado?.valores ?? {}),
++  }));
++  const agenteId = Number(valores[CAMPOS_PREAVISO.agenteId] ?? "");
++  const agente: EntidadEncontrada | null =
++    agenteId > 0
++      ? { entidadId: agenteId, codigoEntidad: "", nombre: valores[CAMPOS_PREAVISO.agente] ?? "" }
++      : null;
++  const completos = valoresCompletos(valores, datos);
++  const sinLlenar = faltantesPreaviso(completos, datos.hawb);
++  const idAgente = `${props.actividad.id.replace(/\s+/g, "-").toLowerCase()}-agente`;
++
++  // Registrado: solo consulta («Editar» vuelve al formulario con lo registrado).
++  if (registrado != null && !editando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Editar preaviso")}
++        estado="hecha"
++        onAccion={() => setEditando(true)}
++        antesDeCampos={
++          <div className="space-y-3">
++            <ResumenRegistro
++              registro={registrado}
++              campos={CAMPOS_CAPTURA_PREAVISO}
++              titulo={`Preaviso registrado (${registrado.formato || "sin formato"})`}
++            />
++            <AccionesEnvio
++              valores={registrado.valores}
++              verDraft={verDraft}
++              generandoDraft={generandoDraft}
++            />
++          </div>
++        }
++      />
++    );
++  }
++
++  const cambiar = (etiqueta: string, valor: string) =>
++    setValores((previos) => ({ ...previos, [etiqueta]: valor }));
++
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(gestion, "Registrar preaviso", PENDIENTE)}
++      onAccion={() => void registrar(completos[CAMPOS_PREAVISO.formato] ?? "", completos)}
++      accionDeshabilitada={sinLlenar.length > 0}
++      procesando={registrando}
++      antesDeCampos={
++        <div className="space-y-3">
++          <DatosEnvio valores={completos} />
++          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++            <Field className="sm:col-span-2">
++              <FieldLabel htmlFor={idAgente}>
++                {CAMPOS_PREAVISO.agente} <span className="text-destructive">*</span>
++              </FieldLabel>
++              <AsyncComboboxInput<EntidadEncontrada>
++                id={idAgente}
++                value={agente}
++                onChange={(elegido) =>
++                  setValores((previos) => ({
++                    ...previos,
++                    [CAMPOS_PREAVISO.agente]: elegido?.nombre ?? "",
++                    [CAMPOS_PREAVISO.agenteId]: elegido == null ? "" : String(elegido.entidadId),
++                  }))
++                }
++                fetchOptions={buscarAgentes}
++                queryKey="preaviso-agente-destino"
++                getOptionValue={(opcion) => opcion.entidadId}
++                getOptionLabel={(opcion) => opcion.nombre}
++                getOptionDescription={(opcion) => opcion.codigoEntidad || undefined}
++                minSearchLength={MIN_CARACTERES_BUSQUEDA_ENTIDAD}
++                placeholder="Buscar agente (proveedor)..."
++                searchPlaceholder="Escriba al menos 3 letras..."
++                emptyMessage="Sin agentes con ese nombre"
++                clearable
++              />
++            </Field>
++          </div>
++          <CamposReserva
++            prefijo={`${props.actividad.id}-preaviso`}
++            campos={CAMPOS_CAPTURA_PREAVISO}
++            valores={valores}
++            onCambio={cambiar}
++          />
++          {sinLlenar.length > 0 ? <AvisoReserva texto={`Falta: ${sinLlenar.join(", ")}.`} /> : null}
++          <AccionesEnvio valores={completos} verDraft={verDraft} generandoDraft={generandoDraft} />
++          {registrado == null ? null : (
++            <button
++              type="button"
++              className="text-xs text-muted-foreground underline underline-offset-2"
++              onClick={() => setEditando(false)}
++            >
++              Cancelar edición
++            </button>
++          )}
++        </div>
++      }
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/operaciones/hooks/use-preaviso-embarque.ts b/src/features/embarques/v2/operaciones/hooks/use-preaviso-embarque.ts
+new file mode 100644
+index 0000000..1e422f3
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/hooks/use-preaviso-embarque.ts
+@@ -0,0 +1,72 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { type ActividadPreaviso, type DatosPreaviso, ORIGEN_PREAVISO } from "../lib/preaviso";
++import { registroHistorico, registrosDeOrigen, ultimoRegistro } from "../lib/reserva";
++import { useDraftGuia } from "./use-draft-guia";
++import {
++  insertarHistorico,
++  useHistoricoCoordinacion,
++  useReservaEmbarque,
++} from "./use-reserva-embarque";
++
++const ACTIVIDADES: readonly ActividadPreaviso[] = ["OPS 3.1"];
++
++/**
++ * Preaviso al destino (OPS 3.1, ver `lib/preaviso.ts`):
++ * - `datos`: guías, vuelo, ruta, piezas y peso reales (mismas consultas que la
++ *   reserva y el draft; React Query las comparte).
++ * - `preaviso`: último preaviso registrado en el histórico.
++ * - `registrar`: lo guarda en el histórico (un solo toast).
++ * - `verDraft`: abre el draft de la guía (OPS 1.3) para adjuntarlo.
++ */
++export function usePreavisoEmbarque(embarqueId: number | null, servicio: string) {
++  const reserva = useReservaEmbarque(embarqueId, servicio);
++  const draft = useDraftGuia(embarqueId);
++  const historico = useHistoricoCoordinacion(embarqueId);
++  const { recargar } = historico;
++
++  const preaviso = useMemo(
++    () =>
++      ultimoRegistro(registrosDeOrigen(historico.filas, ORIGEN_PREAVISO, ACTIVIDADES), "OPS 3.1"),
++    [historico.filas],
++  );
++
++  const mutacion = useMutation({
++    mutationFn: async (registro: { formato: string; valores: Record<string, string> }) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      await insertarHistorico(
++        registroHistorico(embarqueId, ORIGEN_PREAVISO, { actividad: "OPS 3.1", ...registro }),
++      );
++      await recargar();
++    },
++    meta: { successMessage: "Preaviso registrado" },
++  });
++  const { mutateAsync } = mutacion;
++
++  /** `true` si quedó registrado (el toast de error lo pone el QueryClient). */
++  const registrar = useCallback(
++    async (formato: string, valores: Record<string, string>): Promise<boolean> => {
++      try {
++        await mutateAsync({ formato, valores });
++        return true;
++      } catch {
++        return false;
++      }
++    },
++    [mutateAsync],
++  );
++
++  const datos: DatosPreaviso = { ...reserva.datos, vuelo: reserva.vuelo };
++
++  return {
++    datos,
++    preaviso,
++    cargando: reserva.cargando || historico.cargando,
++    registrar,
++    registrando: mutacion.isPending,
++    verDraft: () => void draft.generar(),
++    generandoDraft: draft.generando,
++  };
++}
+diff --git a/src/features/embarques/v2/operaciones/hooks/use-reserva-embarque.ts b/src/features/embarques/v2/operaciones/hooks/use-reserva-embarque.ts
+index 9f5a236..4e418b4 100644
+--- a/src/features/embarques/v2/operaciones/hooks/use-reserva-embarque.ts
++++ b/src/features/embarques/v2/operaciones/hooks/use-reserva-embarque.ts
+@@ -54,24 +54,41 @@ function filasDe(respuesta: unknown): unknown[] {
+ 
+ /**
+  * Histórico de la coordinación: misma consulta (y clave) que la bitácora de
+- * Instrucciones (`use-bitacora-operador.ts`); aquí se leen solo los registros
+- * de la reserva. Lo usan OPS 2.1, OPS 2.3 e Información (reserva confirmada).
++ * Instrucciones (`use-bitacora-operador.ts`). Cada actividad conectada lee
++ * solo sus registros (por `origen`).
+  */
+-export function useRegistrosReserva(embarqueId: number | null) {
++export function useHistoricoCoordinacion(embarqueId: number | null) {
+   const consulta = useQuery({
+     queryKey: ["historico-coordinacion", embarqueId],
+     queryFn: () => http.get<unknown>(ENDPOINTS.lista, { params: { embarque_id: embarqueId } }),
+     enabled: embarqueId != null,
+   });
+-  const lista = useMemo(() => registrosReserva(filasDe(consulta.data)), [consulta.data]);
++  const filas = useMemo(() => filasDe(consulta.data), [consulta.data]);
+   return {
+-    solicitud: ultimoRegistro(lista, "OPS 2.1"),
+-    validacion: ultimoRegistro(lista, "OPS 2.3"),
++    filas,
+     cargando: embarqueId != null && consulta.isLoading,
+     recargar: consulta.refetch,
+   };
+ }
+ 
++/** Registra en el histórico (`insertar-historico-coordinacion`); falla si el back no confirma. */
++export async function insertarHistorico(cuerpo: Record<string, unknown>): Promise<void> {
++  const respuesta = await http.post<unknown>(ENDPOINTS.insertar, cuerpo);
++  exigirExitoDeMutacion(respuesta, "Registrar en el histórico");
++}
++
++/** Registros de la reserva en el histórico. Lo usan OPS 2.1, OPS 2.3 e Información (reserva confirmada). */
++export function useRegistrosReserva(embarqueId: number | null) {
++  const historico = useHistoricoCoordinacion(embarqueId);
++  const lista = useMemo(() => registrosReserva(historico.filas), [historico.filas]);
++  return {
++    solicitud: ultimoRegistro(lista, "OPS 2.1"),
++    validacion: ultimoRegistro(lista, "OPS 2.3"),
++    cargando: historico.cargando,
++    recargar: historico.recargar,
++  };
++}
++
+ /** Medidas de las cargas: una línea por carga con medidas («bultos = L x A x H»). */
+ function medidasDe(cargas: readonly JsonRecord[]): string {
+   return cargas
+@@ -152,11 +169,7 @@ export function useReservaEmbarque(embarqueId: number | null, servicio: string)
+       valores: Record<string, string>;
+     }) => {
+       if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
+-      const respuesta = await http.post<unknown>(
+-        ENDPOINTS.insertar,
+-        registroHistoricoReserva(embarqueId, registro),
+-      );
+-      exigirExitoDeMutacion(respuesta, "Registrar en el histórico");
++      await insertarHistorico(registroHistoricoReserva(embarqueId, registro));
+       await recargarHistorico();
+     },
+     [embarqueId, recargarHistorico],
+diff --git a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+index 120ca78..01aa972 100644
+--- a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+@@ -86,17 +86,10 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
+   "OPS 3.1": {
+     interaccion: "notificacion",
+-    accion: "Enviar preaviso",
++    accion: "Registrar preaviso",
+     requiere: ["OPS 1.3"],
+-    campos: [
+-      { label: "Agente en destino", tipo: "catalogo", requerido: true },
+-      {
+-        label: "Formato",
+-        tipo: "seleccion",
+-        requerido: true,
+-        opciones: ["Consolidado", "Directo"],
+-      },
+-    ],
++    // Conectado (`PreavisoDestino`): agente, formato y correo se capturan en la tarjeta.
++    sinBase: true,
+   },
+   "OPS 4.1": {
+     interaccion: "formulario",
+diff --git a/src/features/embarques/v2/operaciones/lib/preaviso.ts b/src/features/embarques/v2/operaciones/lib/preaviso.ts
+new file mode 100644
+index 0000000..ccd8ef5
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/lib/preaviso.ts
+@@ -0,0 +1,152 @@
++/* ==========================================================================
++ * PREAVISO AL DESTINO · OPS 3.1
++ *
++ * El back no tiene tabla de preaviso ni envío de correo. Conexión parcial:
++ *   - Datos reales del embarque (guías, vuelo del tramo 1, destino, piezas y
++ *     peso), las mismas consultas que la reserva y el draft.
++ *   - Agente en destino buscado en las entidades (`busqueda-entidad-x-criterio`,
++ *     proveedores); el formato (Consolidado / Directo) sale del servicio.
++ *   - «Registrar preaviso» lo guarda en el histórico de la coordinación
++ *     (`insertar-historico-coordinacion`, `origen: "preaviso"`), con lo enviado.
++ *   - El texto del preaviso se copia o se abre en el correo del usuario
++ *     (`mailto:`), con el draft de la guía (OPS 1.3) para adjuntarlo.
++ * La actividad queda «Hecha» con su último registro en el histórico.
++ * ========================================================================== */
++
++import type { CampoGestion } from "../../shared/lib/interacciones";
++import type { DatosReserva } from "./reserva";
++
++/** Marca de los registros del preaviso en el histórico de la coordinación. */
++export const ORIGEN_PREAVISO = "preaviso";
++
++export type ActividadPreaviso = "OPS 3.1";
++
++export const FORMATOS_PREAVISO = ["Consolidado", "Directo"] as const;
++
++/** Etiquetas con que se registran los campos del preaviso. */
++export const CAMPOS_PREAVISO = {
++  agente: "Agente en destino",
++  agenteId: "Id del agente",
++  formato: "Formato",
++  correo: "Correo del agente",
++  observaciones: "Observaciones",
++} as const;
++
++/** Campos que se capturan (el agente va aparte, con búsqueda en el servidor). */
++export const CAMPOS_CAPTURA_PREAVISO: readonly CampoGestion[] = [
++  {
++    label: CAMPOS_PREAVISO.formato,
++    tipo: "seleccion",
++    requerido: true,
++    opciones: FORMATOS_PREAVISO,
++  },
++  { label: CAMPOS_PREAVISO.correo },
++  { label: CAMPOS_PREAVISO.observaciones, tipo: "area" },
++];
++
++/** Datos del embarque que lleva el preaviso (los de la reserva y el vuelo del tramo 1). */
++export type DatosPreaviso = DatosReserva & { vuelo: string };
++
++/** Lo enviado (se registra junto con lo capturado, para consultarlo después). */
++export const DATOS_ENVIADOS = {
++  mawb: "MAWB",
++  hawb: "HAWB",
++  vuelo: "Vuelo",
++  salida: "Fecha de salida",
++  origen: "Origen",
++  destino: "Destino",
++  piezas: "Piezas",
++  peso: "Peso (kg)",
++} as const;
++
++/** Formato según el servicio del embarque (vacío si no es Consolidado ni Directo). */
++export function formatoDeServicio(servicio: string): string {
++  const nombre = servicio.trim().toUpperCase();
++  return FORMATOS_PREAVISO.find((formato) => formato.toUpperCase() === nombre) ?? "";
++}
++
++const numeroTexto = (valor: number): string => (valor > 0 ? String(valor) : "");
++
++/** Solo la fecha (AAAA-MM-DD) del valor ISO del tramo. */
++const soloFecha = (valor: string): string => valor.slice(0, 10);
++
++/** Datos del embarque que se registran con el preaviso (etiqueta → valor). */
++export function datosEnviados(datos: DatosPreaviso): Record<string, string> {
++  return {
++    [DATOS_ENVIADOS.mawb]: datos.mawb,
++    [DATOS_ENVIADOS.hawb]: datos.hawb,
++    [DATOS_ENVIADOS.vuelo]: datos.vuelo,
++    [DATOS_ENVIADOS.salida]: soloFecha(datos.fechaSalida),
++    [DATOS_ENVIADOS.origen]: datos.origen,
++    [DATOS_ENVIADOS.destino]: datos.destino,
++    [DATOS_ENVIADOS.piezas]: numeroTexto(datos.piezas),
++    [DATOS_ENVIADOS.peso]: numeroTexto(datos.peso),
++  };
++}
++
++/** Requeridos sin valor: agente y formato; en Consolidado, también la HAWB. */
++export function faltantesPreaviso(valores: Record<string, string>, hawb: string): string[] {
++  const faltan = [CAMPOS_PREAVISO.agente, CAMPOS_PREAVISO.formato].filter(
++    (etiqueta) => (valores[etiqueta] ?? "").trim() === "",
++  );
++  if (valores[CAMPOS_PREAVISO.formato] === "Consolidado" && hawb === "") {
++    return [...faltan, "HAWB (OPS 1.1)"];
++  }
++  return faltan;
++}
++
++/** Asunto del correo del preaviso (las guías según el formato). */
++export function asuntoPreaviso(valores: Record<string, string>): string {
++  const consolidado = valores[CAMPOS_PREAVISO.formato] === "Consolidado";
++  const guias = [
++    valores[DATOS_ENVIADOS.mawb] ? `MAWB ${valores[DATOS_ENVIADOS.mawb]}` : "",
++    consolidado && valores[DATOS_ENVIADOS.hawb] ? `HAWB ${valores[DATOS_ENVIADOS.hawb]}` : "",
++  ].filter(Boolean);
++  const ruta = [valores[DATOS_ENVIADOS.origen], valores[DATOS_ENVIADOS.destino]]
++    .filter(Boolean)
++    .join(" - ");
++  return ["PRE-ALERT", guias.join(" / "), ruta].filter(Boolean).join(" · ");
++}
++
++/**
++ * Texto del preaviso (cuerpo del correo) con lo registrado: en Consolidado lleva
++ * la MAWB y la HAWB; en Directo solo la guía de la aerolínea.
++ */
++export function textoPreaviso(valores: Record<string, string>): string {
++  const valor = (etiqueta: string) => (valores[etiqueta] ?? "").trim() || "—";
++  const consolidado = valores[CAMPOS_PREAVISO.formato] === "Consolidado";
++  const lineas = [
++    `Dear ${valores[CAMPOS_PREAVISO.agente]?.trim() || "partner"},`,
++    "",
++    `Please find below the pre-alert for the following ${consolidado ? "consolidated" : "direct"} air shipment:`,
++    "",
++    `MAWB: ${valor(DATOS_ENVIADOS.mawb)}`,
++    ...(consolidado ? [`HAWB: ${valor(DATOS_ENVIADOS.hawb)}`] : []),
++    `Flight: ${valor(DATOS_ENVIADOS.vuelo)}`,
++    `ETD: ${valor(DATOS_ENVIADOS.salida)}`,
++    `Origin: ${valor(DATOS_ENVIADOS.origen)}`,
++    `Destination: ${valor(DATOS_ENVIADOS.destino)}`,
++    `Pieces: ${valor(DATOS_ENVIADOS.piezas)}`,
++    `Gross weight (kg): ${valor(DATOS_ENVIADOS.peso)}`,
++  ];
++  const observaciones = (valores[CAMPOS_PREAVISO.observaciones] ?? "").trim();
++  return [
++    ...lineas,
++    ...(observaciones ? ["", `Remarks: ${observaciones}`] : []),
++    "",
++    "Attached: AWB draft.",
++    "",
++    "Best regards,",
++  ].join("\n");
++}
++
++/** Enlace `mailto:` con el agente, el asunto y el texto del preaviso. */
++export function enlaceCorreoPreaviso(valores: Record<string, string>): string {
++  // La dirección va legible (`@` y `,` sin codificar), como la esperan los clientes de correo.
++  const para = encodeURIComponent((valores[CAMPOS_PREAVISO.correo] ?? "").replace(/\s+/g, ""))
++    .replace(/%40/g, "@")
++    .replace(/%2C/g, ",");
++  const asunto = encodeURIComponent(asuntoPreaviso(valores));
++  const cuerpo = encodeURIComponent(textoPreaviso(valores));
++  return `mailto:${para}?subject=${asunto}&body=${cuerpo}`;
++}
+diff --git a/src/features/embarques/v2/operaciones/lib/reserva.ts b/src/features/embarques/v2/operaciones/lib/reserva.ts
+index 7bf11fc..8a3f6ae 100644
+--- a/src/features/embarques/v2/operaciones/lib/reserva.ts
++++ b/src/features/embarques/v2/operaciones/lib/reserva.ts
+@@ -148,32 +148,46 @@ export function faltantes(
+     .map((campo) => campo.label);
+ }
+ 
+-/** Un registro de la reserva en el histórico (el último de cada actividad manda). */
+-export type RegistroReserva = {
++/**
++ * Un registro de una actividad conectada en el histórico de la coordinación
++ * (reserva, preaviso…); el último de cada actividad manda.
++ */
++export type RegistroHistorico<A extends string = string> = {
+   id: string;
+   /** Hora de Guatemala, sin zona. */
+   fecha: string;
+   usuario: string;
+-  actividad: ActividadReserva;
+-  /** Formato de la solicitud (OPS 2.1): «General» o el de la aerolínea. */
++  actividad: A;
++  /** Formato del documento (OPS 2.1: «General» o el de la aerolínea; OPS 3.1: Consolidado / Directo). */
+   formato: string;
+   /** Etiqueta del campo → valor. */
+   valores: Record<string, string>;
+ };
+ 
+-/** Cuerpo de `insertar-historico-coordinacion` (el JSON va como texto). */
+-export function registroHistoricoReserva(
++export type RegistroReserva = RegistroHistorico<ActividadReserva>;
++
++/** Cuerpo de `insertar-historico-coordinacion` (el JSON va como texto) con la marca `origen`. */
++export function registroHistorico(
+   embarqueId: number,
+-  registro: { actividad: ActividadReserva; formato?: string; valores: Record<string, string> },
++  origen: string,
++  registro: { actividad: string; formato?: string; valores: Record<string, string> },
+ ): Record<string, unknown> {
+   return {
+     embarque_id: embarqueId,
+     cod_tipo: TIPO_HISTORICO,
+     json_previo: "{}",
+-    json_modificacion: JSON.stringify({ origen: ORIGEN_RESERVA, ...registro }),
++    json_modificacion: JSON.stringify({ origen, ...registro }),
+   };
+ }
+ 
++/** Cuerpo del histórico para la reserva (`origen: "reserva"`). */
++export function registroHistoricoReserva(
++  embarqueId: number,
++  registro: { actividad: ActividadReserva; formato?: string; valores: Record<string, string> },
++): Record<string, unknown> {
++  return registroHistorico(embarqueId, ORIGEN_RESERVA, registro);
++}
++
+ const texto = (valor: unknown): string => (valor == null ? "" : String(valor));
+ 
+ /** JSON del histórico: llega como texto o ya como objeto. */
+@@ -188,16 +202,25 @@ function json(valor: unknown): Record<string, unknown> | null {
+   }
+ }
+ 
+-/** Filas de `lista-historico-coordinacion` → registros de la reserva (más reciente primero). */
+-export function registrosReserva(filas: readonly unknown[]): RegistroReserva[] {
++/**
++ * Filas de `lista-historico-coordinacion` → registros con ese `origen` y de esas
++ * actividades (más reciente primero).
++ */
++export function registrosDeOrigen<A extends string>(
++  filas: readonly unknown[],
++  origen: string,
++  actividades: readonly A[],
++): RegistroHistorico<A>[] {
++  const esActividad = (valor: unknown): valor is A =>
++    actividades.some((actividad) => actividad === valor);
+   return filas
+-    .flatMap((fila): RegistroReserva[] => {
++    .flatMap((fila): RegistroHistorico<A>[] => {
+       if (fila == null || typeof fila !== "object") return [];
+       const datos = fila as Record<string, unknown>;
+       const registro = json(datos.JSON_MODIFICACIONES ?? datos.json_modificaciones);
+-      if (registro?.origen !== ORIGEN_RESERVA) return [];
++      if (registro?.origen !== origen) return [];
+       const actividad = registro.actividad;
+-      if (actividad !== "OPS 2.1" && actividad !== "OPS 2.3") return [];
++      if (!esActividad(actividad)) return [];
+       const crudos = json(registro.valores) ?? {};
+       return [
+         {
+@@ -218,11 +241,16 @@ export function registrosReserva(filas: readonly unknown[]): RegistroReserva[] {
+     .sort((a, b) => b.fecha.localeCompare(a.fecha) || Number(b.id) - Number(a.id));
+ }
+ 
++/** Filas de `lista-historico-coordinacion` → registros de la reserva (más reciente primero). */
++export function registrosReserva(filas: readonly unknown[]): RegistroReserva[] {
++  return registrosDeOrigen(filas, ORIGEN_RESERVA, ["OPS 2.1", "OPS 2.3"] as const);
++}
++
+ /** Último registro de una actividad (null si no hay). */
+-export function ultimoRegistro(
+-  registros: readonly RegistroReserva[],
+-  actividad: ActividadReserva,
+-): RegistroReserva | null {
++export function ultimoRegistro<A extends string>(
++  registros: readonly RegistroHistorico<A>[],
++  actividad: A,
++): RegistroHistorico<A> | null {
+   return registros.find((registro) => registro.actividad === actividad) ?? null;
+ }
+ 

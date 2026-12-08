@@ -148,30 +148,44 @@ export function faltantes(
     .map((campo) => campo.label);
 }
 
-/** Un registro de la reserva en el histórico (el último de cada actividad manda). */
-export type RegistroReserva = {
+/**
+ * Un registro de una actividad conectada en el histórico de la coordinación
+ * (reserva, preaviso…); el último de cada actividad manda.
+ */
+export type RegistroHistorico<A extends string = string> = {
   id: string;
   /** Hora de Guatemala, sin zona. */
   fecha: string;
   usuario: string;
-  actividad: ActividadReserva;
-  /** Formato de la solicitud (OPS 2.1): «General» o el de la aerolínea. */
+  actividad: A;
+  /** Formato del documento (OPS 2.1: «General» o el de la aerolínea; OPS 3.1: Consolidado / Directo). */
   formato: string;
   /** Etiqueta del campo → valor. */
   valores: Record<string, string>;
 };
 
-/** Cuerpo de `insertar-historico-coordinacion` (el JSON va como texto). */
-export function registroHistoricoReserva(
+export type RegistroReserva = RegistroHistorico<ActividadReserva>;
+
+/** Cuerpo de `insertar-historico-coordinacion` (el JSON va como texto) con la marca `origen`. */
+export function registroHistorico(
   embarqueId: number,
-  registro: { actividad: ActividadReserva; formato?: string; valores: Record<string, string> },
+  origen: string,
+  registro: { actividad: string; formato?: string; valores: Record<string, string> },
 ): Record<string, unknown> {
   return {
     embarque_id: embarqueId,
     cod_tipo: TIPO_HISTORICO,
     json_previo: "{}",
-    json_modificacion: JSON.stringify({ origen: ORIGEN_RESERVA, ...registro }),
+    json_modificacion: JSON.stringify({ origen, ...registro }),
   };
+}
+
+/** Cuerpo del histórico para la reserva (`origen: "reserva"`). */
+export function registroHistoricoReserva(
+  embarqueId: number,
+  registro: { actividad: ActividadReserva; formato?: string; valores: Record<string, string> },
+): Record<string, unknown> {
+  return registroHistorico(embarqueId, ORIGEN_RESERVA, registro);
 }
 
 const texto = (valor: unknown): string => (valor == null ? "" : String(valor));
@@ -188,16 +202,25 @@ function json(valor: unknown): Record<string, unknown> | null {
   }
 }
 
-/** Filas de `lista-historico-coordinacion` → registros de la reserva (más reciente primero). */
-export function registrosReserva(filas: readonly unknown[]): RegistroReserva[] {
+/**
+ * Filas de `lista-historico-coordinacion` → registros con ese `origen` y de esas
+ * actividades (más reciente primero).
+ */
+export function registrosDeOrigen<A extends string>(
+  filas: readonly unknown[],
+  origen: string,
+  actividades: readonly A[],
+): RegistroHistorico<A>[] {
+  const esActividad = (valor: unknown): valor is A =>
+    actividades.some((actividad) => actividad === valor);
   return filas
-    .flatMap((fila): RegistroReserva[] => {
+    .flatMap((fila): RegistroHistorico<A>[] => {
       if (fila == null || typeof fila !== "object") return [];
       const datos = fila as Record<string, unknown>;
       const registro = json(datos.JSON_MODIFICACIONES ?? datos.json_modificaciones);
-      if (registro?.origen !== ORIGEN_RESERVA) return [];
+      if (registro?.origen !== origen) return [];
       const actividad = registro.actividad;
-      if (actividad !== "OPS 2.1" && actividad !== "OPS 2.3") return [];
+      if (!esActividad(actividad)) return [];
       const crudos = json(registro.valores) ?? {};
       return [
         {
@@ -218,11 +241,16 @@ export function registrosReserva(filas: readonly unknown[]): RegistroReserva[] {
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || Number(b.id) - Number(a.id));
 }
 
+/** Filas de `lista-historico-coordinacion` → registros de la reserva (más reciente primero). */
+export function registrosReserva(filas: readonly unknown[]): RegistroReserva[] {
+  return registrosDeOrigen(filas, ORIGEN_RESERVA, ["OPS 2.1", "OPS 2.3"] as const);
+}
+
 /** Último registro de una actividad (null si no hay). */
-export function ultimoRegistro(
-  registros: readonly RegistroReserva[],
-  actividad: ActividadReserva,
-): RegistroReserva | null {
+export function ultimoRegistro<A extends string>(
+  registros: readonly RegistroHistorico<A>[],
+  actividad: A,
+): RegistroHistorico<A> | null {
   return registros.find((registro) => registro.actividad === actividad) ?? null;
 }
 

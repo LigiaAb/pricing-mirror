@@ -7,7 +7,7 @@ import { CampoPorTipo } from "../../shared/components/campos";
 import { Dato } from "../../shared/components/utils";
 import type { GestionActividad } from "../../shared/lib/gestion-actividades";
 import type { CampoGestion } from "../../shared/lib/interacciones";
-import type { RegistroReserva } from "../lib/reserva";
+import type { RegistroHistorico } from "../lib/reserva";
 
 /* ==========================================================================
  * PIEZAS COMUNES DE LA RESERVA (OPS 2.1 Y OPS 2.3)
@@ -94,7 +94,7 @@ export function ResumenRegistro({
   campos,
   titulo,
 }: {
-  registro: RegistroReserva;
+  registro: RegistroHistorico;
   campos: readonly CampoGestion[];
   titulo: string;
 }) {
