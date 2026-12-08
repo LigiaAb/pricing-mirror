@@ -1,6 +1,6 @@
 # Embarques v2 · Vista general (maqueta)
 
-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
 lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
 campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
 
@@ -384,6 +384,17 @@ compara el peso oficial con el de bodega y 7.6 las medidas, y 7.6 exige la DUCA 
 Definitiva). 7.5 y 7.6 avisan «No aplica» si la carga pasó por bodega (OPS 5.1). Requisitos: 7.2 y 7.5 ← 7.1; 7.3 y
 7.7 ← 7.2; 7.8 ← 7.2, 7.3 y 7.7. 7.8 arma el correo al cliente (repeso, boleta, selectivo): copiar o abrir en el
 correo, y se registra. Sin conectar: archivos (comprobante, fotografías, NRM, cierre, boletas) y CBX 7.4.
+
+### Tarifas y cargos (OPS 8.1, conectada)
+
+`operaciones/components/tarifas-cargos.tsx` + `operaciones/hooks/use-tarifas-cargos.ts` +
+`operaciones/lib/tarifas-cargos.ts`: compara los gastos de la coordinación de la versión 1 (los que el back copia de
+la cotización, `copiar_datos_cotizacion_embarque`) contra los de la última versión (la de cada «Recalcular» del
+módulo actual), por servicio y proveedor, con las mismas consultas que los gastos de Instrucciones. Costo y venta
+con la moneda de venta; totales, profit real y cotizado por moneda. Rubros con diferencia, no cotizados o quitados
+exigen «Autorizado por». Requisitos: repeso oficial (CBX 7.2) y gastos en la coordinación. Lo confirmado y lo
+calculado (totales, profit, peso oficial, versión, rubros con diferencia) van al histórico (`origen: "tarifas"`).
+El recálculo con el peso oficial sigue en la coordinación del módulo actual.
 
 ## Perfiles: Operaciones, Bodegas, Combex
 

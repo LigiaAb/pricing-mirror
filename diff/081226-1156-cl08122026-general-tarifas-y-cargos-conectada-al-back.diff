@@ -1,0 +1,795 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 3bef2ff..ca677e1 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -1,6 +1,6 @@
+ # Embarques v2 · Vista general (maqueta)
+ 
+-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
++**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+ lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
+ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
+ 
+@@ -385,6 +385,17 @@ Definitiva). 7.5 y 7.6 avisan «No aplica» si la carga pasó por bodega (OPS 5.
+ 7.7 ← 7.2; 7.8 ← 7.2, 7.3 y 7.7. 7.8 arma el correo al cliente (repeso, boleta, selectivo): copiar o abrir en el
+ correo, y se registra. Sin conectar: archivos (comprobante, fotografías, NRM, cierre, boletas) y CBX 7.4.
+ 
++### Tarifas y cargos (OPS 8.1, conectada)
++
++`operaciones/components/tarifas-cargos.tsx` + `operaciones/hooks/use-tarifas-cargos.ts` +
++`operaciones/lib/tarifas-cargos.ts`: compara los gastos de la coordinación de la versión 1 (los que el back copia de
++la cotización, `copiar_datos_cotizacion_embarque`) contra los de la última versión (la de cada «Recalcular» del
++módulo actual), por servicio y proveedor, con las mismas consultas que los gastos de Instrucciones. Costo y venta
++con la moneda de venta; totales, profit real y cotizado por moneda. Rubros con diferencia, no cotizados o quitados
++exigen «Autorizado por». Requisitos: repeso oficial (CBX 7.2) y gastos en la coordinación. Lo confirmado y lo
++calculado (totales, profit, peso oficial, versión, rubros con diferencia) van al histórico (`origen: "tarifas"`).
++El recálculo con el peso oficial sigue en la coordinación del módulo actual.
++
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index 8731b61..9bddfe4 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -50,6 +50,7 @@ import { GestionAduanera } from "../../../operaciones/components/gestion-aduaner
+ import { GestionSeguro } from "../../../operaciones/components/gestion-seguro";
+ import { PreavisoDestino } from "../../../operaciones/components/preaviso-destino";
+ import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
++import { TarifasCargos } from "../../../operaciones/components/tarifas-cargos";
+ import { ValidacionReserva } from "../../../operaciones/components/validacion-reserva";
+ import {
+   GESTION_JEFE,
+@@ -408,6 +409,8 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "CBX 7.6": RecepcionCombex,
+     "CBX 7.7": RecepcionCombex,
+     "CBX 7.8": RecepcionCombex,
++    // Tarifas y cargos: gastos reales contra la cotización; histórico de la coordinación.
++    "OPS 8.1": TarifasCargos,
+     // Seguro con proveedor externo: datos para copiar y redirección (#412).
+     "OPS 9.4": GestionSeguro,
+   },
+@@ -415,8 +418,8 @@ export const AEREO_EXPO: DefinicionOperacion = {
+   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
+   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
+   // al destino, gestión aduanera, recepción en bodega, liberación y despacho y
+-  // recepción en COMBEX (histórico de la coordinación; los PDF de aduana, como
+-  // documentos de la coordinación).
++  // recepción en COMBEX y tarifas y cargos (histórico de la coordinación; los PDF
++  // de aduana, como documentos de la coordinación).
+   conectadas: [
+     "OPS 1.1",
+     "OPS 1.2",
+@@ -458,6 +461,7 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "CBX 7.6",
+     "CBX 7.7",
+     "CBX 7.8",
++    "OPS 8.1",
+   ],
+   informacion: {
+     rutas: CAMPOS_RUTA,
+diff --git a/src/features/embarques/v2/operaciones/components/tarifas-cargos.tsx b/src/features/embarques/v2/operaciones/components/tarifas-cargos.tsx
+new file mode 100644
+index 0000000..a5a18a5
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/components/tarifas-cargos.tsx
+@@ -0,0 +1,298 @@
++"use client";
++
++import { RefreshCcw } from "lucide-react";
++import * as React from "react";
++import { Badge } from "@/shared/components/ui/badge";
++import { Button } from "@/shared/components/ui/button";
++import {
++  Table,
++  TableBody,
++  TableCell,
++  TableFooter,
++  TableHead,
++  TableHeader,
++  TableRow,
++} from "@/shared/components/ui/table";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import { Dato } from "../../shared/components/utils";
++import { camposDe, type GestionActividad } from "../../shared/lib/gestion-actividades";
++import { useTarifasCargos } from "../hooks/use-tarifas-cargos";
++import { faltantes, type RegistroHistorico } from "../lib/reserva";
++import {
++  CAMPOS_TARIFAS,
++  type ComparacionTarifas,
++  calculadosTarifas,
++  type EstadoRubro,
++  esActividadTarifas,
++  monto,
++  PENDIENTE_TARIFAS,
++  requisitosTarifas,
++} from "../lib/tarifas-cargos";
++import { AvisoReserva, CamposReserva, gestionSinCampos, ResumenRegistro } from "./campos-reserva";
++
++/* ==========================================================================
++ * TARIFAS Y CARGOS · OPS 8.1
++ *
++ * Gastos reales de la coordinación (última versión) contra los cotizados
++ * (versión 1), por rubro y con totales y profit por moneda (ver
++ * `lib/tarifas-cargos.ts`). Con diferencias exige «Autorizado por»; lo
++ * confirmado y lo calculado van al histórico (queda «Hecha»).
++ * ========================================================================== */
++
++type Tarifas = ReturnType<typeof useTarifasCargos>;
++
++export function TarifasCargos({
++  gestion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++
++  // Sin embarque (fuera de la vista general) o actividad no conectada: maqueta.
++  if (embarque == null || !esActividadTarifas(props.actividad.id)) {
++    return <TarjetaActividad {...props} gestion={gestion} />;
++  }
++  return <ConEmbarque {...props} gestion={gestion} embarqueId={embarque.id} />;
++}
++
++function ConEmbarque({
++  embarqueId,
++  ...props
++}: PropsActividad & { gestion: GestionActividad; embarqueId: number }) {
++  const tarifas = useTarifasCargos(embarqueId);
++
++  if (tarifas.cargando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(props.gestion, props.gestion.accion ?? "Confirmar")}
++        accionDeshabilitada
++        antesDeCampos={<AvisoReserva texto="Consultando los gastos del embarque…" />}
++      />
++    );
++  }
++  return (
++    <FormularioTarifas
++      // Se reinicia al cambiar de embarque o al registrar uno nuevo.
++      key={`${embarqueId}-${tarifas.registro?.id ?? "nuevo"}`}
++      {...props}
++      registrado={tarifas.registro}
++      tarifas={tarifas}
++    />
++  );
++}
++
++const ESTADOS: Record<EstadoRubro, { texto: string; variante: "outline" | "secondary" }> = {
++  igual: { texto: "Igual", variante: "outline" },
++  diferencia: { texto: "Diferencia", variante: "secondary" },
++  nuevo: { texto: "No cotizado", variante: "secondary" },
++  quitado: { texto: "Quitado", variante: "secondary" },
++};
++
++const valorO = (simbolo: string, valor: number | null) =>
++  valor == null ? "—" : monto(simbolo, valor);
++
++/** Rubros cotizados contra los reales, con los totales por moneda de venta. */
++function TablaTarifas({
++  comparacion,
++  version,
++  onRecargar,
++}: {
++  comparacion: ComparacionTarifas;
++  version: number | null;
++  onRecargar: () => void;
++}) {
++  const { filas, totales } = comparacion;
++  return (
++    <section className="space-y-2">
++      <div className="flex flex-wrap items-center justify-between gap-2">
++        <p className="text-xs text-muted-foreground">
++          Cotización (versión 1) contra los gastos actuales
++          {version == null ? "" : ` (versión ${version})`}.
++        </p>
++        <Button type="button" variant="ghost" size="sm" onClick={onRecargar}>
++          <RefreshCcw className="size-3.5" aria-hidden="true" />
++          Recargar gastos
++        </Button>
++      </div>
++      {filas.length === 0 ? (
++        <AvisoReserva texto="La coordinación no tiene gastos." />
++      ) : (
++        <div className="overflow-x-auto rounded-lg border">
++          <Table className="text-xs">
++            <TableHeader>
++              <TableRow>
++                <TableHead>Rubro</TableHead>
++                <TableHead>Proveedor</TableHead>
++                <TableHead className="text-right">Costo cotizado</TableHead>
++                <TableHead className="text-right">Costo real</TableHead>
++                <TableHead className="text-right">Venta cotizada</TableHead>
++                <TableHead className="text-right">Venta real</TableHead>
++                <TableHead>Estado</TableHead>
++              </TableRow>
++            </TableHeader>
++            <TableBody>
++              {filas.map((fila) => (
++                <TableRow key={fila.key}>
++                  <TableCell>{fila.servicio}</TableCell>
++                  <TableCell>{fila.proveedor}</TableCell>
++                  <TableCell className="text-right">
++                    {valorO(fila.simbolo, fila.costoCotizado)}
++                  </TableCell>
++                  <TableCell className="text-right">
++                    {valorO(fila.simbolo, fila.costoReal)}
++                  </TableCell>
++                  <TableCell className="text-right">
++                    {valorO(fila.simbolo, fila.ventaCotizada)}
++                  </TableCell>
++                  <TableCell className="text-right">
++                    {valorO(fila.simbolo, fila.ventaReal)}
++                  </TableCell>
++                  <TableCell>
++                    <Badge variant={ESTADOS[fila.estado].variante}>
++                      {ESTADOS[fila.estado].texto}
++                    </Badge>
++                  </TableCell>
++                </TableRow>
++              ))}
++            </TableBody>
++            <TableFooter>
++              {totales.map((total) => (
++                <TableRow key={total.codMoneda}>
++                  <TableCell colSpan={2} className="font-medium">
++                    TOTAL {total.simbolo}
++                  </TableCell>
++                  <TableCell className="text-right">
++                    {monto(total.simbolo, total.costoCotizado)}
++                  </TableCell>
++                  <TableCell className="text-right">
++                    {monto(total.simbolo, total.costoReal)}
++                  </TableCell>
++                  <TableCell className="text-right">
++                    {monto(total.simbolo, total.ventaCotizada)}
++                  </TableCell>
++                  <TableCell className="text-right">
++                    {monto(total.simbolo, total.ventaReal)}
++                  </TableCell>
++                  <TableCell />
++                </TableRow>
++              ))}
++            </TableFooter>
++          </Table>
++        </div>
++      )}
++    </section>
++  );
++}
++
++/** Totales, profit y versión: solo consulta. */
++function Calculados({ valores }: { valores: Record<string, string> }) {
++  return (
++    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++      {Object.entries(valores).map(([etiqueta, valor]) => (
++        <Dato key={etiqueta} label={etiqueta} valor={valor || "—"} />
++      ))}
++    </div>
++  );
++}
++
++function FormularioTarifas({
++  gestion,
++  registrado,
++  tarifas,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  registrado: RegistroHistorico | null;
++  tarifas: Tarifas;
++}) {
++  const campos = camposDe(gestion);
++  const accion = gestion.accion ?? "Confirmar";
++  const [editando, setEditando] = React.useState(registrado == null);
++  const [valores, setValores] = React.useState<Record<string, string>>(() =>
++    registrado == null
++      ? {}
++      : Object.fromEntries(
++          Object.entries(registrado.valores).filter(
++            ([etiqueta, valor]) => valor && campos.some((campo) => campo.label === etiqueta),
++          ),
++        ),
++  );
++  const { comparacion, version } = tarifas;
++  const calculados = calculadosTarifas(comparacion, version, tarifas.pesoOficial);
++  const tabla = (
++    <TablaTarifas
++      comparacion={comparacion}
++      version={version}
++      onRecargar={() => void tarifas.recargarGastos()}
++    />
++  );
++
++  // Registrado: solo consulta («Editar» vuelve al formulario con lo registrado).
++  if (registrado != null && !editando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Editar")}
++        estado="hecha"
++        onAccion={() => setEditando(true)}
++        antesDeCampos={
++          <div className="space-y-3">
++            <ResumenRegistro
++              registro={registrado}
++              campos={campos}
++              titulo={props.actividad.resultado}
++            />
++            {tabla}
++          </div>
++        }
++      />
++    );
++  }
++
++  const pendientes = [
++    ...faltantes(campos, valores),
++    ...requisitosTarifas(tarifas.repesoRegistrado, tarifas.reales, comparacion, valores),
++  ];
++  const cambiar = (etiqueta: string, valor: string) =>
++    setValores((previos) => ({ ...previos, [etiqueta]: valor }));
++
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(gestion, accion, PENDIENTE_TARIFAS)}
++      onAccion={() => void tarifas.registrar({ ...calculados, ...valores })}
++      accionDeshabilitada={pendientes.length > 0}
++      procesando={tarifas.registrando}
++      antesDeCampos={
++        <div className="space-y-3">
++          <Calculados valores={calculados} />
++          {tabla}
++          {comparacion.conDiferencia > 0 ? (
++            <AvisoReserva
++              texto={`Hay ${comparacion.conDiferencia} rubro(s) con diferencia contra la cotización: indicar quién las autoriza (${CAMPOS_TARIFAS.autorizadoPor}).`}
++            />
++          ) : null}
++          <CamposReserva
++            prefijo={`${props.actividad.id}-tarifas`}
++            campos={campos}
++            valores={valores}
++            onCambio={cambiar}
++          />
++          {pendientes.length > 0 ? (
++            <AvisoReserva texto={`Falta: ${pendientes.join(", ")}.`} />
++          ) : null}
++          {registrado == null ? null : (
++            <button
++              type="button"
++              className="text-xs text-muted-foreground underline underline-offset-2"
++              onClick={() => setEditando(false)}
++            >
++              Cancelar edición
++            </button>
++          )}
++        </div>
++      }
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/operaciones/hooks/use-tarifas-cargos.ts b/src/features/embarques/v2/operaciones/hooks/use-tarifas-cargos.ts
+new file mode 100644
+index 0000000..24445fa
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/hooks/use-tarifas-cargos.ts
+@@ -0,0 +1,151 @@
++"use client";
++
++import { useMutation, useQueryClient } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { monedas, servicios } from "@/features/catalogos";
++import { useFetchEntidades } from "@/features/entidades";
++import {
++  useListarCoordinacionGastos,
++  useObtenerUltimaVersionCoordinacionGastos,
++} from "@/features/gastos";
++import { CAMPOS_COMBEX, ORIGEN_COMBEX } from "../../combex/lib/recepcion-combex";
++import { registroHistorico, registrosDeOrigen } from "../lib/reserva";
++import {
++  ACTIVIDADES_TARIFAS,
++  type CatalogosTarifas,
++  compararTarifas,
++  type GastoTarifa,
++  ORIGEN_TARIFAS,
++  VERSION_COTIZACION,
++} from "../lib/tarifas-cargos";
++import { insertarHistorico, useHistoricoCoordinacion } from "./use-reserva-embarque";
++
++type JsonRecord = Record<string, unknown>;
++
++/** Lista de la API leída como registros sueltos (los hooks de gastos no traen tipos). */
++const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
++
++const numero = (valor: unknown): number => {
++  const n = Number(valor ?? 0);
++  return Number.isFinite(n) ? n : 0;
++};
++
++/** Mismos campos que lee `useGastosOperador` de Instrucciones. */
++const gastosDe = (valor: unknown): GastoTarifa[] =>
++  registros(valor).map((g) => ({
++    codServicio: numero(g.codServicio),
++    entidadId: numero(g.entidadId),
++    codMonedaVenta: numero(g.codMonedaVenta),
++    costo: numero(g.costoRubro),
++    venta: numero(g.ventaRubro),
++  }));
++
++/**
++ * Tarifas y cargos (OPS 8.1, ver `lib/tarifas-cargos.ts`):
++ * - `comparacion`: gastos de la cotización (versión 1) contra los de la última
++ *   versión de la coordinación, con las mismas consultas que Instrucciones.
++ * - `registro`: último registro de OPS 8.1 en el histórico (`origen: "tarifas"`);
++ *   `pesoOficial`: el del repeso en COMBEX (CBX 7.2), si está registrado.
++ * - `registrar`: guarda lo confirmado en el histórico (un solo toast).
++ */
++export function useTarifasCargos(embarqueId: number | null) {
++  const { data: ultimaVersion, isLoading: cargandoVersion } =
++    useObtenerUltimaVersionCoordinacionGastos(embarqueId ?? undefined);
++  const version =
++    ultimaVersion?.embarque_version == null ? null : numero(ultimaVersion.embarque_version);
++  const conVersion = embarqueId != null && version != null;
++  const { data: reales = [], isLoading: cargandoReales } = useListarCoordinacionGastos({
++    embarque_id: embarqueId ?? 0,
++    embarque_version: version ?? 0,
++    enabled: conVersion,
++  });
++  const { data: cotizados = [], isLoading: cargandoCotizados } = useListarCoordinacionGastos({
++    embarque_id: embarqueId ?? 0,
++    embarque_version: VERSION_COTIZACION,
++    enabled: conVersion,
++  });
++
++  const { data: listaMonedas = [] } = monedas.useLista({ es_operativa: true });
++  const { data: listaServicios = [] } = servicios.useLista();
++  const { data: entidades = [] } = useFetchEntidades(
++    { tipo_entidad: "PROVEEDOR" },
++    { enabled: embarqueId != null },
++  );
++
++  const gastosReales = useMemo(() => gastosDe(reales), [reales]);
++  const comparacion = useMemo(() => {
++    const catalogos: CatalogosTarifas = {
++      monedas: new Map(listaMonedas.map((m) => [Number(m.cod_moneda), m.simbolo_moneda])),
++      servicios: new Map(
++        listaServicios.map((s) => [Number(s.cod_servicio), s.label || s.descripcion]),
++      ),
++      entidades: new Map(
++        registros(entidades).map((e) => [Number(e.entidad_id), String(e.entidad_nombre ?? "")]),
++      ),
++    };
++    return compararTarifas(gastosDe(cotizados), gastosReales, catalogos);
++  }, [cotizados, gastosReales, listaMonedas, listaServicios, entidades]);
++
++  const historico = useHistoricoCoordinacion(embarqueId);
++  const { recargar: recargarHistorico } = historico;
++  const registro = useMemo(
++    () => registrosDeOrigen(historico.filas, ORIGEN_TARIFAS, ACTIVIDADES_TARIFAS)[0] ?? null,
++    [historico.filas],
++  );
++  const repeso = useMemo(
++    () => registrosDeOrigen(historico.filas, ORIGEN_COMBEX, ["CBX 7.2"])[0] ?? null,
++    [historico.filas],
++  );
++
++  const queryClient = useQueryClient();
++  /** «Recargar gastos», como «Recargar datos» de Instrucciones. */
++  const recargarGastos = useCallback(async () => {
++    if (embarqueId == null) return;
++    await queryClient.invalidateQueries({
++      queryKey: ["ultima-version-coordinacion-gastos", embarqueId],
++    });
++    await queryClient.invalidateQueries({ queryKey: ["coordinacion-gastos", embarqueId] });
++  }, [queryClient, embarqueId]);
++
++  const mutacion = useMutation({
++    mutationFn: async (valores: Record<string, string>) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      await insertarHistorico(
++        registroHistorico(embarqueId, ORIGEN_TARIFAS, { actividad: "OPS 8.1", valores }),
++      );
++      await recargarHistorico();
++    },
++    meta: { successMessage: "Tarifas y cargos confirmados" },
++  });
++  const { mutateAsync } = mutacion;
++
++  /** `true` si quedó registrado (el toast de error lo pone el QueryClient). */
++  const registrar = useCallback(
++    async (valores: Record<string, string>): Promise<boolean> => {
++      try {
++        await mutateAsync(valores);
++        return true;
++      } catch {
++        return false;
++      }
++    },
++    [mutateAsync],
++  );
++
++  return {
++    version,
++    comparacion,
++    reales: gastosReales.length,
++    registro,
++    repesoRegistrado: repeso != null,
++    pesoOficial: repeso?.valores[CAMPOS_COMBEX.pesoOficial] ?? "",
++    cargando:
++      embarqueId != null &&
++      (cargandoVersion ||
++        historico.cargando ||
++        (conVersion && (cargandoReales || cargandoCotizados))),
++    recargarGastos,
++    registrar,
++    registrando: mutacion.isPending,
++  };
++}
+diff --git a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+index 01aa972..54b75bb 100644
+--- a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+@@ -194,12 +194,8 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+     accion: "Confirmar tarifas",
+     compara: "Cotización",
+     requiere: ["CBX 7.2"],
+-    campos: [
+-      { label: "Total costo", tipo: "numero" },
+-      { label: "Total venta", tipo: "numero" },
+-      { label: "Profit", tipo: "numero" },
+-    ],
+-    pendiente: "Tabla de rubros cotizados (costo / venta) y su confirmación.",
++    // Totales y profit se calculan de los gastos (`lib/tarifas-cargos.ts`).
++    campos: [{ label: "Autorizado por" }],
+   },
+   "OPS 9.1": {
+     interaccion: "dato-especial",
+diff --git a/src/features/embarques/v2/operaciones/lib/tarifas-cargos.ts b/src/features/embarques/v2/operaciones/lib/tarifas-cargos.ts
+new file mode 100644
+index 0000000..645f45d
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/lib/tarifas-cargos.ts
+@@ -0,0 +1,239 @@
++/* ==========================================================================
++ * TARIFAS Y CARGOS · OPS 8.1
++ *
++ * El back no tiene una confirmación de tarifas. Conexión:
++ *   - Cotización: los gastos de la versión 1 de la coordinación, que el back
++ *     copia de la cotización al crearla (`copiar_datos_cotizacion_embarque`,
++ *     `COTIZACION_DETALLE_RUBRO` → `COORDINACION_GASTOS`).
++ *   - Reales: los de la última versión (cada «Recalcular» del módulo actual
++ *     crea una versión nueva con los criterios del embarque).
++ *   - Se comparan por servicio y proveedor; costo y venta con la moneda de
++ *     venta y los totales por moneda de venta, como `lib/gastos.ts` de
++ *     Instrucciones (mismo criterio que `TablaDue` del módulo actual).
++ *   - Con diferencias se exige «Autorizado por» (control: autorizar
++ *     diferencias).
++ *   - Lo confirmado y lo calculado (totales, profit, versión, rubros con
++ *     diferencia) van al histórico de la coordinación (`origen: "tarifas"`);
++ *     con su último registro la actividad queda «Hecha».
++ * Requisito: repeso oficial registrado (CBX 7.2) y gastos en la coordinación.
++ * ========================================================================== */
++
++/** Marca de los registros de tarifas y cargos en el histórico de la coordinación. */
++export const ORIGEN_TARIFAS = "tarifas";
++
++export const ACTIVIDADES_TARIFAS = ["OPS 8.1"] as const;
++
++export type ActividadTarifas = (typeof ACTIVIDADES_TARIFAS)[number];
++
++export function esActividadTarifas(id: string): id is ActividadTarifas {
++  return ACTIVIDADES_TARIFAS.some((actividad) => actividad === id);
++}
++
++/** Versión de los gastos que el back copia de la cotización. */
++export const VERSION_COTIZACION = 1;
++
++/** Etiquetas de lo que se captura o se calcula. */
++export const CAMPOS_TARIFAS = {
++  autorizadoPor: "Autorizado por",
++  pesoOficial: "Peso oficial (kg)",
++  totalCosto: "Total costo",
++  totalVenta: "Total venta",
++  profit: "Profit",
++  profitCotizado: "Profit cotizado",
++  version: "Versión de gastos",
++  diferencias: "Rubros con diferencia",
++} as const;
++
++export const PENDIENTE_TARIFAS =
++  "Los gastos se recalculan con el peso oficial en la coordinación del módulo actual («Recalcular»); aquí se confirman contra la cotización y se registra en el histórico del embarque.";
++
++/** Gasto de la coordinación (una fila de `listar-coordinacion-gastos`). */
++export type GastoTarifa = {
++  codServicio: number;
++  entidadId: number;
++  codMonedaVenta: number;
++  costo: number;
++  venta: number;
++};
++
++/** Nombres de los catálogos (servicio, proveedor y símbolo de moneda). */
++export type CatalogosTarifas = {
++  servicios: ReadonlyMap<number, string>;
++  entidades: ReadonlyMap<number, string>;
++  monedas: ReadonlyMap<number, string>;
++};
++
++export type EstadoRubro = "igual" | "diferencia" | "nuevo" | "quitado";
++
++export type FilaTarifa = {
++  key: string;
++  servicio: string;
++  proveedor: string;
++  simbolo: string;
++  costoCotizado: number | null;
++  costoReal: number | null;
++  ventaCotizada: number | null;
++  ventaReal: number | null;
++  estado: EstadoRubro;
++};
++
++export type TotalTarifa = {
++  codMoneda: number;
++  simbolo: string;
++  costoCotizado: number;
++  ventaCotizada: number;
++  costoReal: number;
++  ventaReal: number;
++};
++
++export type ComparacionTarifas = {
++  filas: FilaTarifa[];
++  totales: TotalTarifa[];
++  conDiferencia: number;
++};
++
++const CENTAVO = 0.005;
++const distinto = (a: number, b: number) => Math.abs(a - b) >= CENTAVO;
++
++type Acumulado = { codServicio: number; entidadId: number; moneda: number; c: number; v: number };
++
++/** Suma por servicio y proveedor (un rubro puede venir en varias filas). */
++function porRubro(gastos: readonly GastoTarifa[]): Map<string, Acumulado> {
++  const mapa = new Map<string, Acumulado>();
++  for (const gasto of gastos) {
++    const key = `${gasto.codServicio}-${gasto.entidadId}`;
++    const previo = mapa.get(key);
++    mapa.set(key, {
++      codServicio: gasto.codServicio,
++      entidadId: gasto.entidadId,
++      moneda: previo?.moneda ?? gasto.codMonedaVenta,
++      c: (previo?.c ?? 0) + gasto.costo,
++      v: (previo?.v ?? 0) + gasto.venta,
++    });
++  }
++  return mapa;
++}
++
++function estadoDe(cotizado: Acumulado | undefined, real: Acumulado | undefined): EstadoRubro {
++  if (cotizado == null) return "nuevo";
++  if (real == null) return "quitado";
++  return cotizado.moneda !== real.moneda ||
++    distinto(cotizado.c, real.c) ||
++    distinto(cotizado.v, real.v)
++    ? "diferencia"
++    : "igual";
++}
++
++/** Rubros cotizados contra los reales, con los totales por moneda de venta. */
++export function compararTarifas(
++  cotizados: readonly GastoTarifa[],
++  reales: readonly GastoTarifa[],
++  catalogos: CatalogosTarifas,
++): ComparacionTarifas {
++  const cotizacion = porRubro(cotizados);
++  const actuales = porRubro(reales);
++  const keys = [...new Set([...cotizacion.keys(), ...actuales.keys()])];
++  const totales = new Map<number, TotalTarifa>();
++  const simbolo = (moneda: number) => catalogos.monedas.get(moneda) ?? String(moneda);
++  const sumar = (moneda: number, cambio: Partial<Omit<TotalTarifa, "codMoneda" | "simbolo">>) => {
++    const total = totales.get(moneda) ?? {
++      codMoneda: moneda,
++      simbolo: simbolo(moneda),
++      costoCotizado: 0,
++      ventaCotizada: 0,
++      costoReal: 0,
++      ventaReal: 0,
++    };
++    totales.set(moneda, {
++      ...total,
++      costoCotizado: total.costoCotizado + (cambio.costoCotizado ?? 0),
++      ventaCotizada: total.ventaCotizada + (cambio.ventaCotizada ?? 0),
++      costoReal: total.costoReal + (cambio.costoReal ?? 0),
++      ventaReal: total.ventaReal + (cambio.ventaReal ?? 0),
++    });
++  };
++
++  const filas = keys.flatMap((key): FilaTarifa[] => {
++    const cotizado = cotizacion.get(key);
++    const real = actuales.get(key);
++    const base = real ?? cotizado;
++    if (base == null) return [];
++    if (cotizado != null) {
++      sumar(cotizado.moneda, { costoCotizado: cotizado.c, ventaCotizada: cotizado.v });
++    }
++    if (real != null) sumar(real.moneda, { costoReal: real.c, ventaReal: real.v });
++    return [
++      {
++        key,
++        servicio: catalogos.servicios.get(base.codServicio) ?? String(base.codServicio),
++        proveedor: catalogos.entidades.get(base.entidadId) ?? String(base.entidadId),
++        simbolo: simbolo(base.moneda),
++        costoCotizado: cotizado?.c ?? null,
++        costoReal: real?.c ?? null,
++        ventaCotizada: cotizado?.v ?? null,
++        ventaReal: real?.v ?? null,
++        estado: estadoDe(cotizado, real),
++      },
++    ];
++  });
++  const orden: Record<EstadoRubro, number> = { diferencia: 0, nuevo: 1, quitado: 2, igual: 3 };
++  filas.sort(
++    (a, b) =>
++      orden[a.estado] - orden[b.estado] ||
++      a.servicio.localeCompare(b.servicio, "es", { sensitivity: "base" }),
++  );
++  return {
++    filas,
++    totales: [...totales.values()],
++    conDiferencia: filas.filter((fila) => fila.estado !== "igual").length,
++  };
++}
++
++const formato = new Intl.NumberFormat("es-GT", {
++  minimumFractionDigits: 2,
++  maximumFractionDigits: 2,
++});
++
++export const monto = (simbolo: string, valor: number) => `${simbolo} ${formato.format(valor)}`;
++
++/** Un total por moneda, unidos con " · " (ej. "USD 1,480.00 · Q 350.00"). */
++function porMoneda(totales: readonly TotalTarifa[], valor: (total: TotalTarifa) => number) {
++  return totales.map((total) => monto(total.simbolo, valor(total))).join(" · ");
++}
++
++/** Datos calculados que se muestran y se registran con lo capturado. */
++export function calculadosTarifas(
++  comparacion: ComparacionTarifas,
++  version: number | null,
++  pesoOficial: string,
++): Record<string, string> {
++  const { totales } = comparacion;
++  return {
++    [CAMPOS_TARIFAS.pesoOficial]: pesoOficial,
++    [CAMPOS_TARIFAS.totalCosto]: porMoneda(totales, (t) => t.costoReal),
++    [CAMPOS_TARIFAS.totalVenta]: porMoneda(totales, (t) => t.ventaReal),
++    [CAMPOS_TARIFAS.profit]: porMoneda(totales, (t) => t.ventaReal - t.costoReal),
++    [CAMPOS_TARIFAS.profitCotizado]: porMoneda(totales, (t) => t.ventaCotizada - t.costoCotizado),
++    [CAMPOS_TARIFAS.version]: version == null ? "" : String(version),
++    [CAMPOS_TARIFAS.diferencias]: String(comparacion.conDiferencia),
++  };
++}
++
++/** Requisitos que aún faltan para confirmar. */
++export function requisitosTarifas(
++  repesoRegistrado: boolean,
++  reales: number,
++  comparacion: ComparacionTarifas,
++  valores: Record<string, string>,
++): string[] {
++  const faltan: string[] = [];
++  if (!repesoRegistrado) faltan.push("repeso oficial (CBX 7.2)");
++  if (reales === 0) faltan.push("gastos de la coordinación");
++  if (
++    comparacion.conDiferencia > 0 &&
++    (valores[CAMPOS_TARIFAS.autorizadoPor] ?? "").trim() === ""
++  ) {
++    faltan.push(`${CAMPOS_TARIFAS.autorizadoPor} (hay diferencias con la cotización)`);
++  }
++  return faltan;
++}

@@ -194,12 +194,8 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     accion: "Confirmar tarifas",
     compara: "Cotización",
     requiere: ["CBX 7.2"],
-    campos: [
-      { label: "Total costo", tipo: "numero" },
-      { label: "Total venta", tipo: "numero" },
-      { label: "Profit", tipo: "numero" },
-    ],
-    pendiente: "Tabla de rubros cotizados (costo / venta) y su confirmación.",
+    // Totales y profit se calculan de los gastos (`lib/tarifas-cargos.ts`).
+    campos: [{ label: "Autorizado por" }],
   },
   "OPS 9.1": {
     interaccion: "dato-especial",
