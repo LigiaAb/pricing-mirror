@@ -277,7 +277,8 @@ export function cartaDesdeFuente(
       // Facturación nunca parte de la carta: `construirFacturacionPublica` cae a
       // datos del exportador (`contactoExportador`, `nit`…), o sea, del shipper.
       // Como `facturacion-publica.tsx`, solo el maestro de la entidad cliente
-      // (`CatalogosFacturacion` → `facturacionDelMaestro`); sin maestro, vacía.
+      // (`CatalogosFacturacion` → `facturacionDelMaestro`), o el shipper elegido
+      // (`facturacionDelShipper`); sin ninguno, vacía.
       facturacion: {
         cliente: "",
         direccionFiscal: "",

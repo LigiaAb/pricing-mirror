@@ -15,7 +15,7 @@ import { paises, paisesPublico, tipos } from "@/features/catalogos";
 import { useEntidadFallback } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-fallback";
 import { useEntidadPublicCatalogos } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-catalogos";
 import { useCatalogosPdfCargas } from "@/features/embarques/components/public/use-catalogos-pdf-cargas";
-import { TIPO_ENTIDAD } from "@/features/embarques/lib/constantes";
+import { NIT_COD_IDENTIFICACION, TIPO_ENTIDAD } from "@/features/embarques/lib/constantes";
 import {
   NuevaDireccionEntidad,
   NuevaIdentificacionEntidad,
@@ -36,6 +36,7 @@ import {
   detallesResueltos,
   entidadesDeRol,
   facturacionDelMaestro,
+  facturacionDelShipper,
   opcionesContactos,
   opcionesDe,
   opcionesEntidades,
@@ -275,44 +276,56 @@ const COD_TIPO_CLIENTE = 3;
 type DialogoFacturacion = "nit" | "direccion" | "contacto";
 
 /**
- * Facturación: siempre el maestro de la entidad cliente (`recuperar-datos-entidad`),
- * como `facturacion-publica.tsx`; en el operador, consultado con su `cod_tipo`
- * (5 si es pre-cliente). El operador tiene «Recargar» y «Agregar» NIT, dirección
- * fiscal y contacto en el maestro, como `FacturacionSection` del módulo actual.
+ * Facturación: con un shipper elegido en el área Shipper, sus datos (lo que
+ * muestra el área y, en el operador, su maestro con la dirección fiscal); sin
+ * shipper, el maestro de la entidad cliente (`recuperar-datos-entidad`), como
+ * `facturacion-publica.tsx`; en el operador, consultado con su `cod_tipo` (5 si
+ * es pre-cliente). El operador tiene «Recargar» y «Agregar» NIT, dirección
+ * fiscal y contacto en el maestro de la entidad mostrada, como
+ * `FacturacionSection` del módulo actual.
  */
-function CatalogosFacturacion({ area, children, rellenar }: PropsConCatalogos) {
+function CatalogosFacturacion({ area, children, rellenar, valoresCarta }: PropsConCatalogos) {
   const { apiMode, tokenReady, entidadIdCliente, entidadIdFacturacion, contactoIdFacturacion } =
     useContext(ContextoFuente);
   const privado = apiMode === "private";
-  const entidadId = entidadIdFacturacion ?? entidadIdCliente;
+  const shipper = valoresCarta?.shipper;
+  const shipperId = shipper?.entidad_id ?? "";
+  const conShipper = shipperId !== "";
+  const entidadId = conShipper ? shipperId : (entidadIdFacturacion ?? entidadIdCliente);
   const hayEntidad = entidadId != null && entidadId !== "";
 
   const { data: clienteEntidades = [], isSuccess: clienteConsultado } = useFetchEntidades(
     { tipo_entidad: "CLIENTE", entidad_id: entidadId },
-    { enabled: privado && hayEntidad },
+    { enabled: privado && hayEntidad && !conShipper },
   );
   // `string | number`: lo piden los formularios de entidades (NIT, dirección, contacto).
   const codTipoEntidad: unknown = clienteEntidades[0]?.cod_tipo;
-  const codTipo: string | number =
-    typeof codTipoEntidad === "number" || typeof codTipoEntidad === "string"
+  const codTipo: string | number = conShipper
+    ? TIPO_ENTIDAD.shipper
+    : typeof codTipoEntidad === "number" || typeof codTipoEntidad === "string"
       ? codTipoEntidad
       : clienteConsultado && clienteEntidades.length === 0
         ? COD_TIPO_PRE_CLIENTE
         : COD_TIPO_CLIENTE;
   const maestroPrivado = useFetchDatosEntidadPrivado(
     { entidad_id: entidadId, cod_tipo: codTipo },
-    { enabled: privado && hayEntidad && clienteConsultado },
+    { enabled: privado && hayEntidad && (conShipper || clienteConsultado) },
   );
+  // El endpoint público da siempre la ficha del dueño del link (el cliente), sea
+  // cual sea el id: con shipper, el cliente solo ve lo que muestra el área Shipper.
   const maestroPublico = useFetchDatosEntidadPublico(
     { entidad_id: entidadId },
-    { enabled: !privado && tokenReady && hayEntidad },
+    { enabled: !privado && tokenReady && hayEntidad && !conShipper },
   );
   const maestro: unknown = (privado ? maestroPrivado : maestroPublico).data;
 
-  // Lo del maestro reemplaza lo de la carta (cada vez que se vuelve a leer).
+  // Lo del maestro (o del shipper) reemplaza lo de la carta, cada vez que cambia.
   const parche = useMemo(
-    () => facturacionDelMaestro(maestro, contactoIdFacturacion),
-    [maestro, contactoIdFacturacion],
+    () =>
+      conShipper
+        ? facturacionDelShipper(shipper, maestro)
+        : facturacionDelMaestro(maestro, contactoIdFacturacion),
+    [conShipper, shipper, maestro, contactoIdFacturacion],
   );
   const llenado = useRef<string | null>(null);
   useEffect(() => {
@@ -350,7 +363,7 @@ function CatalogosFacturacion({ area, children, rellenar }: PropsConCatalogos) {
         <NuevaIdentificacionEntidad
           entidadId={id}
           codTipo={codTipo}
-          codIdentificacion={3}
+          codIdentificacion={conShipper ? NIT_COD_IDENTIFICACION.shipper : 3}
           identificacion="NIT"
           readOnly={false}
         />

@@ -295,6 +295,29 @@ export function facturacionDelMaestro(
   };
 }
 
+/**
+ * Facturación con el shipper elegido: lo que muestra el área Shipper (nombre, NIT
+ * y contacto elegido) y, de su maestro (`recuperar-datos-entidad`, solo en el
+ * operador), la dirección fiscal y lo que el área aún no tenga. `null` sin shipper.
+ */
+export function facturacionDelShipper(
+  shipper: Readonly<Record<string, string>> | undefined,
+  maestro: unknown,
+): Record<string, string> | null {
+  if (shipper == null || texto(shipper.entidad_id) === "") return null;
+  const base = facturacionDelMaestro(maestro, shipper.entidadcontacto_id);
+  const de = (valor: string | undefined, respaldo: string | undefined) =>
+    texto(valor) === "" ? texto(respaldo) : texto(valor);
+  return {
+    cliente: de(shipper.entidad_nombre, base?.cliente),
+    direccionFiscal: texto(base?.direccionFiscal),
+    clienteContacto: de(shipper.entidad_contacto_nombre, base?.clienteContacto),
+    clienteContactoEmail: de(shipper.entidad_contacto_email, base?.clienteContactoEmail),
+    clienteContactoTelefono: de(shipper.entidad_contacto_telefono, base?.clienteContactoTelefono),
+    numero: de(shipper.entidad_nit, base?.numero),
+  };
+}
+
 /** Unidad de medida de la calculadora (`useUnidadesEmbarque`). */
 export type UnidadMedida = {
   value: string | number;

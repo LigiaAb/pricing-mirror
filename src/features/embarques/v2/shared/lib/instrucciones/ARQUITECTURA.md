@@ -63,8 +63,10 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
 - `aplica`: cuándo se muestra, si no es siempre (Documentos y Fechas);
 - `grupos`: grupos de campos (`titulo` opcional).
 - `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
-- `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador). Facturación muestra siempre el
-  maestro de la entidad cliente (`recuperar-datos-entidad`, `facturacionDelMaestro`), como `facturacion-publica.tsx`;
+- `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador). Facturación muestra el
+  maestro de la entidad cliente (`recuperar-datos-entidad`, `facturacionDelMaestro`), como `facturacion-publica.tsx`,
+  salvo con un shipper elegido en el área Shipper: entonces sus datos (`facturacionDelShipper`, #475; la dirección
+  fiscal sale de su maestro, solo en el operador: el maestro público siempre da la ficha del dueño del link);
   «Recargar» lo vuelve a leer y «Agregar» (`campo.agregar`) abre el alta de NIT, dirección fiscal o contacto en el
   maestro (`CatalogosFacturacion`). Nadie la edita en la carta;
 - `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);

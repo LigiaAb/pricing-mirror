@@ -4,6 +4,10 @@ Registro para dar seguimiento a lo hecho en el módulo **pricing**. Entradas nue
 Cada entrada: rama · módulo/submódulo · qué y por qué · diff generado (si aplica). **Máximo 2–3 líneas**; el detalle va
 en el comentario del issue. Solo la semana actual: lo anterior está en `docs/cambios/AAAA-MM.md`.
 
+## 08/12/2026
+
+- **Embarques v2 / Instrucciones** (`claude/08122026-work-embarques-general`) (#475, **Facturación con el shipper**): al elegir un shipper, Facturación toma su nombre, NIT y contacto (área Shipper) y, en el operador, la dirección fiscal de su maestro (`cod_tipo` 155). Sin shipper, el maestro del cliente como antes. Diff: `081226-0829-cl08122026-instrucciones-facturacion-con-los-datos-del-shipp.diff`.
+
 ## 07/12/2026
 
 - **Embarques v2 / Instrucciones del cliente** (`claude/07122026-work-embarques-general`) (#471, **contacto nuevo con id**): el contacto capturado con «Nuevo» se guardaba en la carta sin `entidadcontacto_id` y nunca se podía consultar. Operador: al guardar Shipper/Consignatario se registra antes en el maestro (`insertar-entidad-contacto`) y la carta guarda su id. Cliente: lee `contactos_registrados` de `actualizar-json-link` (falta el back). Diff: `071226-1703-cl07122026-instrucciones-contacto-nuevo-del-shipper-se-regis.diff`.
