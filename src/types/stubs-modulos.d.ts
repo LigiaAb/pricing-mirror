@@ -62,9 +62,16 @@ declare module "@/features/gastos" {
   export const useListarCoordinacionGastosCriterio: any;
   export const useObtenerUltimaVersionCoordinacionGastos: any;
 }
-/** STUB (sin código real en el espejo): seguimiento del tracking de embarques, todo `any`. */
+/**
+ * STUB (sin código real en el espejo): seguimiento del tracking de embarques. El hook real
+ * no recibe opciones (no admite `meta`), por eso se tipa sin parámetros.
+ */
 declare module "@/features/tracking-embarques/api/mutations" {
-  export const useActualizarEstadoEmbKb: any;
+  export function useActualizarEstadoEmbKb(): import("@tanstack/react-query").UseMutationResult<
+    import("@/shared/api/api-response").ApiMutationResponse,
+    Error,
+    Record<string, unknown>
+  >;
 }
 declare module "@/features/wms-hn/*";
 declare module "@/features/accesos/*";
