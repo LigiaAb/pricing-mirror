@@ -348,7 +348,7 @@ el correo» (`mailto:`) y «Ver draft para adjuntar» (`useDraftGuia`).
 (#485): un formulario para las 5 actividades de la tab (`DEFINICIONES_ADUANA`). Lo capturado va al histórico
 (`origen: "aduana"`); con registro queda Hecha («Editar» registra uno nuevo). Los PDF se suben como documentos de la
 coordinación (`useDocumentosOperador`, mismos tipos que Instrucciones): DEPREX en 4.1; Factura, Lista de Empaque y Otros
-en 4.2; DUA Simplificada o Definitiva (según el tipo) en 4.4. 4.1 registra la referencia (File / HAWB / MAWB reales) y la
+en 4.2; DUA Simplificada y Definitiva en 4.4. Solo los campos de la gestión de cada actividad (sin campos nuevos). 4.1 registra la referencia (File / HAWB / MAWB reales) y la
 moneda del catálogo; 4.2 busca la agencia en proveedores (`AsyncComboboxInput`); 4.4 muestra HAWB y MAWB para comparar.
 Sin endpoint de correo: la solicitud a la agencia se envía desde el correo del usuario.
 

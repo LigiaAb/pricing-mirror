@@ -28,7 +28,6 @@ import {
   camposConMonedas,
   capturadosAduana,
   DEFINICIONES_ADUANA,
-  documentosDe,
   esActividadAduana,
   referenciaDeprex,
 } from "../lib/aduana";
@@ -229,10 +228,7 @@ function FormularioAduana({
   const prefijo = `${props.actividad.id}-aduana`;
   const documentos = (
     <DocumentosAduana
-      keys={documentosDe(
-        actividadAduana,
-        registrado != null && !editando ? registrado.valores : valores,
-      )}
+      keys={definicion.documentos}
       subidos={aduana.documentos}
       editable={props.editable}
       subiendo={aduana.subiendoDocumento}
