@@ -47,7 +47,7 @@ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
 import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
 import { DraftGuia } from "../../../operaciones/components/draft-guia";
 import { GestionAduanera } from "../../../operaciones/components/gestion-aduanera";
-import { GestionSeguro } from "../../../operaciones/components/gestion-seguro";
+import { GuiaFinal } from "../../../operaciones/components/guia-final";
 import { PreavisoDestino } from "../../../operaciones/components/preaviso-destino";
 import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
 import { TarifasCargos } from "../../../operaciones/components/tarifas-cargos";
@@ -411,15 +411,27 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "CBX 7.8": RecepcionCombex,
     // Tarifas y cargos: gastos reales contra la cotización; histórico de la coordinación.
     "OPS 8.1": TarifasCargos,
-    // Seguro con proveedor externo: datos para copiar y redirección (#412).
-    "OPS 9.4": GestionSeguro,
+    // Guía final y documentación: histórico de la coordinación; PDF de la guía
+    // final; seguro (#412, datos para copiar y redirección) y hoja de seguridad
+    // como documentos de la coordinación.
+    "OPS 9.1": GuiaFinal,
+    "OPS 9.2": GuiaFinal,
+    "OPS 9.3": GuiaFinal,
+    "OPS 9.4": GuiaFinal,
+    "OPS 9.5": GuiaFinal,
+    "CBX 9.6": GuiaFinal,
+    "CBX 9.7": GuiaFinal,
+    "CBX 9.8": GuiaFinal,
+    "CBX 9.9": GuiaFinal,
+    "CBX 9.10": GuiaFinal,
   },
   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
   // al destino, gestión aduanera, recepción en bodega, liberación y despacho y
-  // recepción en COMBEX y tarifas y cargos (histórico de la coordinación; los PDF
-  // de aduana, como documentos de la coordinación).
+  // recepción en COMBEX, tarifas y cargos y guía final y documentación (histórico
+  // de la coordinación; los PDF de aduana, el seguro y la hoja de seguridad, como
+  // documentos de la coordinación).
   conectadas: [
     "OPS 1.1",
     "OPS 1.2",
@@ -462,6 +474,16 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "CBX 7.7",
     "CBX 7.8",
     "OPS 8.1",
+    "OPS 9.1",
+    "OPS 9.2",
+    "OPS 9.3",
+    "OPS 9.4",
+    "OPS 9.5",
+    "CBX 9.6",
+    "CBX 9.7",
+    "CBX 9.8",
+    "CBX 9.9",
+    "CBX 9.10",
   ],
   informacion: {
     rutas: CAMPOS_RUTA,
