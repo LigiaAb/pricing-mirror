@@ -36,6 +36,9 @@ function columnasActividades(): ColumnDef<ActividadReporte>[] {
   ];
 }
 
+/** Caracteres visibles del comentario en la tabla web (el completo va en el tooltip). */
+const MAX_COMENTARIO = 60;
+
 /** Reporte 1 (histórico): columnas del legacy `tabla_actividades_reporte_2`, con el resultado desglosado. */
 function columnasHistorico(): ColumnDef<ActividadReporte>[] {
   return [
@@ -70,12 +73,10 @@ function columnasHistorico(): ColumnDef<ActividadReporte>[] {
       header: "Comentarios",
       accessorFn: (actividad) => actividadResultado(actividad).DESCRIPCION ?? "",
       cell: ({ getValue }) => {
-        const valor = getValue<string>();
-        return (
-          <span className="block max-w-64 truncate" title={valor}>
-            {valor}
-          </span>
-        );
+        const valor = getValue<string>().replace(/\s+/g, " ").trim();
+        const corto =
+          valor.length > MAX_COMENTARIO ? `${valor.slice(0, MAX_COMENTARIO).trimEnd()}...` : valor;
+        return <span title={valor}>{corto}</span>;
       },
     },
     {
