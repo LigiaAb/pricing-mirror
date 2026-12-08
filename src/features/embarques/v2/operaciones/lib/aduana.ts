@@ -9,7 +9,7 @@
  *   - Los PDF (comprobante del DEPREX, factura, packing list y DUCA) se suben
  *     como documentos de la coordinación, con los mismos tipos que el módulo
  *     actual (`DOCUMENTOS_CARTA`): se ven también en Instrucciones.
- *   - OPS 4.4 compara la DUCA con las guías reales (HAWB / MAWB).
+ *   - OPS 4.4 muestra las guías reales (HAWB / MAWB) para compararlas con la DUCA.
  * ========================================================================== */
 
 import type { CampoGestion } from "../../shared/lib/interacciones";
@@ -34,33 +34,14 @@ export const CAMPOS_ADUANA = {
   saldo: "Saldo disponible",
   agencia: "Agencia de aduana",
   agenciaId: "Id de la agencia",
-  correo: "Correo de la agencia",
-  medio: "Medio de aviso",
   noDuca: "No. DUCA",
-  tipoDuca: "Tipo de DUCA",
-  coincide: "Coincide con la guía",
   motivo: "Motivo",
   observaciones: "Observaciones",
 } as const;
 
 export const ASOCIADO_A = ["File", "HAWB", "MAWB"] as const;
 
-export const TIPOS_DUCA = ["Simplificada", "Definitiva"] as const;
-
-/** Documento de la coordinación (`DOCUMENTOS_CARTA`) que corresponde a cada tipo de DUCA. */
-const DOCUMENTO_DUCA: Record<(typeof TIPOS_DUCA)[number], string> = {
-  Simplificada: "dua_simplificada",
-  Definitiva: "dua_definitiva",
-};
-
 const OBSERVACIONES: CampoGestion = { label: CAMPOS_ADUANA.observaciones, tipo: "area" };
-
-/** Moneda: lista del catálogo (`opciones` se llena con las monedas operativas). */
-const moneda = (requerido: boolean): CampoGestion => ({
-  label: CAMPOS_ADUANA.moneda,
-  tipo: "seleccion",
-  requerido,
-});
 
 export type DefinicionAduana = {
   /** Texto del botón para registrar. */
@@ -87,7 +68,8 @@ export const DEFINICIONES_ADUANA: Record<ActividadAduana, DefinicionAduana> = {
         opciones: ASOCIADO_A,
       },
       { label: CAMPOS_ADUANA.monto, tipo: "numero", requerido: true },
-      moneda(true),
+      // Lista del catálogo (`opciones` se llena con las monedas operativas).
+      { label: CAMPOS_ADUANA.moneda, tipo: "seleccion", requerido: true },
       { label: CAMPOS_ADUANA.saldo, tipo: "numero" },
       OBSERVACIONES,
     ],
@@ -98,7 +80,7 @@ export const DEFINICIONES_ADUANA: Record<ActividadAduana, DefinicionAduana> = {
   "OPS 4.2": {
     accion: "Registrar solicitud",
     registrado: "Servicio de aduana solicitado",
-    campos: [{ label: CAMPOS_ADUANA.correo }, OBSERVACIONES],
+    campos: [],
     documentos: ["factura_electronica", "lista_empaque", "otros"],
     pendiente:
       "El back no tiene envío de correo: enviar la solicitud a la agencia desde el correo del usuario con los documentos adjuntos.",
@@ -106,46 +88,22 @@ export const DEFINICIONES_ADUANA: Record<ActividadAduana, DefinicionAduana> = {
   "OPS 4.3": {
     accion: "Registrar aviso al cliente",
     registrado: "Pre-DUCA enviada al cliente",
-    campos: [
-      {
-        label: CAMPOS_ADUANA.medio,
-        tipo: "seleccion",
-        requerido: true,
-        opciones: ["Correo", "Teléfono", "WhatsApp"],
-      },
-      OBSERVACIONES,
-    ],
+    campos: [],
     documentos: [],
     pendiente: "Paso externo: solo se registra que el cliente recibió la pre-DUCA.",
   },
   "OPS 4.4": {
     accion: "Registrar DUCA",
     registrado: "DUCA registrada",
-    campos: [
-      { label: CAMPOS_ADUANA.noDuca, requerido: true },
-      {
-        label: CAMPOS_ADUANA.tipoDuca,
-        tipo: "seleccion",
-        requerido: true,
-        opciones: TIPOS_DUCA,
-      },
-      {
-        label: CAMPOS_ADUANA.coincide,
-        tipo: "seleccion",
-        requerido: true,
-        opciones: ["Sí", "No"],
-      },
-      OBSERVACIONES,
-    ],
-    documentos: [],
+    campos: [{ label: CAMPOS_ADUANA.noDuca, requerido: true }, OBSERVACIONES],
+    documentos: ["dua_simplificada", "dua_definitiva"],
   },
   "CBX 4.5": {
     accion: "Registrar solicitud de saldo",
     registrado: "Saldo para rectificación solicitado",
     campos: [
       { label: CAMPOS_ADUANA.monto, tipo: "numero", requerido: true },
-      moneda(true),
-      { label: CAMPOS_ADUANA.motivo, tipo: "area", requerido: true },
+      { label: CAMPOS_ADUANA.motivo, requerido: true },
     ],
     documentos: [],
   },
@@ -159,17 +117,6 @@ export function camposConMonedas(
   return campos.map((campo) =>
     campo.label === CAMPOS_ADUANA.moneda ? { ...campo, opciones: monedas } : campo,
   );
-}
-
-/** Documentos de la actividad: los fijos y, en OPS 4.4, el del tipo de DUCA elegido. */
-export function documentosDe(
-  actividad: ActividadAduana,
-  valores: Record<string, string>,
-): readonly string[] {
-  const definicion = DEFINICIONES_ADUANA[actividad];
-  if (actividad !== "OPS 4.4") return definicion.documentos;
-  const tipo = TIPOS_DUCA.find((t) => t === valores[CAMPOS_ADUANA.tipoDuca]);
-  return tipo == null ? [] : [DOCUMENTO_DUCA[tipo]];
 }
 
 /** Guía o file a la que se asocia el DEPREX (OPS 4.1). */
