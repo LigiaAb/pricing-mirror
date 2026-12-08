@@ -31,7 +31,7 @@ import { accionDe, camposDe, type GestionActividad } from "../lib/gestion-activi
 import type { CampoGestion, TipoInteraccion } from "../lib/interacciones";
 import { actividadesPorId, estaConectada } from "../lib/operacion";
 import { EtiquetaConexion, EtiquetaTipo } from "./actividades-tracking";
-import { CampoPorTipo } from "./campos";
+import { BanderaSinConectar, CampoPorTipo, CamposSinConectarContext } from "./campos";
 import { useOperacion } from "./operacion-context";
 import { Dato, Pendiente, SoloConsulta } from "./utils";
 
@@ -119,8 +119,9 @@ function ValorCampo({ campo }: { campo: CampoGestion }) {
     campo.tipo === "fecha-hora" ||
     campo.tipo === "casillas";
   return (
-    <div className={cn(ancho && "sm:col-span-2")}>
+    <div className={cn("relative", ancho && "sm:col-span-2")}>
       <Dato label={campo.label} valor={campo.tipo === "archivo" ? "Sin archivos" : "—"} />
+      <BanderaSinConectar className="absolute top-2 right-2" />
     </div>
   );
 }
@@ -259,15 +260,25 @@ export function TarjetaActividad({
 
             {editable ? antesDeCampos : null}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {camposDe(gestion).map((campo) =>
-                editable ? (
-                  <CampoPorTipo key={campo.label} id={idCampo(actividad, campo)} campo={campo} />
-                ) : (
-                  <ValorCampo key={campo.label} campo={campo} />
-                ),
-              )}
-            </div>
+            {/* Campos de la maqueta: la tarjeta no los guarda (bandera «Sin conectar»). */}
+            {camposDe(gestion).length > 0 ? (
+              <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <BanderaSinConectar />
+                Campos sin conectar: aún no se guardan en el back.
+              </p>
+            ) : null}
+
+            <CamposSinConectarContext value>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {camposDe(gestion).map((campo) =>
+                  editable ? (
+                    <CampoPorTipo key={campo.label} id={idCampo(actividad, campo)} campo={campo} />
+                  ) : (
+                    <ValorCampo key={campo.label} campo={campo} />
+                  ),
+                )}
+              </div>
+            </CamposSinConectarContext>
 
             {gestion.pendiente ? <Pendiente texto={gestion.pendiente} /> : null}
           </div>

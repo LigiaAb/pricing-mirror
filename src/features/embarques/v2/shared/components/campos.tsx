@@ -2,8 +2,8 @@
 
 import { addHours, format, startOfDay } from "date-fns";
 import { es } from "date-fns/locale";
-import { CalendarIcon, UploadCloud, X } from "lucide-react";
-import { type ChangeEvent, useRef, useState } from "react";
+import { CalendarIcon, Unplug, UploadCloud, X } from "lucide-react";
+import { type ChangeEvent, createContext, use, useRef, useState } from "react";
 import { Button } from "@/shared/components/ui/button";
 import { Calendar } from "@/shared/components/ui/calendar";
 import { Checkbox } from "@/shared/components/ui/checkbox";
@@ -53,12 +53,38 @@ type BaseCampo = {
 
 export type OpcionCampo = { value: string; label: string };
 
+/**
+ * Campos que aún no se guardan en el back: los de la tarjeta genérica de la
+ * maqueta (`TarjetaActividad`). Las actividades conectadas pintan sus campos
+ * fuera de este contexto (sin bandera).
+ */
+export const CamposSinConectarContext = createContext(false);
+
+/** Bandera de campo sin conectar con el back (junto a la etiqueta). */
+export function BanderaSinConectar({ className }: { className?: string | undefined }) {
+  return (
+    <span
+      role="img"
+      aria-label="Sin conectar con el back"
+      title="Sin conectar: este campo aún no se guarda en el back"
+      className={cn(
+        "inline-flex items-center rounded-full border border-dashed border-amber-500/60 bg-amber-500/10 px-1 py-px text-amber-700 dark:text-amber-300",
+        className,
+      )}
+    >
+      <Unplug className="size-3" aria-hidden="true" />
+    </span>
+  );
+}
+
 /** Etiqueta con asterisco de requerido (mismo estilo que formulario-alternativo). */
 function Etiqueta({ id, label, requerido }: Pick<BaseCampo, "id" | "label" | "requerido">) {
+  const sinConectar = use(CamposSinConectarContext);
   return (
     <FieldLabel htmlFor={id}>
       {label}
       {requerido ? <span className="ml-0.5 text-destructive">*</span> : null}
+      {sinConectar ? <BanderaSinConectar className="ml-1" /> : null}
     </FieldLabel>
   );
 }
