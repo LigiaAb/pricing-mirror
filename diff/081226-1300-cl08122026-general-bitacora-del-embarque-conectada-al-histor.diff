@@ -1,0 +1,435 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 6a43c0b..bf07fb8 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -122,7 +122,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+ | Tabs con contenido propio             | `pasos/paso-informacion.tsx`, `pasos/paso-archivos.tsx`              |
+ | Archivos del embarque (conectados)    | `shared/lib/archivos-actividad.ts`; `shared/hooks/use-archivos-embarque.ts` |
+ | Archivos de una actividad (conectados) | `shared/components/archivos-actividad.tsx` (en `TarjetaActividad`) |
+-| Bitácora del embarque (maqueta)       | `RegistroBitacora` en `shared/lib/tipos.ts`; `bitacoraMaqueta`       |
++| Bitácora del embarque                 | `bitacoraEmbarque` en `general/lib/bitacora.ts` (histórico real)    |
+ 
+ ## Tracking general (Exportación Aérea)
+ 
+@@ -489,8 +489,10 @@ Los campos con `comoDocumento` (DUCA, DEPREX, MSDS, seguro, DUA complementaria)
+ carta de su tipo en la tarjeta conectada. `gestionSinCampos` conserva los campos `archivo`.
+ 
+ **Bitácora** (`pasos/paso-bitacora.tsx`, grupo `extra`, `paraTodos`): historial de solo consulta (fecha, usuario,
+-acción, detalle y paso), con la misma tabla y búsqueda que Archivos. **Mock** (`bitacoraMaqueta`: creación, archivos y
+-pasos completados) mientras se busca la API (#124).
++acción, detalle y paso), con la misma tabla y búsqueda que Archivos. **Real** (`lib/bitacora.ts`, `bitacoraEmbarque`): el
++histórico de la coordinación (`useHistoricoCoordinacion`) leído por `origen` (cambios de la carta, actividades conectadas
++con lo capturado y su paso, y filas sin `origen` con su tipo y un resumen del JSON) más los documentos de la coordinación
++(«Subió archivo»), del más reciente al más antiguo.
+ 
+ **Facturación** (solo visualización): en pausa. Cuando se retome, sería otra entrada `grupo: "extra"` en
+ `tabs` de la operación, de solo lectura.
+diff --git a/src/features/embarques/v2/general/components/pasos/paso-bitacora.tsx b/src/features/embarques/v2/general/components/pasos/paso-bitacora.tsx
+index 50aaf33..ed2a945 100644
+--- a/src/features/embarques/v2/general/components/pasos/paso-bitacora.tsx
++++ b/src/features/embarques/v2/general/components/pasos/paso-bitacora.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { Search } from "lucide-react";
++import { Loader2, Search } from "lucide-react";
+ import type { ChangeEvent } from "react";
+ import * as React from "react";
+ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/shared/components/ui/input-group";
+@@ -12,38 +12,46 @@ import {
+   TableHeader,
+   TableRow,
+ } from "@/shared/components/ui/table";
++import { formatearFechaHora } from "@/shared/lib/date";
++import { useHistoricoCoordinacion } from "../../../operaciones/hooks/use-reserva-embarque";
+ import { BotonLimpiar } from "../../../shared/components/campos";
+ import { useOperacion } from "../../../shared/components/operacion-context";
+ import { EncabezadoPaso } from "../../../shared/components/utils";
++import { useArchivosEmbarque } from "../../../shared/hooks/use-archivos-embarque";
+ import {
+   type DefinicionOperacion,
+   type PasoEmbarque,
+   pasoTrackingDe,
+ } from "../../../shared/lib/operacion";
+-import type { EmbarqueMaqueta, RegistroBitacora } from "../../../shared/lib/tipos";
+-import { bitacoraMaqueta } from "../../lib/datos-maqueta";
++import type { EmbarqueMaqueta } from "../../../shared/lib/tipos";
++import { bitacoraEmbarque, type EntradaBitacoraEmbarque } from "../../lib/bitacora";
+ 
+-/** Fila de la tabla: el registro + el paso como texto ("3 · Bodega"). */
+-type FilaBitacora = RegistroBitacora & { pasoTexto: string };
++/** Fila de la tabla: la entrada + fecha y paso como texto ("3 · Bodega"). */
++type FilaBitacora = EntradaBitacoraEmbarque & { fechaTexto: string; pasoTexto: string };
+ 
+ /** Columnas de la tabla (encabezados + celda vacía de "sin registros"). */
+ const TOTAL_COLUMNAS = 5;
+ 
+-function aFila(operacion: DefinicionOperacion, registro: RegistroBitacora): FilaBitacora {
+-  const corto = pasoTrackingDe(operacion, registro.paso)?.corto;
+-  return { ...registro, pasoTexto: corto ? `${registro.paso} · ${corto}` : "—" };
++function aFila(operacion: DefinicionOperacion, entrada: EntradaBitacoraEmbarque): FilaBitacora {
++  const corto = entrada.paso == null ? undefined : pasoTrackingDe(operacion, entrada.paso)?.corto;
++  return {
++    ...entrada,
++    fechaTexto: formatearFechaHora(entrada.fecha) || entrada.fecha,
++    pasoTexto: corto ? `${entrada.paso} · ${corto}` : "—",
++  };
+ }
+ 
+ /** Busca en fecha, usuario, acción, detalle y paso (sin distinguir mayúsculas). */
+ function coincide(fila: FilaBitacora, busqueda: string) {
+-  return [fila.fecha, fila.usuario, fila.accion, fila.detalle, fila.pasoTexto].some((texto) =>
++  return [fila.fechaTexto, fila.usuario, fila.accion, fila.detalle, fila.pasoTexto].some((texto) =>
+     texto.toLowerCase().includes(busqueda),
+   );
+ }
+ 
+ /**
+  * Bitácora del embarque: historial de solo consulta (quién, qué y cuándo).
+- * MAQUETA: datos de `bitacoraMaqueta` hasta que exista la API (#124).
++ * Real: histórico de la coordinación (carta, actividades conectadas y
++ * coordinación) y documentos del embarque (ver `lib/bitacora.ts`).
+  * Mismo formato que la tab Archivos: encabezado con título, conteo y búsqueda,
+  * y `Table` simple sin paginación.
+  */
+@@ -56,10 +64,16 @@ export function PasoBitacora({
+ }) {
+   const [busqueda, setBusqueda] = React.useState("");
+   const operacion = useOperacion();
++  const historico = useHistoricoCoordinacion(embarque.id);
++  const archivos = useArchivosEmbarque(embarque.id, embarque.codFile || embarque.cod_file);
+   const filas = React.useMemo(
+-    () => bitacoraMaqueta(embarque, operacion.pasos).map((registro) => aFila(operacion, registro)),
+-    [operacion, embarque],
++    () =>
++      bitacoraEmbarque(operacion, historico.filas, archivos.archivos).map((entrada) =>
++        aFila(operacion, entrada),
++      ),
++    [operacion, historico.filas, archivos.archivos],
+   );
++  const cargando = historico.cargando || archivos.cargando;
+   const texto = busqueda.trim().toLowerCase();
+   const visibles = texto ? filas.filter((fila) => coincide(fila, texto)) : filas;
+ 
+@@ -118,18 +132,27 @@ export function PasoBitacora({
+                     colSpan={TOTAL_COLUMNAS}
+                     className="h-20 text-center text-muted-foreground"
+                   >
+-                    {filas.length
+-                      ? "Ningún registro coincide con la búsqueda."
+-                      : "Este embarque aún no tiene registros."}
++                    {cargando ? (
++                      <span className="inline-flex items-center gap-2">
++                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
++                        Consultando la bitácora…
++                      </span>
++                    ) : filas.length ? (
++                      "Ningún registro coincide con la búsqueda."
++                    ) : (
++                      "Este embarque aún no tiene registros."
++                    )}
+                   </TableCell>
+                 </TableRow>
+               ) : (
+                 visibles.map((fila) => (
+                   <TableRow key={fila.id} className="hover:bg-muted">
+-                    <TableCell className="text-nowrap">{fila.fecha}</TableCell>
++                    <TableCell className="text-nowrap">{fila.fechaTexto}</TableCell>
+                     <TableCell>{fila.usuario}</TableCell>
+                     <TableCell className="font-medium">{fila.accion}</TableCell>
+-                    <TableCell>{fila.detalle}</TableCell>
++                    <TableCell className="whitespace-normal break-words">
++                      {fila.detalle || "—"}
++                    </TableCell>
+                     <TableCell className="text-nowrap">{fila.pasoTexto}</TableCell>
+                   </TableRow>
+                 ))
+diff --git a/src/features/embarques/v2/general/lib/bitacora.ts b/src/features/embarques/v2/general/lib/bitacora.ts
+new file mode 100644
+index 0000000..5aa4128
+--- /dev/null
++++ b/src/features/embarques/v2/general/lib/bitacora.ts
+@@ -0,0 +1,189 @@
++/* ==========================================================================
++ * BITÁCORA DEL EMBARQUE (tab Bitácora)
++ *
++ * Real: el histórico de la coordinación (`lista-historico-coordinacion`,
++ * tabla `COORDINACION_HISTORICO`) más los documentos de la coordinación.
++ * Cada fila del histórico se lee según su `origen` en `JSON_MODIFICACIONES`:
++ *   - `carta-instrucciones` → cambios de la carta (área, acción y campos).
++ *   - actividades conectadas (reserva, preaviso, aduana…) → la actividad
++ *     (código y nombre) con lo capturado y su paso del tracking.
++ *   - sin `origen` (creación y cambios de la coordinación) → el tipo del
++ *     histórico (`TIPO_DESCRIPCION`) con un resumen del JSON.
++ * Los documentos entran como «Subió archivo» (con su actividad si la tienen).
++ * Sin React: lo arma `bitacoraEmbarque` y lo muestra `PasoBitacora`.
++ * ========================================================================== */
++
++import type { ArchivoCoordinacion } from "../../shared/lib/archivos-actividad";
++import { areasDe } from "../../shared/lib/instrucciones/areas";
++import { ACCIONES_BITACORA, entradasDesdeHistorico } from "../../shared/lib/instrucciones/bitacora";
++import type { DefinicionOperacion } from "../../shared/lib/operacion";
++
++export type EntradaBitacoraEmbarque = {
++  /** Único entre histórico y archivos (`h-<id>` / `a-<id>`). */
++  id: string;
++  /** Fecha como la muestra la app (sin zona = hora de Guatemala). */
++  fecha: string;
++  /** Milisegundos para ordenar (0 si la fecha no es válida). */
++  orden: number;
++  usuario: string;
++  accion: string;
++  detalle: string;
++  /** Paso del tracking si la entrada es de una actividad. */
++  paso?: number | undefined;
++};
++
++/** Máximo de caracteres de cada valor en el detalle (los correos son largos). */
++const MAXIMO_VALOR = 80;
++/** Máximo de datos que se resumen de un JSON sin `origen`. */
++const MAXIMO_DATOS = 6;
++
++const texto = (valor: unknown): string => (valor == null ? "" : String(valor).trim());
++
++/** Valor en una sola línea y recortado. */
++function corto(valor: string): string {
++  const linea = valor.replace(/\s+/g, " ").trim();
++  return linea.length > MAXIMO_VALOR ? `${linea.slice(0, MAXIMO_VALOR - 1)}…` : linea;
++}
++
++/** JSON del histórico: llega como texto o ya como objeto. */
++function json(valor: unknown): Record<string, unknown> | null {
++  if (valor != null && typeof valor === "object") return valor as Record<string, unknown>;
++  if (typeof valor !== "string" || valor === "") return null;
++  try {
++    const leido: unknown = JSON.parse(valor);
++    return leido != null && typeof leido === "object" ? (leido as Record<string, unknown>) : null;
++  } catch {
++    return null;
++  }
++}
++
++function ordenDe(fecha: string): number {
++  const ms = new Date(fecha).getTime();
++  return Number.isNaN(ms) ? 0 : ms;
++}
++
++/** «Clave: valor; …» de los datos con valor (texto o número). */
++function resumen(datos: Record<string, unknown>, maximo = Number.POSITIVE_INFINITY): string {
++  const partes = Object.entries(datos)
++    .filter(([, valor]) => typeof valor === "string" || typeof valor === "number")
++    .map(([clave, valor]) => [clave, corto(texto(valor))] as const)
++    .filter(([, valor]) => valor !== "");
++  const visibles = partes.slice(0, maximo).map(([clave, valor]) => `${clave}: ${valor}`);
++  const resto = partes.length - visibles.length;
++  return [...visibles, ...(resto > 0 ? [`(+${resto} más)`] : [])].join("; ");
++}
++
++/** «Actualiza» a partir de `ACTUALIZA` (tipos del histórico en mayúsculas). */
++function tipoTexto(tipo: string): string {
++  const minusculas = tipo.toLowerCase().replace(/_/g, " ");
++  return minusculas.charAt(0).toUpperCase() + minusculas.slice(1);
++}
++
++/** Entradas de la carta de instrucciones (mismo formato que su bitácora). */
++function entradasCarta(filas: readonly unknown[]): EntradaBitacoraEmbarque[] {
++  const titulos = new Map(areasDe("operador").map((area) => [area.id, area.titulo]));
++  return entradasDesdeHistorico(filas).map((entrada) => ({
++    id: `h-${entrada.id}`,
++    fecha: entrada.fecha,
++    orden: ordenDe(entrada.fecha),
++    usuario: entrada.usuario,
++    accion: `Instrucciones · ${ACCIONES_BITACORA[entrada.accion]} ${
++      entrada.area == null ? "la carta" : (titulos.get(entrada.area) ?? entrada.area)
++    }`,
++    detalle: entrada.cambios
++      .map((cambio) =>
++        cambio.antes
++          ? `${cambio.campo}: ${corto(cambio.antes)} → ${corto(cambio.despues) || "(vacío)"}`
++          : `${cambio.campo}: ${corto(cambio.despues)}`,
++      )
++      .join("; "),
++  }));
++}
++
++/** Entradas del histórico que no son de la carta (actividades y coordinación). */
++function entradasHistorico(
++  operacion: DefinicionOperacion,
++  filas: readonly unknown[],
++): EntradaBitacoraEmbarque[] {
++  return filas.flatMap((fila): EntradaBitacoraEmbarque[] => {
++    if (fila == null || typeof fila !== "object") return [];
++    const datos = fila as Record<string, unknown>;
++    const registro = json(datos.JSON_MODIFICACIONES ?? datos.json_modificaciones) ?? {};
++    if (registro.origen === "carta-instrucciones") return [];
++    const fecha = texto(datos.FECHA_EVENTO ?? datos.fecha_evento).replace(
++      /(Z|[+-]\d{2}:\d{2})$/,
++      "",
++    );
++    const base = {
++      id: `h-${texto(datos.HISTORICO_EMB_ID ?? datos.historico_emb_id)}`,
++      fecha,
++      orden: ordenDe(fecha),
++      usuario: texto(datos.USUARIO_EVENTO ?? datos.usuario_evento) || "—",
++    };
++
++    const codigo = texto(registro.actividad);
++    if (registro.origen != null && codigo !== "") {
++      const actividad = operacion.actividades.find((item) => item.id === codigo);
++      const formato = texto(registro.formato);
++      const valores = resumen(json(registro.valores) ?? {});
++      return [
++        {
++          ...base,
++          accion: actividad ? `${actividad.id} · ${actividad.actividad}` : codigo,
++          detalle: [formato ? `Formato: ${formato}` : "", valores].filter(Boolean).join("; "),
++          ...(actividad == null ? {} : { paso: actividad.paso }),
++        },
++      ];
++    }
++
++    const tipo = texto(datos.TIPO_DESCRIPCION ?? datos.tipo_descripcion);
++    return [
++      {
++        ...base,
++        accion: tipo ? tipoTexto(tipo) : "Coordinación",
++        detalle: resumen(registro, MAXIMO_DATOS),
++      },
++    ];
++  });
++}
++
++/** Documentos de la coordinación como «Subió archivo». */
++function entradasArchivos(
++  operacion: DefinicionOperacion,
++  archivos: readonly ArchivoCoordinacion[],
++): EntradaBitacoraEmbarque[] {
++  return archivos.map((archivo) => {
++    const actividad =
++      archivo.actividad == null
++        ? undefined
++        : operacion.actividades.find((item) => item.id === archivo.actividad);
++    const origen = actividad
++      ? `${actividad.id}${archivo.campo ? ` · ${archivo.campo}` : ""}`
++      : (archivo.actividad ?? "Documentos de la coordinación");
++    return {
++      id: `a-${archivo.id}`,
++      fecha: archivo.fecha,
++      orden: ordenDe(archivo.fecha),
++      usuario: archivo.usuario || "—",
++      accion: "Subió archivo",
++      detalle: `${archivo.tipo}: ${archivo.nombre} (${origen})`,
++      ...(actividad == null ? {} : { paso: actividad.paso }),
++    };
++  });
++}
++
++/**
++ * Bitácora del embarque: histórico de la coordinación (carta, actividades y
++ * coordinación) y documentos, del más reciente al más antiguo.
++ */
++export function bitacoraEmbarque(
++  operacion: DefinicionOperacion,
++  filas: readonly unknown[],
++  archivos: readonly ArchivoCoordinacion[],
++): EntradaBitacoraEmbarque[] {
++  return [
++    ...entradasCarta(filas),
++    ...entradasHistorico(operacion, filas),
++    ...entradasArchivos(operacion, archivos),
++  ].sort((a, b) => b.orden - a.orden || b.id.localeCompare(a.id));
++}
+diff --git a/src/features/embarques/v2/general/lib/datos-maqueta.ts b/src/features/embarques/v2/general/lib/datos-maqueta.ts
+index 2bc589a..0092cca 100644
+--- a/src/features/embarques/v2/general/lib/datos-maqueta.ts
++++ b/src/features/embarques/v2/general/lib/datos-maqueta.ts
+@@ -5,12 +5,7 @@
+  * Se eliminan cuando exista la API de embarques (`v2/embarques/api`).
+  * ========================================================================== */
+ 
+-import type {
+-  ArchivoEmbarque,
+-  EmbarqueMaqueta,
+-  PasoTracking,
+-  RegistroBitacora,
+-} from "../../shared/lib/tipos";
++import type { ArchivoEmbarque, EmbarqueMaqueta } from "../../shared/lib/tipos";
+ 
+ export const EMBARQUES_MAQUETA: EmbarqueMaqueta[] = [
+   {
+@@ -166,54 +161,3 @@ export const ARCHIVOS_MAQUETA: Record<number, ArchivoEmbarque[]> = {
+     },
+   ],
+ };
+-
+-/** "dd-MM-yyyy HH:mm" → "yyyy-MM-dd HH:mm" (para ordenar). */
+-function fechaOrdenable(fecha: string): string {
+-  return fecha.replace(/^(\d{2})-(\d{2})-(\d{4})/, "$3-$2-$1");
+-}
+-
+-/**
+- * Bitácora de ejemplo (tab Bitácora) mientras se busca la API: creación,
+- * archivos de `ARCHIVOS_MAQUETA` y pasos completados según `pasoActual`.
+- * Del más reciente al más antiguo.
+- */
+-export function bitacoraMaqueta(
+-  embarque: EmbarqueMaqueta,
+-  pasos: readonly PasoTracking[],
+-): RegistroBitacora[] {
+-  const registros: Omit<RegistroBitacora, "id">[] = [
+-    {
+-      fecha: "20-10-2026 08:30",
+-      usuario: "jlopez",
+-      accion: "Creación",
+-      detalle: `Embarque ${embarque.codFile} creado desde la coordinación.`,
+-    },
+-    {
+-      fecha: "20-10-2026 09:05",
+-      usuario: "jlopez",
+-      accion: "Información",
+-      detalle: "Datos del shipper, consignatario y carga actualizados.",
+-    },
+-  ];
+-  for (const archivo of ARCHIVOS_MAQUETA[embarque.id] ?? []) {
+-    registros.push({
+-      fecha: archivo.fecha,
+-      usuario: archivo.usuario,
+-      accion: "Archivo",
+-      detalle: `${archivo.tipo}: ${archivo.nombre}`,
+-      paso: archivo.paso,
+-    });
+-  }
+-  for (const paso of pasos.filter((item) => item.id < embarque.pasoActual)) {
+-    registros.push({
+-      fecha: `${20 + paso.id}-10-2026 17:00`,
+-      usuario: "jlopez",
+-      accion: "Paso completado",
+-      detalle: paso.titulo,
+-      paso: paso.id,
+-    });
+-  }
+-  return registros
+-    .sort((a, b) => fechaOrdenable(b.fecha).localeCompare(fechaOrdenable(a.fecha)))
+-    .map((registro, indice) => ({ ...registro, id: indice + 1 }));
+-}
+diff --git a/src/features/embarques/v2/shared/lib/tipos.ts b/src/features/embarques/v2/shared/lib/tipos.ts
+index 194cd14..ddfcd0c 100644
+--- a/src/features/embarques/v2/shared/lib/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/tipos.ts
+@@ -106,16 +106,3 @@ export type ArchivoEmbarque = {
+   usuario: string;
+   fecha: string;
+ };
+-
+-/** Registro de la bitácora del embarque (tab Bitácora, solo consulta). */
+-export type RegistroBitacora = {
+-  id: number;
+-  /** "dd-MM-yyyy HH:mm". */
+-  fecha: string;
+-  usuario: string;
+-  /** Qué pasó (ej. "Creación", "Archivo", "Paso completado"). */
+-  accion: string;
+-  detalle: string;
+-  /** Paso del tracking (1..6) si el registro es de un paso. */
+-  paso?: number | undefined;
+-};

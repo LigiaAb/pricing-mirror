@@ -1,6 +1,6 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Loader2, Search } from "lucide-react";
 import type { ChangeEvent } from "react";
 import * as React from "react";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/shared/components/ui/input-group";
@@ -12,38 +12,46 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/components/ui/table";
+import { formatearFechaHora } from "@/shared/lib/date";
+import { useHistoricoCoordinacion } from "../../../operaciones/hooks/use-reserva-embarque";
 import { BotonLimpiar } from "../../../shared/components/campos";
 import { useOperacion } from "../../../shared/components/operacion-context";
 import { EncabezadoPaso } from "../../../shared/components/utils";
+import { useArchivosEmbarque } from "../../../shared/hooks/use-archivos-embarque";
 import {
   type DefinicionOperacion,
   type PasoEmbarque,
   pasoTrackingDe,
 } from "../../../shared/lib/operacion";
-import type { EmbarqueMaqueta, RegistroBitacora } from "../../../shared/lib/tipos";
-import { bitacoraMaqueta } from "../../lib/datos-maqueta";
+import type { EmbarqueMaqueta } from "../../../shared/lib/tipos";
+import { bitacoraEmbarque, type EntradaBitacoraEmbarque } from "../../lib/bitacora";
 
-/** Fila de la tabla: el registro + el paso como texto ("3 · Bodega"). */
-type FilaBitacora = RegistroBitacora & { pasoTexto: string };
+/** Fila de la tabla: la entrada + fecha y paso como texto ("3 · Bodega"). */
+type FilaBitacora = EntradaBitacoraEmbarque & { fechaTexto: string; pasoTexto: string };
 
 /** Columnas de la tabla (encabezados + celda vacía de "sin registros"). */
 const TOTAL_COLUMNAS = 5;
 
-function aFila(operacion: DefinicionOperacion, registro: RegistroBitacora): FilaBitacora {
-  const corto = pasoTrackingDe(operacion, registro.paso)?.corto;
-  return { ...registro, pasoTexto: corto ? `${registro.paso} · ${corto}` : "—" };
+function aFila(operacion: DefinicionOperacion, entrada: EntradaBitacoraEmbarque): FilaBitacora {
+  const corto = entrada.paso == null ? undefined : pasoTrackingDe(operacion, entrada.paso)?.corto;
+  return {
+    ...entrada,
+    fechaTexto: formatearFechaHora(entrada.fecha) || entrada.fecha,
+    pasoTexto: corto ? `${entrada.paso} · ${corto}` : "—",
+  };
 }
 
 /** Busca en fecha, usuario, acción, detalle y paso (sin distinguir mayúsculas). */
 function coincide(fila: FilaBitacora, busqueda: string) {
-  return [fila.fecha, fila.usuario, fila.accion, fila.detalle, fila.pasoTexto].some((texto) =>
+  return [fila.fechaTexto, fila.usuario, fila.accion, fila.detalle, fila.pasoTexto].some((texto) =>
     texto.toLowerCase().includes(busqueda),
   );
 }
 
 /**
  * Bitácora del embarque: historial de solo consulta (quién, qué y cuándo).
- * MAQUETA: datos de `bitacoraMaqueta` hasta que exista la API (#124).
+ * Real: histórico de la coordinación (carta, actividades conectadas y
+ * coordinación) y documentos del embarque (ver `lib/bitacora.ts`).
  * Mismo formato que la tab Archivos: encabezado con título, conteo y búsqueda,
  * y `Table` simple sin paginación.
  */
@@ -56,10 +64,16 @@ export function PasoBitacora({
 }) {
   const [busqueda, setBusqueda] = React.useState("");
   const operacion = useOperacion();
+  const historico = useHistoricoCoordinacion(embarque.id);
+  const archivos = useArchivosEmbarque(embarque.id, embarque.codFile || embarque.cod_file);
   const filas = React.useMemo(
-    () => bitacoraMaqueta(embarque, operacion.pasos).map((registro) => aFila(operacion, registro)),
-    [operacion, embarque],
+    () =>
+      bitacoraEmbarque(operacion, historico.filas, archivos.archivos).map((entrada) =>
+        aFila(operacion, entrada),
+      ),
+    [operacion, historico.filas, archivos.archivos],
   );
+  const cargando = historico.cargando || archivos.cargando;
   const texto = busqueda.trim().toLowerCase();
   const visibles = texto ? filas.filter((fila) => coincide(fila, texto)) : filas;
 
@@ -118,18 +132,27 @@ export function PasoBitacora({
                     colSpan={TOTAL_COLUMNAS}
                     className="h-20 text-center text-muted-foreground"
                   >
-                    {filas.length
-                      ? "Ningún registro coincide con la búsqueda."
-                      : "Este embarque aún no tiene registros."}
+                    {cargando ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                        Consultando la bitácora…
+                      </span>
+                    ) : filas.length ? (
+                      "Ningún registro coincide con la búsqueda."
+                    ) : (
+                      "Este embarque aún no tiene registros."
+                    )}
                   </TableCell>
                 </TableRow>
               ) : (
                 visibles.map((fila) => (
                   <TableRow key={fila.id} className="hover:bg-muted">
-                    <TableCell className="text-nowrap">{fila.fecha}</TableCell>
+                    <TableCell className="text-nowrap">{fila.fechaTexto}</TableCell>
                     <TableCell>{fila.usuario}</TableCell>
                     <TableCell className="font-medium">{fila.accion}</TableCell>
-                    <TableCell>{fila.detalle}</TableCell>
+                    <TableCell className="whitespace-normal break-words">
+                      {fila.detalle || "—"}
+                    </TableCell>
                     <TableCell className="text-nowrap">{fila.pasoTexto}</TableCell>
                   </TableRow>
                 ))
