@@ -54,21 +54,38 @@ function filasDe(respuesta: unknown): unknown[] {
 
 /**
  * Histórico de la coordinación: misma consulta (y clave) que la bitácora de
- * Instrucciones (`use-bitacora-operador.ts`); aquí se leen solo los registros
- * de la reserva. Lo usan OPS 2.1, OPS 2.3 e Información (reserva confirmada).
+ * Instrucciones (`use-bitacora-operador.ts`). Cada actividad conectada lee
+ * solo sus registros (por `origen`).
  */
-export function useRegistrosReserva(embarqueId: number | null) {
+export function useHistoricoCoordinacion(embarqueId: number | null) {
   const consulta = useQuery({
     queryKey: ["historico-coordinacion", embarqueId],
     queryFn: () => http.get<unknown>(ENDPOINTS.lista, { params: { embarque_id: embarqueId } }),
     enabled: embarqueId != null,
   });
-  const lista = useMemo(() => registrosReserva(filasDe(consulta.data)), [consulta.data]);
+  const filas = useMemo(() => filasDe(consulta.data), [consulta.data]);
+  return {
+    filas,
+    cargando: embarqueId != null && consulta.isLoading,
+    recargar: consulta.refetch,
+  };
+}
+
+/** Registra en el histórico (`insertar-historico-coordinacion`); falla si el back no confirma. */
+export async function insertarHistorico(cuerpo: Record<string, unknown>): Promise<void> {
+  const respuesta = await http.post<unknown>(ENDPOINTS.insertar, cuerpo);
+  exigirExitoDeMutacion(respuesta, "Registrar en el histórico");
+}
+
+/** Registros de la reserva en el histórico. Lo usan OPS 2.1, OPS 2.3 e Información (reserva confirmada). */
+export function useRegistrosReserva(embarqueId: number | null) {
+  const historico = useHistoricoCoordinacion(embarqueId);
+  const lista = useMemo(() => registrosReserva(historico.filas), [historico.filas]);
   return {
     solicitud: ultimoRegistro(lista, "OPS 2.1"),
     validacion: ultimoRegistro(lista, "OPS 2.3"),
-    cargando: embarqueId != null && consulta.isLoading,
-    recargar: consulta.refetch,
+    cargando: historico.cargando,
+    recargar: historico.recargar,
   };
 }
 
@@ -152,11 +169,7 @@ export function useReservaEmbarque(embarqueId: number | null, servicio: string) 
       valores: Record<string, string>;
     }) => {
       if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
-      const respuesta = await http.post<unknown>(
-        ENDPOINTS.insertar,
-        registroHistoricoReserva(embarqueId, registro),
-      );
-      exigirExitoDeMutacion(respuesta, "Registrar en el histórico");
+      await insertarHistorico(registroHistoricoReserva(embarqueId, registro));
       await recargarHistorico();
     },
     [embarqueId, recargarHistorico],

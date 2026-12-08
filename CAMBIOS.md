@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 08/12/2026
 
+- **Embarques v2 / Vista general** (`claude/08122026-work-embarques-general`) (#479, **preaviso OPS 3.1**): deja de ser maqueta: datos reales del envío, agente en destino buscado en proveedores, formato según el servicio y registro en el histórico (queda «Hecha»); sin endpoint de correo, el texto se copia o se abre en el correo con el draft (OPS 1.3, ya conectado) para adjuntar. Diff: `081226-1005-cl08122026-vista-general-preaviso-al-destino-ops-3-1-conecta.diff`.
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#477, **fix tsc**): `useActualizarEstadoEmbKb` no acepta opciones; el seguimiento de la vista general va con `http.post` directo (un solo toast). Stub tipado sin parámetros. Diff: `081226-0918-cl08122026-general-seguimiento-de-tracking-sin-opciones-en-u.diff`.
 - **Embarques v2 / Instrucciones** (`claude/08122026-work-embarques-general`) (#475, **Facturación con el shipper**): al elegir un shipper, Facturación toma su nombre, NIT y contacto (área Shipper) y, en el operador, la dirección fiscal de su maestro (`cod_tipo` 155). Sin shipper, el maestro del cliente como antes. Diff: `081226-0829-cl08122026-instrucciones-facturacion-con-los-datos-del-shipp.diff`.
 

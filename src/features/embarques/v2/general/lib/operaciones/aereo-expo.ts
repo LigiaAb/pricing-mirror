@@ -44,6 +44,7 @@ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
 import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
 import { DraftGuia } from "../../../operaciones/components/draft-guia";
 import { GestionSeguro } from "../../../operaciones/components/gestion-seguro";
+import { PreavisoDestino } from "../../../operaciones/components/preaviso-destino";
 import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
 import { ValidacionReserva } from "../../../operaciones/components/validacion-reserva";
 import {
@@ -363,13 +364,16 @@ export const AEREO_EXPO: DefinicionOperacion = {
     // Reserva (#456): solicitud y validación con datos reales; los correos (2.2, 2.4), en pausa.
     "OPS 2.1": SolicitudReserva,
     "OPS 2.3": ValidacionReserva,
+    // Preaviso al destino: agente, formato y registro en el histórico; el correo, desde el usuario.
+    "OPS 3.1": PreavisoDestino,
     // Seguro con proveedor externo: datos para copiar y redirección (#412).
     "OPS 9.4": GestionSeguro,
   },
   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
-  // validación de la reserva (histórico de la coordinación y tramo 1).
-  conectadas: ["OPS 1.1", "OPS 1.2", "OPS 1.3", "OPS 2.1", "OPS 2.3"],
+  // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
+  // al destino (histórico de la coordinación).
+  conectadas: ["OPS 1.1", "OPS 1.2", "OPS 1.3", "OPS 2.1", "OPS 2.3", "OPS 3.1"],
   informacion: {
     rutas: CAMPOS_RUTA,
     fechas: CAMPOS_FECHAS,

@@ -328,6 +328,15 @@ El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `ope
 - Con su último registro en el histórico, la tarjeta queda Hecha (solo consulta, «Editar» registra uno nuevo).
 - OPS 2.2 y 2.4 (correos): maqueta con aviso de pendiente hasta que exista el endpoint de correo.
 
+### Preaviso al destino (OPS 3.1, conectado en parte)
+
+`operaciones/components/preaviso-destino.tsx` + `operaciones/hooks/use-preaviso-embarque.ts` + `operaciones/lib/preaviso.ts`
+(#479): datos reales del envío (los de la reserva y el vuelo del tramo 1), agente en destino con `AsyncComboboxInput`
+(`buscarEntidadesPorNombre`, PROVEEDOR / PRE-PROVEEDOR), formato según el servicio, correo y observaciones.
+«Registrar preaviso» lo guarda en el histórico (`origen: "preaviso"`, helpers genéricos `registroHistorico` /
+`registrosDeOrigen` de `lib/reserva.ts`); con registro queda Hecha. Sin endpoint de correo: «Copiar texto», «Abrir en
+el correo» (`mailto:`) y «Ver draft para adjuntar» (`useDraftGuia`).
+
 ## Perfiles: Operaciones, Bodegas, Combex
 
 `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
