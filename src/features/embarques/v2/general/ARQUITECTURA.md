@@ -120,7 +120,8 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 | Tarjeta genérica de una actividad     | `shared/components/tarjeta-actividad.tsx`                            |
 | Tab genérica (todas las del flujo)    | `components/pasos/paso-actividades.tsx`                              |
 | Tabs con contenido propio             | `pasos/paso-informacion.tsx`, `pasos/paso-archivos.tsx`              |
-| Archivos del embarque (maqueta)       | `ArchivoEmbarque` en `shared/lib/tipos.ts`; `ARCHIVOS_MAQUETA`       |
+| Archivos del embarque (conectados)    | `shared/lib/archivos-actividad.ts`; `shared/hooks/use-archivos-embarque.ts` |
+| Archivos de una actividad (conectados) | `shared/components/archivos-actividad.tsx` (en `TarjetaActividad`) |
 | Bitácora del embarque (maqueta)       | `RegistroBitacora` en `shared/lib/tipos.ts`; `bitacoraMaqueta`       |
 
 ## Tracking general (Exportación Aérea)
@@ -476,10 +477,16 @@ el Sheet del tracking. `VistaGeneral` lo da con `AbrirTrackingContext` (`shared/
 
 La tab **Archivos** (`pasos/paso-archivos.tsx`, grupo `extra`, `paraTodos`) es solo la **lista** de los archivos
 del embarque para consulta y descarga: archivo, tipo, dónde se subió (actividad o Tracking), paso, usuario y
-fecha; botones Ver y Descargar (deshabilitados en la maqueta). Usa una **tabla propia** (no `DataTable`), con el
+fecha; botones Ver y Descargar. Usa una **tabla propia** (no `DataTable`), con el
 mismo formato que `VersionesTable` de Cotizaciones: encabezado con título, conteo y búsqueda (con x para limpiar,
-`BotonLimpiar` de `shared/components/campos.tsx`) y `Table` simple sin paginación. No tiene botón ni zona de subida. Datos de
-`ARCHIVOS_MAQUETA` (por `id` del embarque) hasta que exista la API.
+`BotonLimpiar` de `shared/components/campos.tsx`) y `Table` simple sin paginación. No tiene botón ni zona de subida. Datos reales:
+los documentos de la coordinación (`useArchivosEmbarque`), los de las actividades y los de Instrucciones.
+
+**Archivos de las actividades** (`shared/lib/archivos-actividad.ts`): con el embarque seleccionado, la tarjeta
+sube al momento cada archivo de sus campos `archivo` como documento de la coordinación (tipo «Otros», 157) con la
+descripción `[<actividad>] <campo>: <nombre>`; siempre crea uno nuevo e Instrucciones no los toma como su «Otros».
+Los campos con `comoDocumento` (DUCA, DEPREX, MSDS, seguro, DUA complementaria) se suben como el documento de la
+carta de su tipo en la tarjeta conectada. `gestionSinCampos` conserva los campos `archivo`.
 
 **Bitácora** (`pasos/paso-bitacora.tsx`, grupo `extra`, `paraTodos`): historial de solo consulta (fecha, usuario,
 acción, detalle y paso), con la misma tabla y búsqueda que Archivos. **Mock** (`bitacoraMaqueta`: creación, archivos y

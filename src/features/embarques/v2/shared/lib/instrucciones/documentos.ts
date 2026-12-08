@@ -15,6 +15,7 @@
  * y `CROPA_DOCS` (lib/constantes.ts) del módulo actual.
  * ========================================================================== */
 
+import { leerDescripcion } from "../archivos-actividad";
 import type { ResultadoEstado } from "./estado";
 import type { ActorInstrucciones, CondicionInstruccion } from "./tipos";
 
@@ -113,7 +114,8 @@ export function subidosDesdeServidor(docs: readonly DocumentoServidor[]): Docume
   const subidos: Record<string, DocumentoSubido> = {};
   docs.forEach((doc, indice) => {
     const urlArchivo = String(doc.urlArchivo ?? "");
-    if (urlArchivo === "") return;
+    // Los archivos de las actividades (tipo «Otros») no son documentos de la carta.
+    if (urlArchivo === "" || leerDescripcion(String(doc.descripcion ?? "")) != null) return;
     const tipoDocumentoId = Number(doc.tipoIdDocumento);
     const conocido = DOCUMENTOS_CARTA.find((d) => d.tipoDocumentoId === tipoDocumentoId);
     const documentoIdCoord = Number(doc.documentoIdCoord);

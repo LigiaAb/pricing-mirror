@@ -61,7 +61,7 @@ export const GESTION_COMBEX: DefinicionesGestion = {
       { label: "Largo", tipo: "numero", requerido: true },
       { label: "Alto", tipo: "numero", requerido: true },
       { label: "Ancho", tipo: "numero", requerido: true },
-      { label: "DUCA", tipo: "archivo", requerido: true },
+      { label: "DUCA", tipo: "archivo", requerido: true, comoDocumento: true },
       { label: "Documentos de cierre", tipo: "archivo" },
     ],
   },
@@ -86,7 +86,7 @@ export const GESTION_COMBEX: DefinicionesGestion = {
     interaccion: "documento",
     accion: "Adjuntar hojas de seguridad",
     campos: [
-      { label: "Hojas de seguridad", tipo: "archivo", requerido: true },
+      { label: "Hojas de seguridad", tipo: "archivo", requerido: true, comoDocumento: true },
       { label: "Vigencia", tipo: "fecha" },
     ],
   },
@@ -175,7 +175,7 @@ export const GESTION_COMBEX: DefinicionesGestion = {
     requiere: ["CBX 10.1"],
     campos: [
       { label: "No. de documento", requerido: true },
-      { label: "DUCA complementaria escaneada", tipo: "archivo" },
+      { label: "DUCA complementaria escaneada", tipo: "archivo", comoDocumento: true },
     ],
   },
   "CBX 11.4": { interaccion: "seguimiento", requiere: ["CBX 11.2"] },
@@ -183,7 +183,9 @@ export const GESTION_COMBEX: DefinicionesGestion = {
     interaccion: "notificacion",
     accion: "Notificar conclusión",
     requiere: ["CBX 11.4"],
-    campos: [{ label: "DUCA complementaria", tipo: "archivo", requerido: true }],
+    campos: [
+      { label: "DUCA complementaria", tipo: "archivo", requerido: true, comoDocumento: true },
+    ],
   },
 
   /* ---------- Paso 6 · Arribo y cierre ---------- */

@@ -27,11 +27,14 @@ import {
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils";
 import type { ActividadTracking } from "../lib/actividades-tracking";
+import { camposArchivo } from "../lib/archivos-actividad";
 import { accionDe, camposDe, type GestionActividad } from "../lib/gestion-actividades";
 import type { CampoGestion, TipoInteraccion } from "../lib/interacciones";
 import { actividadesPorId, estaConectada } from "../lib/operacion";
 import { EtiquetaConexion, EtiquetaTipo } from "./actividades-tracking";
+import { ArchivosActividad } from "./archivos-actividad";
 import { BanderaSinConectar, CampoPorTipo, CamposSinConectarContext } from "./campos";
+import { useEmbarqueSeleccionado } from "./embarque-context";
 import { useOperacion } from "./operacion-context";
 import { Dato, Pendiente, SoloConsulta } from "./utils";
 
@@ -55,6 +58,10 @@ import { Dato, Pendiente, SoloConsulta } from "./utils";
  *
  * `editable = false` (actividad de otra área): mismos datos en solo consulta,
  * sin campos de captura ni botón.
+ *
+ * Con el embarque seleccionado, los campos `archivo` (salvo `comoDocumento`)
+ * están conectados (`ArchivosActividad`): se suben al momento como documentos
+ * de la coordinación, también en las actividades sin formulario propio.
  *
  * La tarjeta es común: la tab la usa con la gestión del responsable en la
  * operación del embarque (`<actor>/lib/gestion-actividades.ts`), salvo las
@@ -166,6 +173,9 @@ export function TarjetaActividad({
   const excepcion = gestion.interaccion === "incidencia";
   const abrirTracking = use(AbrirTrackingContext);
   const conArchivos = camposDe(gestion).some((campo) => campo.tipo === "archivo");
+  const embarque = useEmbarqueSeleccionado();
+  const archivos = embarque == null ? [] : camposArchivo(camposDe(gestion));
+  const sinConectar = camposDe(gestion).filter((campo) => !archivos.includes(campo));
   const abierta = editable && estadoTarjeta === "en-curso" && actividad.tipo !== "Opcional";
 
   return (
@@ -260,8 +270,19 @@ export function TarjetaActividad({
 
             {editable ? antesDeCampos : null}
 
+            {embarque == null ? null : (
+              <ArchivosActividad
+                actividad={actividad.id}
+                campos={archivos}
+                editable={editable}
+                embarqueId={embarque.id}
+                codFile={embarque.codFile || embarque.cod_file}
+                idDe={(campo) => idCampo(actividad, campo)}
+              />
+            )}
+
             {/* Campos de la maqueta: la tarjeta no los guarda (bandera «Sin conectar»). */}
-            {camposDe(gestion).length > 0 ? (
+            {sinConectar.length > 0 ? (
               <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <BanderaSinConectar />
                 Campos sin conectar: aún no se guardan en el back.
@@ -270,7 +291,7 @@ export function TarjetaActividad({
 
             <CamposSinConectarContext value>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {camposDe(gestion).map((campo) =>
+                {sinConectar.map((campo) =>
                   editable ? (
                     <CampoPorTipo key={campo.label} id={idCampo(actividad, campo)} campo={campo} />
                   ) : (

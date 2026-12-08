@@ -1,0 +1,906 @@
+diff --git a/src/features/embarques/v2/combex/lib/gestion-actividades.ts b/src/features/embarques/v2/combex/lib/gestion-actividades.ts
+index bbe9ed7..7ed0d35 100644
+--- a/src/features/embarques/v2/combex/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/combex/lib/gestion-actividades.ts
+@@ -61,7 +61,7 @@ export const GESTION_COMBEX: DefinicionesGestion = {
+       { label: "Largo", tipo: "numero", requerido: true },
+       { label: "Alto", tipo: "numero", requerido: true },
+       { label: "Ancho", tipo: "numero", requerido: true },
+-      { label: "DUCA", tipo: "archivo", requerido: true },
++      { label: "DUCA", tipo: "archivo", requerido: true, comoDocumento: true },
+       { label: "Documentos de cierre", tipo: "archivo" },
+     ],
+   },
+@@ -86,7 +86,7 @@ export const GESTION_COMBEX: DefinicionesGestion = {
+     interaccion: "documento",
+     accion: "Adjuntar hojas de seguridad",
+     campos: [
+-      { label: "Hojas de seguridad", tipo: "archivo", requerido: true },
++      { label: "Hojas de seguridad", tipo: "archivo", requerido: true, comoDocumento: true },
+       { label: "Vigencia", tipo: "fecha" },
+     ],
+   },
+@@ -175,7 +175,7 @@ export const GESTION_COMBEX: DefinicionesGestion = {
+     requiere: ["CBX 10.1"],
+     campos: [
+       { label: "No. de documento", requerido: true },
+-      { label: "DUCA complementaria escaneada", tipo: "archivo" },
++      { label: "DUCA complementaria escaneada", tipo: "archivo", comoDocumento: true },
+     ],
+   },
+   "CBX 11.4": { interaccion: "seguimiento", requiere: ["CBX 11.2"] },
+@@ -183,7 +183,9 @@ export const GESTION_COMBEX: DefinicionesGestion = {
+     interaccion: "notificacion",
+     accion: "Notificar conclusión",
+     requiere: ["CBX 11.4"],
+-    campos: [{ label: "DUCA complementaria", tipo: "archivo", requerido: true }],
++    campos: [
++      { label: "DUCA complementaria", tipo: "archivo", requerido: true, comoDocumento: true },
++    ],
+   },
+ 
+   /* ---------- Paso 6 · Arribo y cierre ---------- */
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 69fd719..6a43c0b 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -120,7 +120,8 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+ | Tarjeta genérica de una actividad     | `shared/components/tarjeta-actividad.tsx`                            |
+ | Tab genérica (todas las del flujo)    | `components/pasos/paso-actividades.tsx`                              |
+ | Tabs con contenido propio             | `pasos/paso-informacion.tsx`, `pasos/paso-archivos.tsx`              |
+-| Archivos del embarque (maqueta)       | `ArchivoEmbarque` en `shared/lib/tipos.ts`; `ARCHIVOS_MAQUETA`       |
++| Archivos del embarque (conectados)    | `shared/lib/archivos-actividad.ts`; `shared/hooks/use-archivos-embarque.ts` |
++| Archivos de una actividad (conectados) | `shared/components/archivos-actividad.tsx` (en `TarjetaActividad`) |
+ | Bitácora del embarque (maqueta)       | `RegistroBitacora` en `shared/lib/tipos.ts`; `bitacoraMaqueta`       |
+ 
+ ## Tracking general (Exportación Aérea)
+@@ -476,10 +477,16 @@ el Sheet del tracking. `VistaGeneral` lo da con `AbrirTrackingContext` (`shared/
+ 
+ La tab **Archivos** (`pasos/paso-archivos.tsx`, grupo `extra`, `paraTodos`) es solo la **lista** de los archivos
+ del embarque para consulta y descarga: archivo, tipo, dónde se subió (actividad o Tracking), paso, usuario y
+-fecha; botones Ver y Descargar (deshabilitados en la maqueta). Usa una **tabla propia** (no `DataTable`), con el
++fecha; botones Ver y Descargar. Usa una **tabla propia** (no `DataTable`), con el
+ mismo formato que `VersionesTable` de Cotizaciones: encabezado con título, conteo y búsqueda (con x para limpiar,
+-`BotonLimpiar` de `shared/components/campos.tsx`) y `Table` simple sin paginación. No tiene botón ni zona de subida. Datos de
+-`ARCHIVOS_MAQUETA` (por `id` del embarque) hasta que exista la API.
++`BotonLimpiar` de `shared/components/campos.tsx`) y `Table` simple sin paginación. No tiene botón ni zona de subida. Datos reales:
++los documentos de la coordinación (`useArchivosEmbarque`), los de las actividades y los de Instrucciones.
++
++**Archivos de las actividades** (`shared/lib/archivos-actividad.ts`): con el embarque seleccionado, la tarjeta
++sube al momento cada archivo de sus campos `archivo` como documento de la coordinación (tipo «Otros», 157) con la
++descripción `[<actividad>] <campo>: <nombre>`; siempre crea uno nuevo e Instrucciones no los toma como su «Otros».
++Los campos con `comoDocumento` (DUCA, DEPREX, MSDS, seguro, DUA complementaria) se suben como el documento de la
++carta de su tipo en la tarjeta conectada. `gestionSinCampos` conserva los campos `archivo`.
+ 
+ **Bitácora** (`pasos/paso-bitacora.tsx`, grupo `extra`, `paraTodos`): historial de solo consulta (fecha, usuario,
+ acción, detalle y paso), con la misma tabla y búsqueda que Archivos. **Mock** (`bitacoraMaqueta`: creación, archivos y
+diff --git a/src/features/embarques/v2/general/components/pasos/paso-archivos.tsx b/src/features/embarques/v2/general/components/pasos/paso-archivos.tsx
+index 08b20ed..b03c951 100644
+--- a/src/features/embarques/v2/general/components/pasos/paso-archivos.tsx
++++ b/src/features/embarques/v2/general/components/pasos/paso-archivos.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { Download, Eye, FileText, Route, Search } from "lucide-react";
++import { Download, Eye, FileText, Loader2, Search } from "lucide-react";
+ import type { ChangeEvent } from "react";
+ import * as React from "react";
+ import { Button } from "@/shared/components/ui/button";
+@@ -13,57 +13,65 @@ import {
+   TableHeader,
+   TableRow,
+ } from "@/shared/components/ui/table";
++import { formatearFechaHora } from "@/shared/lib/date";
+ import { BotonLimpiar } from "../../../shared/components/campos";
+ import { useOperacion } from "../../../shared/components/operacion-context";
+ import { EncabezadoPaso } from "../../../shared/components/utils";
++import { useArchivosEmbarque } from "../../../shared/hooks/use-archivos-embarque";
++import type { ArchivoCoordinacion } from "../../../shared/lib/archivos-actividad";
+ import {
+   type DefinicionOperacion,
+   type PasoEmbarque,
+   pasoTrackingDe,
+ } from "../../../shared/lib/operacion";
+-import type { ArchivoEmbarque, EmbarqueMaqueta } from "../../../shared/lib/tipos";
+-import { ARCHIVOS_MAQUETA } from "../../lib/datos-maqueta";
++import type { EmbarqueMaqueta } from "../../../shared/lib/tipos";
+ 
+ /** Fila de la tabla: el archivo + textos para mostrar y buscar. */
+-type FilaArchivo = ArchivoEmbarque & {
+-  /** "OPS 5.3 · <actividad>" o "Tracking". */
++type FilaArchivo = ArchivoCoordinacion & {
++  /** "OPS 5.3 · <actividad> · <campo>" o "Documentos de la coordinación". */
+   origenTexto: string;
+-  /** "3 · Bodega". */
++  /** "3 · Bodega" o "—". */
+   pasoTexto: string;
++  fechaTexto: string;
+ };
+ 
+ /** Columnas de la tabla (encabezados + celda vacía de "sin archivos"). */
+ const TOTAL_COLUMNAS = 7;
+ 
+-function aFila(operacion: DefinicionOperacion, archivo: ArchivoEmbarque): FilaArchivo {
++function aFila(operacion: DefinicionOperacion, archivo: ArchivoCoordinacion): FilaArchivo {
+   const actividad =
+-    archivo.origen === "actividad"
+-      ? operacion.actividades.find((item) => item.id === archivo.actividad)
+-      : undefined;
+-  const corto = pasoTrackingDe(operacion, archivo.paso)?.corto ?? "";
++    archivo.actividad == null
++      ? undefined
++      : operacion.actividades.find((item) => item.id === archivo.actividad);
++  const paso = actividad == null ? undefined : pasoTrackingDe(operacion, actividad.paso);
++  const origen = actividad
++    ? `${actividad.id} · ${actividad.actividad}`
++    : (archivo.actividad ?? "Documentos de la coordinación");
+   return {
+     ...archivo,
+-    origenTexto:
+-      archivo.origen === "tracking"
+-        ? "Tracking"
+-        : actividad
+-          ? `${actividad.id} · ${actividad.actividad}`
+-          : (archivo.actividad ?? "Actividad"),
+-    pasoTexto: `${archivo.paso} · ${corto}`,
++    origenTexto: archivo.campo == null ? origen : `${origen} · ${archivo.campo}`,
++    pasoTexto: actividad == null ? "—" : `${actividad.paso} · ${paso?.corto ?? ""}`,
++    fechaTexto: formatearFechaHora(archivo.fecha),
+   };
+ }
+ 
+ /** Busca en archivo, tipo, origen, paso, usuario y fecha (sin distinguir mayúsculas). */
+ function coincide(fila: FilaArchivo, busqueda: string) {
+-  return [fila.nombre, fila.tipo, fila.origenTexto, fila.pasoTexto, fila.usuario, fila.fecha].some(
+-    (texto) => texto.toLowerCase().includes(busqueda),
+-  );
++  return [
++    fila.nombre,
++    fila.tipo,
++    fila.origenTexto,
++    fila.pasoTexto,
++    fila.usuario,
++    fila.fechaTexto,
++  ].some((texto) => texto.toLowerCase().includes(busqueda));
+ }
+ 
+ /**
+- * Archivos del embarque: solo lista para consulta y descarga.
++ * Archivos del embarque: los documentos de la coordinación (los de las
++ * actividades y los de Instrucciones), solo para consulta y descarga.
+  * No hay subida general: cada archivo se sube en la actividad que lo pide
+- * (campos `archivo`) o en el tracking interactivo.
++ * (campos `archivo`) o en los documentos de Instrucciones.
+  * Tabla propia (mismo formato que `VersionesTable` de Cotizaciones): encabezado con título,
+  * búsqueda y conteo, y `Table` simple sin paginación.
+  */
+@@ -76,9 +84,10 @@ export function PasoArchivos({
+ }) {
+   const operacion = useOperacion();
+   const [busqueda, setBusqueda] = React.useState("");
++  const archivos = useArchivosEmbarque(embarque.id, embarque.codFile || embarque.cod_file);
+   const filas = React.useMemo(
+-    () => (ARCHIVOS_MAQUETA[embarque.id] ?? []).map((archivo) => aFila(operacion, archivo)),
+-    [operacion, embarque.id],
++    () => archivos.archivos.map((archivo) => aFila(operacion, archivo)),
++    [operacion, archivos.archivos],
+   );
+   const texto = busqueda.trim().toLowerCase();
+   const visibles = texto ? filas.filter((fila) => coincide(fila, texto)) : filas;
+@@ -95,7 +104,7 @@ export function PasoArchivos({
+               {texto
+                 ? `${visibles.length} de ${filas.length} archivos`
+                 : `${filas.length} ${filas.length === 1 ? "archivo" : "archivos"}`}{" "}
+-              · se suben en la actividad que los pide o en el tracking
++              · se suben en la actividad que los pide o en Instrucciones
+             </p>
+           </div>
+ 
+@@ -140,9 +149,16 @@ export function PasoArchivos({
+                     colSpan={TOTAL_COLUMNAS}
+                     className="h-20 text-center text-muted-foreground"
+                   >
+-                    {filas.length
+-                      ? "Ningún archivo coincide con la búsqueda."
+-                      : "Este embarque aún no tiene archivos."}
++                    {archivos.cargando ? (
++                      <span className="inline-flex items-center gap-2">
++                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
++                        Consultando archivos…
++                      </span>
++                    ) : filas.length ? (
++                      "Ningún archivo coincide con la búsqueda."
++                    ) : (
++                      "Este embarque aún no tiene archivos."
++                    )}
+                   </TableCell>
+                 </TableRow>
+               ) : (
+@@ -160,25 +176,15 @@ export function PasoArchivos({
+ 
+                     <TableCell>{fila.tipo}</TableCell>
+ 
+-                    <TableCell>
+-                      {fila.origen === "tracking" ? (
+-                        <span className="flex items-center gap-1">
+-                          <Route className="size-4 shrink-0 text-primary" aria-hidden="true" />
+-                          Tracking
+-                        </span>
+-                      ) : (
+-                        fila.origenTexto
+-                      )}
+-                    </TableCell>
++                    <TableCell>{fila.origenTexto}</TableCell>
+ 
+                     <TableCell className="text-nowrap">{fila.pasoTexto}</TableCell>
+ 
+                     <TableCell>{fila.usuario}</TableCell>
+ 
+-                    <TableCell className="text-nowrap">{fila.fecha}</TableCell>
++                    <TableCell className="text-nowrap">{fila.fechaTexto}</TableCell>
+ 
+                     <TableCell>
+-                      {/* Maqueta: se habilitan con la API de archivos. */}
+                       <div className="flex flex-nowrap justify-end gap-1">
+                         <Button
+                           type="button"
+@@ -187,7 +193,7 @@ export function PasoArchivos({
+                           className="size-8"
+                           title="Ver archivo"
+                           aria-label={`Ver ${fila.nombre}`}
+-                          disabled
++                          onClick={() => archivos.ver(fila.urlArchivo)}
+                         >
+                           <Eye className="size-4" aria-hidden="true" />
+                         </Button>
+@@ -198,7 +204,7 @@ export function PasoArchivos({
+                           className="size-8"
+                           title="Descargar archivo"
+                           aria-label={`Descargar ${fila.nombre}`}
+-                          disabled
++                          onClick={() => archivos.descargar(fila.urlArchivo, fila.nombre)}
+                         >
+                           <Download className="size-4 text-primary" aria-hidden="true" />
+                         </Button>
+diff --git a/src/features/embarques/v2/operaciones/components/campos-reserva.tsx b/src/features/embarques/v2/operaciones/components/campos-reserva.tsx
+index 8ce1539..2e0e0e2 100644
+--- a/src/features/embarques/v2/operaciones/components/campos-reserva.tsx
++++ b/src/features/embarques/v2/operaciones/components/campos-reserva.tsx
+@@ -5,7 +5,8 @@ import { formatearFecha, formatearFechaHora, quitarZonaHoraria } from "@/shared/
+ import { cn } from "@/shared/lib/utils";
+ import { CampoPorTipo } from "../../shared/components/campos";
+ import { Dato } from "../../shared/components/utils";
+-import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import { camposArchivo } from "../../shared/lib/archivos-actividad";
++import { camposDe, type GestionActividad } from "../../shared/lib/gestion-actividades";
+ import type { CampoGestion } from "../../shared/lib/interacciones";
+ import type { RegistroHistorico } from "../lib/reserva";
+ 
+@@ -27,17 +28,21 @@ export function AvisoReserva({ texto }: { texto: string }) {
+ 
+ /**
+  * Gestión para la tarjeta sin sus campos (los pinta la actividad, controlados),
+- * con el botón y el aviso de pendiente indicados.
++ * con el botón y el aviso de pendiente indicados. Conserva los `archivo` (salvo
++ * `comoDocumento`): la tarjeta los sube conectados.
+  */
+ export function gestionSinCampos(
+   gestion: GestionActividad,
+   accion: string,
+   pendiente?: string,
+ ): GestionActividad {
++  // Los archivos siguen en la tarjeta: se suben conectados (`ArchivosActividad`).
++  const archivos = camposArchivo(camposDe(gestion));
+   return {
+     interaccion: gestion.interaccion,
+     accion,
+     sinBase: true,
++    ...(archivos.length === 0 ? {} : { campos: archivos }),
+     ...(gestion.requiere == null ? {} : { requiere: gestion.requiere }),
+     ...(pendiente == null ? {} : { pendiente }),
+   };
+diff --git a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+index 54b75bb..037e24b 100644
+--- a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+@@ -104,7 +104,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+       { label: "Monto", tipo: "numero", requerido: true },
+       { label: "Moneda", tipo: "catalogo" },
+       { label: "Saldo disponible", tipo: "numero" },
+-      { label: "Comprobante", tipo: "archivo" },
++      { label: "Comprobante", tipo: "archivo", comoDocumento: true },
+     ],
+   },
+   "OPS 4.2": {
+@@ -113,7 +113,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+     requiere: ["OPS 4.1"],
+     campos: [
+       { label: "Agencia de aduana", tipo: "catalogo", requerido: true },
+-      { label: "Factura, packing list y otros documentos", tipo: "archivo" },
++      { label: "Factura, packing list y otros documentos", tipo: "archivo", comoDocumento: true },
+     ],
+   },
+   "OPS 4.3": {
+@@ -124,7 +124,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+     interaccion: "seguimiento",
+     compara: "Guía (HAWB / MAWB)",
+     requiere: ["OPS 4.3"],
+-    campos: [{ label: "No. DUCA" }, { label: "DUCA", tipo: "archivo" }],
++    campos: [{ label: "No. DUCA" }, { label: "DUCA", tipo: "archivo", comoDocumento: true }],
+   },
+ 
+   /* ---------- Paso 3 · Recepción en bodega ---------- */
+@@ -184,7 +184,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+     requiere: ["OPS 4.4"],
+     campos: [
+       { label: "No. DUCA autorizada", requerido: true },
+-      { label: "DUCA escaneada", tipo: "archivo", requerido: true },
++      { label: "DUCA escaneada", tipo: "archivo", requerido: true, comoDocumento: true },
+     ],
+   },
+ 
+@@ -233,6 +233,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+         tipo: "archivo",
+         requerido: true,
+         acepta: "application/pdf,image/*",
++        comoDocumento: true,
+       },
+       { label: "No. de póliza o certificado" },
+       { label: "Valor asegurado", tipo: "numero" },
+diff --git a/src/features/embarques/v2/shared/components/archivos-actividad.tsx b/src/features/embarques/v2/shared/components/archivos-actividad.tsx
+new file mode 100644
+index 0000000..ad4e48e
+--- /dev/null
++++ b/src/features/embarques/v2/shared/components/archivos-actividad.tsx
+@@ -0,0 +1,149 @@
++"use client";
++
++import { Download, Eye, FileText, Loader2 } from "lucide-react";
++import { Button } from "@/shared/components/ui/button";
++import { formatearFechaHora } from "@/shared/lib/date";
++import { useArchivosEmbarque } from "../hooks/use-archivos-embarque";
++import { type ArchivoCoordinacion, archivosDeCampo } from "../lib/archivos-actividad";
++import type { CampoGestion } from "../lib/interacciones";
++import { CampoArchivos } from "./campos";
++import { Dato } from "./utils";
++
++/* ==========================================================================
++ * ARCHIVOS DE UNA ACTIVIDAD (CONECTADOS)
++ *
++ * Los campos `archivo` de la tarjeta con el embarque seleccionado: cada
++ * archivo elegido se sube al momento como documento de la coordinación (ver
++ * `lib/archivos-actividad.ts`) y se lista debajo con «Ver» y «Descargar».
++ * También aparecen en la tab Archivos. En solo consulta, solo la lista.
++ * ========================================================================== */
++
++type Archivos = ReturnType<typeof useArchivosEmbarque>;
++
++function ListaArchivos({
++  archivos,
++  acciones,
++}: {
++  archivos: readonly ArchivoCoordinacion[];
++  acciones: Pick<Archivos, "ver" | "descargar">;
++}) {
++  if (archivos.length === 0) {
++    return <p className="text-xs text-muted-foreground">Sin archivos.</p>;
++  }
++  return (
++    <ul className="space-y-1">
++      {archivos.map((archivo) => (
++        <li
++          key={archivo.id}
++          className="flex items-center gap-2 rounded-md border bg-muted/30 px-2 py-1 text-xs"
++        >
++          <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
++          <span className="min-w-0 flex-1">
++            <span className="block truncate font-medium" title={archivo.nombre}>
++              {archivo.nombre}
++            </span>
++            <span className="block text-[11px] text-muted-foreground">
++              {[archivo.usuario, formatearFechaHora(archivo.fecha)].filter(Boolean).join(" · ")}
++            </span>
++          </span>
++          <Button
++            type="button"
++            variant="ghost"
++            size="icon"
++            className="size-7"
++            title="Ver archivo"
++            aria-label={`Ver ${archivo.nombre}`}
++            onClick={() => acciones.ver(archivo.urlArchivo)}
++          >
++            <Eye className="size-4" aria-hidden="true" />
++          </Button>
++          <Button
++            type="button"
++            variant="ghost"
++            size="icon"
++            className="size-7"
++            title="Descargar archivo"
++            aria-label={`Descargar ${archivo.nombre}`}
++            onClick={() => acciones.descargar(archivo.urlArchivo, archivo.nombre)}
++          >
++            <Download className="size-4 text-primary" aria-hidden="true" />
++          </Button>
++        </li>
++      ))}
++    </ul>
++  );
++}
++
++export function ArchivosActividad({
++  actividad,
++  campos,
++  editable,
++  embarqueId,
++  codFile,
++  idDe,
++}: {
++  /** Id de la actividad (`"CBX 7.3"`). */
++  actividad: string;
++  /** Campos `archivo` que se suben aquí (`camposArchivo`). */
++  campos: readonly CampoGestion[];
++  editable: boolean;
++  embarqueId: number;
++  codFile: string;
++  /** Id del control de cada campo. */
++  idDe: (campo: CampoGestion) => string;
++}) {
++  const archivos = useArchivosEmbarque(embarqueId, codFile);
++  if (campos.length === 0) return null;
++
++  return (
++    <section className="space-y-2">
++      <p className="text-xs font-medium text-muted-foreground">Archivos de la actividad</p>
++      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
++        {campos.map((campo) => {
++          const lista = archivosDeCampo(archivos.archivos, actividad, campo.label);
++          const subiendo =
++            archivos.subiendo?.actividad === actividad && archivos.subiendo.campo === campo.label;
++          const contenido = archivos.cargando ? (
++            <p className="flex items-center gap-2 text-xs text-muted-foreground">
++              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
++              Consultando archivos…
++            </p>
++          ) : (
++            <ListaArchivos archivos={lista} acciones={archivos} />
++          );
++
++          if (!editable) {
++            return (
++              <div key={campo.label} className="space-y-2">
++                <Dato
++                  label={campo.label}
++                  valor={`${lista.length} ${lista.length === 1 ? "archivo" : "archivos"}`}
++                />
++                {contenido}
++              </div>
++            );
++          }
++          return (
++            <CampoArchivos
++              key={campo.label}
++              id={idDe(campo)}
++              label={campo.label}
++              requerido={campo.requerido ?? false}
++              soloLectura={archivos.subiendo != null}
++              acepta={campo.acepta}
++              onArchivos={(elegidos) => archivos.subir({ actividad, campo: campo.label }, elegidos)}
++            >
++              {subiendo ? (
++                <p className="flex items-center gap-2 text-xs text-muted-foreground">
++                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
++                  Guardando…
++                </p>
++              ) : null}
++              {contenido}
++            </CampoArchivos>
++          );
++        })}
++      </div>
++    </section>
++  );
++}
+diff --git a/src/features/embarques/v2/shared/components/campos.tsx b/src/features/embarques/v2/shared/components/campos.tsx
+index db3f024..c59b9e0 100644
+--- a/src/features/embarques/v2/shared/components/campos.tsx
++++ b/src/features/embarques/v2/shared/components/campos.tsx
+@@ -3,7 +3,7 @@
+ import { addHours, format, startOfDay } from "date-fns";
+ import { es } from "date-fns/locale";
+ import { CalendarIcon, Unplug, UploadCloud, X } from "lucide-react";
+-import { type ChangeEvent, createContext, use, useRef, useState } from "react";
++import { type ChangeEvent, createContext, type ReactNode, use, useRef, useState } from "react";
+ import { Button } from "@/shared/components/ui/button";
+ import { Calendar } from "@/shared/components/ui/calendar";
+ import { Checkbox } from "@/shared/components/ui/checkbox";
+@@ -508,6 +508,8 @@ export function CampoFecha({
+ /**
+  * Archivos: arrastrar o seleccionar (mismo patrón que `public/file-dropzone`).
+  * Con archivos y editable: "x" en la esquina para quitarlos todos y una por archivo.
++ * Con `onArchivos` (actividad conectada) entrega los archivos elegidos y no los
++ * lista: los subidos los muestra quien lo usa (`ArchivosActividad`).
+  */
+ export function CampoArchivos({
+   id,
+@@ -516,9 +518,14 @@ export function CampoArchivos({
+   soloLectura,
+   className,
+   acepta,
++  onArchivos,
++  children,
+ }: BaseCampo & {
+   /** Tipos aceptados (`accept` del input), ej. `"image/*"`. Sin valor: cualquiera. */
+   acepta?: string | undefined;
++  onArchivos?: ((archivos: File[]) => void) | undefined;
++  /** Debajo de la zona (ej. los archivos ya subidos). */
++  children?: ReactNode | undefined;
+ }) {
+   const inputRef = useRef<HTMLInputElement>(null);
+   const [arrastrando, setArrastrando] = useState(false);
+@@ -526,6 +533,10 @@ export function CampoArchivos({
+ 
+   const agregar = (lista: FileList | null | undefined) => {
+     if (!lista?.length) return;
++    if (onArchivos) {
++      onArchivos(Array.from(lista));
++      return;
++    }
+     setArchivos((previos) => [...previos, ...Array.from(lista, (archivo) => archivo.name)]);
+   };
+   const quitar = (indice: number) =>
+@@ -594,6 +605,7 @@ export function CampoArchivos({
+           ))}
+         </ul>
+       ) : null}
++      {children}
+     </Field>
+   );
+ }
+diff --git a/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx b/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx
+index 63ae233..380d422 100644
+--- a/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx
++++ b/src/features/embarques/v2/shared/components/tarjeta-actividad.tsx
+@@ -27,11 +27,14 @@ import {
+ import { Button } from "@/shared/components/ui/button";
+ import { cn } from "@/shared/lib/utils";
+ import type { ActividadTracking } from "../lib/actividades-tracking";
++import { camposArchivo } from "../lib/archivos-actividad";
+ import { accionDe, camposDe, type GestionActividad } from "../lib/gestion-actividades";
+ import type { CampoGestion, TipoInteraccion } from "../lib/interacciones";
+ import { actividadesPorId, estaConectada } from "../lib/operacion";
+ import { EtiquetaConexion, EtiquetaTipo } from "./actividades-tracking";
++import { ArchivosActividad } from "./archivos-actividad";
+ import { BanderaSinConectar, CampoPorTipo, CamposSinConectarContext } from "./campos";
++import { useEmbarqueSeleccionado } from "./embarque-context";
+ import { useOperacion } from "./operacion-context";
+ import { Dato, Pendiente, SoloConsulta } from "./utils";
+ 
+@@ -56,6 +59,10 @@ import { Dato, Pendiente, SoloConsulta } from "./utils";
+  * `editable = false` (actividad de otra área): mismos datos en solo consulta,
+  * sin campos de captura ni botón.
+  *
++ * Con el embarque seleccionado, los campos `archivo` (salvo `comoDocumento`)
++ * están conectados (`ArchivosActividad`): se suben al momento como documentos
++ * de la coordinación, también en las actividades sin formulario propio.
++ *
+  * La tarjeta es común: la tab la usa con la gestión del responsable en la
+  * operación del embarque (`<actor>/lib/gestion-actividades.ts`), salvo las
+  * actividades con formulario propio (`formularios` de la operación).
+@@ -166,6 +173,9 @@ export function TarjetaActividad({
+   const excepcion = gestion.interaccion === "incidencia";
+   const abrirTracking = use(AbrirTrackingContext);
+   const conArchivos = camposDe(gestion).some((campo) => campo.tipo === "archivo");
++  const embarque = useEmbarqueSeleccionado();
++  const archivos = embarque == null ? [] : camposArchivo(camposDe(gestion));
++  const sinConectar = camposDe(gestion).filter((campo) => !archivos.includes(campo));
+   const abierta = editable && estadoTarjeta === "en-curso" && actividad.tipo !== "Opcional";
+ 
+   return (
+@@ -260,8 +270,19 @@ export function TarjetaActividad({
+ 
+             {editable ? antesDeCampos : null}
+ 
++            {embarque == null ? null : (
++              <ArchivosActividad
++                actividad={actividad.id}
++                campos={archivos}
++                editable={editable}
++                embarqueId={embarque.id}
++                codFile={embarque.codFile || embarque.cod_file}
++                idDe={(campo) => idCampo(actividad, campo)}
++              />
++            )}
++
+             {/* Campos de la maqueta: la tarjeta no los guarda (bandera «Sin conectar»). */}
+-            {camposDe(gestion).length > 0 ? (
++            {sinConectar.length > 0 ? (
+               <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                 <BanderaSinConectar />
+                 Campos sin conectar: aún no se guardan en el back.
+@@ -270,7 +291,7 @@ export function TarjetaActividad({
+ 
+             <CamposSinConectarContext value>
+               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+-                {camposDe(gestion).map((campo) =>
++                {sinConectar.map((campo) =>
+                   editable ? (
+                     <CampoPorTipo key={campo.label} id={idCampo(actividad, campo)} campo={campo} />
+                   ) : (
+diff --git a/src/features/embarques/v2/shared/hooks/use-archivos-embarque.ts b/src/features/embarques/v2/shared/hooks/use-archivos-embarque.ts
+new file mode 100644
+index 0000000..4c114a4
+--- /dev/null
++++ b/src/features/embarques/v2/shared/hooks/use-archivos-embarque.ts
+@@ -0,0 +1,105 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { useMemo } from "react";
++import { useGuardarArchivo, useRecuperarArchivo } from "@/features/archivos";
++import {
++  useCoordinacionDocumentos,
++  useCreateCoordinacionDocumento,
++} from "@/features/coordinaciones";
++import { assertOk } from "@/features/embarques/lib/commit-engine/helpers";
++import {
++  archivosDesdeServidor,
++  type DocumentoCoordinacion,
++  descripcionArchivo,
++  TIPO_DOCUMENTO_ACTIVIDAD,
++} from "../lib/archivos-actividad";
++
++const UBICACION = "coordinaciones";
++
++/** Campo de la actividad en que se suben los archivos. */
++export type DestinoArchivos = { actividad: string; campo: string };
++
++/**
++ * Archivos del embarque (ver `lib/archivos-actividad.ts`):
++ * - `archivos`: todos los documentos de la coordinación con ruta.
++ * - `subir`: sube los archivos de un campo de una actividad (uno por uno: subir
++ *   el archivo → crear el documento) y relee; un solo toast.
++ * - `ver` / `descargar`: recuperan el archivo del servidor.
++ * La consulta es la misma que la de los documentos de Instrucciones (React Query).
++ */
++export function useArchivosEmbarque(embarqueId: number | null, codFile: string) {
++  const { data, isLoading, isFetching, refetch } = useCoordinacionDocumentos(embarqueId);
++  const { mutateAsync: guardarArchivo } = useGuardarArchivo();
++  const { mutateAsync: crearDocumento } = useCreateCoordinacionDocumento();
++  const { mutateAsync: recuperarArchivo } = useRecuperarArchivo();
++
++  const archivos = useMemo(
++    () => archivosDesdeServidor((data ?? []) as readonly DocumentoCoordinacion[]),
++    [data],
++  );
++
++  const subida = useMutation({
++    mutationFn: async ({ destino, lista }: { destino: DestinoArchivos; lista: File[] }) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      for (const archivo of lista) {
++        const descripcion = descripcionArchivo(destino.actividad, destino.campo, archivo.name);
++        const ruta = await guardarArchivo({
++          archivo,
++          tipo_documento: UBICACION,
++          ubicacion: UBICACION,
++          embarque_id: embarqueId,
++          cod_file: codFile,
++          descripcion,
++        });
++        // HTTP 200 con `success: false` = no se guardó: error con toast.
++        assertOk(
++          await crearDocumento({
++            embarque_id: embarqueId,
++            cod_tipo_documento: TIPO_DOCUMENTO_ACTIVIDAD,
++            ubicacion: UBICACION,
++            url_archivo: String(ruta ?? ""),
++            descripcion,
++            estado_cod: 1,
++          }),
++          `guardar «${archivo.name}»`,
++        );
++      }
++      await refetch();
++    },
++    meta: { successMessage: "Archivos guardados" },
++  });
++
++  const recuperar = async (urlArchivo: string): Promise<Blob> => {
++    const blob: unknown = await recuperarArchivo({ ruta_archivo: urlArchivo });
++    if (!(blob instanceof Blob)) throw new Error("No se pudo recuperar el archivo.");
++    return blob;
++  };
++
++  // Sin mensaje de éxito: solo abren o descargan (el error sí lleva toast).
++  const ver = useMutation({
++    mutationFn: async (urlArchivo: string) => {
++      window.open(URL.createObjectURL(await recuperar(urlArchivo)), "_blank");
++    },
++  });
++  const descargar = useMutation({
++    mutationFn: async ({ urlArchivo, nombre }: { urlArchivo: string; nombre: string }) => {
++      const url = URL.createObjectURL(await recuperar(urlArchivo));
++      const enlace = document.createElement("a");
++      enlace.href = url;
++      enlace.download = nombre;
++      enlace.click();
++      URL.revokeObjectURL(url);
++    },
++  });
++
++  return {
++    archivos,
++    cargando: Boolean(isLoading || isFetching),
++    subir: (destino: DestinoArchivos, lista: File[]) => subida.mutate({ destino, lista }),
++    /** Campo en que se están subiendo archivos, o null. */
++    subiendo: subida.isPending ? (subida.variables?.destino ?? null) : null,
++    ver: (urlArchivo: string) => ver.mutate(urlArchivo),
++    descargar: (urlArchivo: string, nombre: string) => descargar.mutate({ urlArchivo, nombre }),
++  };
++}
+diff --git a/src/features/embarques/v2/shared/lib/archivos-actividad.ts b/src/features/embarques/v2/shared/lib/archivos-actividad.ts
+new file mode 100644
+index 0000000..2ad6f39
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/archivos-actividad.ts
+@@ -0,0 +1,121 @@
++/* ==========================================================================
++ * ARCHIVOS DE LAS ACTIVIDADES Y DEL EMBARQUE
++ *
++ * El back no tiene tabla de archivos del tracking. Conexión:
++ *   - Cada archivo de un campo `archivo` de una actividad se sube (como los
++ *     documentos de Instrucciones) y se crea como documento de la coordinación
++ *     con el tipo «Otros» (`TIPO_DOCUMENTO_ACTIVIDAD`); la descripción guarda
++ *     la actividad, el campo y el nombre: `[CBX 7.3] Comprobante: boleta.pdf`.
++ *   - Siempre se crea un documento nuevo (una actividad puede pedir varios);
++ *     Instrucciones no los toma como su documento «Otros».
++ *   - Los campos con `comoDocumento` (DUCA, DEPREX, MSDS…) ya se suben como el
++ *     documento de la carta de su tipo en la tarjeta conectada: no van aquí.
++ *   - La tab Archivos lista todos los documentos de la coordinación (los de
++ *     las actividades y los de Instrucciones).
++ * ========================================================================== */
++
++import type { CampoGestion } from "./interacciones";
++
++/** Tipo de documento «Otros» (`DOCUMENTOS_CARTA`): el back no tiene uno para el tracking. */
++export const TIPO_DOCUMENTO_ACTIVIDAD = 157;
++
++/** `[CBX 7.3] Comprobante: boleta.pdf` */
++const PATRON_DESCRIPCION = /^\[([^\]]+)\] (.+?): (.*)$/;
++
++export function descripcionArchivo(actividad: string, campo: string, nombre: string): string {
++  return `[${actividad}] ${campo}: ${nombre}`;
++}
++
++export type ArchivoDeActividad = { actividad: string; campo: string; nombre: string };
++
++/** Actividad, campo y nombre de un archivo subido en una actividad; null si es otro documento. */
++export function leerDescripcion(descripcion: string): ArchivoDeActividad | null {
++  const partes = PATRON_DESCRIPCION.exec(descripcion);
++  if (partes == null) return null;
++  const [, actividad = "", campo = "", nombre = ""] = partes;
++  return { actividad, campo, nombre };
++}
++
++/** Campos `archivo` que se suben como archivos de la actividad (sin los `comoDocumento`). */
++export function camposArchivo(campos: readonly CampoGestion[]): CampoGestion[] {
++  return campos.filter((campo) => campo.tipo === "archivo" && campo.comoDocumento !== true);
++}
++
++/** Documento de la coordinación como lo da el servidor (`useCoordinacionDocumentos`). */
++export type DocumentoCoordinacion = {
++  documentoIdCoord?: unknown;
++  tipoIdDocumento?: unknown;
++  tipoDescripcion?: unknown;
++  urlArchivo?: unknown;
++  descripcion?: unknown;
++  fechaCarga?: unknown;
++  usuarioCrea?: unknown;
++};
++
++/** Archivo del embarque (tab Archivos y campos de las actividades). */
++export type ArchivoCoordinacion = {
++  id: number;
++  nombre: string;
++  /** Tipo de documento («Otros», «DUA Definitiva»…). */
++  tipo: string;
++  /** Actividad y campo en que se subió; null = documento de Instrucciones o de otra tarjeta. */
++  actividad: string | null;
++  campo: string | null;
++  urlArchivo: string;
++  descripcion: string;
++  usuario: string;
++  /** Fecha de carga tal como viene del back (se formatea al mostrar). */
++  fecha: string;
++};
++
++function texto(valor: unknown): string {
++  return valor == null ? "" : String(valor).trim();
++}
++
++/** Último tramo de la ruta del archivo (sin carpetas ni parámetros). */
++export function nombreDeRuta(ruta: string): string {
++  const limpia = ruta.split("?")[0] ?? "";
++  const nombre = limpia.split(/[\\/]/).pop() ?? "";
++  try {
++    return decodeURIComponent(nombre);
++  } catch {
++    return nombre;
++  }
++}
++
++/** Documentos de la coordinación → archivos (sin los que no tienen ruta), del más reciente al más antiguo. */
++export function archivosDesdeServidor(
++  docs: readonly DocumentoCoordinacion[],
++): ArchivoCoordinacion[] {
++  return docs
++    .flatMap((doc): ArchivoCoordinacion[] => {
++      const urlArchivo = texto(doc.urlArchivo);
++      if (urlArchivo === "") return [];
++      const descripcion = texto(doc.descripcion);
++      const deActividad = leerDescripcion(descripcion);
++      const id = Number(doc.documentoIdCoord);
++      return [
++        {
++          id: Number.isFinite(id) ? id : 0,
++          nombre: deActividad?.nombre || nombreDeRuta(urlArchivo) || "Archivo",
++          tipo: texto(doc.tipoDescripcion) || `Documento ${texto(doc.tipoIdDocumento)}`,
++          actividad: deActividad?.actividad ?? null,
++          campo: deActividad?.campo ?? null,
++          urlArchivo,
++          descripcion,
++          usuario: texto(doc.usuarioCrea),
++          fecha: texto(doc.fechaCarga),
++        },
++      ];
++    })
++    .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
++}
++
++/** Archivos de un campo de una actividad. */
++export function archivosDeCampo(
++  archivos: readonly ArchivoCoordinacion[],
++  actividad: string,
++  campo: string,
++): ArchivoCoordinacion[] {
++  return archivos.filter((archivo) => archivo.actividad === actividad && archivo.campo === campo);
++}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/documentos.ts b/src/features/embarques/v2/shared/lib/instrucciones/documentos.ts
+index 87bd2b5..93f7508 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/documentos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/documentos.ts
+@@ -15,6 +15,7 @@
+  * y `CROPA_DOCS` (lib/constantes.ts) del módulo actual.
+  * ========================================================================== */
+ 
++import { leerDescripcion } from "../archivos-actividad";
+ import type { ResultadoEstado } from "./estado";
+ import type { ActorInstrucciones, CondicionInstruccion } from "./tipos";
+ 
+@@ -113,7 +114,8 @@ export function subidosDesdeServidor(docs: readonly DocumentoServidor[]): Docume
+   const subidos: Record<string, DocumentoSubido> = {};
+   docs.forEach((doc, indice) => {
+     const urlArchivo = String(doc.urlArchivo ?? "");
+-    if (urlArchivo === "") return;
++    // Los archivos de las actividades (tipo «Otros») no son documentos de la carta.
++    if (urlArchivo === "" || leerDescripcion(String(doc.descripcion ?? "")) != null) return;
+     const tipoDocumentoId = Number(doc.tipoIdDocumento);
+     const conocido = DOCUMENTOS_CARTA.find((d) => d.tipoDocumentoId === tipoDocumentoId);
+     const documentoIdCoord = Number(doc.documentoIdCoord);
+diff --git a/src/features/embarques/v2/shared/lib/interacciones.ts b/src/features/embarques/v2/shared/lib/interacciones.ts
+index b35da79..adbfb24 100644
+--- a/src/features/embarques/v2/shared/lib/interacciones.ts
++++ b/src/features/embarques/v2/shared/lib/interacciones.ts
+@@ -51,6 +51,11 @@ export type CampoGestion = {
+   opciones?: readonly string[];
+   /** `archivo`: tipos aceptados (`accept`), ej. `"image/*"`. */
+   acepta?: string;
++  /**
++   * `archivo`: con la actividad conectada se sube como el documento de la carta
++   * de su tipo (DUCA, DEPREX, MSDS…), no como archivo de la actividad.
++   */
++  comoDocumento?: boolean;
+   /**
+    * `fecha` y `fecha-hora`: horas mínimas desde ahora (ej. 24); sin máximo. Lo
+    * anterior no se acepta (el calendario no lo deja elegir).

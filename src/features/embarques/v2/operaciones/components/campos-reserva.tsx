@@ -5,7 +5,8 @@ import { formatearFecha, formatearFechaHora, quitarZonaHoraria } from "@/shared/
 import { cn } from "@/shared/lib/utils";
 import { CampoPorTipo } from "../../shared/components/campos";
 import { Dato } from "../../shared/components/utils";
-import type { GestionActividad } from "../../shared/lib/gestion-actividades";
+import { camposArchivo } from "../../shared/lib/archivos-actividad";
+import { camposDe, type GestionActividad } from "../../shared/lib/gestion-actividades";
 import type { CampoGestion } from "../../shared/lib/interacciones";
 import type { RegistroHistorico } from "../lib/reserva";
 
@@ -27,17 +28,21 @@ export function AvisoReserva({ texto }: { texto: string }) {
 
 /**
  * Gestión para la tarjeta sin sus campos (los pinta la actividad, controlados),
- * con el botón y el aviso de pendiente indicados.
+ * con el botón y el aviso de pendiente indicados. Conserva los `archivo` (salvo
+ * `comoDocumento`): la tarjeta los sube conectados.
  */
 export function gestionSinCampos(
   gestion: GestionActividad,
   accion: string,
   pendiente?: string,
 ): GestionActividad {
+  // Los archivos siguen en la tarjeta: se suben conectados (`ArchivosActividad`).
+  const archivos = camposArchivo(camposDe(gestion));
   return {
     interaccion: gestion.interaccion,
     accion,
     sinBase: true,
+    ...(archivos.length === 0 ? {} : { campos: archivos }),
     ...(gestion.requiere == null ? {} : { requiere: gestion.requiere }),
     ...(pendiente == null ? {} : { pendiente }),
   };
