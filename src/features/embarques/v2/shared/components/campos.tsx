@@ -3,7 +3,7 @@
 import { addHours, format, startOfDay } from "date-fns";
 import { es } from "date-fns/locale";
 import { CalendarIcon, Unplug, UploadCloud, X } from "lucide-react";
-import { type ChangeEvent, createContext, use, useRef, useState } from "react";
+import { type ChangeEvent, createContext, type ReactNode, use, useRef, useState } from "react";
 import { Button } from "@/shared/components/ui/button";
 import { Calendar } from "@/shared/components/ui/calendar";
 import { Checkbox } from "@/shared/components/ui/checkbox";
@@ -508,6 +508,8 @@ export function CampoFecha({
 /**
  * Archivos: arrastrar o seleccionar (mismo patrón que `public/file-dropzone`).
  * Con archivos y editable: "x" en la esquina para quitarlos todos y una por archivo.
+ * Con `onArchivos` (actividad conectada) entrega los archivos elegidos y no los
+ * lista: los subidos los muestra quien lo usa (`ArchivosActividad`).
  */
 export function CampoArchivos({
   id,
@@ -516,9 +518,14 @@ export function CampoArchivos({
   soloLectura,
   className,
   acepta,
+  onArchivos,
+  children,
 }: BaseCampo & {
   /** Tipos aceptados (`accept` del input), ej. `"image/*"`. Sin valor: cualquiera. */
   acepta?: string | undefined;
+  onArchivos?: ((archivos: File[]) => void) | undefined;
+  /** Debajo de la zona (ej. los archivos ya subidos). */
+  children?: ReactNode | undefined;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [arrastrando, setArrastrando] = useState(false);
@@ -526,6 +533,10 @@ export function CampoArchivos({
 
   const agregar = (lista: FileList | null | undefined) => {
     if (!lista?.length) return;
+    if (onArchivos) {
+      onArchivos(Array.from(lista));
+      return;
+    }
     setArchivos((previos) => [...previos, ...Array.from(lista, (archivo) => archivo.name)]);
   };
   const quitar = (indice: number) =>
@@ -594,6 +605,7 @@ export function CampoArchivos({
           ))}
         </ul>
       ) : null}
+      {children}
     </Field>
   );
 }

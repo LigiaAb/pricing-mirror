@@ -52,6 +52,11 @@ export type CampoGestion = {
   /** `archivo`: tipos aceptados (`accept`), ej. `"image/*"`. */
   acepta?: string;
   /**
+   * `archivo`: con la actividad conectada se sube como el documento de la carta
+   * de su tipo (DUCA, DEPREX, MSDS…), no como archivo de la actividad.
+   */
+  comoDocumento?: boolean;
+  /**
    * `fecha` y `fecha-hora`: horas mínimas desde ahora (ej. 24); sin máximo. Lo
    * anterior no se acepta (el calendario no lo deja elegir).
    */

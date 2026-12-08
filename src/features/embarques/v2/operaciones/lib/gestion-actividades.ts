@@ -104,7 +104,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
       { label: "Monto", tipo: "numero", requerido: true },
       { label: "Moneda", tipo: "catalogo" },
       { label: "Saldo disponible", tipo: "numero" },
-      { label: "Comprobante", tipo: "archivo" },
+      { label: "Comprobante", tipo: "archivo", comoDocumento: true },
     ],
   },
   "OPS 4.2": {
@@ -113,7 +113,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     requiere: ["OPS 4.1"],
     campos: [
       { label: "Agencia de aduana", tipo: "catalogo", requerido: true },
-      { label: "Factura, packing list y otros documentos", tipo: "archivo" },
+      { label: "Factura, packing list y otros documentos", tipo: "archivo", comoDocumento: true },
     ],
   },
   "OPS 4.3": {
@@ -124,7 +124,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     interaccion: "seguimiento",
     compara: "Guía (HAWB / MAWB)",
     requiere: ["OPS 4.3"],
-    campos: [{ label: "No. DUCA" }, { label: "DUCA", tipo: "archivo" }],
+    campos: [{ label: "No. DUCA" }, { label: "DUCA", tipo: "archivo", comoDocumento: true }],
   },
 
   /* ---------- Paso 3 · Recepción en bodega ---------- */
@@ -184,7 +184,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     requiere: ["OPS 4.4"],
     campos: [
       { label: "No. DUCA autorizada", requerido: true },
-      { label: "DUCA escaneada", tipo: "archivo", requerido: true },
+      { label: "DUCA escaneada", tipo: "archivo", requerido: true, comoDocumento: true },
     ],
   },
 
@@ -233,6 +233,7 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
         tipo: "archivo",
         requerido: true,
         acepta: "application/pdf,image/*",
+        comoDocumento: true,
       },
       { label: "No. de póliza o certificado" },
       { label: "Valor asegurado", tipo: "numero" },
