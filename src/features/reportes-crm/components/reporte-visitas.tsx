@@ -69,6 +69,14 @@ function columnasHistorico(): ColumnDef<ActividadReporte>[] {
       id: "resultado_comentarios",
       header: "Comentarios",
       accessorFn: (actividad) => actividadResultado(actividad).DESCRIPCION ?? "",
+      cell: ({ getValue }) => {
+        const valor = getValue<string>();
+        return (
+          <span className="block max-w-64 truncate" title={valor}>
+            {valor}
+          </span>
+        );
+      },
     },
     {
       id: "resultado_fecha",
