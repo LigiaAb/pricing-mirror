@@ -15,7 +15,8 @@ import {
 } from "@/features/embarques/lib/constantes";
 import { useContextoOperativoStore } from "@/features/shell";
 import type { ActualizarEstadoTrackingPayload } from "@/features/tracking";
-import { useActualizarEstadoEmbKb } from "@/features/tracking-embarques/api/mutations";
+import type { ApiMutationResponse } from "@/shared/api/api-response";
+import { http } from "@/shared/api/client";
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
 import type { CoordinacionTracking, EmbarqueMaqueta } from "../../shared/lib/tipos";
 
@@ -106,29 +107,31 @@ export function useEmbarquesTracking() {
     [tiposTracking, tiposTransporte],
   );
 
-  // Una acción = un toast: las mutaciones internas van en silencio.
-  const { mutateAsync: actualizarSeguimiento } = useActualizarEstadoEmbKb({
-    meta: { silent: true },
-  });
+  // Una acción = un toast: las mutaciones internas van en silencio. El seguimiento
+  // se envía con `http.post` directo porque `useActualizarEstadoEmbKb` no acepta
+  // opciones y siempre mostraría su propio toast de éxito.
   const { mutateAsync: actualizarEstadoCoordinacion } = useUpdateCoordinacionEstado({
     meta: { silent: true },
   });
   const { mutateAsync: mover } = useMutation({
     mutationFn: async ({ embarque, payload }: Movimiento) => {
-      const respuesta = await actualizarSeguimiento({
-        cod_interno: embarque.seg_coord_id ?? 0,
-        cod_estado: payload.codEstado,
-        fecha_segui: payload.fechaSeguimiento,
-        notificar_paso_actual: false,
-        ...(payload.observacion ? { observacion: payload.observacion } : {}),
-        ...(payload.descripcionPasoActual
-          ? { paso_descripcion: payload.descripcionPasoActual }
-          : {}),
-        ...(payload.descripcionPasoNuevo
-          ? { paso_descripcion_nuevo: payload.descripcionPasoNuevo }
-          : {}),
-        ...(payload.finalizando ? { estado_final: true } : {}),
-      });
+      const respuesta = await http.post<ApiMutationResponse>(
+        "/api/appweb/actualiza-estado-emb-kb",
+        {
+          cod_interno: embarque.seg_coord_id ?? 0,
+          cod_estado: payload.codEstado,
+          fecha_segui: payload.fechaSeguimiento,
+          notificar_paso_actual: false,
+          ...(payload.observacion ? { observacion: payload.observacion } : {}),
+          ...(payload.descripcionPasoActual
+            ? { paso_descripcion: payload.descripcionPasoActual }
+            : {}),
+          ...(payload.descripcionPasoNuevo
+            ? { paso_descripcion_nuevo: payload.descripcionPasoNuevo }
+            : {}),
+          ...(payload.finalizando ? { estado_final: true } : {}),
+        },
+      );
       // El backend responde HTTP 200 con `success: false` si no guardó.
       exigirExitoDeMutacion(respuesta, "Actualizar tracking");
       await actualizarEstadoCoordinacion({

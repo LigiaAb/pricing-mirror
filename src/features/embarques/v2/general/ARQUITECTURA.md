@@ -90,7 +90,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
    (`CoordinacionTracking` en `shared/lib/tipos.ts`: mismos nombres que `Coordinacion`). `puedeRetroceder={false}`;
    `ocupado` mientras se guarda. Conectado en `useEmbarquesTracking` como `TrackingVista` del módulo actual:
    `codTipoDe` (catálogo `EMBARQUE_AEREO_EXPORTACIOES` del transporte) y `actualizar` (seguimiento con
-   `useActualizarEstadoEmbKb`; si responde `success: false` no sigue; luego `useUpdateCoordinacionEstado` con
+   `http.post` a `actualiza-estado-emb-kb`: el hook `useActualizarEstadoEmbKb` no acepta `meta`; si responde `success: false` no sigue; luego `useUpdateCoordinacionEstado` con
    el estado de tracking; un solo toast y reconsulta). `codTipoTracking` y `onActualizarEstadoTracking` de
    `VistaGeneral` lo reemplazan si la pantalla los pasa. No agregar otro contenido aquí.
 5. **Sheet de actividades** — `detalle-actividades-sheet.tsx`: detalle del Excel por paso y área,
