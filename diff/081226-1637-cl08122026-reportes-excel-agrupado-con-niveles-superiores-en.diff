@@ -1,0 +1,27 @@
+diff --git a/src/features/reportes/components/pantalla-reporte.tsx b/src/features/reportes/components/pantalla-reporte.tsx
+index 5f44a4c..c8ed4e1 100644
+--- a/src/features/reportes/components/pantalla-reporte.tsx
++++ b/src/features/reportes/components/pantalla-reporte.tsx
+@@ -295,7 +295,8 @@ export function PantallaReporte({
+   const descargas = definicion.descargas ?? {};
+ 
+   const { loadExcelJS } = useExcelJS();
+-  const tablaAgrupada = () => tablaResumen(resumen, config.niveles);
++  // Cada fila repite sus niveles superiores en gris claro (con o sin lo recursivo).
++  const tablaAgrupada = () => tablaResumen(resumen, config.niveles, true);
+ 
+   const encabezado = (): Record<string, string> => {
+     const periodo =
+diff --git a/src/features/reportes/lib/exportar.ts b/src/features/reportes/lib/exportar.ts
+index 819c592..e9bebae 100644
+--- a/src/features/reportes/lib/exportar.ts
++++ b/src/features/reportes/lib/exportar.ts
+@@ -37,7 +37,7 @@ export interface TablaResumenExcel {
+ export function tablaResumen(
+   resumen: Resumen,
+   niveles: readonly CampoConfig[],
+-  /** Repetir en cada fila sus niveles superiores, con letra gris claro (Excel con ramas). */
++  /** Repetir en cada fila sus niveles superiores, con letra gris claro (Excel agrupado). */
+   repetirSuperiores = false,
+ ): TablaResumenExcel {
+   const columnasNivel = niveles.length ? niveles.map((n) => n.etiqueta) : ["Concepto"];

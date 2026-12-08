@@ -31,6 +31,7 @@ import {
   bloquesPdf,
   descargarExcelAgrupado,
   descargarExcelReporte,
+  nivelesConRamas,
   nombreArchivo,
   tablaDetalle,
   tablaResumen,
@@ -266,8 +267,8 @@ export function PantallaReporte({
     () => calcularResumen(filas, definicion.columnas, config),
     [filas, definicion.columnas, config],
   );
-  // Agrupación recursiva (`recursivo`): solo cambia el Resumen agrupado en pantalla; el Excel
-  // agrupado y las descargas del reporte siguen con `resumen` (sin ramas).
+  // Agrupación recursiva (`recursivo`): cambia el Resumen agrupado en pantalla y el Excel
+  // agrupado; las descargas del reporte siguen con `resumen` (sin ramas).
   const recursivo = definicion.recursivo;
   const ramas = useQuery({
     ...CACHE_DYNAMIC,
@@ -294,7 +295,8 @@ export function PantallaReporte({
   const descargas = definicion.descargas ?? {};
 
   const { loadExcelJS } = useExcelJS();
-  const tablaAgrupada = () => tablaResumen(resumen, config.niveles);
+  // Cada fila repite sus niveles superiores en gris claro (con o sin lo recursivo).
+  const tablaAgrupada = () => tablaResumen(resumen, config.niveles, true);
 
   const encabezado = (): Record<string, string> => {
     const periodo =
@@ -405,7 +407,17 @@ export function PantallaReporte({
       descargarExcelAgrupado({
         titulo,
         encabezado: encabezadoAgrupado(),
-        resumen: tablaAgrupada(),
+        resumen: usaRamas
+          ? tablaResumen(
+              resumenPantalla,
+              nivelesConRamas(
+                resumenPantalla.data,
+                config.niveles,
+                recursivo?.columnaExcel ?? ((i) => `Nivel ${i + 1}`),
+              ),
+              true,
+            )
+          : tablaAgrupada(),
         cargarExcel: loadExcelJS,
         fechaInicio: consultada?.params.fecha_inicio,
         fechaFin: consultada?.params.fecha_fin,

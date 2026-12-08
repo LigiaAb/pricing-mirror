@@ -279,6 +279,8 @@ export const reporteVisitasHistorico = definirReporte<Fila>({
       const extras = await buscarRelacionadas(filas, consultarPorCodigos);
       return ramasPorResultados(armarArbol(filas, extras), filas);
     },
+    // Excel agrupado: como el de "Actividades heredadas" (#379), una columna por nivel.
+    columnaExcel: (i) => (i === 0 ? "Actividad" : `Resultado ${i}`),
   },
   // Siempre (#379): el histórico con los resultados en cascada, con su propio Excel.
   secciones: [

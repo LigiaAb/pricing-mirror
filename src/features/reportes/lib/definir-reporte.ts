@@ -205,11 +205,14 @@ export interface DefinicionReporte<TFila> {
    * Agrupación recursiva opcional del Resumen agrupado (interruptor en "Personaliza tu
    * reporte"): debajo de los niveles, una rama por fila raíz con su cadena (ej. actividad →
    * resultados → resultados de la actividad relacionada…). Las filas que quedan dentro de una
-   * rama no son raíz. No cambia ninguna descarga.
+   * rama no son raíz. Encendida, el "Excel agrupado" también lleva las ramas (una columna por
+   * nivel de la rama, después de los niveles).
    */
   recursivo?: {
     etiqueta: string;
     armar: (filas: readonly TFila[]) => Promise<RamaRecursiva<TFila>[]>;
+    /** Encabezado de la columna `i` (0 = raíz de la rama) en el Excel agrupado; por defecto "Nivel i+1". */
+    columnaExcel?: ((i: number) => string) | undefined;
   };
   /**
    * Descargas del reporte (opcionales: sin esto no tiene ninguna; en CRM unos tienen Excel,
