@@ -1,0 +1,276 @@
+"use client";
+
+import * as React from "react";
+import {
+  buscarEntidadesPorNombre,
+  type EntidadEncontrada,
+  MIN_CARACTERES_BUSQUEDA_ENTIDAD,
+  TIPO_ENTIDAD,
+} from "@/features/entidades";
+import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
+import { Field, FieldLabel } from "@/shared/components/ui/field";
+import {
+  AvisoReserva,
+  CamposReserva,
+  gestionSinCampos,
+  ResumenRegistro,
+} from "../../operaciones/components/campos-reserva";
+import { DocumentosAduana } from "../../operaciones/components/gestion-aduanera";
+import { faltantes, type RegistroHistorico } from "../../operaciones/lib/reserva";
+import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
+import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
+import { Dato } from "../../shared/components/utils";
+import type { GestionActividad } from "../../shared/lib/gestion-actividades";
+import { useDespachoBodega } from "../hooks/use-despacho-bodega";
+import {
+  type ActividadDespacho,
+  calculadosDespacho,
+  comparacionDespacho,
+  DOCUMENTOS_DUCA,
+  esActividadDespacho,
+  inicialesDespacho,
+  noAplica,
+  PENDIENTES_DESPACHO,
+  requisitosDespacho,
+} from "../lib/despacho";
+import { camposRecepcion, capturados, idDeProveedor } from "../lib/recepcion";
+import { Comparacion } from "./recepcion-bodega";
+
+/* ==========================================================================
+ * LIBERACIÓN Y DESPACHO · OPS 6.1 Y BODEGA 6.2 A 6.7
+ *
+ * Un formulario para las actividades de la tab (ver `lib/despacho.ts`) con los
+ * campos de su gestión: lo capturado y lo calculado (guías, piezas, transporte)
+ * van al histórico de la coordinación (queda «Hecha»). OPS 6.1 exige la DUCA
+ * de OPS 4.4 y su PDF; el proveedor de la unidad se busca en las entidades y
+ * 6.7 compara las piezas despachadas con las recibidas.
+ * ========================================================================== */
+
+/** El transporte se registra como proveedor (o pre-proveedor). */
+const TIPOS_PROVEEDOR = [TIPO_ENTIDAD.PROVEEDOR, TIPO_ENTIDAD.PRE_PROVEEDOR] as const;
+
+const buscarProveedores = (termino: string) => buscarEntidadesPorNombre(termino, TIPOS_PROVEEDOR);
+
+type Despacho = ReturnType<typeof useDespachoBodega>;
+
+export function DespachoBodega({
+  gestion,
+  ...props
+}: PropsActividad & { gestion: GestionActividad }) {
+  const embarque = useEmbarqueSeleccionado();
+  const id = props.actividad.id;
+
+  // Sin embarque (fuera de la vista general) o actividad ajena: maqueta.
+  if (embarque == null || !esActividadDespacho(id)) {
+    return <TarjetaActividad {...props} gestion={gestion} />;
+  }
+  return (
+    <ConEmbarque
+      {...props}
+      gestion={gestion}
+      actividadDespacho={id}
+      embarqueId={embarque.id}
+      codFile={embarque.codFile || embarque.cod_file}
+    />
+  );
+}
+
+function ConEmbarque({
+  actividadDespacho,
+  embarqueId,
+  codFile,
+  ...props
+}: PropsActividad & {
+  gestion: GestionActividad;
+  actividadDespacho: ActividadDespacho;
+  embarqueId: number;
+  codFile: string;
+}) {
+  const despacho = useDespachoBodega(embarqueId, codFile, actividadDespacho);
+
+  if (despacho.cargando) {
+    return (
+      <TarjetaActividad
+        {...props}
+        gestion={gestionSinCampos(props.gestion, props.gestion.accion ?? "Registrar")}
+        accionDeshabilitada
+        antesDeCampos={<AvisoReserva texto="Consultando datos del embarque…" />}
+      />
+    );
+  }
+  return (
+    <FormularioDespacho
+      // Se reinicia al cambiar de embarque o al registrar uno nuevo.
+      key={`${embarqueId}-${despacho.registro?.id ?? "nuevo"}`}
+      {...props}
+      actividadDespacho={actividadDespacho}
+      registrado={despacho.registro}
+      despacho={despacho}
+    />
+  );
+}
+
+/** Datos calculados (guías, piezas, transporte): solo consulta. */
+function Calculados({ valores }: { valores: Record<string, string> }) {
+  const entradas = Object.entries(valores);
+  if (entradas.length === 0) return null;
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {entradas.map(([etiqueta, valor]) => (
+        <Dato key={etiqueta} label={etiqueta} valor={valor || "—"} />
+      ))}
+    </div>
+  );
+}
+
+function FormularioDespacho({
+  gestion,
+  actividadDespacho,
+  registrado,
+  despacho,
+  ...props
+}: PropsActividad & {
+  gestion: GestionActividad;
+  actividadDespacho: ActividadDespacho;
+  registrado: RegistroHistorico | null;
+  despacho: Despacho;
+}) {
+  const { datos, aduana } = despacho;
+  const definicion = camposRecepcion(gestion, []);
+  const { campos, proveedor } = definicion;
+  const accion = gestion.accion ?? "Registrar";
+  const [editando, setEditando] = React.useState(registrado == null);
+  const [valores, setValores] = React.useState<Record<string, string>>(() =>
+    registrado == null
+      ? Object.fromEntries(
+          Object.entries(inicialesDespacho(actividadDespacho, datos)).filter(([, v]) => v !== ""),
+        )
+      : capturados(definicion, registrado.valores),
+  );
+  const calculados = calculadosDespacho(actividadDespacho, datos);
+  const titulo = props.actividad.resultado;
+  const camposResumen = proveedor == null ? campos : [proveedor, ...campos];
+  const avisoNoAplica = noAplica(actividadDespacho, datos) ? (
+    <AvisoReserva texto="No aplica: la carga va directo a COMBEX (el cliente entrega en el aeropuerto, OPS 5.1)." />
+  ) : null;
+  const documentos =
+    actividadDespacho === "OPS 6.1" ? (
+      <DocumentosAduana
+        keys={DOCUMENTOS_DUCA}
+        subidos={aduana.documentos}
+        editable={props.editable}
+        subiendo={aduana.subiendoDocumento}
+        onSubir={aduana.subirDocumento}
+        onVer={aduana.verDocumento}
+      />
+    ) : null;
+
+  // Registrado: solo consulta («Editar» vuelve al formulario con lo registrado).
+  if (registrado != null && !editando) {
+    return (
+      <TarjetaActividad
+        {...props}
+        gestion={gestionSinCampos(gestion, "Editar")}
+        estado="hecha"
+        onAccion={() => setEditando(true)}
+        antesDeCampos={
+          <div className="space-y-3">
+            <ResumenRegistro registro={registrado} campos={camposResumen} titulo={titulo} />
+            <Comparacion
+              filas={comparacionDespacho(actividadDespacho, registrado.valores, datos)}
+              referencia="En inventario"
+            />
+            {documentos}
+          </div>
+        }
+      />
+    );
+  }
+
+  const completos = { ...calculados, ...valores };
+  const pendientes = [
+    ...(proveedor?.requerido && !valores[idDeProveedor(proveedor.label)] ? [proveedor.label] : []),
+    ...faltantes(campos, valores),
+    ...requisitosDespacho(actividadDespacho, datos),
+  ];
+  const cambiar = (etiqueta: string, valor: string) =>
+    setValores((previos) => ({ ...previos, [etiqueta]: valor }));
+  const prefijo = `${props.actividad.id}-despacho`;
+
+  let selectorProveedor: React.ReactNode = null;
+  if (proveedor != null) {
+    const etiquetaId = idDeProveedor(proveedor.label);
+    const proveedorId = Number(valores[etiquetaId] ?? "");
+    const elegido: EntidadEncontrada | null =
+      proveedorId > 0
+        ? { entidadId: proveedorId, codigoEntidad: "", nombre: valores[proveedor.label] ?? "" }
+        : null;
+    const idCampo = `${props.actividad.id.replace(/\s+/g, "-").toLowerCase()}-proveedor`;
+    selectorProveedor = (
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Field className="sm:col-span-2">
+          <FieldLabel htmlFor={idCampo}>
+            {proveedor.label}
+            {proveedor.requerido ? <span className="text-destructive"> *</span> : null}
+          </FieldLabel>
+          <AsyncComboboxInput<EntidadEncontrada>
+            id={idCampo}
+            value={elegido}
+            onChange={(entidad) =>
+              setValores((previos) => ({
+                ...previos,
+                [proveedor.label]: entidad?.nombre ?? "",
+                [etiquetaId]: entidad == null ? "" : String(entidad.entidadId),
+              }))
+            }
+            fetchOptions={buscarProveedores}
+            queryKey="despacho-proveedor"
+            getOptionValue={(opcion) => opcion.entidadId}
+            getOptionLabel={(opcion) => opcion.nombre}
+            getOptionDescription={(opcion) => opcion.codigoEntidad || undefined}
+            minSearchLength={MIN_CARACTERES_BUSQUEDA_ENTIDAD}
+            placeholder="Buscar proveedor..."
+            searchPlaceholder="Escriba al menos 3 letras..."
+            emptyMessage="Sin proveedores con ese nombre"
+            clearable
+          />
+        </Field>
+      </div>
+    );
+  }
+
+  return (
+    <TarjetaActividad
+      {...props}
+      gestion={gestionSinCampos(gestion, accion, PENDIENTES_DESPACHO[actividadDespacho])}
+      onAccion={() => void despacho.registrar(completos)}
+      accionDeshabilitada={pendientes.length > 0}
+      procesando={despacho.registrando}
+      antesDeCampos={
+        <div className="space-y-3">
+          {avisoNoAplica}
+          <Calculados valores={calculados} />
+          {selectorProveedor}
+          <CamposReserva prefijo={prefijo} campos={campos} valores={valores} onCambio={cambiar} />
+          <Comparacion
+            filas={comparacionDespacho(actividadDespacho, valores, datos)}
+            referencia="En inventario"
+          />
+          {documentos}
+          {pendientes.length > 0 ? (
+            <AvisoReserva texto={`Falta: ${pendientes.join(", ")}.`} />
+          ) : null}
+          {registrado == null ? null : (
+            <button
+              type="button"
+              className="text-xs text-muted-foreground underline underline-offset-2"
+              onClick={() => setEditando(false)}
+            >
+              Cancelar edición
+            </button>
+          )}
+        </div>
+      }
+    />
+  );
+}

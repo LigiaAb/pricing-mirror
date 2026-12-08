@@ -185,7 +185,13 @@ function AvisoOperador({
 }
 
 /** Carga declarada (o repeso anterior) contra lo capturado. */
-function Comparacion({ filas, referencia }: { filas: FilaComparacion[]; referencia: string }) {
+export function Comparacion({
+  filas,
+  referencia,
+}: {
+  filas: FilaComparacion[];
+  referencia: string;
+}) {
   if (filas.length === 0) return null;
   return (
     <div className="overflow-x-auto rounded-lg border">
