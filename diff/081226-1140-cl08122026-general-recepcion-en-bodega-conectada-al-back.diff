@@ -1,0 +1,1036 @@
+diff --git a/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx b/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
+new file mode 100644
+index 0000000..487e2b7
+--- /dev/null
++++ b/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
+@@ -0,0 +1,423 @@
++"use client";
++
++import { Copy, Mail } from "lucide-react";
++import * as React from "react";
++import { toast } from "sonner";
++import {
++  buscarEntidadesPorNombre,
++  type EntidadEncontrada,
++  MIN_CARACTERES_BUSQUEDA_ENTIDAD,
++  TIPO_ENTIDAD,
++} from "@/features/entidades";
++import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
++import { Button } from "@/shared/components/ui/button";
++import { Field, FieldLabel } from "@/shared/components/ui/field";
++import { formatearFechaHora, quitarZonaHoraria } from "@/shared/lib/date";
++import {
++  AvisoReserva,
++  CamposReserva,
++  gestionSinCampos,
++  ResumenRegistro,
++} from "../../operaciones/components/campos-reserva";
++import { faltantes, type RegistroHistorico } from "../../operaciones/lib/reserva";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import { Dato } from "../../shared/components/utils";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import { useCartaRecoleccion, useRecepcionBodega } from "../hooks/use-recepcion-bodega";
++import {
++  type ActividadRecepcion,
++  AVISO_CLIENTE,
++  AVISO_SISTEMA,
++  asuntoConfirmacion,
++  avisosSistema,
++  CAMPOS_RECEPCION,
++  camposRecepcion,
++  capturados,
++  comparacion,
++  enlaceCorreo,
++  esActividadRecepcion,
++  type FilaComparacion,
++  idDeProveedor,
++  PENDIENTES_RECEPCION,
++  referenciaComparacion,
++  textoConfirmacion,
++  transporteVigente,
++} from "../lib/recepcion";
++
++/* ==========================================================================
++ * RECEPCIÓN EN BODEGA · OPS 5.1 A BODEGA 5.18
++ *
++ * Un formulario para las actividades conectadas de la tab (ver
++ * `lib/recepcion.ts`) con los campos de su gestión: lo capturado va al
++ * histórico de la coordinación (queda «Hecha»). OPS 5.1 se prellena con la
++ * carta y guarda la fecha de recolección; los proveedores se buscan en las
++ * entidades; recepción y repeso se comparan con lo declarado; OPS 5.3 arma el
++ * correo al cliente y Sistema 5.9 muestra sus avisos automáticos.
++ * ========================================================================== */
++
++/** Transporte, empaque y OC: proveedores (o pre-proveedores). */
++const TIPOS_PROVEEDOR = [TIPO_ENTIDAD.PROVEEDOR, TIPO_ENTIDAD.PRE_PROVEEDOR] as const;
++
++const buscarProveedores = (termino: string) => buscarEntidadesPorNombre(termino, TIPOS_PROVEEDOR);
++
++type Recepcion = ReturnType<typeof useRecepcionBodega>;
++
++const fechaLegible = (valor: string): string =>
++  valor === "" ? "" : formatearFechaHora(quitarZonaHoraria(valor)) || valor;
++
++export function RecepcionBodega({
++  gestion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++  const id = props.actividad.id;
++
++  // Sin embarque (fuera de la vista general) o actividad no conectada: maqueta.
++  if (embarque == null || !esActividadRecepcion(id)) {
++    return <TarjetaActividad {...props} gestion={gestion} />;
++  }
++  return (
++    <ConEmbarque
++      {...props}
++      gestion={gestion}
++      actividadRecepcion={id}
++      embarqueId={embarque.id}
++      codFile={embarque.codFile || embarque.cod_file}
++    />
++  );
++}
++
++type PropsConEmbarque = PropsActividad & {
++  gestion: GestionActividad;
++  actividadRecepcion: ActividadRecepcion;
++  embarqueId: number;
++  codFile: string;
++};
++
++function Cargando(props: PropsActividad & { gestion: GestionActividad }) {
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(props.gestion, props.gestion.accion ?? "Registrar")}
++      accionDeshabilitada
++      antesDeCampos={<AvisoReserva texto="Consultando datos del embarque…" />}
++    />
++  );
++}
++
++function ConEmbarque({ actividadRecepcion, embarqueId, codFile, ...props }: PropsConEmbarque) {
++  const recepcion = useRecepcionBodega(embarqueId, actividadRecepcion);
++
++  if (recepcion.cargando) return <Cargando {...props} />;
++  if (actividadRecepcion === AVISO_SISTEMA) {
++    return <AvisoOperador {...props} recepcion={recepcion} />;
++  }
++  if (actividadRecepcion === "OPS 5.1") {
++    return <OrdenTrabajo {...props} embarqueId={embarqueId} recepcion={recepcion} />;
++  }
++  return (
++    <FormularioRecepcion
++      // Se reinicia al cambiar de embarque o al registrar uno nuevo.
++      key={`${embarqueId}-${recepcion.registro?.id ?? "nuevo"}`}
++      {...props}
++      actividadRecepcion={actividadRecepcion}
++      codFile={codFile}
++      registrado={recepcion.registro}
++      recepcion={recepcion}
++      iniciales={{}}
++    />
++  );
++}
++
++/** OPS 5.1: dirección y fecha de recolección de la carta (o la fecha ya registrada). */
++function OrdenTrabajo({
++  embarqueId,
++  recepcion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad; embarqueId: number; recepcion: Recepcion }) {
++  const carta = useCartaRecoleccion(embarqueId);
++  if (carta.cargando) return <Cargando {...props} />;
++  const iniciales: Record<string, string> = {
++    [CAMPOS_RECEPCION.direccion]: carta.direccion,
++    [CAMPOS_RECEPCION.fechaRecoleccion]: quitarZonaHoraria(
++      recepcion.fechaRecoleccion || carta.fechaRecoleccion,
++    ),
++  };
++  return (
++    <FormularioRecepcion
++      key={`${embarqueId}-${recepcion.registro?.id ?? "nuevo"}`}
++      {...props}
++      actividadRecepcion="OPS 5.1"
++      codFile=""
++      registrado={recepcion.registro}
++      recepcion={recepcion}
++      iniciales={iniciales}
++    />
++  );
++}
++
++/** Sistema 5.9: avisos automáticos al operador según lo registrado (sin captura). */
++function AvisoOperador({
++  gestion,
++  recepcion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad; recepcion: Recepcion }) {
++  const avisos = avisosSistema(recepcion.registrosTab);
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(gestion, "Ver mensaje")}
++      {...(avisos.length > 0 ? { estado: "hecha" as const } : {})}
++      antesDeCampos={
++        avisos.length > 0 ? (
++          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++            {avisos.map((aviso) => (
++              <Dato key={aviso.titulo} label={aviso.titulo} valor={fechaLegible(aviso.fecha)} />
++            ))}
++          </div>
++        ) : (
++          <AvisoReserva texto="Se avisa al registrar la recepción (5.5) o el empaque (5.13)." />
++        )
++      }
++    />
++  );
++}
++
++/** Carga declarada (o repeso anterior) contra lo capturado. */
++function Comparacion({ filas, referencia }: { filas: FilaComparacion[]; referencia: string }) {
++  if (filas.length === 0) return null;
++  return (
++    <div className="overflow-x-auto rounded-lg border">
++      <table className="w-full text-xs">
++        <thead className="bg-muted/40 text-muted-foreground">
++          <tr>
++            <th className="px-3 py-1.5 text-left font-medium">Dato</th>
++            <th className="px-3 py-1.5 text-left font-medium">{referencia}</th>
++            <th className="px-3 py-1.5 text-left font-medium">Actual</th>
++            <th className="px-3 py-1.5 text-left font-medium">Diferencia</th>
++          </tr>
++        </thead>
++        <tbody>
++          {filas.map((fila) => (
++            <tr key={fila.dato} className="border-t">
++              <td className="px-3 py-1.5">{fila.dato}</td>
++              <td className="px-3 py-1.5">{fila.referencia}</td>
++              <td className="px-3 py-1.5">{fila.actual}</td>
++              <td className="px-3 py-1.5">{fila.diferencia}</td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++    </div>
++  );
++}
++
++/** OPS 5.3: texto del correo al cliente (copiar o abrir en el correo). */
++function CorreoCliente({ asunto, texto }: { asunto: string; texto: string }) {
++  const copiar = () => {
++    void navigator.clipboard.writeText(texto).then(
++      () => toast.success("Texto del correo copiado"),
++      () => toast.error("No se pudo copiar el texto."),
++    );
++  };
++  return (
++    <section className="space-y-2">
++      <p className="text-xs font-medium text-muted-foreground">{asunto}</p>
++      <pre className="whitespace-pre-wrap rounded-md border bg-muted/30 p-3 font-sans text-xs">
++        {texto}
++      </pre>
++      <div className="flex flex-wrap gap-2">
++        <Button type="button" size="sm" variant="outline" onClick={copiar}>
++          <Copy className="size-4" aria-hidden="true" />
++          Copiar texto
++        </Button>
++        <Button size="sm" variant="outline" asChild>
++          <a href={enlaceCorreo(asunto, texto)}>
++            <Mail className="size-4" aria-hidden="true" />
++            Abrir en el correo
++          </a>
++        </Button>
++      </div>
++    </section>
++  );
++}
++
++/** Lo enviado al cliente en OPS 5.3 (se registra para consultarlo después). */
++function enviadoCliente(recepcion: Recepcion): Record<string, string> {
++  const transporte = transporteVigente(recepcion.registrosTab);
++  return {
++    [CAMPOS_RECEPCION.fechaRecoleccion]: fechaLegible(recepcion.fechaRecoleccion),
++    Piloto: transporte.piloto,
++    Licencia: transporte.licencia,
++    Placa: transporte.unidad,
++  };
++}
++
++/** Requisitos de la actividad que aún no están registrados. */
++function requisitosPendientes(actividad: ActividadRecepcion, recepcion: Recepcion): string[] {
++  const registrados = recepcion.registrosTab;
++  if (actividad === AVISO_CLIENTE) {
++    const transporte = transporteVigente(registrados);
++    return transporte.piloto === "" && transporte.unidad === ""
++      ? ["piloto y unidad (Bodega 5.2)"]
++      : [];
++  }
++  if (actividad === "Bodega 5.10" && registrados["Bodega 5.6"] == null) {
++    return ["repeso y medidas (Bodega 5.6)"];
++  }
++  return [];
++}
++
++function FormularioRecepcion({
++  gestion,
++  actividadRecepcion,
++  codFile,
++  registrado,
++  recepcion,
++  iniciales,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadRecepcion: ActividadRecepcion;
++  codFile: string;
++  registrado: RegistroHistorico | null;
++  recepcion: Recepcion;
++  /** Valores con que se prellena un registro nuevo (OPS 5.1). */
++  iniciales: Record<string, string>;
++}) {
++  const definicion = camposRecepcion(gestion, recepcion.opcionesMoneda);
++  const { campos, proveedor } = definicion;
++  const accion = gestion.accion ?? "Registrar";
++  const [editando, setEditando] = React.useState(registrado == null);
++  const [valores, setValores] = React.useState<Record<string, string>>(() =>
++    registrado == null
++      ? Object.fromEntries(Object.entries(iniciales).filter(([, valor]) => valor !== ""))
++      : capturados(definicion, registrado.valores),
++  );
++  const filas = comparacion(
++    actividadRecepcion,
++    valores,
++    recepcion.declarada,
++    recepcion.registrosTab["Bodega 5.6"]?.valores ?? null,
++  );
++  const referencia = referenciaComparacion(actividadRecepcion);
++  const titulo = props.actividad.resultado;
++  const camposResumen = proveedor == null ? campos : [proveedor, ...campos];
++
++  // Registrado: solo consulta («Editar» vuelve al formulario con lo registrado).
++  if (registrado != null && !editando) {
++    const registradas = comparacion(
++      actividadRecepcion,
++      registrado.valores,
++      recepcion.declarada,
++      recepcion.registrosTab["Bodega 5.6"]?.valores ?? null,
++    );
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Editar")}
++        estado="hecha"
++        onAccion={() => setEditando(true)}
++        antesDeCampos={
++          <div className="space-y-3">
++            <ResumenRegistro registro={registrado} campos={camposResumen} titulo={titulo} />
++            <Comparacion filas={registradas} referencia={referencia} />
++          </div>
++        }
++      />
++    );
++  }
++
++  const correo =
++    actividadRecepcion === AVISO_CLIENTE
++      ? {
++          asunto: asuntoConfirmacion(codFile, transporteVigente(recepcion.registrosTab).cambio),
++          texto: textoConfirmacion(
++            recepcion.registrosTab,
++            fechaLegible(recepcion.fechaRecoleccion),
++          ),
++        }
++      : null;
++  const completos = correo == null ? valores : { ...valores, ...enviadoCliente(recepcion) };
++  const pendientes = [
++    ...(proveedor?.requerido && !valores[idDeProveedor(proveedor.label)] ? [proveedor.label] : []),
++    ...faltantes(campos, valores),
++    ...requisitosPendientes(actividadRecepcion, recepcion),
++  ];
++  const cambiar = (etiqueta: string, valor: string) =>
++    setValores((previos) => ({ ...previos, [etiqueta]: valor }));
++  const prefijo = `${props.actividad.id}-recepcion`;
++
++  let selectorProveedor: React.ReactNode = null;
++  if (proveedor != null) {
++    const etiquetaId = idDeProveedor(proveedor.label);
++    const proveedorId = Number(valores[etiquetaId] ?? "");
++    const elegido: EntidadEncontrada | null =
++      proveedorId > 0
++        ? { entidadId: proveedorId, codigoEntidad: "", nombre: valores[proveedor.label] ?? "" }
++        : null;
++    const idCampo = `${props.actividad.id.replace(/\s+/g, "-").toLowerCase()}-proveedor`;
++    selectorProveedor = (
++      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++        <Field className="sm:col-span-2">
++          <FieldLabel htmlFor={idCampo}>
++            {proveedor.label}
++            {proveedor.requerido ? <span className="text-destructive"> *</span> : null}
++          </FieldLabel>
++          <AsyncComboboxInput<EntidadEncontrada>
++            id={idCampo}
++            value={elegido}
++            onChange={(entidad) =>
++              setValores((previos) => ({
++                ...previos,
++                [proveedor.label]: entidad?.nombre ?? "",
++                [etiquetaId]: entidad == null ? "" : String(entidad.entidadId),
++              }))
++            }
++            fetchOptions={buscarProveedores}
++            queryKey="recepcion-proveedor"
++            getOptionValue={(opcion) => opcion.entidadId}
++            getOptionLabel={(opcion) => opcion.nombre}
++            getOptionDescription={(opcion) => opcion.codigoEntidad || undefined}
++            minSearchLength={MIN_CARACTERES_BUSQUEDA_ENTIDAD}
++            placeholder="Buscar proveedor..."
++            searchPlaceholder="Escriba al menos 3 letras..."
++            emptyMessage="Sin proveedores con ese nombre"
++            clearable
++          />
++        </Field>
++      </div>
++    );
++  }
++
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(gestion, accion, PENDIENTES_RECEPCION[actividadRecepcion])}
++      onAccion={() => void recepcion.registrar(completos)}
++      accionDeshabilitada={pendientes.length > 0}
++      procesando={recepcion.registrando}
++      antesDeCampos={
++        <div className="space-y-3">
++          {correo == null ? null : <CorreoCliente asunto={correo.asunto} texto={correo.texto} />}
++          {selectorProveedor}
++          <CamposReserva prefijo={prefijo} campos={campos} valores={valores} onCambio={cambiar} />
++          <Comparacion filas={filas} referencia={referencia} />
++          {pendientes.length > 0 ? (
++            <AvisoReserva texto={`Falta: ${pendientes.join(", ")}.`} />
++          ) : null}
++          {registrado == null ? null : (
++            <button
++              type="button"
++              className="text-xs text-muted-foreground underline underline-offset-2"
++              onClick={() => setEditando(false)}
++            >
++              Cancelar edición
++            </button>
++          )}
++        </div>
++      }
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/bodegas/hooks/use-recepcion-bodega.ts b/src/features/embarques/v2/bodegas/hooks/use-recepcion-bodega.ts
+new file mode 100644
+index 0000000..9e15a7f
+--- /dev/null
++++ b/src/features/embarques/v2/bodegas/hooks/use-recepcion-bodega.ts
+@@ -0,0 +1,200 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { monedas } from "@/features/catalogos";
++import {
++  useCoordinacionCargas,
++  useCreateCoordinacionFechaMov,
++  useFetchCoordinacionFechaMov,
++  useUpdateCoordinacionFechaMov,
++} from "@/features/coordinaciones";
++import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detalle/use-datos-carta-privada";
++import { TIPO_FECHA_RECOLECCION } from "@/features/embarques/lib/constantes";
++import {
++  insertarHistorico,
++  useHistoricoCoordinacion,
++} from "../../operaciones/hooks/use-reserva-embarque";
++import { registroHistorico, registrosDeOrigen } from "../../operaciones/lib/reserva";
++import { cartaDesdeFuente } from "../../shared/lib/instrucciones/carta-real";
++import {
++  ACTIVIDADES_RECEPCION,
++  type ActividadRecepcion,
++  CAMPOS_RECEPCION,
++  type CargaDeclarada,
++  ORIGEN_RECEPCION,
++  type RegistrosRecepcion,
++} from "../lib/recepcion";
++
++type JsonRecord = Record<string, unknown>;
++
++/** Lista de la API leída como registros sueltos (los hooks de coordinaciones no traen tipos). */
++const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor).trim();
++
++const numero = (valor: unknown): number => {
++  const n = Number(valor ?? 0);
++  return Number.isFinite(n) ? n : 0;
++};
++
++/** Fecha de recolección (tipo 266) entre las fechas de movimiento del embarque. */
++function fechaRecoleccionMov(filas: readonly JsonRecord[]): JsonRecord | undefined {
++  return filas.find(
++    (f) => Number(f.id_tipo_fecha ?? f.id_fecha_tipo ?? f.ID_FECHA_TIPO) === TIPO_FECHA_RECOLECCION,
++  );
++}
++
++/**
++ * Recepción en bodega (OPS 5.1 a Bodega 5.18, ver `lib/recepcion.ts`):
++ * - `registro` / `registrosTab`: último registro de la actividad y de cada una
++ *   de la tab en el histórico (`origen: "recepcion-bodega"`).
++ * - `registrar`: guarda lo capturado en el histórico; en OPS 5.1, también la
++ *   Fecha de Recolección como fecha de movimiento (266). Un solo toast.
++ * - `declarada`: piezas, peso y medidas de las cargas de la coordinación.
++ * - `fechaRecoleccion`: la registrada (fecha de movimiento 266), para OPS 5.1 y 5.3.
++ * Las consultas se comparten entre las actividades (React Query).
++ */
++export function useRecepcionBodega(embarqueId: number | null, actividad: ActividadRecepcion) {
++  const historico = useHistoricoCoordinacion(embarqueId);
++  const { data: cargasData, isLoading: cargandoCargas } = useCoordinacionCargas(
++    embarqueId == null ? undefined : String(embarqueId),
++  );
++  const {
++    data: fechasMovData = [],
++    isLoading: cargandoFechas,
++    refetch: recargarFechas,
++  } = useFetchCoordinacionFechaMov({ embarque_id: embarqueId }, { enabled: embarqueId != null });
++  const { data: listaMonedas = [], isLoading: cargandoMonedas } = monedas.useLista({
++    es_operativa: true,
++  });
++  // Una acción = un toast: la fecha se guarda en silencio.
++  const { mutateAsync: crearFecha } = useCreateCoordinacionFechaMov({ meta: { silent: true } });
++  const { mutateAsync: actualizarFecha } = useUpdateCoordinacionFechaMov({
++    meta: { silent: true },
++  });
++  const { recargar } = historico;
++
++  const todos = useMemo(
++    () => registrosDeOrigen(historico.filas, ORIGEN_RECEPCION, ACTIVIDADES_RECEPCION),
++    [historico.filas],
++  );
++  const registro = todos.find((r) => r.actividad === actividad) ?? null;
++
++  const registrosTab = useMemo<RegistrosRecepcion>(() => {
++    const porActividad: RegistrosRecepcion = {};
++    // Más reciente primero: el primero de cada actividad manda.
++    for (const r of todos) {
++      if (porActividad[r.actividad] == null) {
++        porActividad[r.actividad] = { fecha: r.fecha, valores: r.valores };
++      }
++    }
++    return porActividad;
++  }, [todos]);
++
++  const declarada = useMemo<CargaDeclarada>(() => {
++    const cargas = registros(cargasData);
++    const una = cargas.length === 1 ? cargas[0] : undefined;
++    const medida = (valor: unknown) => (numero(valor) > 0 ? texto(valor) : "");
++    return {
++      piezas: cargas.reduce((total, carga) => total + numero(carga.bultos), 0),
++      peso: cargas.reduce((total, carga) => total + numero(carga.peso), 0),
++      largo: medida(una?.largo),
++      ancho: medida(una?.ancho),
++      alto: medida(una?.alto),
++    };
++  }, [cargasData]);
++
++  const fechaMov = fechaRecoleccionMov(registros(fechasMovData));
++
++  const opcionesMoneda = useMemo(
++    () =>
++      [
++        ...new Set(
++          listaMonedas
++            .map((m) => (m.moneda_abreviatura || m.simbolo_moneda || m.nom_moneda).trim())
++            .filter((valor) => valor !== ""),
++        ),
++      ].sort(),
++    [listaMonedas],
++  );
++
++  const mutacion = useMutation({
++    mutationFn: async (valores: Record<string, string>) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      const fecha = valores[CAMPOS_RECEPCION.fechaRecoleccion] ?? "";
++      if (actividad === "OPS 5.1" && fecha !== "") {
++        const payload = {
++          estado_cod: 1,
++          fecha,
++          id_tipo_fecha: TIPO_FECHA_RECOLECCION,
++          observacion: "Orden de trabajo a Bodega (OPS 5.1)",
++        };
++        const idFecha = texto(
++          fechaMov?.id_fecha_reg_embarque ??
++            fechaMov?.ID_FECHA_REG_EMBARQUE ??
++            fechaMov?.idFechaRegEmbarque,
++        );
++        if (idFecha === "") {
++          await crearFecha({ embarqueId, ...payload });
++        } else {
++          await actualizarFecha({
++            id_fecha_reg_embarque: idFecha,
++            embarque_id: embarqueId,
++            ...payload,
++          });
++        }
++        await recargarFechas();
++      }
++      await insertarHistorico(
++        registroHistorico(embarqueId, ORIGEN_RECEPCION, { actividad, valores }),
++      );
++      await recargar();
++    },
++    meta: { successMessage: "Recepción en bodega registrada" },
++  });
++  const { mutateAsync } = mutacion;
++
++  /** `true` si quedó registrado (el toast de error lo pone el QueryClient). */
++  const registrar = useCallback(
++    async (valores: Record<string, string>): Promise<boolean> => {
++      try {
++        await mutateAsync(valores);
++        return true;
++      } catch {
++        return false;
++      }
++    },
++    [mutateAsync],
++  );
++
++  return {
++    registro,
++    registrosTab,
++    declarada,
++    fechaRecoleccion: texto(fechaMov?.fecha),
++    opcionesMoneda,
++    cargando: historico.cargando || cargandoCargas || cargandoFechas || cargandoMonedas,
++    registrar,
++    registrando: mutacion.isPending,
++  };
++}
++
++/**
++ * Datos de la carta para la orden de trabajo (OPS 5.1): la dirección de
++ * recolección del shipper y la fecha de recolección de la carta (si aún no hay
++ * fecha de movimiento). Misma fuente que Información.
++ */
++export function useCartaRecoleccion(embarqueId: number) {
++  const fuente = useDatosCartaPrivada({ embarqueId });
++  const carta = useMemo(
++    () => (fuente.seccionesLoading ? null : cartaDesdeFuente(fuente, undefined)),
++    [fuente],
++  );
++  return {
++    direccion: texto(carta?.guardados.shipper?.direccion_recoleccion),
++    fechaRecoleccion: texto(carta?.guardados.fechas?.fecha_recoleccion),
++    cargando: carta == null,
++  };
++}
+diff --git a/src/features/embarques/v2/bodegas/lib/recepcion.ts b/src/features/embarques/v2/bodegas/lib/recepcion.ts
+new file mode 100644
+index 0000000..bf1ac38
+--- /dev/null
++++ b/src/features/embarques/v2/bodegas/lib/recepcion.ts
+@@ -0,0 +1,297 @@
++/* ==========================================================================
++ * RECEPCIÓN EN BODEGA · OPS 5.1 A BODEGA 5.18
++ *
++ * El back no tiene orden de trabajo, recepción, repeso, OC ni envío de correo.
++ * Conexión (como la reserva, el preaviso y la gestión aduanera):
++ *   - Lo capturado se registra en el histórico de la coordinación
++ *     (`insertar-historico-coordinacion`, `origen: "recepcion-bodega"`); con su
++ *     último registro la actividad queda «Hecha».
++ *   - Los campos son los de la gestión de cada actividad (los propios y los
++ *     base de su tipo): no se agregan campos.
++ *   - OPS 5.1 guarda además la Fecha de Recolección como fecha de movimiento del
++ *     embarque (tipo 266, la misma que Información y el módulo actual).
++ *   - Los proveedores (transporte y OC) se buscan en las entidades; la moneda,
++ *     del catálogo.
++ *   - El repeso (5.6 y 5.14) y la recepción (5.5) se comparan con la carga
++ *     declarada (o con el repeso anterior al empaque).
++ *   - OPS 5.3 y Sistema 5.9 son avisos: el texto sale de lo registrado; sin
++ *     endpoint de correo, OPS 5.3 lo copia o lo abre en el correo del usuario.
++ *
++ * Sin conectar: los archivos (fotografías, NRM y boletas de peso no tienen tipo
++ * de documento en el back), Bodega 5.7 y 5.8 (solo archivos) y Bodega 5.15 (en
++ * pausa, espera SAP).
++ * ========================================================================== */
++
++import { camposDe, type GestionActividad } from "../../shared/lib/gestion-actividades";
++import type { CampoGestion } from "../../shared/lib/interacciones";
++
++/** Marca de los registros de la recepción en el histórico de la coordinación. */
++export const ORIGEN_RECEPCION = "recepcion-bodega";
++
++/** Actividades de la tab conectadas (sin 5.7 y 5.8, solo archivos, ni 5.15, en pausa). */
++export const ACTIVIDADES_RECEPCION = [
++  "OPS 5.1",
++  "Bodega 5.2",
++  "OPS 5.3",
++  "Bodega 5.4",
++  "Bodega 5.5",
++  "Bodega 5.6",
++  "Sistema 5.9",
++  "Bodega 5.10",
++  "Bodega 5.11",
++  "OPS 5.12",
++  "Bodega 5.13",
++  "Bodega 5.14",
++  "Bodega 5.16",
++  "Bodega 5.17",
++  "Bodega 5.18",
++] as const;
++
++export type ActividadRecepcion = (typeof ACTIVIDADES_RECEPCION)[number];
++
++export function esActividadRecepcion(id: string): id is ActividadRecepcion {
++  return ACTIVIDADES_RECEPCION.some((actividad) => actividad === id);
++}
++
++/** Avisos: no se captura nada (OPS 5.3 se registra; Sistema 5.9 es automático). */
++export const AVISO_CLIENTE = "OPS 5.3";
++export const AVISO_SISTEMA = "Sistema 5.9";
++
++/** Etiquetas de los campos que se usan fuera de su actividad. */
++export const CAMPOS_RECEPCION = {
++  fechaRecoleccion: "Fecha de Recolección",
++  direccion: "Dirección de Recolección",
++  entrega: "Entrega de la carga",
++  piloto: "Piloto",
++  nuevoPiloto: "Nuevo piloto",
++  licencia: "Licencia",
++  unidad: "Unidad / placa",
++  nuevaUnidad: "Nueva unidad / placa",
++  piezas: "Piezas recibidas",
++  peso: "Peso (kg)",
++  largo: "Largo",
++  alto: "Alto",
++  ancho: "Ancho",
++  moneda: "Moneda",
++} as const;
++
++/** Campos de proveedor (catálogo): se buscan en las entidades y se guarda también su id. */
++const PROVEEDORES = ["Proveedor", "Proveedor de transporte"];
++
++export const idDeProveedor = (etiqueta: string): string => `Id de ${etiqueta.toLowerCase()}`;
++
++/** Avisos de lo que aún no hace el back, por actividad. */
++export const PENDIENTES_RECEPCION: Partial<Record<ActividadRecepcion, string>> = {
++  "OPS 5.1":
++    "Se registra en el histórico del embarque; la Fecha de Recolección se guarda también en las fechas del embarque. El back no tiene envío de correo: avisar a Bodega (y a COMBEX si va directo) desde el correo del usuario.",
++  [AVISO_CLIENTE]:
++    "El back no tiene envío de correo: enviar el texto al cliente desde el correo del usuario y registrar el envío.",
++  "Bodega 5.4":
++    "El back no tiene envío de correo: el aviso al cliente se envía con OPS 5.3 (toma el cambio).",
++  "Bodega 5.10":
++    "Las fotografías (5.7), el NRM y las boletas de peso (5.8) aún no se suben: no tienen tipo de documento en el back.",
++  "Bodega 5.11": "El back no tiene órdenes de compra: se registra en el histórico del embarque.",
++  "Bodega 5.16": "El back no tiene órdenes de compra: se registra en el histórico del embarque.",
++  "Bodega 5.18":
++    "Las fotografías del daño aún no se suben: no tienen tipo de documento en el back.",
++};
++
++export type CamposRecepcion = {
++  /** Se capturan como texto (los de catálogo, como selección o texto). */
++  campos: CampoGestion[];
++  /** Proveedor que se busca en las entidades (OC y transporte). */
++  proveedor: CampoGestion | null;
++};
++
++/**
++ * Campos de la gestión de la actividad que se registran: sin archivos (no tienen
++ * tipo de documento) y con la moneda del catálogo.
++ */
++export function camposRecepcion(
++  gestion: GestionActividad,
++  monedas: readonly string[],
++): CamposRecepcion {
++  const todos = camposDe(gestion).filter((campo) => campo.tipo !== "archivo");
++  const proveedor = todos.find((campo) => PROVEEDORES.includes(campo.label)) ?? null;
++  const campos = todos
++    .filter((campo) => campo !== proveedor)
++    .map((campo): CampoGestion => {
++      if (campo.label === CAMPOS_RECEPCION.moneda) {
++        return { ...campo, tipo: "seleccion", opciones: monedas };
++      }
++      return campo.tipo === "catalogo" ? { ...campo, tipo: "texto" } : campo;
++    });
++  return { campos, proveedor };
++}
++
++/** Solo lo capturado de la actividad (al editar). */
++export function capturados(
++  { campos, proveedor }: CamposRecepcion,
++  valores: Record<string, string>,
++): Record<string, string> {
++  const etiquetas = [
++    ...campos.map((campo) => campo.label),
++    ...(proveedor == null ? [] : [proveedor.label, idDeProveedor(proveedor.label)]),
++  ];
++  return Object.fromEntries(
++    Object.entries(valores).filter(([etiqueta, valor]) => etiquetas.includes(etiqueta) && valor),
++  );
++}
++
++/* ---------- Comparación con la carga declarada ---------- */
++
++/** Carga declarada del embarque (cargas de la coordinación). */
++export type CargaDeclarada = {
++  piezas: number;
++  peso: number;
++  /** Medidas si es una sola carga (si hay varias, vacías). */
++  largo: string;
++  ancho: string;
++  alto: string;
++};
++
++export type FilaComparacion = {
++  dato: string;
++  referencia: string;
++  actual: string;
++  diferencia: string;
++};
++
++const numeroDe = (valor: string): number | null => {
++  if (valor.trim() === "") return null;
++  const n = Number(valor);
++  return Number.isFinite(n) ? n : null;
++};
++
++function diferencia(referencia: string, actual: string): string {
++  const a = numeroDe(actual);
++  const r = numeroDe(referencia);
++  if (a == null || r == null) return "—";
++  const d = Math.round((a - r) * 100) / 100;
++  if (d === 0) return "Sin diferencia";
++  return d > 0 ? `+${d}` : String(d);
++}
++
++const fila = (dato: string, referencia: string, actual: string): FilaComparacion => ({
++  dato,
++  referencia: referencia || "—",
++  actual: actual || "—",
++  diferencia: diferencia(referencia, actual),
++});
++
++const numeroTexto = (valor: number): string => (valor > 0 ? String(valor) : "");
++
++/**
++ * Comparación de la actividad: piezas recibidas (5.5) y repeso (5.6) contra la
++ * carga declarada; 5.14 contra el repeso anterior al empaque (5.6).
++ */
++export function comparacion(
++  actividad: ActividadRecepcion,
++  valores: Record<string, string>,
++  declarada: CargaDeclarada,
++  repesoInicial: Record<string, string> | null,
++): FilaComparacion[] {
++  const valor = (etiqueta: string) => valores[etiqueta] ?? "";
++  if (actividad === "Bodega 5.5") {
++    return [fila("Piezas", numeroTexto(declarada.piezas), valor(CAMPOS_RECEPCION.piezas))];
++  }
++  const medidas = [CAMPOS_RECEPCION.largo, CAMPOS_RECEPCION.alto, CAMPOS_RECEPCION.ancho];
++  if (actividad === "Bodega 5.6") {
++    const porMedida: Record<string, string> = {
++      [CAMPOS_RECEPCION.largo]: declarada.largo,
++      [CAMPOS_RECEPCION.alto]: declarada.alto,
++      [CAMPOS_RECEPCION.ancho]: declarada.ancho,
++    };
++    return [
++      fila(CAMPOS_RECEPCION.peso, numeroTexto(declarada.peso), valor(CAMPOS_RECEPCION.peso)),
++      ...medidas.map((m) => fila(m, porMedida[m] ?? "", valor(m))),
++    ];
++  }
++  if (actividad === "Bodega 5.14") {
++    return [CAMPOS_RECEPCION.peso, ...medidas].map((dato) =>
++      fila(dato, repesoInicial?.[dato] ?? "", valor(dato)),
++    );
++  }
++  return [];
++}
++
++/** Referencia de la comparación (encabezado de la columna). */
++export function referenciaComparacion(actividad: ActividadRecepcion): string {
++  return actividad === "Bodega 5.14" ? "Antes del empaque (5.6)" : "Declarado";
++}
++
++/* ---------- Avisos (OPS 5.3 y Sistema 5.9) ---------- */
++
++/** Registros de la tab que usan los avisos (el último de cada actividad). */
++export type RegistrosRecepcion = Partial<
++  Record<ActividadRecepcion, { fecha: string; valores: Record<string, string> }>
++>;
++
++/** Piloto, licencia y unidad vigentes: los del cambio (5.4) si es posterior a la programación (5.2). */
++export function transporteVigente(registros: RegistrosRecepcion): {
++  piloto: string;
++  licencia: string;
++  unidad: string;
++  cambio: boolean;
++} {
++  const programado = registros["Bodega 5.2"];
++  const cambio = registros["Bodega 5.4"];
++  if (cambio != null && (programado == null || cambio.fecha >= programado.fecha)) {
++    return {
++      piloto: cambio.valores[CAMPOS_RECEPCION.nuevoPiloto] ?? "",
++      licencia: cambio.valores[CAMPOS_RECEPCION.licencia] ?? "",
++      unidad: cambio.valores[CAMPOS_RECEPCION.nuevaUnidad] ?? "",
++      cambio: true,
++    };
++  }
++  return {
++    piloto: programado?.valores[CAMPOS_RECEPCION.piloto] ?? "",
++    licencia: programado?.valores[CAMPOS_RECEPCION.licencia] ?? "",
++    unidad: programado?.valores[CAMPOS_RECEPCION.unidad] ?? "",
++    cambio: false,
++  };
++}
++
++/** Asunto del correo de confirmación de recolección (OPS 5.3). */
++export function asuntoConfirmacion(codFile: string, cambio: boolean): string {
++  const titulo = cambio ? "Cambio en la recolección" : "Confirmación de recolección";
++  return [titulo, codFile ? `File ${codFile}` : ""].filter(Boolean).join(" · ");
++}
++
++/** Texto del correo al cliente (OPS 5.3) con la orden de trabajo y el transporte vigente. */
++export function textoConfirmacion(registros: RegistrosRecepcion, fechaRecoleccion: string): string {
++  const orden = registros["OPS 5.1"]?.valores ?? {};
++  const transporte = transporteVigente(registros);
++  const valor = (texto: string) => texto.trim() || "—";
++  return [
++    "Estimado cliente:",
++    "",
++    transporte.cambio
++      ? "Le informamos un cambio en los datos de la recolección de su carga:"
++      : "Le confirmamos la recolección de su carga con los siguientes datos:",
++    "",
++    `Fecha de recolección: ${valor(fechaRecoleccion)}`,
++    `Dirección: ${valor(orden[CAMPOS_RECEPCION.direccion] ?? "")}`,
++    `Piloto: ${valor(transporte.piloto)}`,
++    `Licencia: ${valor(transporte.licencia)}`,
++    `Placa: ${valor(transporte.unidad)}`,
++    "",
++    "Saludos cordiales,",
++  ].join("\n");
++}
++
++/** Enlace `mailto:` (sin destinatario: lo elige el usuario) con el asunto y el texto. */
++export function enlaceCorreo(asunto: string, texto: string): string {
++  return `mailto:?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`;
++}
++
++/** Mensajes automáticos al operador (Sistema 5.9): ingreso a bodega (5.5) y empaque (5.13). */
++export function avisosSistema(registros: RegistrosRecepcion): { titulo: string; fecha: string }[] {
++  const avisos: { titulo: string; fecha: string }[] = [];
++  const recepcion = registros["Bodega 5.5"];
++  if (recepcion != null)
++    avisos.push({ titulo: "Carga ingresada a bodega", fecha: recepcion.fecha });
++  const empaque = registros["Bodega 5.13"];
++  if (empaque != null) avisos.push({ titulo: "Empaque terminado", fecha: empaque.fecha });
++  return avisos;
++}
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index fa85242..145489a 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -1,6 +1,6 @@
+ # Embarques v2 · Vista general (maqueta)
+ 
+-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
++**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+ lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
+ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
+ 
+@@ -352,6 +352,18 @@ en 4.2; DUA Simplificada y Definitiva en 4.4. Solo los campos de la gestión de
+ moneda del catálogo; 4.2 busca la agencia en proveedores (`AsyncComboboxInput`); 4.4 muestra HAWB y MAWB para comparar.
+ Sin endpoint de correo: la solicitud a la agencia se envía desde el correo del usuario.
+ 
++### Recepción en bodega (OPS 5.1 a Bodega 5.18, conectada en parte)
++
++`bodegas/components/recepcion-bodega.tsx` + `bodegas/hooks/use-recepcion-bodega.ts` + `bodegas/lib/recepcion.ts`
++(#489): un formulario con los campos de la gestión de cada actividad (`camposRecepcion`, sin campos nuevos). Lo
++capturado va al histórico (`origen: "recepcion-bodega"`); con registro queda Hecha («Editar» registra uno nuevo).
++OPS 5.1 se prellena con la dirección y la fecha de recolección de la carta y guarda la fecha como fecha de movimiento
++266 (la de Información). Proveedores (5.2, 5.11, 5.16) con `AsyncComboboxInput`; moneda del catálogo. 5.5, 5.6 y 5.14
++comparan con la carga declarada (5.14, con el repeso de 5.6). OPS 5.3 arma el correo al cliente con el transporte
++vigente (5.4 si es posterior a 5.2): copiar o abrir en el correo, y se registra. Sistema 5.9 queda Hecha con 5.5 y
++muestra sus avisos (ingreso y empaque). Sin conectar: archivos (fotografías, NRM y boletas no tienen tipo de documento),
++Bodega 5.7, 5.8 y 5.15 (en pausa).
++
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index dd11729..bcc5c79 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -39,6 +39,7 @@ import {
+   Tags,
+   Warehouse,
+ } from "lucide-react";
++import { RecepcionBodega } from "../../../bodegas/components/recepcion-bodega";
+ import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
+ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
+ import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
+@@ -373,14 +374,30 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "OPS 4.3": GestionAduanera,
+     "OPS 4.4": GestionAduanera,
+     "CBX 4.5": GestionAduanera,
++    // Recepción en bodega: histórico de la coordinación; OPS 5.1 guarda la fecha de recolección.
++    "OPS 5.1": RecepcionBodega,
++    "Bodega 5.2": RecepcionBodega,
++    "OPS 5.3": RecepcionBodega,
++    "Bodega 5.4": RecepcionBodega,
++    "Bodega 5.5": RecepcionBodega,
++    "Bodega 5.6": RecepcionBodega,
++    "Sistema 5.9": RecepcionBodega,
++    "Bodega 5.10": RecepcionBodega,
++    "Bodega 5.11": RecepcionBodega,
++    "OPS 5.12": RecepcionBodega,
++    "Bodega 5.13": RecepcionBodega,
++    "Bodega 5.14": RecepcionBodega,
++    "Bodega 5.16": RecepcionBodega,
++    "Bodega 5.17": RecepcionBodega,
++    "Bodega 5.18": RecepcionBodega,
+     // Seguro con proveedor externo: datos para copiar y redirección (#412).
+     "OPS 9.4": GestionSeguro,
+   },
+   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
+   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
+   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
+-  // al destino y gestión aduanera (histórico de la coordinación; los PDF, como
+-  // documentos de la coordinación).
++  // al destino, gestión aduanera y recepción en bodega (histórico de la
++  // coordinación; los PDF de aduana, como documentos de la coordinación).
+   conectadas: [
+     "OPS 1.1",
+     "OPS 1.2",
+@@ -393,6 +410,21 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "OPS 4.3",
+     "OPS 4.4",
+     "CBX 4.5",
++    "OPS 5.1",
++    "Bodega 5.2",
++    "OPS 5.3",
++    "Bodega 5.4",
++    "Bodega 5.5",
++    "Bodega 5.6",
++    "Sistema 5.9",
++    "Bodega 5.10",
++    "Bodega 5.11",
++    "OPS 5.12",
++    "Bodega 5.13",
++    "Bodega 5.14",
++    "Bodega 5.16",
++    "Bodega 5.17",
++    "Bodega 5.18",
+   ],
+   informacion: {
+     rutas: CAMPOS_RUTA,

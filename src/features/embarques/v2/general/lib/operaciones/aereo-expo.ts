@@ -39,6 +39,7 @@ import {
   Tags,
   Warehouse,
 } from "lucide-react";
+import { RecepcionBodega } from "../../../bodegas/components/recepcion-bodega";
 import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
 import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
 import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
@@ -373,14 +374,30 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "OPS 4.3": GestionAduanera,
     "OPS 4.4": GestionAduanera,
     "CBX 4.5": GestionAduanera,
+    // Recepción en bodega: histórico de la coordinación; OPS 5.1 guarda la fecha de recolección.
+    "OPS 5.1": RecepcionBodega,
+    "Bodega 5.2": RecepcionBodega,
+    "OPS 5.3": RecepcionBodega,
+    "Bodega 5.4": RecepcionBodega,
+    "Bodega 5.5": RecepcionBodega,
+    "Bodega 5.6": RecepcionBodega,
+    "Sistema 5.9": RecepcionBodega,
+    "Bodega 5.10": RecepcionBodega,
+    "Bodega 5.11": RecepcionBodega,
+    "OPS 5.12": RecepcionBodega,
+    "Bodega 5.13": RecepcionBodega,
+    "Bodega 5.14": RecepcionBodega,
+    "Bodega 5.16": RecepcionBodega,
+    "Bodega 5.17": RecepcionBodega,
+    "Bodega 5.18": RecepcionBodega,
     // Seguro con proveedor externo: datos para copiar y redirección (#412).
     "OPS 9.4": GestionSeguro,
   },
   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
-  // al destino y gestión aduanera (histórico de la coordinación; los PDF, como
-  // documentos de la coordinación).
+  // al destino, gestión aduanera y recepción en bodega (histórico de la
+  // coordinación; los PDF de aduana, como documentos de la coordinación).
   conectadas: [
     "OPS 1.1",
     "OPS 1.2",
@@ -393,6 +410,21 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "OPS 4.3",
     "OPS 4.4",
     "CBX 4.5",
+    "OPS 5.1",
+    "Bodega 5.2",
+    "OPS 5.3",
+    "Bodega 5.4",
+    "Bodega 5.5",
+    "Bodega 5.6",
+    "Sistema 5.9",
+    "Bodega 5.10",
+    "Bodega 5.11",
+    "OPS 5.12",
+    "Bodega 5.13",
+    "Bodega 5.14",
+    "Bodega 5.16",
+    "Bodega 5.17",
+    "Bodega 5.18",
   ],
   informacion: {
     rutas: CAMPOS_RUTA,

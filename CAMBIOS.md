@@ -6,6 +6,8 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 08/12/2026
 
+- **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#489, **Recepción en bodega conectada**): OPS 5.1–Bodega 5.18 registran en el histórico (`origen: "recepcion-bodega"`) con los campos de su gestión; OPS 5.1 guarda la fecha de recolección (266), proveedores buscados, recepción y repeso comparados con lo declarado, OPS 5.3 arma el correo al cliente y Sistema 5.9 sus avisos. Sin conectar: archivos, 5.7, 5.8 y 5.15. Diff: `081226-1140-cl08122026-general-recepcion-en-bodega-conectada-al-back.diff`.
+
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#487, **Gestión aduanera sin campos nuevos**): se quitan los campos agregados en #485 (medio de aviso, tipo de DUCA, coincide con la guía, correo de la agencia, observaciones en 4.2/4.3 y moneda en CBX 4.5); OPS 4.4 ofrece DUA Simplificada y Definitiva. Diff: `081226-1132-cl08122026-general-gestion-aduanera-sin-campos-nuevos.diff`.
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#485, **Gestión aduanera conectada**): OPS 4.1–4.4 y CBX 4.5 registran en el histórico (`origen: "aduana"`) y suben sus PDF (DEPREX, factura, packing list, DUCA) como documentos de la coordinación. Diff: `081226-1119-cl08122026-general-gestion-aduanera-conectada-al-back.diff`.
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#483, **buscador de pasos**): en las tabs del embarque, un `Combobox` busca tabs y actividades del perfil por nombre o código (`3.1`, `OPS 3.1`); al elegir abre la tab y la sub-tab del tipo y resalta la tarjeta. Diff: `081226-1114-cl08122026-general-buscador-de-pasos-por-nombre-o-codigo.diff`.
