@@ -71,6 +71,25 @@ export function tablaResumen(resumen: Resumen, niveles: readonly CampoConfig[]):
   };
 }
 
+const hondura = (nodos: readonly TreeNode[]): number =>
+  nodos.length ? 1 + Math.max(...nodos.map((n) => hondura(n.children ?? []))) : 0;
+
+/**
+ * Columnas de nivel del Excel agrupado con ramas recursivas: los niveles de "Personaliza tu
+ * reporte" y una columna más por cada nivel de las ramas (TOTAL GENERAL va en la primera).
+ */
+export function nivelesConRamas(
+  data: readonly TreeNode[],
+  niveles: readonly CampoConfig[],
+  etiqueta: (i: number) => string,
+): CampoConfig[] {
+  const extra = Math.max(0, hondura(data) - 1 - niveles.length);
+  return [
+    ...niveles,
+    ...Array.from({ length: extra }, (_, i) => ({ campo: `rama-${i}`, etiqueta: etiqueta(i) })),
+  ];
+}
+
 /** Detalle del reporte con sus columnas. */
 export function tablaDetalle<TFila>(
   filas: readonly TFila[],

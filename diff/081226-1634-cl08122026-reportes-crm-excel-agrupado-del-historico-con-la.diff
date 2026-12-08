@@ -1,0 +1,104 @@
+diff --git a/src/features/reportes/components/pantalla-reporte.tsx b/src/features/reportes/components/pantalla-reporte.tsx
+index a7fecd7..680ae68 100644
+--- a/src/features/reportes/components/pantalla-reporte.tsx
++++ b/src/features/reportes/components/pantalla-reporte.tsx
+@@ -31,6 +31,7 @@ import {
+   bloquesPdf,
+   descargarExcelAgrupado,
+   descargarExcelReporte,
++  nivelesConRamas,
+   nombreArchivo,
+   tablaDetalle,
+   tablaResumen,
+@@ -266,8 +267,8 @@ export function PantallaReporte({
+     () => calcularResumen(filas, definicion.columnas, config),
+     [filas, definicion.columnas, config],
+   );
+-  // Agrupación recursiva (`recursivo`): solo cambia el Resumen agrupado en pantalla; el Excel
+-  // agrupado y las descargas del reporte siguen con `resumen` (sin ramas).
++  // Agrupación recursiva (`recursivo`): cambia el Resumen agrupado en pantalla y el Excel
++  // agrupado; las descargas del reporte siguen con `resumen` (sin ramas).
+   const recursivo = definicion.recursivo;
+   const ramas = useQuery({
+     ...CACHE_DYNAMIC,
+@@ -405,7 +406,16 @@ export function PantallaReporte({
+       descargarExcelAgrupado({
+         titulo,
+         encabezado: encabezadoAgrupado(),
+-        resumen: tablaAgrupada(),
++        resumen: usaRamas
++          ? tablaResumen(
++              resumenPantalla,
++              nivelesConRamas(
++                resumenPantalla.data,
++                config.niveles,
++                recursivo?.columnaExcel ?? ((i) => `Nivel ${i + 1}`),
++              ),
++            )
++          : tablaAgrupada(),
+         cargarExcel: loadExcelJS,
+         fechaInicio: consultada?.params.fecha_inicio,
+         fechaFin: consultada?.params.fecha_fin,
+diff --git a/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts b/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
+index 805239e..b63824a 100644
+--- a/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
++++ b/src/features/reportes/definiciones/crm/reporte-visitas-historico.ts
+@@ -279,6 +279,8 @@ export const reporteVisitasHistorico = definirReporte<Fila>({
+       const extras = await buscarRelacionadas(filas, consultarPorCodigos);
+       return ramasPorResultados(armarArbol(filas, extras), filas);
+     },
++    // Excel agrupado: como el de "Actividades heredadas" (#379), una columna por nivel.
++    columnaExcel: (i) => (i === 0 ? "Actividad" : `Resultado ${i}`),
+   },
+   // Siempre (#379): el histórico con los resultados en cascada, con su propio Excel.
+   secciones: [
+diff --git a/src/features/reportes/lib/definir-reporte.ts b/src/features/reportes/lib/definir-reporte.ts
+index 67a47ee..190428a 100644
+--- a/src/features/reportes/lib/definir-reporte.ts
++++ b/src/features/reportes/lib/definir-reporte.ts
+@@ -205,11 +205,14 @@ export interface DefinicionReporte<TFila> {
+    * Agrupación recursiva opcional del Resumen agrupado (interruptor en "Personaliza tu
+    * reporte"): debajo de los niveles, una rama por fila raíz con su cadena (ej. actividad →
+    * resultados → resultados de la actividad relacionada…). Las filas que quedan dentro de una
+-   * rama no son raíz. No cambia ninguna descarga.
++   * rama no son raíz. Encendida, el "Excel agrupado" también lleva las ramas (una columna por
++   * nivel de la rama, después de los niveles).
+    */
+   recursivo?: {
+     etiqueta: string;
+     armar: (filas: readonly TFila[]) => Promise<RamaRecursiva<TFila>[]>;
++    /** Encabezado de la columna `i` (0 = raíz de la rama) en el Excel agrupado; por defecto "Nivel i+1". */
++    columnaExcel?: ((i: number) => string) | undefined;
+   };
+   /**
+    * Descargas del reporte (opcionales: sin esto no tiene ninguna; en CRM unos tienen Excel,
+diff --git a/src/features/reportes/lib/exportar.ts b/src/features/reportes/lib/exportar.ts
+index f07580f..e957fd1 100644
+--- a/src/features/reportes/lib/exportar.ts
++++ b/src/features/reportes/lib/exportar.ts
+@@ -71,6 +71,25 @@ export function tablaResumen(resumen: Resumen, niveles: readonly CampoConfig[]):
+   };
+ }
+ 
++const hondura = (nodos: readonly TreeNode[]): number =>
++  nodos.length ? 1 + Math.max(...nodos.map((n) => hondura(n.children ?? []))) : 0;
++
++/**
++ * Columnas de nivel del Excel agrupado con ramas recursivas: los niveles de "Personaliza tu
++ * reporte" y una columna más por cada nivel de las ramas (TOTAL GENERAL va en la primera).
++ */
++export function nivelesConRamas(
++  data: readonly TreeNode[],
++  niveles: readonly CampoConfig[],
++  etiqueta: (i: number) => string,
++): CampoConfig[] {
++  const extra = Math.max(0, hondura(data) - 1 - niveles.length);
++  return [
++    ...niveles,
++    ...Array.from({ length: extra }, (_, i) => ({ campo: `rama-${i}`, etiqueta: etiqueta(i) })),
++  ];
++}
++
+ /** Detalle del reporte con sus columnas. */
+ export function tablaDetalle<TFila>(
+   filas: readonly TFila[],
