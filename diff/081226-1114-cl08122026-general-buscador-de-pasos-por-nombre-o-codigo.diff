@@ -1,0 +1,323 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 60bc587..5844cb6 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -85,6 +85,8 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+    **tracking general** de 6 pasos (`tracking-general.tsx`, solo visual).
+ 3. **Tabs de gestión** — `tabs-embarque.tsx` (tabs verticales como `TarifasTabs`). Cada tab es un
+    componente en `components/pasos/`.
++   Arriba, un buscador (`Combobox`) de tabs y actividades del perfil por nombre o código (`3.1`,
++   `OPS 3.1`): abre la tab, la sub-tab del tipo y resalta la tarjeta (`EnfoqueActividad`).
+ 4. **Sheet de tracking interactivo** — `tracking-sheet.tsx`. Solo el componente existente
+    `TrackingDetalle` (`@/features/tracking`), con los datos del embarque seleccionado
+    (`CoordinacionTracking` en `shared/lib/tipos.ts`: mismos nombres que `Coordinacion`). `puedeRetroceder={false}`;
+diff --git a/src/features/embarques/v2/general/components/pasos/paso-actividades.tsx b/src/features/embarques/v2/general/components/pasos/paso-actividades.tsx
+index 8868399..deff9a2 100644
+--- a/src/features/embarques/v2/general/components/pasos/paso-actividades.tsx
++++ b/src/features/embarques/v2/general/components/pasos/paso-actividades.tsx
+@@ -1,7 +1,9 @@
+ "use client";
+ 
+ import { AlertTriangle } from "lucide-react";
++import * as React from "react";
+ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
++import { cn } from "@/shared/lib/utils";
+ import { useOperacion } from "../../../shared/components/operacion-context";
+ import {
+   type PropsActividad,
+@@ -52,6 +54,9 @@ const ORDEN_TIPOS: readonly TipoActividad[] = [
+   "Excepción",
+ ];
+ 
++/** Actividad elegida en el buscador de las tabs (`vez` cambia en cada búsqueda). */
++export type EnfoqueActividad = { id: string; vez: number };
++
+ /** Agrupa actividades consecutivas con el mismo proceso. */
+ function porProceso(actividades: readonly ActividadTracking[]) {
+   const grupos: { proceso: string; actividades: ActividadTracking[] }[] = [];
+@@ -68,11 +73,13 @@ export function PasoActividades({
+   pasoActual,
+   servicio,
+   perfil,
++  enfoque,
+ }: {
+   paso: PasoEmbarque;
+   pasoActual: number;
+   servicio: string;
+   perfil: PerfilEmbarque;
++  enfoque?: EnfoqueActividad | null | undefined;
+ }) {
+   const operacion = useOperacion();
+   const actividades = actividadesDelPerfil(operacion, paso, perfil);
+@@ -84,6 +91,30 @@ export function PasoActividades({
+   const pasoTracking = pasoDeTab(operacion, paso) ?? actividades[0]?.paso;
+   const nombrePaso = pasoTrackingDe(operacion, pasoTracking)?.titulo;
+ 
++  // Buscador: abre la sub-tab del tipo, lleva a la tarjeta y la resalta un momento.
++  const [tipoElegido, setTipoElegido] = React.useState<TipoActividad | null>(null);
++  const tipo = porTipo.some((grupo) => grupo.tipo === tipoElegido && grupo.actividades.length > 0)
++    ? tipoElegido
++    : tipoInicial;
++  const [resaltada, setResaltada] = React.useState<EnfoqueActividad | null>(null);
++  const tarjetas = React.useRef(new Map<string, HTMLDivElement>());
++  const tipoEnfocado = enfoque
++    ? actividades.find((actividad) => actividad.id === enfoque.id)?.tipo
++    : undefined;
++
++  React.useEffect(() => {
++    if (!enfoque || !tipoEnfocado) return;
++    setTipoElegido(tipoEnfocado);
++    setResaltada(enfoque);
++  }, [enfoque, tipoEnfocado]);
++
++  React.useEffect(() => {
++    if (!resaltada) return;
++    tarjetas.current.get(resaltada.id)?.scrollIntoView({ behavior: "smooth", block: "center" });
++    const quitar = setTimeout(() => setResaltada(null), 2500);
++    return () => clearTimeout(quitar);
++  }, [resaltada]);
++
+   return (
+     <div className="space-y-4">
+       <EncabezadoPaso titulo={paso.label} descripcion={paso.descripcion} />
+@@ -103,7 +134,14 @@ export function PasoActividades({
+       ) : null}
+ 
+       {tipoInicial ? (
+-        <Tabs key={perfil} defaultValue={tipoInicial} className="space-y-3">
++        <Tabs
++          key={perfil}
++          value={tipo ?? tipoInicial}
++          onValueChange={(valor) =>
++            setTipoElegido(ORDEN_TIPOS.find((item) => item === valor) ?? null)
++          }
++          className="space-y-3"
++        >
+           <TabsList className="h-auto flex-wrap justify-start">
+             {porTipo.map((grupo) => (
+               <TabsTrigger
+@@ -132,13 +170,24 @@ export function PasoActividades({
+                     {proceso.proceso}
+                   </h4>
+                   {proceso.actividades.map((actividad) => (
+-                    <FormularioActividad
++                    <div
+                       key={actividad.id}
+-                      actividad={actividad}
+-                      pasoActual={pasoActual}
+-                      servicio={servicio}
+-                      editable={puedeEditar(operacion, actividad, perfil)}
+-                    />
++                      ref={(nodo) => {
++                        if (nodo) tarjetas.current.set(actividad.id, nodo);
++                        else tarjetas.current.delete(actividad.id);
++                      }}
++                      className={cn(
++                        "scroll-mt-4 rounded-lg transition-shadow",
++                        resaltada?.id === actividad.id && "ring-2 ring-primary ring-offset-2",
++                      )}
++                    >
++                      <FormularioActividad
++                        actividad={actividad}
++                        pasoActual={pasoActual}
++                        servicio={servicio}
++                        editable={puedeEditar(operacion, actividad, perfil)}
++                      />
++                    </div>
+                   ))}
+                 </section>
+               ))}
+diff --git a/src/features/embarques/v2/general/components/tabs-embarque.tsx b/src/features/embarques/v2/general/components/tabs-embarque.tsx
+index c56a26d..8c7112b 100644
+--- a/src/features/embarques/v2/general/components/tabs-embarque.tsx
++++ b/src/features/embarques/v2/general/components/tabs-embarque.tsx
+@@ -1,14 +1,20 @@
+ "use client";
+ 
+ import { Check } from "lucide-react";
+-import type * as React from "react";
++import * as React from "react";
++import { Combobox, type ComboboxOption } from "@/shared/components/ui/combobox";
+ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
+ import { cn } from "@/shared/lib/utils";
+ import { useOperacion } from "../../shared/components/operacion-context";
+ import type { DefinicionOperacion, PasoEmbarque } from "../../shared/lib/operacion";
+ import type { EmbarqueMaqueta, PerfilEmbarque } from "../../shared/lib/tipos";
+-import { pasoDeTab, pasosDelPerfil, puedeEditarInformacion } from "../lib/pasos";
+-import { PasoActividades } from "./pasos/paso-actividades";
++import {
++  actividadesDelPerfil,
++  pasoDeTab,
++  pasosDelPerfil,
++  puedeEditarInformacion,
++} from "../lib/pasos";
++import { type EnfoqueActividad, PasoActividades } from "./pasos/paso-actividades";
+ import { PasoArchivos } from "./pasos/paso-archivos";
+ import { PasoBitacora } from "./pasos/paso-bitacora";
+ import { PasoInformacion } from "./pasos/paso-informacion";
+@@ -22,6 +28,7 @@ function contenidoPaso(
+   paso: PasoEmbarque,
+   embarque: EmbarqueMaqueta,
+   perfil: PerfilEmbarque,
++  enfoque: EnfoqueActividad | null,
+ ): React.ReactNode {
+   switch (paso.value) {
+     case "informacion":
+@@ -37,6 +44,7 @@ function contenidoPaso(
+           pasoActual={embarque.pasoActual}
+           servicio={embarque.servicio}
+           perfil={perfil}
++          enfoque={enfoque}
+         />
+       );
+   }
+@@ -87,6 +95,40 @@ function gruposPorPaso(operacion: DefinicionOperacion, pasos: readonly PasoEmbar
+   return { sinPaso, grupos };
+ }
+ 
++/** Prefijo del valor de las opciones que son una tab (las demás son actividades). */
++const PREFIJO_TAB = "tab:";
++
++/**
++ * Opciones del buscador: las tabs y las actividades que ve el perfil. Se busca
++ * por nombre o código (`3.1`, `OPS 3.1`) sin distinguir tildes ni mayúsculas.
++ */
++function opcionesBuscador(
++  operacion: DefinicionOperacion,
++  pasos: readonly PasoEmbarque[],
++  perfil: PerfilEmbarque,
++): { opciones: ComboboxOption[]; tabDeActividad: Map<string, string> } {
++  const opciones: ComboboxOption[] = [];
++  const tabDeActividad = new Map<string, string>();
++  for (const paso of pasos) {
++    opciones.push({
++      value: `${PREFIJO_TAB}${paso.value}`,
++      label: paso.label,
++      description: paso.detalle,
++      icon: paso.icono,
++    });
++    for (const actividad of actividadesDelPerfil(operacion, paso, perfil)) {
++      if (tabDeActividad.has(actividad.id)) continue;
++      tabDeActividad.set(actividad.id, paso.value);
++      opciones.push({
++        value: actividad.id,
++        label: `${actividad.id} · ${actividad.actividad}`,
++        description: `${paso.label} · ${actividad.proceso} · ${actividad.tipo}`,
++      });
++    }
++  }
++  return { opciones, tabDeActividad };
++}
++
+ /**
+  * Tabs verticales de gestión del embarque (mismo patrón que `TarifasTabs`).
+  * Los pasos visibles dependen del perfil (Operaciones, Bodegas, Combex).
+@@ -109,45 +151,74 @@ export function TabsEmbarque({
+     pasos.filter((paso) => paso.grupo === "flujo"),
+   );
+   const extra = pasos.filter((paso) => paso.grupo === "extra");
++  const { opciones, tabDeActividad } = opcionesBuscador(operacion, pasos, perfil);
++  // `vez` permite volver a ir a la misma actividad.
++  const [enfoque, setEnfoque] = React.useState<EnfoqueActividad | null>(null);
++
++  const irA = (valor: string) => {
++    if (valor.startsWith(PREFIJO_TAB)) {
++      onValueChange(valor.slice(PREFIJO_TAB.length));
++      return;
++    }
++    const tab = tabDeActividad.get(valor);
++    if (tab == null) return;
++    onValueChange(tab);
++    setEnfoque((previo) => ({ id: valor, vez: (previo?.vez ?? 0) + 1 }));
++  };
+ 
+   return (
+-    <Tabs className="flex flex-col gap-2 md:flex-row" value={value} onValueChange={onValueChange}>
+-      <TabsList className="h-auto w-full flex-col justify-start md:w-60 md:shrink-0">
+-        {sinPaso.map((paso) => (
+-          <TriggerPaso key={paso.value} paso={paso} pasoActual={embarque.pasoActual} />
+-        ))}
++    <div className="space-y-2">
++      <div className="flex justify-end px-2 pt-2">
++        <Combobox
++          value=""
++          onChange={irA}
++          options={opciones}
++          ariaLabel="Buscar paso o actividad"
++          placeholder="Buscar paso por nombre o código…"
++          searchPlaceholder="Nombre o código (ej. 3.1, preaviso)…"
++          emptyMessage="Ningún paso coincide"
++          className="md:w-96"
++        />
++      </div>
+ 
+-        {grupos.map(({ tracking, pasos: delPaso }) => (
+-          <div key={tracking.id} className="flex w-full flex-col">
+-            <span
+-              className={cn(
+-                "mt-2 px-2 pb-1 text-left text-[10px] font-semibold uppercase tracking-wide text-muted-foreground",
+-                tracking.id === embarque.pasoActual && "text-primary",
+-              )}
+-              title={tracking.titulo}
+-            >
+-              {tracking.id} · {tracking.corto}
+-            </span>
+-            {delPaso.map((paso) => (
+-              <TriggerPaso key={paso.value} paso={paso} pasoActual={embarque.pasoActual} />
+-            ))}
+-          </div>
+-        ))}
++      <Tabs className="flex flex-col gap-2 md:flex-row" value={value} onValueChange={onValueChange}>
++        <TabsList className="h-auto w-full flex-col justify-start md:w-60 md:shrink-0">
++          {sinPaso.map((paso) => (
++            <TriggerPaso key={paso.value} paso={paso} pasoActual={embarque.pasoActual} />
++          ))}
++
++          {grupos.map(({ tracking, pasos: delPaso }) => (
++            <div key={tracking.id} className="flex w-full flex-col">
++              <span
++                className={cn(
++                  "mt-2 px-2 pb-1 text-left text-[10px] font-semibold uppercase tracking-wide text-muted-foreground",
++                  tracking.id === embarque.pasoActual && "text-primary",
++                )}
++                title={tracking.titulo}
++              >
++                {tracking.id} · {tracking.corto}
++              </span>
++              {delPaso.map((paso) => (
++                <TriggerPaso key={paso.value} paso={paso} pasoActual={embarque.pasoActual} />
++              ))}
++            </div>
++          ))}
++
++          {extra.length > 0 ? (
++            <div className="my-1 h-px w-full bg-border" aria-hidden="true" />
++          ) : null}
+ 
+-        {extra.length > 0 ? (
+-          <div className="my-1 h-px w-full bg-border" aria-hidden="true" />
+-        ) : null}
++          {extra.map((paso) => (
++            <TriggerPaso key={paso.value} paso={paso} pasoActual={embarque.pasoActual} />
++          ))}
++        </TabsList>
+ 
+-        {extra.map((paso) => (
+-          <TriggerPaso key={paso.value} paso={paso} pasoActual={embarque.pasoActual} />
++        {pasos.map((paso) => (
++          <TabsContent key={paso.value} value={paso.value} className="min-w-0 grow p-4">
++            {contenidoPaso(paso, embarque, perfil, enfoque)}
++          </TabsContent>
+         ))}
+-      </TabsList>
+-
+-      {pasos.map((paso) => (
+-        <TabsContent key={paso.value} value={paso.value} className="min-w-0 grow p-4">
+-          {contenidoPaso(paso, embarque, perfil)}
+-        </TabsContent>
+-      ))}
+-    </Tabs>
++      </Tabs>
++    </div>
+   );
+ }
