@@ -1,6 +1,6 @@
 # Embarques v2 · Vista general (maqueta)
 
-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
 lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
 campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
 
@@ -363,6 +363,17 @@ comparan con la carga declarada (5.14, con el repeso de 5.6). OPS 5.3 arma el co
 vigente (5.4 si es posterior a 5.2): copiar o abrir en el correo, y se registra. Sistema 5.9 queda Hecha con 5.5 y
 muestra sus avisos (ingreso y empaque). Sin conectar: archivos (fotografías, NRM y boletas no tienen tipo de documento),
 Bodega 5.7, 5.8 y 5.15 (en pausa).
+
+### Liberación y despacho (OPS 6.1 y Bodega 6.2 a 6.7, conectada en parte)
+
+`bodegas/components/despacho-bodega.tsx` + `bodegas/hooks/use-despacho-bodega.ts` + `bodegas/lib/despacho.ts`
+(#491): mismo formulario que la recepción (campos de la gestión, sin campos nuevos); lo capturado y lo calculado
+(guías, piezas, peso, transporte) van al histórico (`origen: "despacho-bodega"`). OPS 6.1 exige la DUCA de OPS 4.4
+(prellena el número) y su PDF (DUA Simplificada o Definitiva, documentos de la coordinación). 6.2 busca el proveedor
+en entidades; 6.3 y 6.4 muestran los datos de la etiqueta y del manifiesto; 6.5 requiere 6.1, 6.6 requiere 6.5
+(transportista de 6.2) y 6.7 requiere 6.6 y compara las piezas despachadas con las recibidas (5.5). Si OPS 5.1 indica
+que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y no se exigen. Sin conectar: la firma de
+6.6 (sin tipo de documento) y la impresión de etiquetas, manifiesto (QR) y pase de salida.
 
 ## Perfiles: Operaciones, Bodegas, Combex
 

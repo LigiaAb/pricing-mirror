@@ -1,0 +1,761 @@
+diff --git a/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx b/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
+new file mode 100644
+index 0000000..db91d0b
+--- /dev/null
++++ b/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
+@@ -0,0 +1,276 @@
++"use client";
++
++import * as React from "react";
++import {
++  buscarEntidadesPorNombre,
++  type EntidadEncontrada,
++  MIN_CARACTERES_BUSQUEDA_ENTIDAD,
++  TIPO_ENTIDAD,
++} from "@/features/entidades";
++import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
++import { Field, FieldLabel } from "@/shared/components/ui/field";
++import {
++  AvisoReserva,
++  CamposReserva,
++  gestionSinCampos,
++  ResumenRegistro,
++} from "../../operaciones/components/campos-reserva";
++import { DocumentosAduana } from "../../operaciones/components/gestion-aduanera";
++import { faltantes, type RegistroHistorico } from "../../operaciones/lib/reserva";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import { Dato } from "../../shared/components/utils";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import { useDespachoBodega } from "../hooks/use-despacho-bodega";
++import {
++  type ActividadDespacho,
++  calculadosDespacho,
++  comparacionDespacho,
++  DOCUMENTOS_DUCA,
++  esActividadDespacho,
++  inicialesDespacho,
++  noAplica,
++  PENDIENTES_DESPACHO,
++  requisitosDespacho,
++} from "../lib/despacho";
++import { camposRecepcion, capturados, idDeProveedor } from "../lib/recepcion";
++import { Comparacion } from "./recepcion-bodega";
++
++/* ==========================================================================
++ * LIBERACIÓN Y DESPACHO · OPS 6.1 Y BODEGA 6.2 A 6.7
++ *
++ * Un formulario para las actividades de la tab (ver `lib/despacho.ts`) con los
++ * campos de su gestión: lo capturado y lo calculado (guías, piezas, transporte)
++ * van al histórico de la coordinación (queda «Hecha»). OPS 6.1 exige la DUCA
++ * de OPS 4.4 y su PDF; el proveedor de la unidad se busca en las entidades y
++ * 6.7 compara las piezas despachadas con las recibidas.
++ * ========================================================================== */
++
++/** El transporte se registra como proveedor (o pre-proveedor). */
++const TIPOS_PROVEEDOR = [TIPO_ENTIDAD.PROVEEDOR, TIPO_ENTIDAD.PRE_PROVEEDOR] as const;
++
++const buscarProveedores = (termino: string) => buscarEntidadesPorNombre(termino, TIPOS_PROVEEDOR);
++
++type Despacho = ReturnType<typeof useDespachoBodega>;
++
++export function DespachoBodega({
++  gestion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++  const id = props.actividad.id;
++
++  // Sin embarque (fuera de la vista general) o actividad ajena: maqueta.
++  if (embarque == null || !esActividadDespacho(id)) {
++    return <TarjetaActividad {...props} gestion={gestion} />;
++  }
++  return (
++    <ConEmbarque
++      {...props}
++      gestion={gestion}
++      actividadDespacho={id}
++      embarqueId={embarque.id}
++      codFile={embarque.codFile || embarque.cod_file}
++    />
++  );
++}
++
++function ConEmbarque({
++  actividadDespacho,
++  embarqueId,
++  codFile,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadDespacho: ActividadDespacho;
++  embarqueId: number;
++  codFile: string;
++}) {
++  const despacho = useDespachoBodega(embarqueId, codFile, actividadDespacho);
++
++  if (despacho.cargando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(props.gestion, props.gestion.accion ?? "Registrar")}
++        accionDeshabilitada
++        antesDeCampos={<AvisoReserva texto="Consultando datos del embarque…" />}
++      />
++    );
++  }
++  return (
++    <FormularioDespacho
++      // Se reinicia al cambiar de embarque o al registrar uno nuevo.
++      key={`${embarqueId}-${despacho.registro?.id ?? "nuevo"}`}
++      {...props}
++      actividadDespacho={actividadDespacho}
++      registrado={despacho.registro}
++      despacho={despacho}
++    />
++  );
++}
++
++/** Datos calculados (guías, piezas, transporte): solo consulta. */
++function Calculados({ valores }: { valores: Record<string, string> }) {
++  const entradas = Object.entries(valores);
++  if (entradas.length === 0) return null;
++  return (
++    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++      {entradas.map(([etiqueta, valor]) => (
++        <Dato key={etiqueta} label={etiqueta} valor={valor || "—"} />
++      ))}
++    </div>
++  );
++}
++
++function FormularioDespacho({
++  gestion,
++  actividadDespacho,
++  registrado,
++  despacho,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadDespacho: ActividadDespacho;
++  registrado: RegistroHistorico | null;
++  despacho: Despacho;
++}) {
++  const { datos, aduana } = despacho;
++  const definicion = camposRecepcion(gestion, []);
++  const { campos, proveedor } = definicion;
++  const accion = gestion.accion ?? "Registrar";
++  const [editando, setEditando] = React.useState(registrado == null);
++  const [valores, setValores] = React.useState<Record<string, string>>(() =>
++    registrado == null
++      ? Object.fromEntries(
++          Object.entries(inicialesDespacho(actividadDespacho, datos)).filter(([, v]) => v !== ""),
++        )
++      : capturados(definicion, registrado.valores),
++  );
++  const calculados = calculadosDespacho(actividadDespacho, datos);
++  const titulo = props.actividad.resultado;
++  const camposResumen = proveedor == null ? campos : [proveedor, ...campos];
++  const avisoNoAplica = noAplica(actividadDespacho, datos) ? (
++    <AvisoReserva texto="No aplica: la carga va directo a COMBEX (el cliente entrega en el aeropuerto, OPS 5.1)." />
++  ) : null;
++  const documentos =
++    actividadDespacho === "OPS 6.1" ? (
++      <DocumentosAduana
++        keys={DOCUMENTOS_DUCA}
++        subidos={aduana.documentos}
++        editable={props.editable}
++        subiendo={aduana.subiendoDocumento}
++        onSubir={aduana.subirDocumento}
++        onVer={aduana.verDocumento}
++      />
++    ) : null;
++
++  // Registrado: solo consulta («Editar» vuelve al formulario con lo registrado).
++  if (registrado != null && !editando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Editar")}
++        estado="hecha"
++        onAccion={() => setEditando(true)}
++        antesDeCampos={
++          <div className="space-y-3">
++            <ResumenRegistro registro={registrado} campos={camposResumen} titulo={titulo} />
++            <Comparacion
++              filas={comparacionDespacho(actividadDespacho, registrado.valores, datos)}
++              referencia="En inventario"
++            />
++            {documentos}
++          </div>
++        }
++      />
++    );
++  }
++
++  const completos = { ...calculados, ...valores };
++  const pendientes = [
++    ...(proveedor?.requerido && !valores[idDeProveedor(proveedor.label)] ? [proveedor.label] : []),
++    ...faltantes(campos, valores),
++    ...requisitosDespacho(actividadDespacho, datos),
++  ];
++  const cambiar = (etiqueta: string, valor: string) =>
++    setValores((previos) => ({ ...previos, [etiqueta]: valor }));
++  const prefijo = `${props.actividad.id}-despacho`;
++
++  let selectorProveedor: React.ReactNode = null;
++  if (proveedor != null) {
++    const etiquetaId = idDeProveedor(proveedor.label);
++    const proveedorId = Number(valores[etiquetaId] ?? "");
++    const elegido: EntidadEncontrada | null =
++      proveedorId > 0
++        ? { entidadId: proveedorId, codigoEntidad: "", nombre: valores[proveedor.label] ?? "" }
++        : null;
++    const idCampo = `${props.actividad.id.replace(/\s+/g, "-").toLowerCase()}-proveedor`;
++    selectorProveedor = (
++      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++        <Field className="sm:col-span-2">
++          <FieldLabel htmlFor={idCampo}>
++            {proveedor.label}
++            {proveedor.requerido ? <span className="text-destructive"> *</span> : null}
++          </FieldLabel>
++          <AsyncComboboxInput<EntidadEncontrada>
++            id={idCampo}
++            value={elegido}
++            onChange={(entidad) =>
++              setValores((previos) => ({
++                ...previos,
++                [proveedor.label]: entidad?.nombre ?? "",
++                [etiquetaId]: entidad == null ? "" : String(entidad.entidadId),
++              }))
++            }
++            fetchOptions={buscarProveedores}
++            queryKey="despacho-proveedor"
++            getOptionValue={(opcion) => opcion.entidadId}
++            getOptionLabel={(opcion) => opcion.nombre}
++            getOptionDescription={(opcion) => opcion.codigoEntidad || undefined}
++            minSearchLength={MIN_CARACTERES_BUSQUEDA_ENTIDAD}
++            placeholder="Buscar proveedor..."
++            searchPlaceholder="Escriba al menos 3 letras..."
++            emptyMessage="Sin proveedores con ese nombre"
++            clearable
++          />
++        </Field>
++      </div>
++    );
++  }
++
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(gestion, accion, PENDIENTES_DESPACHO[actividadDespacho])}
++      onAccion={() => void despacho.registrar(completos)}
++      accionDeshabilitada={pendientes.length > 0}
++      procesando={despacho.registrando}
++      antesDeCampos={
++        <div className="space-y-3">
++          {avisoNoAplica}
++          <Calculados valores={calculados} />
++          {selectorProveedor}
++          <CamposReserva prefijo={prefijo} campos={campos} valores={valores} onCambio={cambiar} />
++          <Comparacion
++            filas={comparacionDespacho(actividadDespacho, valores, datos)}
++            referencia="En inventario"
++          />
++          {documentos}
++          {pendientes.length > 0 ? (
++            <AvisoReserva texto={`Falta: ${pendientes.join(", ")}.`} />
++          ) : null}
++          {registrado == null ? null : (
++            <button
++              type="button"
++              className="text-xs text-muted-foreground underline underline-offset-2"
++              onClick={() => setEditando(false)}
++            >
++              Cancelar edición
++            </button>
++          )}
++        </div>
++      }
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx b/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
+index 487e2b7..cc8de5e 100644
+--- a/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
++++ b/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
+@@ -185,7 +185,13 @@ function AvisoOperador({
+ }
+ 
+ /** Carga declarada (o repeso anterior) contra lo capturado. */
+-function Comparacion({ filas, referencia }: { filas: FilaComparacion[]; referencia: string }) {
++export function Comparacion({
++  filas,
++  referencia,
++}: {
++  filas: FilaComparacion[];
++  referencia: string;
++}) {
+   if (filas.length === 0) return null;
+   return (
+     <div className="overflow-x-auto rounded-lg border">
+diff --git a/src/features/embarques/v2/bodegas/hooks/use-despacho-bodega.ts b/src/features/embarques/v2/bodegas/hooks/use-despacho-bodega.ts
+new file mode 100644
+index 0000000..cb0b681
+--- /dev/null
++++ b/src/features/embarques/v2/bodegas/hooks/use-despacho-bodega.ts
+@@ -0,0 +1,138 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { useCoordinacionCargas } from "@/features/coordinaciones";
++import { useGestionAduanera } from "../../operaciones/hooks/use-gestion-aduanera";
++import {
++  insertarHistorico,
++  useHistoricoCoordinacion,
++} from "../../operaciones/hooks/use-reserva-embarque";
++import { CAMPOS_ADUANA } from "../../operaciones/lib/aduana";
++import { registroHistorico, registrosDeOrigen } from "../../operaciones/lib/reserva";
++import { DOCUMENTOS_CARTA } from "../../shared/lib/instrucciones/documentos";
++import {
++  ACTIVIDADES_DESPACHO,
++  type ActividadDespacho,
++  type DatosDespacho,
++  DOCUMENTOS_DUCA,
++  ORIGEN_DESPACHO,
++} from "../lib/despacho";
++import { ACTIVIDADES_RECEPCION, ORIGEN_RECEPCION } from "../lib/recepcion";
++
++type JsonRecord = Record<string, unknown>;
++
++const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
++
++const numero = (valor: unknown): number => {
++  const n = Number(valor ?? 0);
++  return Number.isFinite(n) ? n : 0;
++};
++
++/** Último registro de cada actividad (los registros llegan del más reciente al más antiguo). */
++function ultimos<A extends string>(
++  lista: readonly { actividad: A; fecha: string; valores: Record<string, string> }[],
++): Partial<Record<A, { fecha: string; valores: Record<string, string> }>> {
++  const porActividad: Partial<Record<A, { fecha: string; valores: Record<string, string> }>> = {};
++  for (const r of lista) {
++    if (porActividad[r.actividad] == null) {
++      porActividad[r.actividad] = { fecha: r.fecha, valores: r.valores };
++    }
++  }
++  return porActividad;
++}
++
++/**
++ * Liberación y despacho (OPS 6.1 y Bodega 6.2 a 6.7, ver `lib/despacho.ts`):
++ * - `registro`: último registro de la actividad (`origen: "despacho-bodega"`).
++ * - `datos`: guías, DUCA de OPS 4.4 y sus PDF, carga declarada, recepción y
++ *   lo registrado en la tab.
++ * - `registrar`: guarda lo capturado en el histórico (un solo toast).
++ * - `aduana`: documentos de la coordinación (la DUCA escaneada de OPS 6.1).
++ * Usa las consultas de la gestión aduanera (histórico, guías y documentos),
++ * compartidas por React Query.
++ */
++export function useDespachoBodega(
++  embarqueId: number | null,
++  codFile: string,
++  actividad: ActividadDespacho,
++) {
++  // OPS 4.4 trae el histórico, las guías, la DUCA registrada y los documentos.
++  const aduana = useGestionAduanera(embarqueId, codFile, "OPS 4.4");
++  const historico = useHistoricoCoordinacion(embarqueId);
++  const { data: cargasData, isLoading: cargandoCargas } = useCoordinacionCargas(
++    embarqueId == null ? undefined : String(embarqueId),
++  );
++  const { recargar } = historico;
++
++  const todos = useMemo(
++    () => registrosDeOrigen(historico.filas, ORIGEN_DESPACHO, ACTIVIDADES_DESPACHO),
++    [historico.filas],
++  );
++  const registro = todos.find((r) => r.actividad === actividad) ?? null;
++
++  const recepcion = useMemo(
++    () => ultimos(registrosDeOrigen(historico.filas, ORIGEN_RECEPCION, ACTIVIDADES_RECEPCION)),
++    [historico.filas],
++  );
++  const despacho = useMemo(() => ultimos(todos), [todos]);
++
++  const documentos = aduana.documentos;
++  const datos = useMemo<DatosDespacho>(() => {
++    const cargas = registros(cargasData);
++    return {
++      hawb: aduana.guias.hawb,
++      mawb: aduana.guias.mawb,
++      noDuca: aduana.registro?.valores[CAMPOS_ADUANA.noDuca] ?? "",
++      ducasEscaneadas: DOCUMENTOS_CARTA.filter(
++        (doc) => DOCUMENTOS_DUCA.some((key) => key === doc.key) && documentos[doc.key]?.urlArchivo,
++      ).map((doc) => doc.nombre),
++      piezasDeclaradas: cargas.reduce((total, carga) => total + numero(carga.bultos), 0),
++      pesoDeclarado: cargas.reduce((total, carga) => total + numero(carga.peso), 0),
++      recepcion,
++      despacho,
++    };
++  }, [
++    aduana.guias.hawb,
++    aduana.guias.mawb,
++    aduana.registro,
++    documentos,
++    cargasData,
++    recepcion,
++    despacho,
++  ]);
++
++  const mutacion = useMutation({
++    mutationFn: async (valores: Record<string, string>) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      await insertarHistorico(
++        registroHistorico(embarqueId, ORIGEN_DESPACHO, { actividad, valores }),
++      );
++      await recargar();
++    },
++    meta: { successMessage: "Liberación y despacho registrado" },
++  });
++  const { mutateAsync } = mutacion;
++
++  /** `true` si quedó registrado (el toast de error lo pone el QueryClient). */
++  const registrar = useCallback(
++    async (valores: Record<string, string>): Promise<boolean> => {
++      try {
++        await mutateAsync(valores);
++        return true;
++      } catch {
++        return false;
++      }
++    },
++    [mutateAsync],
++  );
++
++  return {
++    registro,
++    datos,
++    aduana,
++    cargando: aduana.cargando || historico.cargando || cargandoCargas,
++    registrar,
++    registrando: mutacion.isPending,
++  };
++}
+diff --git a/src/features/embarques/v2/bodegas/lib/despacho.ts b/src/features/embarques/v2/bodegas/lib/despacho.ts
+new file mode 100644
+index 0000000..941c853
+--- /dev/null
++++ b/src/features/embarques/v2/bodegas/lib/despacho.ts
+@@ -0,0 +1,202 @@
++/* ==========================================================================
++ * LIBERACIÓN Y DESPACHO · OPS 6.1 Y BODEGA 6.2 A 6.7
++ *
++ * El back no tiene salida en sistema, manifiesto, etiquetas, pase de salida ni
++ * inventario de bodega. Conexión (como la recepción en bodega):
++ *   - Lo capturado se registra en el histórico de la coordinación
++ *     (`insertar-historico-coordinacion`, `origen: "despacho-bodega"`); con su
++ *     último registro la actividad queda «Hecha».
++ *   - Los campos son los de la gestión de cada actividad (los propios y los
++ *     base de su tipo): no se agregan campos. Lo calculado (guías, piezas,
++ *     transporte) se registra con lo capturado.
++ *   - OPS 6.1 requiere la DUCA de OPS 4.4 (prellena el número) y la DUCA
++ *     escaneada: el PDF de DUA Simplificada o Definitiva de la coordinación.
++ *   - El proveedor de la unidad (6.2) se busca en las entidades.
++ *   - Las piezas despachadas (6.7) se comparan con las recibidas (5.5).
++ *   - Si la carga va directo a COMBEX (OPS 5.1: el cliente entrega en el
++ *     aeropuerto), 6.2, 6.6 y 6.7 no aplican: se avisa y no se exigen.
++ *
++ * Sin conectar: la firma o evidencia de 6.6 (sin tipo de documento en el back)
++ * y la impresión de etiquetas, manifiesto (QR) y pase de salida.
++ * ========================================================================== */
++
++import { type FilaComparacion, fila, type RegistrosRecepcion } from "./recepcion";
++
++/** Marca de los registros de la liberación y despacho en el histórico de la coordinación. */
++export const ORIGEN_DESPACHO = "despacho-bodega";
++
++export const ACTIVIDADES_DESPACHO = [
++  "OPS 6.1",
++  "Bodega 6.2",
++  "Bodega 6.3",
++  "Bodega 6.4",
++  "Bodega 6.5",
++  "Bodega 6.6",
++  "Bodega 6.7",
++] as const;
++
++export type ActividadDespacho = (typeof ACTIVIDADES_DESPACHO)[number];
++
++export function esActividadDespacho(id: string): id is ActividadDespacho {
++  return ACTIVIDADES_DESPACHO.some((actividad) => actividad === id);
++}
++
++/** Etiquetas de los campos que se usan fuera de su actividad (o se calculan). */
++export const CAMPOS_DESPACHO = {
++  noDuca: "No. DUCA autorizada",
++  ducaEscaneada: "DUCA escaneada",
++  proveedor: "Proveedor",
++  placa: "Placa",
++  piloto: "Piloto",
++  etiquetas: "Cantidad de etiquetas",
++  transportista: "Transportista",
++  piezas: "Piezas",
++  peso: "Peso (kg)",
++  despachadas: "Piezas despachadas",
++  inventario: "Piezas en inventario",
++} as const;
++
++/** Documentos de la coordinación que cuentan como DUCA escaneada (los de OPS 4.4). */
++export const DOCUMENTOS_DUCA = ["dua_simplificada", "dua_definitiva"] as const;
++
++/** Entrega de OPS 5.1 con la que la carga va directo a COMBEX. */
++const ENTREGA_DIRECTA = "Cliente entrega en aeropuerto";
++
++/** No aplican si la carga va directo a COMBEX. */
++const NO_APLICA_DIRECTO: readonly ActividadDespacho[] = ["Bodega 6.2", "Bodega 6.6", "Bodega 6.7"];
++
++/** Actividad de la tab que debe estar registrada antes. */
++const REQUIERE: Partial<Record<ActividadDespacho, { actividad: ActividadDespacho; dato: string }>> =
++  {
++    "Bodega 6.4": { actividad: "Bodega 6.2", dato: "unidad asignada (Bodega 6.2)" },
++    "Bodega 6.5": { actividad: "OPS 6.1", dato: "carga liberada en sistema (OPS 6.1)" },
++    "Bodega 6.6": { actividad: "Bodega 6.5", dato: "pase de salida (Bodega 6.5)" },
++    "Bodega 6.7": { actividad: "Bodega 6.6", dato: "despacho confirmado (Bodega 6.6)" },
++  };
++
++/** Avisos de lo que aún no hace el back, por actividad. */
++export const PENDIENTES_DESPACHO: Partial<Record<ActividadDespacho, string>> = {
++  "OPS 6.1":
++    "Se registra en el histórico del embarque. La DUCA escaneada es el PDF de DUA Simplificada o Definitiva del embarque (el mismo de OPS 4.4).",
++  "Bodega 6.3":
++    "El back no imprime etiquetas: se registra en el histórico del embarque con los datos de la etiqueta.",
++  "Bodega 6.4":
++    "El back no tiene el manifiesto de salida (con el QR de las guías): se registra en el histórico del embarque con sus datos.",
++  "Bodega 6.5": "El back no tiene pase de salida: se registra en el histórico del embarque.",
++  "Bodega 6.6":
++    "La firma o evidencia de recepción aún no se sube: no tiene tipo de documento en el back.",
++  "Bodega 6.7":
++    "El back no tiene inventario de bodega: se registra en el histórico del embarque y se compara con las piezas recibidas (5.5).",
++};
++
++/** Registros de la tab (el último de cada actividad). */
++export type RegistrosDespacho = Partial<
++  Record<ActividadDespacho, { fecha: string; valores: Record<string, string> }>
++>;
++
++/** Datos del embarque que usa la tab (guías, carga y recepción). */
++export type DatosDespacho = {
++  hawb: string;
++  mawb: string;
++  /** Número de la DUCA registrado en OPS 4.4. */
++  noDuca: string;
++  /** Documentos de DUCA subidos (nombres). */
++  ducasEscaneadas: string[];
++  piezasDeclaradas: number;
++  pesoDeclarado: number;
++  recepcion: RegistrosRecepcion;
++  despacho: RegistrosDespacho;
++};
++
++const numeroTexto = (valor: number): string => (valor > 0 ? String(valor) : "");
++
++/** La carga va directo a COMBEX (OPS 5.1). */
++export function vaDirectoCombex(recepcion: RegistrosRecepcion): boolean {
++  return recepcion["OPS 5.1"]?.valores["Entrega de la carga"] === ENTREGA_DIRECTA;
++}
++
++export function noAplica(actividad: ActividadDespacho, datos: DatosDespacho): boolean {
++  return NO_APLICA_DIRECTO.includes(actividad) && vaDirectoCombex(datos.recepcion);
++}
++
++/** Piezas en bodega: las recibidas (5.5) o, sin recepción, las declaradas. */
++export function piezasEnBodega(datos: DatosDespacho): string {
++  const recibidas = datos.recepcion["Bodega 5.5"]?.valores["Piezas recibidas"] ?? "";
++  return recibidas || numeroTexto(datos.piezasDeclaradas);
++}
++
++/** Peso: el repeso después del empaque (5.14), el repeso (5.6) o el declarado. */
++export function pesoActual(datos: DatosDespacho): string {
++  const repeso = (actividad: "Bodega 5.14" | "Bodega 5.6") =>
++    datos.recepcion[actividad]?.valores[CAMPOS_DESPACHO.peso] ?? "";
++  return repeso("Bodega 5.14") || repeso("Bodega 5.6") || numeroTexto(datos.pesoDeclarado);
++}
++
++/** Valores con que se prellena un registro nuevo. */
++export function inicialesDespacho(
++  actividad: ActividadDespacho,
++  datos: DatosDespacho,
++): Record<string, string> {
++  if (actividad === "OPS 6.1") return { [CAMPOS_DESPACHO.noDuca]: datos.noDuca };
++  if (actividad === "Bodega 6.3") return { [CAMPOS_DESPACHO.etiquetas]: piezasEnBodega(datos) };
++  if (actividad === "Bodega 6.6") {
++    const unidad = datos.despacho["Bodega 6.2"]?.valores ?? {};
++    return { [CAMPOS_DESPACHO.transportista]: unidad[CAMPOS_DESPACHO.proveedor] ?? "" };
++  }
++  return {};
++}
++
++/** Datos calculados que se muestran y se registran con lo capturado. */
++export function calculadosDespacho(
++  actividad: ActividadDespacho,
++  datos: DatosDespacho,
++): Record<string, string> {
++  const guias = { HAWB: datos.hawb, MAWB: datos.mawb };
++  if (actividad === "OPS 6.1") {
++    return { ...guias, [CAMPOS_DESPACHO.ducaEscaneada]: datos.ducasEscaneadas.join(", ") };
++  }
++  if (actividad === "Bodega 6.3") {
++    return { ...guias, [CAMPOS_DESPACHO.piezas]: piezasEnBodega(datos) };
++  }
++  if (actividad === "Bodega 6.4") {
++    const unidad = datos.despacho["Bodega 6.2"]?.valores ?? {};
++    return {
++      ...guias,
++      [CAMPOS_DESPACHO.piezas]: piezasEnBodega(datos),
++      [CAMPOS_DESPACHO.peso]: pesoActual(datos),
++      [CAMPOS_DESPACHO.proveedor]: unidad[CAMPOS_DESPACHO.proveedor] ?? "",
++      [CAMPOS_DESPACHO.placa]: unidad[CAMPOS_DESPACHO.placa] ?? "",
++      [CAMPOS_DESPACHO.piloto]: unidad[CAMPOS_DESPACHO.piloto] ?? "",
++    };
++  }
++  if (actividad === "Bodega 6.7") {
++    return { [CAMPOS_DESPACHO.inventario]: piezasEnBodega(datos) };
++  }
++  return {};
++}
++
++/** Requisitos de la actividad que aún no están registrados. */
++export function requisitosDespacho(actividad: ActividadDespacho, datos: DatosDespacho): string[] {
++  if (actividad === "OPS 6.1") {
++    return [
++      ...(datos.noDuca === "" ? ["DUCA registrada (OPS 4.4)"] : []),
++      ...(datos.ducasEscaneadas.length === 0
++        ? ["DUCA escaneada (DUA Simplificada o Definitiva)"]
++        : []),
++    ];
++  }
++  const requisito = REQUIERE[actividad];
++  if (requisito == null || datos.despacho[requisito.actividad] != null) return [];
++  // Lo que no aplica (directo a COMBEX) no se exige.
++  return noAplica(requisito.actividad, datos) ? [] : [requisito.dato];
++}
++
++/** Piezas despachadas (6.7) contra las que hay en inventario (recibidas en 5.5). */
++export function comparacionDespacho(
++  actividad: ActividadDespacho,
++  valores: Record<string, string>,
++  datos: DatosDespacho,
++): FilaComparacion[] {
++  if (actividad !== "Bodega 6.7") return [];
++  return [fila("Piezas", piezasEnBodega(datos), valores[CAMPOS_DESPACHO.despachadas] ?? "")];
++}
+diff --git a/src/features/embarques/v2/bodegas/lib/recepcion.ts b/src/features/embarques/v2/bodegas/lib/recepcion.ts
+index bf1ac38..b16cafd 100644
+--- a/src/features/embarques/v2/bodegas/lib/recepcion.ts
++++ b/src/features/embarques/v2/bodegas/lib/recepcion.ts
+@@ -172,7 +172,7 @@ function diferencia(referencia: string, actual: string): string {
+   return d > 0 ? `+${d}` : String(d);
+ }
+ 
+-const fila = (dato: string, referencia: string, actual: string): FilaComparacion => ({
++export const fila = (dato: string, referencia: string, actual: string): FilaComparacion => ({
+   dato,
+   referencia: referencia || "—",
+   actual: actual || "—",
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 145489a..5778cf6 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -1,6 +1,6 @@
+ # Embarques v2 · Vista general (maqueta)
+ 
+-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
++**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+ lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
+ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
+ 
+@@ -364,6 +364,17 @@ vigente (5.4 si es posterior a 5.2): copiar o abrir en el correo, y se registra.
+ muestra sus avisos (ingreso y empaque). Sin conectar: archivos (fotografías, NRM y boletas no tienen tipo de documento),
+ Bodega 5.7, 5.8 y 5.15 (en pausa).
+ 
++### Liberación y despacho (OPS 6.1 y Bodega 6.2 a 6.7, conectada en parte)
++
++`bodegas/components/despacho-bodega.tsx` + `bodegas/hooks/use-despacho-bodega.ts` + `bodegas/lib/despacho.ts`
++(#491): mismo formulario que la recepción (campos de la gestión, sin campos nuevos); lo capturado y lo calculado
++(guías, piezas, peso, transporte) van al histórico (`origen: "despacho-bodega"`). OPS 6.1 exige la DUCA de OPS 4.4
++(prellena el número) y su PDF (DUA Simplificada o Definitiva, documentos de la coordinación). 6.2 busca el proveedor
++en entidades; 6.3 y 6.4 muestran los datos de la etiqueta y del manifiesto; 6.5 requiere 6.1, 6.6 requiere 6.5
++(transportista de 6.2) y 6.7 requiere 6.6 y compara las piezas despachadas con las recibidas (5.5). Si OPS 5.1 indica
++que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y no se exigen. Sin conectar: la firma de
++6.6 (sin tipo de documento) y la impresión de etiquetas, manifiesto (QR) y pase de salida.
++
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index bcc5c79..a1fd5e9 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -39,6 +39,7 @@ import {
+   Tags,
+   Warehouse,
+ } from "lucide-react";
++import { DespachoBodega } from "../../../bodegas/components/despacho-bodega";
+ import { RecepcionBodega } from "../../../bodegas/components/recepcion-bodega";
+ import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
+ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
+@@ -390,14 +391,23 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "Bodega 5.16": RecepcionBodega,
+     "Bodega 5.17": RecepcionBodega,
+     "Bodega 5.18": RecepcionBodega,
++    // Liberación y despacho: histórico de la coordinación; OPS 6.1 exige la DUCA y su PDF.
++    "OPS 6.1": DespachoBodega,
++    "Bodega 6.2": DespachoBodega,
++    "Bodega 6.3": DespachoBodega,
++    "Bodega 6.4": DespachoBodega,
++    "Bodega 6.5": DespachoBodega,
++    "Bodega 6.6": DespachoBodega,
++    "Bodega 6.7": DespachoBodega,
+     // Seguro con proveedor externo: datos para copiar y redirección (#412).
+     "OPS 9.4": GestionSeguro,
+   },
+   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
+   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
+   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
+-  // al destino, gestión aduanera y recepción en bodega (histórico de la
+-  // coordinación; los PDF de aduana, como documentos de la coordinación).
++  // al destino, gestión aduanera, recepción en bodega y liberación y despacho
++  // (histórico de la coordinación; los PDF de aduana, como documentos de la
++  // coordinación).
+   conectadas: [
+     "OPS 1.1",
+     "OPS 1.2",
+@@ -425,6 +435,13 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "Bodega 5.16",
+     "Bodega 5.17",
+     "Bodega 5.18",
++    "OPS 6.1",
++    "Bodega 6.2",
++    "Bodega 6.3",
++    "Bodega 6.4",
++    "Bodega 6.5",
++    "Bodega 6.6",
++    "Bodega 6.7",
+   ],
+   informacion: {
+     rutas: CAMPOS_RUTA,
+diff --git a/src/features/embarques/v2/operaciones/components/gestion-aduanera.tsx b/src/features/embarques/v2/operaciones/components/gestion-aduanera.tsx
+index 803e54e..ff47741 100644
+--- a/src/features/embarques/v2/operaciones/components/gestion-aduanera.tsx
++++ b/src/features/embarques/v2/operaciones/components/gestion-aduanera.tsx
+@@ -82,7 +82,7 @@ function sinLlenar(
+ }
+ 
+ /** Documentos de la actividad: subido (Ver PDF y reemplazar) o zona para subirlo. */
+-function DocumentosAduana({
++export function DocumentosAduana({
+   keys,
+   subidos,
+   editable,

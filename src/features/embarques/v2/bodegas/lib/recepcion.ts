@@ -172,7 +172,7 @@ function diferencia(referencia: string, actual: string): string {
   return d > 0 ? `+${d}` : String(d);
 }
 
-const fila = (dato: string, referencia: string, actual: string): FilaComparacion => ({
+export const fila = (dato: string, referencia: string, actual: string): FilaComparacion => ({
   dato,
   referencia: referencia || "—",
   actual: actual || "—",

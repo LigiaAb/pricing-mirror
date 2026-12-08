@@ -82,7 +82,7 @@ function sinLlenar(
 }
 
 /** Documentos de la actividad: subido (Ver PDF y reemplazar) o zona para subirlo. */
-function DocumentosAduana({
+export function DocumentosAduana({
   keys,
   subidos,
   editable,

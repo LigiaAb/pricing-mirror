@@ -1,0 +1,202 @@
+/* ==========================================================================
+ * LIBERACIÓN Y DESPACHO · OPS 6.1 Y BODEGA 6.2 A 6.7
+ *
+ * El back no tiene salida en sistema, manifiesto, etiquetas, pase de salida ni
+ * inventario de bodega. Conexión (como la recepción en bodega):
+ *   - Lo capturado se registra en el histórico de la coordinación
+ *     (`insertar-historico-coordinacion`, `origen: "despacho-bodega"`); con su
+ *     último registro la actividad queda «Hecha».
+ *   - Los campos son los de la gestión de cada actividad (los propios y los
+ *     base de su tipo): no se agregan campos. Lo calculado (guías, piezas,
+ *     transporte) se registra con lo capturado.
+ *   - OPS 6.1 requiere la DUCA de OPS 4.4 (prellena el número) y la DUCA
+ *     escaneada: el PDF de DUA Simplificada o Definitiva de la coordinación.
+ *   - El proveedor de la unidad (6.2) se busca en las entidades.
+ *   - Las piezas despachadas (6.7) se comparan con las recibidas (5.5).
+ *   - Si la carga va directo a COMBEX (OPS 5.1: el cliente entrega en el
+ *     aeropuerto), 6.2, 6.6 y 6.7 no aplican: se avisa y no se exigen.
+ *
+ * Sin conectar: la firma o evidencia de 6.6 (sin tipo de documento en el back)
+ * y la impresión de etiquetas, manifiesto (QR) y pase de salida.
+ * ========================================================================== */
+
+import { type FilaComparacion, fila, type RegistrosRecepcion } from "./recepcion";
+
+/** Marca de los registros de la liberación y despacho en el histórico de la coordinación. */
+export const ORIGEN_DESPACHO = "despacho-bodega";
+
+export const ACTIVIDADES_DESPACHO = [
+  "OPS 6.1",
+  "Bodega 6.2",
+  "Bodega 6.3",
+  "Bodega 6.4",
+  "Bodega 6.5",
+  "Bodega 6.6",
+  "Bodega 6.7",
+] as const;
+
+export type ActividadDespacho = (typeof ACTIVIDADES_DESPACHO)[number];
+
+export function esActividadDespacho(id: string): id is ActividadDespacho {
+  return ACTIVIDADES_DESPACHO.some((actividad) => actividad === id);
+}
+
+/** Etiquetas de los campos que se usan fuera de su actividad (o se calculan). */
+export const CAMPOS_DESPACHO = {
+  noDuca: "No. DUCA autorizada",
+  ducaEscaneada: "DUCA escaneada",
+  proveedor: "Proveedor",
+  placa: "Placa",
+  piloto: "Piloto",
+  etiquetas: "Cantidad de etiquetas",
+  transportista: "Transportista",
+  piezas: "Piezas",
+  peso: "Peso (kg)",
+  despachadas: "Piezas despachadas",
+  inventario: "Piezas en inventario",
+} as const;
+
+/** Documentos de la coordinación que cuentan como DUCA escaneada (los de OPS 4.4). */
+export const DOCUMENTOS_DUCA = ["dua_simplificada", "dua_definitiva"] as const;
+
+/** Entrega de OPS 5.1 con la que la carga va directo a COMBEX. */
+const ENTREGA_DIRECTA = "Cliente entrega en aeropuerto";
+
+/** No aplican si la carga va directo a COMBEX. */
+const NO_APLICA_DIRECTO: readonly ActividadDespacho[] = ["Bodega 6.2", "Bodega 6.6", "Bodega 6.7"];
+
+/** Actividad de la tab que debe estar registrada antes. */
+const REQUIERE: Partial<Record<ActividadDespacho, { actividad: ActividadDespacho; dato: string }>> =
+  {
+    "Bodega 6.4": { actividad: "Bodega 6.2", dato: "unidad asignada (Bodega 6.2)" },
+    "Bodega 6.5": { actividad: "OPS 6.1", dato: "carga liberada en sistema (OPS 6.1)" },
+    "Bodega 6.6": { actividad: "Bodega 6.5", dato: "pase de salida (Bodega 6.5)" },
+    "Bodega 6.7": { actividad: "Bodega 6.6", dato: "despacho confirmado (Bodega 6.6)" },
+  };
+
+/** Avisos de lo que aún no hace el back, por actividad. */
+export const PENDIENTES_DESPACHO: Partial<Record<ActividadDespacho, string>> = {
+  "OPS 6.1":
+    "Se registra en el histórico del embarque. La DUCA escaneada es el PDF de DUA Simplificada o Definitiva del embarque (el mismo de OPS 4.4).",
+  "Bodega 6.3":
+    "El back no imprime etiquetas: se registra en el histórico del embarque con los datos de la etiqueta.",
+  "Bodega 6.4":
+    "El back no tiene el manifiesto de salida (con el QR de las guías): se registra en el histórico del embarque con sus datos.",
+  "Bodega 6.5": "El back no tiene pase de salida: se registra en el histórico del embarque.",
+  "Bodega 6.6":
+    "La firma o evidencia de recepción aún no se sube: no tiene tipo de documento en el back.",
+  "Bodega 6.7":
+    "El back no tiene inventario de bodega: se registra en el histórico del embarque y se compara con las piezas recibidas (5.5).",
+};
+
+/** Registros de la tab (el último de cada actividad). */
+export type RegistrosDespacho = Partial<
+  Record<ActividadDespacho, { fecha: string; valores: Record<string, string> }>
+>;
+
+/** Datos del embarque que usa la tab (guías, carga y recepción). */
+export type DatosDespacho = {
+  hawb: string;
+  mawb: string;
+  /** Número de la DUCA registrado en OPS 4.4. */
+  noDuca: string;
+  /** Documentos de DUCA subidos (nombres). */
+  ducasEscaneadas: string[];
+  piezasDeclaradas: number;
+  pesoDeclarado: number;
+  recepcion: RegistrosRecepcion;
+  despacho: RegistrosDespacho;
+};
+
+const numeroTexto = (valor: number): string => (valor > 0 ? String(valor) : "");
+
+/** La carga va directo a COMBEX (OPS 5.1). */
+export function vaDirectoCombex(recepcion: RegistrosRecepcion): boolean {
+  return recepcion["OPS 5.1"]?.valores["Entrega de la carga"] === ENTREGA_DIRECTA;
+}
+
+export function noAplica(actividad: ActividadDespacho, datos: DatosDespacho): boolean {
+  return NO_APLICA_DIRECTO.includes(actividad) && vaDirectoCombex(datos.recepcion);
+}
+
+/** Piezas en bodega: las recibidas (5.5) o, sin recepción, las declaradas. */
+export function piezasEnBodega(datos: DatosDespacho): string {
+  const recibidas = datos.recepcion["Bodega 5.5"]?.valores["Piezas recibidas"] ?? "";
+  return recibidas || numeroTexto(datos.piezasDeclaradas);
+}
+
+/** Peso: el repeso después del empaque (5.14), el repeso (5.6) o el declarado. */
+export function pesoActual(datos: DatosDespacho): string {
+  const repeso = (actividad: "Bodega 5.14" | "Bodega 5.6") =>
+    datos.recepcion[actividad]?.valores[CAMPOS_DESPACHO.peso] ?? "";
+  return repeso("Bodega 5.14") || repeso("Bodega 5.6") || numeroTexto(datos.pesoDeclarado);
+}
+
+/** Valores con que se prellena un registro nuevo. */
+export function inicialesDespacho(
+  actividad: ActividadDespacho,
+  datos: DatosDespacho,
+): Record<string, string> {
+  if (actividad === "OPS 6.1") return { [CAMPOS_DESPACHO.noDuca]: datos.noDuca };
+  if (actividad === "Bodega 6.3") return { [CAMPOS_DESPACHO.etiquetas]: piezasEnBodega(datos) };
+  if (actividad === "Bodega 6.6") {
+    const unidad = datos.despacho["Bodega 6.2"]?.valores ?? {};
+    return { [CAMPOS_DESPACHO.transportista]: unidad[CAMPOS_DESPACHO.proveedor] ?? "" };
+  }
+  return {};
+}
+
+/** Datos calculados que se muestran y se registran con lo capturado. */
+export function calculadosDespacho(
+  actividad: ActividadDespacho,
+  datos: DatosDespacho,
+): Record<string, string> {
+  const guias = { HAWB: datos.hawb, MAWB: datos.mawb };
+  if (actividad === "OPS 6.1") {
+    return { ...guias, [CAMPOS_DESPACHO.ducaEscaneada]: datos.ducasEscaneadas.join(", ") };
+  }
+  if (actividad === "Bodega 6.3") {
+    return { ...guias, [CAMPOS_DESPACHO.piezas]: piezasEnBodega(datos) };
+  }
+  if (actividad === "Bodega 6.4") {
+    const unidad = datos.despacho["Bodega 6.2"]?.valores ?? {};
+    return {
+      ...guias,
+      [CAMPOS_DESPACHO.piezas]: piezasEnBodega(datos),
+      [CAMPOS_DESPACHO.peso]: pesoActual(datos),
+      [CAMPOS_DESPACHO.proveedor]: unidad[CAMPOS_DESPACHO.proveedor] ?? "",
+      [CAMPOS_DESPACHO.placa]: unidad[CAMPOS_DESPACHO.placa] ?? "",
+      [CAMPOS_DESPACHO.piloto]: unidad[CAMPOS_DESPACHO.piloto] ?? "",
+    };
+  }
+  if (actividad === "Bodega 6.7") {
+    return { [CAMPOS_DESPACHO.inventario]: piezasEnBodega(datos) };
+  }
+  return {};
+}
+
+/** Requisitos de la actividad que aún no están registrados. */
+export function requisitosDespacho(actividad: ActividadDespacho, datos: DatosDespacho): string[] {
+  if (actividad === "OPS 6.1") {
+    return [
+      ...(datos.noDuca === "" ? ["DUCA registrada (OPS 4.4)"] : []),
+      ...(datos.ducasEscaneadas.length === 0
+        ? ["DUCA escaneada (DUA Simplificada o Definitiva)"]
+        : []),
+    ];
+  }
+  const requisito = REQUIERE[actividad];
+  if (requisito == null || datos.despacho[requisito.actividad] != null) return [];
+  // Lo que no aplica (directo a COMBEX) no se exige.
+  return noAplica(requisito.actividad, datos) ? [] : [requisito.dato];
+}
+
+/** Piezas despachadas (6.7) contra las que hay en inventario (recibidas en 5.5). */
+export function comparacionDespacho(
+  actividad: ActividadDespacho,
+  valores: Record<string, string>,
+  datos: DatosDespacho,
+): FilaComparacion[] {
+  if (actividad !== "Bodega 6.7") return [];
+  return [fila("Piezas", piezasEnBodega(datos), valores[CAMPOS_DESPACHO.despachadas] ?? "")];
+}

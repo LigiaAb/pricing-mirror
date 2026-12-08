@@ -39,6 +39,7 @@ import {
   Tags,
   Warehouse,
 } from "lucide-react";
+import { DespachoBodega } from "../../../bodegas/components/despacho-bodega";
 import { RecepcionBodega } from "../../../bodegas/components/recepcion-bodega";
 import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
 import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
@@ -390,14 +391,23 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "Bodega 5.16": RecepcionBodega,
     "Bodega 5.17": RecepcionBodega,
     "Bodega 5.18": RecepcionBodega,
+    // Liberación y despacho: histórico de la coordinación; OPS 6.1 exige la DUCA y su PDF.
+    "OPS 6.1": DespachoBodega,
+    "Bodega 6.2": DespachoBodega,
+    "Bodega 6.3": DespachoBodega,
+    "Bodega 6.4": DespachoBodega,
+    "Bodega 6.5": DespachoBodega,
+    "Bodega 6.6": DespachoBodega,
+    "Bodega 6.7": DespachoBodega,
     // Seguro con proveedor externo: datos para copiar y redirección (#412).
     "OPS 9.4": GestionSeguro,
   },
   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
-  // al destino, gestión aduanera y recepción en bodega (histórico de la
-  // coordinación; los PDF de aduana, como documentos de la coordinación).
+  // al destino, gestión aduanera, recepción en bodega y liberación y despacho
+  // (histórico de la coordinación; los PDF de aduana, como documentos de la
+  // coordinación).
   conectadas: [
     "OPS 1.1",
     "OPS 1.2",
@@ -425,6 +435,13 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "Bodega 5.16",
     "Bodega 5.17",
     "Bodega 5.18",
+    "OPS 6.1",
+    "Bodega 6.2",
+    "Bodega 6.3",
+    "Bodega 6.4",
+    "Bodega 6.5",
+    "Bodega 6.6",
+    "Bodega 6.7",
   ],
   informacion: {
     rutas: CAMPOS_RUTA,
