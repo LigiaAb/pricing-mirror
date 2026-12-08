@@ -6,6 +6,8 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 08/12/2026
 
+- **Reportes CRM / Visitas histórico** (`claude/08122026-work-reportes-crm`) (#511, **Comentarios truncados**): la columna Comentarios corta el texto con `...` (texto completo al pasar el mouse) para que la tabla no crezca; el Excel conserva el comentario completo. Diff: `081226-1557-cl08122026-reportes-crm-comentarios-truncados-en-reporte-his.diff`.
+
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#509, **Bitácora conectada**): la tab Bitácora deja la maqueta y muestra el histórico de la coordinación (cambios de la carta, actividades conectadas con lo capturado y su paso, registros de la coordinación) y los documentos subidos, del más reciente al más antiguo. Diff: `081226-1300-cl08122026-general-bitacora-del-embarque-conectada-al-histor.diff`.
 
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#507, **Archivos conectados**): los campos `archivo` de las actividades se suben al momento como documentos de la coordinación (tipo «Otros», descripción `[actividad] campo: nombre`) y se listan con Ver/Descargar; la tab Archivos muestra los documentos reales. DUCA, DEPREX, MSDS, seguro y DUA complementaria siguen como documento de la carta (`comoDocumento`). Diff: `081226-1247-cl08122026-general-archivos-de-las-actividades-y-tab-archivo.diff`.

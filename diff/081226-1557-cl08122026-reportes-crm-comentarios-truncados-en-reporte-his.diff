@@ -1,0 +1,19 @@
+diff --git a/src/features/reportes-crm/components/reporte-visitas.tsx b/src/features/reportes-crm/components/reporte-visitas.tsx
+index 3fbe3bf..4b5e618 100644
+--- a/src/features/reportes-crm/components/reporte-visitas.tsx
++++ b/src/features/reportes-crm/components/reporte-visitas.tsx
+@@ -69,6 +69,14 @@ function columnasHistorico(): ColumnDef<ActividadReporte>[] {
+       id: "resultado_comentarios",
+       header: "Comentarios",
+       accessorFn: (actividad) => actividadResultado(actividad).DESCRIPCION ?? "",
++      cell: ({ getValue }) => {
++        const valor = getValue<string>();
++        return (
++          <span className="block max-w-64 truncate" title={valor}>
++            {valor}
++          </span>
++        );
++      },
+     },
+     {
+       id: "resultado_fecha",
