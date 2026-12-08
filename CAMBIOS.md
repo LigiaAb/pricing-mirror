@@ -6,6 +6,10 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 08/12/2026
 
+- **Reportes CRM / Visitas histórico** (`claude/08122026-work-reportes-crm`) (#511, **Comentarios: solo el corte**): se quita el tooltip y la normalización de espacios que no se pidieron; queda solo el corte a 60 caracteres + `...`. Diff: `081226-1618-cl08122026-reportes-crm-comentarios-solo-con-corte-sin-toolt.diff`.
+
+- **Reportes CRM / Visitas histórico** (`claude/08122026-work-reportes-crm`) (#511, **Comentarios cortados en código**): el `truncate` CSS no cortaba en el proyecto real; ahora la tabla web muestra 60 caracteres + `...` (completo en el tooltip). Excel sin cambios. Diff: `081226-1616-cl08122026-reportes-crm-cortar-comentarios-en-codigo-en-la-t.diff`.
+
 - **Reportes CRM / Visitas histórico** (`claude/08122026-work-reportes-crm`) (#511, **Comentarios truncados**): la columna Comentarios corta el texto con `...` (texto completo al pasar el mouse) para que la tabla no crezca; el Excel conserva el comentario completo. Diff: `081226-1557-cl08122026-reportes-crm-comentarios-truncados-en-reporte-his.diff`.
 
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#509, **Bitácora conectada**): la tab Bitácora deja la maqueta y muestra el histórico de la coordinación (cambios de la carta, actividades conectadas con lo capturado y su paso, registros de la coordinación) y los documentos subidos, del más reciente al más antiguo. Diff: `081226-1300-cl08122026-general-bitacora-del-embarque-conectada-al-histor.diff`.
