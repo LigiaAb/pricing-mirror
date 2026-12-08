@@ -85,6 +85,8 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
    **tracking general** de 6 pasos (`tracking-general.tsx`, solo visual).
 3. **Tabs de gestión** — `tabs-embarque.tsx` (tabs verticales como `TarifasTabs`). Cada tab es un
    componente en `components/pasos/`.
+   Arriba, un buscador (`Combobox`) de tabs y actividades del perfil por nombre o código (`3.1`,
+   `OPS 3.1`): abre la tab, la sub-tab del tipo y resalta la tarjeta (`EnfoqueActividad`).
 4. **Sheet de tracking interactivo** — `tracking-sheet.tsx`. Solo el componente existente
    `TrackingDetalle` (`@/features/tracking`), con los datos del embarque seleccionado
    (`CoordinacionTracking` en `shared/lib/tipos.ts`: mismos nombres que `Coordinacion`). `puedeRetroceder={false}`;
