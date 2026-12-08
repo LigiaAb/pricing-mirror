@@ -1,6 +1,6 @@
 # Embarques v2 · Vista general (maqueta)
 
-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
 lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
 campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
 
@@ -374,6 +374,16 @@ en entidades; 6.3 y 6.4 muestran los datos de la etiqueta y del manifiesto; 6.5 
 (transportista de 6.2) y 6.7 requiere 6.6 y compara las piezas despachadas con las recibidas (5.5). Si OPS 5.1 indica
 que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y no se exigen. Sin conectar: la firma de
 6.6 (sin tipo de documento) y la impresión de etiquetas, manifiesto (QR) y pase de salida.
+
+### Recepción en COMBEX (CBX 7.1 a 7.8, conectada en parte)
+
+`combex/components/recepcion-combex.tsx` + `combex/hooks/use-recepcion-combex.ts` + `combex/lib/recepcion-combex.ts`
+(#493): mismo formulario que la liberación y despacho (toma sus datos con `useDespachoBodega`); lo capturado y lo
+calculado van al histórico (`origen: "recepcion-combex"`). 7.1 y 7.5 muestran guías, piezas y peso de bodega; 7.2
+compara el peso oficial con el de bodega y 7.6 las medidas, y 7.6 exige la DUCA escaneada (DUA Simplificada o
+Definitiva). 7.5 y 7.6 avisan «No aplica» si la carga pasó por bodega (OPS 5.1). Requisitos: 7.2 y 7.5 ← 7.1; 7.3 y
+7.7 ← 7.2; 7.8 ← 7.2, 7.3 y 7.7. 7.8 arma el correo al cliente (repeso, boleta, selectivo): copiar o abrir en el
+correo, y se registra. Sin conectar: archivos (comprobante, fotografías, NRM, cierre, boletas) y CBX 7.4.
 
 ## Perfiles: Operaciones, Bodegas, Combex
 

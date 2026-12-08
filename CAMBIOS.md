@@ -6,6 +6,8 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 08/12/2026
 
+- **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#493, **Recepción en COMBEX conectada**): CBX 7.1–7.8 (sin 7.4) registran en el histórico (`origen: "recepcion-combex"`) lo capturado y lo calculado; 7.2 y 7.6 comparan con bodega, 7.6 exige la DUCA escaneada, 7.5/7.6 «No aplica» si pasó por bodega y 7.8 arma el correo al cliente. Sin conectar: archivos y 7.4. Diff: `081226-1151-cl08122026-general-recepcion-en-combex-conectada-al-back.diff`.
+
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#491, **Liberación y despacho conectada**): OPS 6.1 y Bodega 6.2–6.7 registran en el histórico (`origen: "despacho-bodega"`) lo capturado y lo calculado (guías, piezas, peso, transporte); OPS 6.1 exige la DUCA de 4.4 y su PDF, 6.2 busca el proveedor, 6.4–6.7 en cadena y 6.7 compara con lo recibido; directo a COMBEX, 6.2/6.6/6.7 no aplican. Sin conectar: firma de 6.6 e impresiones. Diff: `081226-1146-cl08122026-general-liberacion-y-despacho-conectada-al-back.diff`.
 
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#489, **Recepción en bodega conectada**): OPS 5.1–Bodega 5.18 registran en el histórico (`origen: "recepcion-bodega"`) con los campos de su gestión; OPS 5.1 guarda la fecha de recolección (266), proveedores buscados, recepción y repeso comparados con lo declarado, OPS 5.3 arma el correo al cliente y Sistema 5.9 sus avisos. Sin conectar: archivos, 5.7, 5.8 y 5.15. Diff: `081226-1140-cl08122026-general-recepcion-en-bodega-conectada-al-back.diff`.

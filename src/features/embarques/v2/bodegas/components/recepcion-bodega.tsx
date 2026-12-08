@@ -220,7 +220,7 @@ export function Comparacion({
 }
 
 /** OPS 5.3: texto del correo al cliente (copiar o abrir en el correo). */
-function CorreoCliente({ asunto, texto }: { asunto: string; texto: string }) {
+export function CorreoCliente({ asunto, texto }: { asunto: string; texto: string }) {
   const copiar = () => {
     void navigator.clipboard.writeText(texto).then(
       () => toast.success("Texto del correo copiado"),

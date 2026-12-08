@@ -1,0 +1,648 @@
+diff --git a/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx b/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
+index cc8de5e..41c1e90 100644
+--- a/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
++++ b/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
+@@ -220,7 +220,7 @@ export function Comparacion({
+ }
+ 
+ /** OPS 5.3: texto del correo al cliente (copiar o abrir en el correo). */
+-function CorreoCliente({ asunto, texto }: { asunto: string; texto: string }) {
++export function CorreoCliente({ asunto, texto }: { asunto: string; texto: string }) {
+   const copiar = () => {
+     void navigator.clipboard.writeText(texto).then(
+       () => toast.success("Texto del correo copiado"),
+diff --git a/src/features/embarques/v2/bodegas/hooks/use-despacho-bodega.ts b/src/features/embarques/v2/bodegas/hooks/use-despacho-bodega.ts
+index cb0b681..66788ac 100644
+--- a/src/features/embarques/v2/bodegas/hooks/use-despacho-bodega.ts
++++ b/src/features/embarques/v2/bodegas/hooks/use-despacho-bodega.ts
+@@ -30,7 +30,7 @@ const numero = (valor: unknown): number => {
+ };
+ 
+ /** Último registro de cada actividad (los registros llegan del más reciente al más antiguo). */
+-function ultimos<A extends string>(
++export function ultimos<A extends string>(
+   lista: readonly { actividad: A; fecha: string; valores: Record<string, string> }[],
+ ): Partial<Record<A, { fecha: string; valores: Record<string, string> }>> {
+   const porActividad: Partial<Record<A, { fecha: string; valores: Record<string, string> }>> = {};
+diff --git a/src/features/embarques/v2/combex/components/recepcion-combex.tsx b/src/features/embarques/v2/combex/components/recepcion-combex.tsx
+new file mode 100644
+index 0000000..99c8084
+--- /dev/null
++++ b/src/features/embarques/v2/combex/components/recepcion-combex.tsx
+@@ -0,0 +1,230 @@
++"use client";
++
++import * as React from "react";
++import { Comparacion, CorreoCliente } from "../../bodegas/components/recepcion-bodega";
++import { DOCUMENTOS_DUCA } from "../../bodegas/lib/despacho";
++import { camposRecepcion, capturados } from "../../bodegas/lib/recepcion";
++import {
++  AvisoReserva,
++  CamposReserva,
++  gestionSinCampos,
++  ResumenRegistro,
++} from "../../operaciones/components/campos-reserva";
++import { DocumentosAduana } from "../../operaciones/components/gestion-aduanera";
++import { faltantes, type RegistroHistorico } from "../../operaciones/lib/reserva";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import { Dato } from "../../shared/components/utils";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import { useRecepcionCombex } from "../hooks/use-recepcion-combex";
++import {
++  type ActividadCombex,
++  AVISO_CLIENTE_COMBEX,
++  asuntoAvisoCombex,
++  CAMPOS_COMBEX,
++  calculadosCombex,
++  comparacionCombex,
++  esActividadCombex,
++  noAplicaCombex,
++  PENDIENTES_COMBEX,
++  requisitosCombex,
++  textoAvisoCombex,
++} from "../lib/recepcion-combex";
++
++/* ==========================================================================
++ * RECEPCIÓN EN COMBEX · CBX 7.1 A 7.8
++ *
++ * Un formulario para las actividades conectadas de la tab (ver
++ * `lib/recepcion-combex.ts`) con los campos de su gestión: lo capturado y lo
++ * calculado van al histórico de la coordinación (queda «Hecha»). 7.2 y 7.6
++ * comparan con bodega, 7.6 exige la DUCA escaneada y 7.8 arma el correo al
++ * cliente con lo registrado.
++ * ========================================================================== */
++
++type Recepcion = ReturnType<typeof useRecepcionCombex>;
++
++export function RecepcionCombex({
++  gestion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++  const id = props.actividad.id;
++
++  // Sin embarque (fuera de la vista general) o actividad no conectada: maqueta.
++  if (embarque == null || !esActividadCombex(id)) {
++    return <TarjetaActividad {...props} gestion={gestion} />;
++  }
++  return (
++    <ConEmbarque
++      {...props}
++      gestion={gestion}
++      actividadCombex={id}
++      embarqueId={embarque.id}
++      codFile={embarque.codFile || embarque.cod_file}
++    />
++  );
++}
++
++function ConEmbarque({
++  actividadCombex,
++  embarqueId,
++  codFile,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadCombex: ActividadCombex;
++  embarqueId: number;
++  codFile: string;
++}) {
++  const recepcion = useRecepcionCombex(embarqueId, codFile, actividadCombex);
++
++  if (recepcion.cargando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(props.gestion, props.gestion.accion ?? "Registrar")}
++        accionDeshabilitada
++        antesDeCampos={<AvisoReserva texto="Consultando datos del embarque…" />}
++      />
++    );
++  }
++  return (
++    <FormularioCombex
++      // Se reinicia al cambiar de embarque o al registrar uno nuevo.
++      key={`${embarqueId}-${recepcion.registro?.id ?? "nuevo"}`}
++      {...props}
++      actividadCombex={actividadCombex}
++      codFile={codFile}
++      registrado={recepcion.registro}
++      recepcion={recepcion}
++    />
++  );
++}
++
++/** Datos calculados (guías, piezas, peso de bodega, DUCA): solo consulta. */
++function Calculados({ valores }: { valores: Record<string, string> }) {
++  const entradas = Object.entries(valores);
++  if (entradas.length === 0) return null;
++  return (
++    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++      {entradas.map(([etiqueta, valor]) => (
++        <Dato key={etiqueta} label={etiqueta} valor={valor || "—"} />
++      ))}
++    </div>
++  );
++}
++
++function FormularioCombex({
++  gestion,
++  actividadCombex,
++  codFile,
++  registrado,
++  recepcion,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadCombex: ActividadCombex;
++  codFile: string;
++  registrado: RegistroHistorico | null;
++  recepcion: Recepcion;
++}) {
++  const { datos, aduana, registrosTab } = recepcion;
++  const definicion = camposRecepcion(gestion, []);
++  const { campos } = definicion;
++  const accion = gestion.accion ?? "Registrar";
++  const esAviso = actividadCombex === AVISO_CLIENTE_COMBEX;
++  const [editando, setEditando] = React.useState(registrado == null);
++  const [valores, setValores] = React.useState<Record<string, string>>(() =>
++    registrado == null
++      ? esAviso
++        ? { [CAMPOS_COMBEX.asunto]: asuntoAvisoCombex(codFile) }
++        : {}
++      : capturados(definicion, registrado.valores),
++  );
++  const calculados = calculadosCombex(actividadCombex, datos, registrosTab);
++  const titulo = props.actividad.resultado;
++  const avisoNoAplica = noAplicaCombex(actividadCombex, datos) ? (
++    <AvisoReserva texto="No aplica: la carga pasó por bodega (OPS 5.1); solo se registra si va directo a COMBEX." />
++  ) : null;
++  const documentos =
++    actividadCombex === "CBX 7.6" ? (
++      <DocumentosAduana
++        keys={DOCUMENTOS_DUCA}
++        subidos={aduana.documentos}
++        editable={props.editable}
++        subiendo={aduana.subiendoDocumento}
++        onSubir={aduana.subirDocumento}
++        onVer={aduana.verDocumento}
++      />
++    ) : null;
++
++  // Registrado: solo consulta («Editar» vuelve al formulario con lo registrado).
++  if (registrado != null && !editando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Editar")}
++        estado="hecha"
++        onAccion={() => setEditando(true)}
++        antesDeCampos={
++          <div className="space-y-3">
++            <ResumenRegistro registro={registrado} campos={campos} titulo={titulo} />
++            <Comparacion
++              filas={comparacionCombex(actividadCombex, registrado.valores, datos)}
++              referencia="Bodega"
++            />
++            {documentos}
++          </div>
++        }
++      />
++    );
++  }
++
++  const completos = { ...calculados, ...valores };
++  const pendientes = [
++    ...faltantes(campos, valores),
++    ...requisitosCombex(actividadCombex, datos, registrosTab),
++  ];
++  const cambiar = (etiqueta: string, valor: string) =>
++    setValores((previos) => ({ ...previos, [etiqueta]: valor }));
++  const prefijo = `${props.actividad.id}-combex`;
++  const asunto = valores[CAMPOS_COMBEX.asunto] || asuntoAvisoCombex(codFile);
++
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(gestion, accion, PENDIENTES_COMBEX[actividadCombex])}
++      onAccion={() => void recepcion.registrar(completos)}
++      accionDeshabilitada={pendientes.length > 0}
++      procesando={recepcion.registrando}
++      antesDeCampos={
++        <div className="space-y-3">
++          {avisoNoAplica}
++          {esAviso ? (
++            <CorreoCliente asunto={asunto} texto={textoAvisoCombex(datos, registrosTab)} />
++          ) : (
++            <Calculados valores={calculados} />
++          )}
++          <CamposReserva prefijo={prefijo} campos={campos} valores={valores} onCambio={cambiar} />
++          <Comparacion
++            filas={comparacionCombex(actividadCombex, valores, datos)}
++            referencia="Bodega"
++          />
++          {documentos}
++          {pendientes.length > 0 ? (
++            <AvisoReserva texto={`Falta: ${pendientes.join(", ")}.`} />
++          ) : null}
++          {registrado == null ? null : (
++            <button
++              type="button"
++              className="text-xs text-muted-foreground underline underline-offset-2"
++              onClick={() => setEditando(false)}
++            >
++              Cancelar edición
++            </button>
++          )}
++        </div>
++      }
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/combex/hooks/use-recepcion-combex.ts b/src/features/embarques/v2/combex/hooks/use-recepcion-combex.ts
+new file mode 100644
+index 0000000..489a2d3
+--- /dev/null
++++ b/src/features/embarques/v2/combex/hooks/use-recepcion-combex.ts
+@@ -0,0 +1,70 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { ultimos, useDespachoBodega } from "../../bodegas/hooks/use-despacho-bodega";
++import {
++  insertarHistorico,
++  useHistoricoCoordinacion,
++} from "../../operaciones/hooks/use-reserva-embarque";
++import { registroHistorico, registrosDeOrigen } from "../../operaciones/lib/reserva";
++import { ACTIVIDADES_COMBEX, type ActividadCombex, ORIGEN_COMBEX } from "../lib/recepcion-combex";
++
++/**
++ * Recepción en COMBEX (CBX 7.1 a 7.8, ver `lib/recepcion-combex.ts`):
++ * - `registro` / `registrosTab`: último registro de la actividad y de cada una
++ *   de la tab en el histórico (`origen: "recepcion-combex"`).
++ * - `datos` y `aduana`: los de la liberación y despacho (guías, DUCA y sus PDF,
++ *   carga declarada y recepción en bodega), con las mismas consultas.
++ * - `registrar`: guarda lo capturado en el histórico (un solo toast).
++ */
++export function useRecepcionCombex(
++  embarqueId: number | null,
++  codFile: string,
++  actividad: ActividadCombex,
++) {
++  // Solo se usan sus datos (no registra): consultas compartidas por React Query.
++  const despacho = useDespachoBodega(embarqueId, codFile, "OPS 6.1");
++  const historico = useHistoricoCoordinacion(embarqueId);
++  const { recargar } = historico;
++
++  const todos = useMemo(
++    () => registrosDeOrigen(historico.filas, ORIGEN_COMBEX, ACTIVIDADES_COMBEX),
++    [historico.filas],
++  );
++  const registro = todos.find((r) => r.actividad === actividad) ?? null;
++  const registrosTab = useMemo(() => ultimos(todos), [todos]);
++
++  const mutacion = useMutation({
++    mutationFn: async (valores: Record<string, string>) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      await insertarHistorico(registroHistorico(embarqueId, ORIGEN_COMBEX, { actividad, valores }));
++      await recargar();
++    },
++    meta: { successMessage: "Recepción en COMBEX registrada" },
++  });
++  const { mutateAsync } = mutacion;
++
++  /** `true` si quedó registrado (el toast de error lo pone el QueryClient). */
++  const registrar = useCallback(
++    async (valores: Record<string, string>): Promise<boolean> => {
++      try {
++        await mutateAsync(valores);
++        return true;
++      } catch {
++        return false;
++      }
++    },
++    [mutateAsync],
++  );
++
++  return {
++    registro,
++    registrosTab,
++    datos: despacho.datos,
++    aduana: despacho.aduana,
++    cargando: despacho.cargando || historico.cargando,
++    registrar,
++    registrando: mutacion.isPending,
++  };
++}
+diff --git a/src/features/embarques/v2/combex/lib/recepcion-combex.ts b/src/features/embarques/v2/combex/lib/recepcion-combex.ts
+new file mode 100644
+index 0000000..7378afd
+--- /dev/null
++++ b/src/features/embarques/v2/combex/lib/recepcion-combex.ts
+@@ -0,0 +1,222 @@
++/* ==========================================================================
++ * RECEPCIÓN EN COMBEX · CBX 7.1 A 7.8
++ *
++ * El back no tiene recepción en terminal, repeso oficial, boleta ni selectivo,
++ * ni envío de correo. Conexión (como la liberación y despacho):
++ *   - Lo capturado se registra en el histórico de la coordinación
++ *     (`insertar-historico-coordinacion`, `origen: "recepcion-combex"`); con su
++ *     último registro la actividad queda «Hecha».
++ *   - Los campos son los de la gestión de cada actividad (sin archivos: no
++ *     tienen tipo de documento); lo calculado (guías, piezas, peso y medidas de
++ *     bodega) se registra con lo capturado.
++ *   - 7.2 compara el peso oficial con el de bodega y 7.6 las medidas; 7.6 exige
++ *     la DUCA escaneada (DUA Simplificada o Definitiva de la coordinación).
++ *   - 7.5 y 7.6 solo aplican si la carga va directo a COMBEX (OPS 5.1).
++ *   - 7.8 arma el correo al cliente con lo registrado (copiar o abrir en el
++ *     correo del usuario) y registra el envío.
++ *
++ * Sin conectar: los archivos (comprobante de la boleta, fotografías, NRM,
++ * documentos de cierre, boletas del selectivo y de repeso) y CBX 7.4 (solo
++ * fotografías).
++ * ========================================================================== */
++
++import {
++  type DatosDespacho,
++  pesoActual,
++  piezasEnBodega,
++  vaDirectoCombex,
++} from "../../bodegas/lib/despacho";
++import { type FilaComparacion, fila } from "../../bodegas/lib/recepcion";
++
++/** Marca de los registros de la recepción en COMBEX en el histórico de la coordinación. */
++export const ORIGEN_COMBEX = "recepcion-combex";
++
++/** Actividades conectadas (sin 7.4, solo fotografías). */
++export const ACTIVIDADES_COMBEX = [
++  "CBX 7.1",
++  "CBX 7.2",
++  "CBX 7.3",
++  "CBX 7.5",
++  "CBX 7.6",
++  "CBX 7.7",
++  "CBX 7.8",
++] as const;
++
++export type ActividadCombex = (typeof ACTIVIDADES_COMBEX)[number];
++
++export function esActividadCombex(id: string): id is ActividadCombex {
++  return ACTIVIDADES_COMBEX.some((actividad) => actividad === id);
++}
++
++/** Aviso al cliente (correo armado con lo registrado). */
++export const AVISO_CLIENTE_COMBEX = "CBX 7.8";
++
++/** Etiquetas de los campos que se usan fuera de su actividad (o se calculan). */
++export const CAMPOS_COMBEX = {
++  pesoOficial: "Peso oficial (kg)",
++  volumen: "Volumen (m³)",
++  boleta: "No. de boleta de peso",
++  monto: "Monto",
++  selectivo: "Selectivo",
++  asunto: "Asunto",
++  piezas: "Piezas",
++  pesoBodega: "Peso de bodega (kg)",
++  largo: "Largo",
++  alto: "Alto",
++  ancho: "Ancho",
++} as const;
++
++/** Solo si la carga va directo a COMBEX (sin pasar por bodega). */
++const SOLO_DIRECTO: readonly ActividadCombex[] = ["CBX 7.5", "CBX 7.6"];
++
++/** Actividades de la tab que deben estar registradas antes. */
++const REQUIERE: Partial<Record<ActividadCombex, readonly ActividadCombex[]>> = {
++  "CBX 7.2": ["CBX 7.1"],
++  "CBX 7.3": ["CBX 7.2"],
++  "CBX 7.5": ["CBX 7.1"],
++  "CBX 7.7": ["CBX 7.2"],
++  "CBX 7.8": ["CBX 7.2", "CBX 7.3", "CBX 7.7"],
++};
++
++const NOMBRES: Record<ActividadCombex, string> = {
++  "CBX 7.1": "carga entregada en terminal (CBX 7.1)",
++  "CBX 7.2": "repeso (CBX 7.2)",
++  "CBX 7.3": "pago de boleta (CBX 7.3)",
++  "CBX 7.5": "manifiesto y etiquetas (CBX 7.5)",
++  "CBX 7.6": "documentos (CBX 7.6)",
++  "CBX 7.7": "selectivo (CBX 7.7)",
++  "CBX 7.8": "aviso al cliente (CBX 7.8)",
++};
++
++/** Avisos de lo que aún no hace el back, por actividad. */
++export const PENDIENTES_COMBEX: Partial<Record<ActividadCombex, string>> = {
++  "CBX 7.3":
++    "El comprobante aún no se sube: no tiene tipo de documento en el back. Se registra en el histórico del embarque.",
++  "CBX 7.5":
++    "El back no imprime manifiesto ni etiquetas: se registra en el histórico del embarque con sus datos.",
++  "CBX 7.6":
++    "La DUCA es el PDF de DUA Simplificada o Definitiva del embarque; el NRM y los documentos de cierre aún no se suben (sin tipo de documento en el back).",
++  "CBX 7.7":
++    "Las boletas del selectivo y de repeso aún no se suben: no tienen tipo de documento en el back.",
++  [AVISO_CLIENTE_COMBEX]:
++    "El back no tiene envío de correo: enviar el texto al cliente desde el correo del usuario (con la boleta y las fotografías) y registrar el envío.",
++};
++
++/** Registros de la tab (el último de cada actividad). */
++export type RegistrosCombex = Partial<
++  Record<ActividadCombex, { fecha: string; valores: Record<string, string> }>
++>;
++
++/** Medidas de bodega: las del repeso después del empaque (5.14) o del repeso (5.6). */
++function medidasBodega(datos: DatosDespacho): Record<string, string> {
++  const repeso = datos.recepcion["Bodega 5.14"] ?? datos.recepcion["Bodega 5.6"];
++  const valor = (etiqueta: string) => repeso?.valores[etiqueta] ?? "";
++  return {
++    [CAMPOS_COMBEX.largo]: valor(CAMPOS_COMBEX.largo),
++    [CAMPOS_COMBEX.alto]: valor(CAMPOS_COMBEX.alto),
++    [CAMPOS_COMBEX.ancho]: valor(CAMPOS_COMBEX.ancho),
++  };
++}
++
++/**
++ * La actividad no aplica: 7.5 y 7.6 si la carga pasó por bodega (OPS 5.1
++ * registrada y sin entrega en el aeropuerto).
++ */
++export function noAplicaCombex(actividad: ActividadCombex, datos: DatosDespacho): boolean {
++  return (
++    SOLO_DIRECTO.includes(actividad) &&
++    datos.recepcion["OPS 5.1"] != null &&
++    !vaDirectoCombex(datos.recepcion)
++  );
++}
++
++/** Datos calculados que se muestran y se registran con lo capturado. */
++export function calculadosCombex(
++  actividad: ActividadCombex,
++  datos: DatosDespacho,
++  registros: RegistrosCombex,
++): Record<string, string> {
++  const guias = { HAWB: datos.hawb, MAWB: datos.mawb };
++  if (actividad === "CBX 7.1" || actividad === "CBX 7.5") {
++    return {
++      ...guias,
++      [CAMPOS_COMBEX.piezas]: piezasEnBodega(datos),
++      [CAMPOS_COMBEX.pesoBodega]: pesoActual(datos),
++    };
++  }
++  if (actividad === "CBX 7.2") return { [CAMPOS_COMBEX.pesoBodega]: pesoActual(datos) };
++  if (actividad === "CBX 7.6") {
++    return { DUCA: datos.ducasEscaneadas.join(", ") };
++  }
++  if (actividad === AVISO_CLIENTE_COMBEX) {
++    const repeso = registros["CBX 7.2"]?.valores ?? {};
++    return {
++      [CAMPOS_COMBEX.pesoOficial]: repeso[CAMPOS_COMBEX.pesoOficial] ?? "",
++      [CAMPOS_COMBEX.boleta]: registros["CBX 7.3"]?.valores[CAMPOS_COMBEX.boleta] ?? "",
++      [CAMPOS_COMBEX.selectivo]: registros["CBX 7.7"]?.valores[CAMPOS_COMBEX.selectivo] ?? "",
++    };
++  }
++  return {};
++}
++
++/** Requisitos de la actividad que aún no están registrados. */
++export function requisitosCombex(
++  actividad: ActividadCombex,
++  datos: DatosDespacho,
++  registros: RegistrosCombex,
++): string[] {
++  const previos = (REQUIERE[actividad] ?? [])
++    .filter((requerida) => registros[requerida] == null)
++    .map((requerida) => NOMBRES[requerida]);
++  if (actividad === "CBX 7.6" && datos.ducasEscaneadas.length === 0) {
++    previos.push("DUCA escaneada (DUA Simplificada o Definitiva)");
++  }
++  return previos;
++}
++
++/** 7.2: peso oficial contra el de bodega; 7.6: medidas contra las de bodega. */
++export function comparacionCombex(
++  actividad: ActividadCombex,
++  valores: Record<string, string>,
++  datos: DatosDespacho,
++): FilaComparacion[] {
++  const valor = (etiqueta: string) => valores[etiqueta] ?? "";
++  if (actividad === "CBX 7.2") {
++    return [fila("Peso (kg)", pesoActual(datos), valor(CAMPOS_COMBEX.pesoOficial))];
++  }
++  if (actividad === "CBX 7.6") {
++    const bodega = medidasBodega(datos);
++    return [CAMPOS_COMBEX.largo, CAMPOS_COMBEX.alto, CAMPOS_COMBEX.ancho].map((medida) =>
++      fila(medida, bodega[medida] ?? "", valor(medida)),
++    );
++  }
++  return [];
++}
++
++/* ---------- Aviso al cliente (CBX 7.8) ---------- */
++
++export function asuntoAvisoCombex(codFile: string): string {
++  return ["Carga recibida en COMBEX", codFile ? `File ${codFile}` : ""].filter(Boolean).join(" · ");
++}
++
++/** Texto del correo al cliente con el repeso, la boleta y el selectivo. */
++export function textoAvisoCombex(datos: DatosDespacho, registros: RegistrosCombex): string {
++  const repeso = registros["CBX 7.2"]?.valores ?? {};
++  const valor = (texto: string) => texto.trim() || "—";
++  return [
++    "Estimado cliente:",
++    "",
++    "Le informamos que su carga fue recibida en la terminal de COMBEX con los siguientes datos:",
++    "",
++    `HAWB: ${valor(datos.hawb)}`,
++    `Piezas: ${valor(piezasEnBodega(datos))}`,
++    `Peso oficial (kg): ${valor(repeso[CAMPOS_COMBEX.pesoOficial] ?? "")}`,
++    `Volumen (m³): ${valor(repeso[CAMPOS_COMBEX.volumen] ?? "")}`,
++    `Boleta de peso: ${valor(registros["CBX 7.3"]?.valores[CAMPOS_COMBEX.boleta] ?? "")}`,
++    `Selectivo: ${valor(registros["CBX 7.7"]?.valores[CAMPOS_COMBEX.selectivo] ?? "")}`,
++    "",
++    "Adjuntamos la boleta de peso y las fotografías de la carga.",
++    "",
++    "Saludos cordiales,",
++  ].join("\n");
++}
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 5778cf6..3bef2ff 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -1,6 +1,6 @@
+ # Embarques v2 · Vista general (maqueta)
+ 
+-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
++**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+ lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
+ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
+ 
+@@ -375,6 +375,16 @@ en entidades; 6.3 y 6.4 muestran los datos de la etiqueta y del manifiesto; 6.5
+ que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y no se exigen. Sin conectar: la firma de
+ 6.6 (sin tipo de documento) y la impresión de etiquetas, manifiesto (QR) y pase de salida.
+ 
++### Recepción en COMBEX (CBX 7.1 a 7.8, conectada en parte)
++
++`combex/components/recepcion-combex.tsx` + `combex/hooks/use-recepcion-combex.ts` + `combex/lib/recepcion-combex.ts`
++(#493): mismo formulario que la liberación y despacho (toma sus datos con `useDespachoBodega`); lo capturado y lo
++calculado van al histórico (`origen: "recepcion-combex"`). 7.1 y 7.5 muestran guías, piezas y peso de bodega; 7.2
++compara el peso oficial con el de bodega y 7.6 las medidas, y 7.6 exige la DUCA escaneada (DUA Simplificada o
++Definitiva). 7.5 y 7.6 avisan «No aplica» si la carga pasó por bodega (OPS 5.1). Requisitos: 7.2 y 7.5 ← 7.1; 7.3 y
++7.7 ← 7.2; 7.8 ← 7.2, 7.3 y 7.7. 7.8 arma el correo al cliente (repeso, boleta, selectivo): copiar o abrir en el
++correo, y se registra. Sin conectar: archivos (comprobante, fotografías, NRM, cierre, boletas) y CBX 7.4.
++
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index a1fd5e9..8731b61 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -42,6 +42,7 @@ import {
+ import { DespachoBodega } from "../../../bodegas/components/despacho-bodega";
+ import { RecepcionBodega } from "../../../bodegas/components/recepcion-bodega";
+ import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
++import { RecepcionCombex } from "../../../combex/components/recepcion-combex";
+ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
+ import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
+ import { DraftGuia } from "../../../operaciones/components/draft-guia";
+@@ -399,15 +400,23 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "Bodega 6.5": DespachoBodega,
+     "Bodega 6.6": DespachoBodega,
+     "Bodega 6.7": DespachoBodega,
++    // Recepción en COMBEX: histórico de la coordinación; 7.8 arma el correo al cliente.
++    "CBX 7.1": RecepcionCombex,
++    "CBX 7.2": RecepcionCombex,
++    "CBX 7.3": RecepcionCombex,
++    "CBX 7.5": RecepcionCombex,
++    "CBX 7.6": RecepcionCombex,
++    "CBX 7.7": RecepcionCombex,
++    "CBX 7.8": RecepcionCombex,
+     // Seguro con proveedor externo: datos para copiar y redirección (#412).
+     "OPS 9.4": GestionSeguro,
+   },
+   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
+   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
+   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
+-  // al destino, gestión aduanera, recepción en bodega y liberación y despacho
+-  // (histórico de la coordinación; los PDF de aduana, como documentos de la
+-  // coordinación).
++  // al destino, gestión aduanera, recepción en bodega, liberación y despacho y
++  // recepción en COMBEX (histórico de la coordinación; los PDF de aduana, como
++  // documentos de la coordinación).
+   conectadas: [
+     "OPS 1.1",
+     "OPS 1.2",
+@@ -442,6 +451,13 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "Bodega 6.5",
+     "Bodega 6.6",
+     "Bodega 6.7",
++    "CBX 7.1",
++    "CBX 7.2",
++    "CBX 7.3",
++    "CBX 7.5",
++    "CBX 7.6",
++    "CBX 7.7",
++    "CBX 7.8",
+   ],
+   informacion: {
+     rutas: CAMPOS_RUTA,
