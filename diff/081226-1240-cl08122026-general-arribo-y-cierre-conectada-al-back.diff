@@ -1,0 +1,692 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index d2e24e5..69fd719 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -1,6 +1,6 @@
+ # Embarques v2 · Vista general (maqueta)
+ 
+-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte), el despacho y salida (en parte), la complementaria (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
++**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte), el despacho y salida (en parte), la complementaria (en parte), el arribo y cierre (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+ lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
+ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
+ 
+@@ -429,6 +429,17 @@ coordinación, `dua_complementaria`). OPS 11.3 (requiere 11.2) arma la OC a la a
+ días desde la solicitud (aviso al operador a los 3 días). 11.5 (requiere 11.4 y la DUA Complementaria subida) arma el
+ aviso de cierre. Sin conectar: generación de la OC y envío de correo.
+ 
++### Arribo y cierre (CBX 12.1 a OPS 12.7, conectada en parte)
++
++`operaciones/components/arribo-cierre.tsx` + `operaciones/hooks/use-arribo-cierre.ts` + `operaciones/lib/arribo-cierre.ts`
++(#505): mismo formulario que la complementaria; lo capturado y lo calculado van al histórico (`origen: "arribo-cierre"`).
++CBX 12.1 (requiere CBX 10.1) compara la ATA con la ETA del último tramo. CBX 12.2 (requiere 12.1) arma el aviso de
++llegada al cliente (consolidado sin la master). OPS 12.3 y 12.4 (requieren OPS 8.1) muestran la tarifa confirmada y son
++excluyentes (NO CASS → OC; CASS → reporte), porque el back no tiene la bandera CASS. OPS 12.5 requiere el pago a la
++línea aérea (12.3 o 12.4) y «¿Cargos pendientes?» = No. OPS 12.6 resume las fechas reales (ATD, ATA, aviso,
++facturación) y OPS 12.7 las OC registradas (Bodega 5.11, 5.16, OPS 11.3 y 12.3). Sin conectar: generación de OC,
++reporte CASS, envío a facturación y correo.
++
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index c73d65f..0b65ee1 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -46,6 +46,7 @@ import { Complementaria } from "../../../combex/components/complementaria";
+ import { DespachoSalida } from "../../../combex/components/despacho-salida";
+ import { RecepcionCombex } from "../../../combex/components/recepcion-combex";
+ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
++import { ArriboCierre } from "../../../operaciones/components/arribo-cierre";
+ import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
+ import { DraftGuia } from "../../../operaciones/components/draft-guia";
+ import { GestionAduanera } from "../../../operaciones/components/gestion-aduanera";
+@@ -440,13 +441,21 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "OPS 11.3": Complementaria,
+     "CBX 11.4": Complementaria,
+     "CBX 11.5": Complementaria,
++    // Arribo y cierre: histórico de la coordinación.
++    "CBX 12.1": ArriboCierre,
++    "CBX 12.2": ArriboCierre,
++    "OPS 12.3": ArriboCierre,
++    "OPS 12.4": ArriboCierre,
++    "OPS 12.5": ArriboCierre,
++    "OPS 12.6": ArriboCierre,
++    "OPS 12.7": ArriboCierre,
+   },
+   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
+   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
+   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
+   // al destino, gestión aduanera, recepción en bodega, liberación y despacho y
+   // recepción en COMBEX, tarifas y cargos, guía final y documentación, despacho
+-  // y salida y complementaria (histórico de la coordinación; los PDF de aduana, el
++  // y salida, complementaria y arribo y cierre (histórico de la coordinación; los PDF de aduana, el
+   // seguro, la hoja de seguridad y la DUCA complementaria, como documentos de la
+   // coordinación; el cambio de vuelo, en los tramos).
+   conectadas: [
+@@ -513,6 +522,13 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "OPS 11.3",
+     "CBX 11.4",
+     "CBX 11.5",
++    "CBX 12.1",
++    "CBX 12.2",
++    "OPS 12.3",
++    "OPS 12.4",
++    "OPS 12.5",
++    "OPS 12.6",
++    "OPS 12.7",
+   ],
+   informacion: {
+     rutas: CAMPOS_RUTA,
+diff --git a/src/features/embarques/v2/operaciones/components/arribo-cierre.tsx b/src/features/embarques/v2/operaciones/components/arribo-cierre.tsx
+new file mode 100644
+index 0000000..1e7142f
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/components/arribo-cierre.tsx
+@@ -0,0 +1,202 @@
++"use client";
++
++import * as React from "react";
++import { Comparacion, CorreoCliente } from "../../bodegas/components/recepcion-bodega";
++import { camposRecepcion, capturados } from "../../bodegas/lib/recepcion";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import { Dato } from "../../shared/components/utils";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import { useArriboCierre } from "../hooks/use-arribo-cierre";
++import {
++  type ActividadCierre,
++  ARRIBO,
++  AVISO_LLEGADA,
++  asuntoCierre,
++  calculadosCierre,
++  comparacionCierre,
++  esActividadCierre,
++  PENDIENTES_CIERRE,
++  requisitosCierre,
++  textoAvisoLlegada,
++} from "../lib/arribo-cierre";
++import { faltantes, type RegistroHistorico } from "../lib/reserva";
++import { AvisoReserva, CamposReserva, gestionSinCampos, ResumenRegistro } from "./campos-reserva";
++
++/* ==========================================================================
++ * ARRIBO Y CIERRE · CBX 12.1 A OPS 12.7
++ *
++ * Un formulario para las actividades de la tab (ver `lib/arribo-cierre.ts`)
++ * con los campos de su gestión: lo capturado y lo calculado van al histórico
++ * de la coordinación (queda «Hecha»). 12.1 compara la llegada con la ETA;
++ * 12.2 arma el aviso de llegada al cliente.
++ * ========================================================================== */
++
++type Cierre = ReturnType<typeof useArriboCierre>;
++
++export function ArriboCierre({
++  gestion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++  const id = props.actividad.id;
++
++  // Sin embarque (fuera de la vista general) o actividad no conectada: maqueta.
++  if (embarque == null || !esActividadCierre(id)) {
++    return <TarjetaActividad {...props} gestion={gestion} />;
++  }
++  return (
++    <ConEmbarque
++      {...props}
++      gestion={gestion}
++      actividadCierre={id}
++      embarqueId={embarque.id}
++      codFile={embarque.codFile || embarque.cod_file}
++    />
++  );
++}
++
++function ConEmbarque({
++  actividadCierre,
++  embarqueId,
++  codFile,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadCierre: ActividadCierre;
++  embarqueId: number;
++  codFile: string;
++}) {
++  const cierre = useArriboCierre(embarqueId, props.servicio, actividadCierre);
++
++  if (cierre.cargando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(props.gestion, props.gestion.accion ?? "Registrar")}
++        accionDeshabilitada
++        antesDeCampos={<AvisoReserva texto="Consultando datos del embarque…" />}
++      />
++    );
++  }
++  return (
++    <FormularioCierre
++      // Se reinicia al cambiar de embarque o al registrar uno nuevo.
++      key={`${embarqueId}-${cierre.registro?.id ?? "nuevo"}`}
++      {...props}
++      actividadCierre={actividadCierre}
++      codFile={codFile}
++      registrado={cierre.registro}
++      cierre={cierre}
++    />
++  );
++}
++
++/** Datos calculados (guías, ETA, tarifas, fechas reales, OC): solo consulta. */
++function Calculados({ valores }: { valores: Record<string, string> }) {
++  const entradas = Object.entries(valores);
++  if (entradas.length === 0) return null;
++  return (
++    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++      {entradas.map(([etiqueta, valor]) => (
++        <Dato key={etiqueta} label={etiqueta} valor={valor || "—"} />
++      ))}
++    </div>
++  );
++}
++
++function FormularioCierre({
++  gestion,
++  actividadCierre,
++  codFile,
++  registrado,
++  cierre,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadCierre: ActividadCierre;
++  codFile: string;
++  registrado: RegistroHistorico | null;
++  cierre: Cierre;
++}) {
++  const { datos, registrosTab } = cierre;
++  const definicion = camposRecepcion(gestion, []);
++  const { campos } = definicion;
++  const accion = gestion.accion ?? "Registrar";
++  const [editando, setEditando] = React.useState(registrado == null);
++  const [valores, setValores] = React.useState<Record<string, string>>(() =>
++    registrado == null ? {} : capturados(definicion, registrado.valores),
++  );
++  const calculados = calculadosCierre(actividadCierre, datos, registrosTab);
++  const titulo = props.actividad.resultado;
++
++  // Registrado: solo consulta («Editar» vuelve al formulario con lo registrado).
++  if (registrado != null && !editando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Editar")}
++        estado="hecha"
++        onAccion={() => setEditando(true)}
++        antesDeCampos={
++          <div className="space-y-3">
++            <ResumenRegistro registro={registrado} campos={campos} titulo={titulo} />
++            <Comparacion
++              filas={comparacionCierre(actividadCierre, registrado.valores, datos)}
++              referencia="ETA"
++            />
++          </div>
++        }
++      />
++    );
++  }
++
++  const completos = { ...calculados, ...valores };
++  const pendientes = [
++    ...faltantes(campos, valores),
++    ...requisitosCierre(actividadCierre, datos, registrosTab, valores),
++  ];
++  const cambiar = (etiqueta: string, valor: string) =>
++    setValores((previos) => ({ ...previos, [etiqueta]: valor }));
++  const prefijo = `${props.actividad.id}-cierre`;
++
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(gestion, accion, PENDIENTES_CIERRE[actividadCierre])}
++      onAccion={() => void cierre.registrar(completos)}
++      accionDeshabilitada={pendientes.length > 0}
++      procesando={cierre.registrando}
++      antesDeCampos={
++        <div className="space-y-3">
++          <Calculados valores={calculados} />
++          <CamposReserva prefijo={prefijo} campos={campos} valores={valores} onCambio={cambiar} />
++          {actividadCierre === ARRIBO ? (
++            <Comparacion
++              filas={comparacionCierre(actividadCierre, valores, datos)}
++              referencia="ETA"
++            />
++          ) : null}
++          {actividadCierre === AVISO_LLEGADA ? (
++            <CorreoCliente
++              asunto={asuntoCierre("Aviso de llegada", codFile)}
++              texto={textoAvisoLlegada(datos, registrosTab)}
++            />
++          ) : null}
++          {pendientes.length > 0 ? (
++            <AvisoReserva texto={`Falta: ${pendientes.join(", ")}.`} />
++          ) : null}
++          {registrado == null ? null : (
++            <button
++              type="button"
++              className="text-xs text-muted-foreground underline underline-offset-2"
++              onClick={() => setEditando(false)}
++            >
++              Cancelar edición
++            </button>
++          )}
++        </div>
++      }
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/operaciones/hooks/use-arribo-cierre.ts b/src/features/embarques/v2/operaciones/hooks/use-arribo-cierre.ts
+new file mode 100644
+index 0000000..ea6cc42
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/hooks/use-arribo-cierre.ts
+@@ -0,0 +1,112 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { ultimos } from "../../bodegas/hooks/use-despacho-bodega";
++import { ORIGEN_RECEPCION } from "../../bodegas/lib/recepcion";
++import { useDespachoSalida } from "../../combex/hooks/use-despacho-salida";
++import { ORIGEN_COMPLEMENTARIA } from "../../combex/lib/complementaria";
++import { CAMPOS_SALIDA } from "../../combex/lib/despacho-salida";
++import {
++  ACTIVIDADES_CIERRE,
++  type ActividadCierre,
++  type DatosCierre,
++  ORIGEN_CIERRE,
++} from "../lib/arribo-cierre";
++import { registroHistorico, registrosDeOrigen } from "../lib/reserva";
++import { ORIGEN_TARIFAS } from "../lib/tarifas-cargos";
++import {
++  insertarHistorico,
++  useHistoricoCoordinacion,
++  useReservaEmbarque,
++} from "./use-reserva-embarque";
++
++/**
++ * Arribo y cierre (CBX 12.1 a OPS 12.7, ver `lib/arribo-cierre.ts`):
++ * - `registro` / `registrosTab`: último registro de la actividad y de cada una
++ *   de la tab en el histórico (`origen: "arribo-cierre"`).
++ * - `datos`: guías, carga, vuelo y ETA del despacho y salida (con la salida
++ *   confirmada, CBX 10.1), línea aérea de la reserva, tarifas y cargos
++ *   (OPS 8.1) y las OC registradas en otras tabs.
++ * - `registrar`: guarda lo capturado en el histórico (un solo toast).
++ * Usa las consultas del despacho y salida y de la reserva (React Query las comparte).
++ */
++export function useArriboCierre(
++  embarqueId: number | null,
++  servicio: string,
++  actividad: ActividadCierre,
++) {
++  const salida = useDespachoSalida(embarqueId, servicio, "CBX 10.1");
++  const reserva = useReservaEmbarque(embarqueId, servicio);
++  const historico = useHistoricoCoordinacion(embarqueId);
++  const { filas, recargar } = historico;
++
++  const todos = useMemo(() => registrosDeOrigen(filas, ORIGEN_CIERRE, ACTIVIDADES_CIERRE), [filas]);
++  const registro = todos.find((r) => r.actividad === actividad) ?? null;
++  const registrosTab = useMemo(() => ultimos(todos), [todos]);
++
++  const otros = useMemo(() => {
++    const bodega = ultimos(
++      registrosDeOrigen(filas, ORIGEN_RECEPCION, ["Bodega 5.11", "Bodega 5.16"] as const),
++    );
++    const aduana = ultimos(registrosDeOrigen(filas, ORIGEN_COMPLEMENTARIA, ["OPS 11.3"] as const));
++    const tarifas = ultimos(registrosDeOrigen(filas, ORIGEN_TARIFAS, ["OPS 8.1"] as const));
++    return {
++      tarifas: tarifas["OPS 8.1"]?.valores ?? null,
++      ocs: {
++        "Bodega 5.11": bodega["Bodega 5.11"]?.fecha ?? "",
++        "Bodega 5.16": bodega["Bodega 5.16"]?.fecha ?? "",
++        "OPS 11.3": aduana["OPS 11.3"]?.fecha ?? "",
++      },
++    };
++  }, [filas]);
++
++  const { datos: s } = salida;
++  const confirmada = salida.registrosTab["CBX 10.1"]?.valores ?? null;
++  const datos: DatosCierre = {
++    consolidado: s.consolidado,
++    hawb: s.hawb,
++    mawb: s.mawb,
++    destino: s.destino,
++    piezas: s.piezas,
++    peso: s.peso,
++    aerolinea: reserva.datos.aerolinea,
++    vuelo: confirmada?.[CAMPOS_SALIDA.vueloReal] || s.vuelo,
++    eta: s.eta,
++    salida: confirmada,
++    tarifas: otros.tarifas,
++    ocs: otros.ocs,
++  };
++
++  const mutacion = useMutation({
++    mutationFn: async (valores: Record<string, string>) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      await insertarHistorico(registroHistorico(embarqueId, ORIGEN_CIERRE, { actividad, valores }));
++      await recargar();
++    },
++    meta: { successMessage: "Arribo y cierre registrado" },
++  });
++  const { mutateAsync } = mutacion;
++
++  /** `true` si quedó registrado (el toast de error lo pone el QueryClient). */
++  const registrar = useCallback(
++    async (valores: Record<string, string>): Promise<boolean> => {
++      try {
++        await mutateAsync(valores);
++        return true;
++      } catch {
++        return false;
++      }
++    },
++    [mutateAsync],
++  );
++
++  return {
++    registro,
++    registrosTab,
++    datos,
++    cargando: salida.cargando || reserva.cargando || historico.cargando,
++    registrar,
++    registrando: mutacion.isPending,
++  };
++}
+diff --git a/src/features/embarques/v2/operaciones/lib/arribo-cierre.ts b/src/features/embarques/v2/operaciones/lib/arribo-cierre.ts
+new file mode 100644
+index 0000000..f848d5f
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/lib/arribo-cierre.ts
+@@ -0,0 +1,281 @@
++/* ==========================================================================
++ * ARRIBO Y CIERRE · CBX 12.1, CBX 12.2 Y OPS 12.3 A OPS 12.7
++ *
++ * El back no tiene confirmación de llegada, OC de pago aéreo, reporte CASS,
++ * envío a facturación, indicadores ni envío de correo. Conexión (como la
++ * complementaria):
++ *   - Lo capturado se registra en el histórico de la coordinación
++ *     (`insertar-historico-coordinacion`, `origen: "arribo-cierre"`); con su
++ *     último registro la actividad queda «Hecha».
++ *   - Los campos son los de la gestión de cada actividad (sin archivos).
++ *   - CBX 12.1 (requiere la salida confirmada, CBX 10.1) compara la llegada
++ *     real (ATA) con la ETA del último tramo; la ATA queda en el histórico.
++ *   - CBX 12.2 arma el aviso de llegada al cliente (mensaje 11).
++ *   - OPS 12.3 y OPS 12.4 toman la tarifa de OPS 8.1. El back no tiene la
++ *     bandera CASS del proveedor: son excluyentes (NO CASS → OC; CASS →
++ *     reporte), la que se registra deja la otra en «No aplica».
++ *   - OPS 12.5 exige que no haya cargos pendientes; OPS 12.6 resume las
++ *     fechas reales y OPS 12.7 las OC del embarque registradas en el histórico.
++ * ========================================================================== */
++
++import type { FilaComparacion } from "../../bodegas/lib/recepcion";
++import { diasEntre } from "../../combex/lib/complementaria";
++import { CAMPOS_SALIDA, soloFecha } from "../../combex/lib/despacho-salida";
++import { CAMPOS_TARIFAS } from "./tarifas-cargos";
++
++/** Marca de los registros de la tab en el histórico de la coordinación. */
++export const ORIGEN_CIERRE = "arribo-cierre";
++
++export const ACTIVIDADES_CIERRE = [
++  "CBX 12.1",
++  "CBX 12.2",
++  "OPS 12.3",
++  "OPS 12.4",
++  "OPS 12.5",
++  "OPS 12.6",
++  "OPS 12.7",
++] as const;
++
++export type ActividadCierre = (typeof ACTIVIDADES_CIERRE)[number];
++
++export function esActividadCierre(id: string): id is ActividadCierre {
++  return ACTIVIDADES_CIERRE.some((actividad) => actividad === id);
++}
++
++export const ARRIBO = "CBX 12.1";
++export const AVISO_LLEGADA = "CBX 12.2";
++export const OC_PAGO_AEREO = "OPS 12.3";
++export const REPORTE_CASS = "OPS 12.4";
++export const FACTURACION = "OPS 12.5";
++export const ESTATUS = "OPS 12.6";
++export const GESTION_OC = "OPS 12.7";
++
++/** Etiquetas de los campos que se usan fuera de su actividad (o se calculan). */
++export const CAMPOS_CIERRE = {
++  llegada: "Fecha y hora de llegada",
++  cargosPendientes: "¿Cargos pendientes?",
++  fechaReal: "Fecha real del paso",
++  tarifa: "Tarifa negociada",
++  lineaAerea: "Línea aérea",
++} as const;
++
++/** Actividades de la tab que deben estar registradas antes. */
++const REQUIERE: Partial<Record<ActividadCierre, readonly ActividadCierre[]>> = {
++  [AVISO_LLEGADA]: [ARRIBO],
++};
++
++const NOMBRES: Record<ActividadCierre, string> = {
++  [ARRIBO]: "arribo confirmado (CBX 12.1)",
++  [AVISO_LLEGADA]: "aviso de llegada (CBX 12.2)",
++  [OC_PAGO_AEREO]: "OC de pago aéreo (OPS 12.3)",
++  [REPORTE_CASS]: "reporte CASS (OPS 12.4)",
++  [FACTURACION]: "envío a facturación (OPS 12.5)",
++  [ESTATUS]: "estatus e indicadores (OPS 12.6)",
++  [GESTION_OC]: "gestión de OC (OPS 12.7)",
++};
++
++/** Avisos de lo que aún no hace el back, por actividad. */
++export const PENDIENTES_CIERRE: Partial<Record<ActividadCierre, string>> = {
++  [ARRIBO]:
++    "La ATA no tiene tipo de fecha de movimiento en el back: se registra en el histórico del embarque.",
++  [AVISO_LLEGADA]:
++    "El back no tiene envío de correo: enviar el aviso al cliente desde el correo del usuario y registrar el envío.",
++  [OC_PAGO_AEREO]:
++    "Solo proveedores NO CASS (el back no tiene la bandera en el proveedor). El back no genera la OC: generarla en el módulo actual y registrarla en el histórico del embarque.",
++  [REPORTE_CASS]:
++    "Solo proveedores CASS (no llevan OC de pago a la línea aérea). El back no genera el reporte: se registra en el histórico del embarque.",
++  [FACTURACION]:
++    "El back no tiene envío a facturación: entregar la información desde el módulo actual; se registra en el histórico del embarque.",
++  [ESTATUS]: "El back no tiene indicadores: las fechas reales se toman del histórico del embarque.",
++  [GESTION_OC]:
++    "El back no tiene órdenes de compra: se listan las OC registradas en el histórico del embarque.",
++};
++
++/** Registros de la tab (el último de cada actividad). */
++export type RegistrosCierre = Partial<
++  Record<ActividadCierre, { fecha: string; valores: Record<string, string> }>
++>;
++
++/** OC del embarque que se registran en otras tabs (OPS 12.7). */
++export const OC_EMBARQUE = [
++  { actividad: "Bodega 5.11", nombre: "OC interna (Bodega 5.11)" },
++  { actividad: "Bodega 5.16", nombre: "OC de empaque (Bodega 5.16)" },
++  { actividad: "OPS 11.3", nombre: "OC de aduana (OPS 11.3)" },
++] as const;
++
++export type ActividadOc = (typeof OC_EMBARQUE)[number]["actividad"];
++
++/** Lo que usa la tab, de otras tabs y de la coordinación. */
++export type DatosCierre = {
++  consolidado: boolean;
++  hawb: string;
++  mawb: string;
++  destino: string;
++  piezas: string;
++  peso: string;
++  aerolinea: string;
++  /** Vuelo real (CBX 10.1) o el del tramo 1. */
++  vuelo: string;
++  /** ETA del último tramo (ISO). */
++  eta: string;
++  /** Salida confirmada (CBX 10.1), si está registrada. */
++  salida: Record<string, string> | null;
++  /** Tarifas y cargos (OPS 8.1), si están confirmados. */
++  tarifas: Record<string, string> | null;
++  /** Fecha de registro de las OC de otras tabs (vacía si no hay). */
++  ocs: Partial<Record<ActividadOc, string>>;
++};
++
++const sinHora = (fecha: string) => soloFecha(fecha.replace(" ", "T"));
++
++/** Fecha de un registro de la tab (vacía si no está). */
++const fechaDe = (registros: RegistrosCierre, actividad: ActividadCierre) =>
++  sinHora(registros[actividad]?.fecha ?? "");
++
++/** OPS 12.3 y OPS 12.4 son excluyentes (proveedor NO CASS / CASS). */
++const EXCLUYE: Partial<Record<ActividadCierre, ActividadCierre>> = {
++  [OC_PAGO_AEREO]: REPORTE_CASS,
++  [REPORTE_CASS]: OC_PAGO_AEREO,
++};
++
++/** Datos calculados que se muestran y se registran con lo capturado. */
++export function calculadosCierre(
++  actividad: ActividadCierre,
++  datos: DatosCierre,
++  registros: RegistrosCierre,
++): Record<string, string> {
++  const guias = { HAWB: datos.hawb, MAWB: datos.mawb };
++  const tarifas = datos.tarifas ?? {};
++  const llegada = registros[ARRIBO]?.valores[CAMPOS_CIERRE.llegada] ?? "";
++  if (actividad === ARRIBO) {
++    return { ...guias, Vuelo: datos.vuelo, ETA: soloFecha(datos.eta) };
++  }
++  if (actividad === AVISO_LLEGADA) {
++    return { [CAMPOS_CIERRE.llegada]: llegada, "Enviar a": "Cliente" };
++  }
++  if (actividad === OC_PAGO_AEREO || actividad === REPORTE_CASS) {
++    return {
++      ...guias,
++      [CAMPOS_CIERRE.lineaAerea]: datos.aerolinea,
++      [CAMPOS_CIERRE.tarifa]: tarifas[CAMPOS_TARIFAS.totalCosto] ?? "",
++      [CAMPOS_TARIFAS.autorizadoPor]: tarifas[CAMPOS_TARIFAS.autorizadoPor] ?? "",
++    };
++  }
++  if (actividad === FACTURACION) {
++    return {
++      [CAMPOS_TARIFAS.totalCosto]: tarifas[CAMPOS_TARIFAS.totalCosto] ?? "",
++      [CAMPOS_TARIFAS.totalVenta]: tarifas[CAMPOS_TARIFAS.totalVenta] ?? "",
++      [CAMPOS_TARIFAS.profit]: tarifas[CAMPOS_TARIFAS.profit] ?? "",
++      "Pago a la línea aérea":
++        registros[OC_PAGO_AEREO] != null
++          ? "OC (NO CASS)"
++          : registros[REPORTE_CASS] != null
++            ? "Reporte CASS"
++            : "",
++    };
++  }
++  if (actividad === ESTATUS) {
++    return {
++      "Salida real (ATD)": (datos.salida?.[CAMPOS_SALIDA.salidaReal] ?? "").replace("T", " "),
++      "Llegada real (ATA)": llegada.replace("T", " "),
++      "Aviso de llegada": fechaDe(registros, AVISO_LLEGADA),
++      "Enviado a facturación": fechaDe(registros, FACTURACION),
++    };
++  }
++  // OPS 12.7: OC del embarque (las de otras tabs y la de pago aéreo).
++  const estado = (fecha: string | undefined) =>
++    fecha ? `Registrada ${sinHora(fecha)}` : "Sin registrar";
++  return {
++    ...Object.fromEntries(OC_EMBARQUE.map((oc) => [oc.nombre, estado(datos.ocs[oc.actividad])])),
++    "OC de pago aéreo (OPS 12.3)":
++      registros[REPORTE_CASS] != null && registros[OC_PAGO_AEREO] == null
++        ? "No aplica (CASS)"
++        : estado(registros[OC_PAGO_AEREO]?.fecha),
++  };
++}
++
++/** Requisitos de la actividad que aún no están registrados. */
++export function requisitosCierre(
++  actividad: ActividadCierre,
++  datos: DatosCierre,
++  registros: RegistrosCierre,
++  valores: Record<string, string>,
++): string[] {
++  const faltan = (REQUIERE[actividad] ?? [])
++    .filter((requerida) => registros[requerida] == null)
++    .map((requerida) => NOMBRES[requerida]);
++  if (actividad === ARRIBO && datos.salida == null) faltan.push("salida confirmada (CBX 10.1)");
++  if (actividad === OC_PAGO_AEREO || actividad === REPORTE_CASS || actividad === FACTURACION) {
++    if (datos.tarifas == null) faltan.push("tarifas y cargos confirmados (OPS 8.1)");
++  }
++  const excluida = EXCLUYE[actividad];
++  if (excluida != null && registros[excluida] != null) {
++    faltan.push(
++      actividad === OC_PAGO_AEREO
++        ? "proveedor NO CASS (ya tiene reporte CASS, OPS 12.4)"
++        : "proveedor CASS (ya tiene OC de pago aéreo, OPS 12.3)",
++    );
++  }
++  if (actividad === FACTURACION) {
++    if (registros[OC_PAGO_AEREO] == null && registros[REPORTE_CASS] == null) {
++      faltan.push("pago a la línea aérea (OPS 12.3 u OPS 12.4)");
++    }
++    if (valores[CAMPOS_CIERRE.cargosPendientes] === "Sí") {
++      faltan.push("resolver los cargos pendientes antes de facturar");
++    }
++  }
++  return faltan;
++}
++
++/** CBX 12.1: llegada real (ATA) contra la ETA. */
++export function comparacionCierre(
++  actividad: ActividadCierre,
++  valores: Record<string, string>,
++  datos: DatosCierre,
++): FilaComparacion[] {
++  if (actividad !== ARRIBO) return [];
++  const eta = soloFecha(datos.eta);
++  const ata = soloFecha(valores[CAMPOS_CIERRE.llegada] ?? "");
++  const dias = eta && ata ? diasEntre(eta, ata) : null;
++  return [
++    {
++      dato: "Fecha de llegada",
++      referencia: eta || "—",
++      actual: ata || "—",
++      diferencia:
++        dias == null
++          ? "—"
++          : dias === 0
++            ? "Sin diferencia"
++            : `${dias > 0 ? "+" : ""}${dias} día${Math.abs(dias) === 1 ? "" : "s"}`,
++    },
++  ];
++}
++
++/* ---------- Aviso de llegada (CBX 12.2) ---------- */
++
++export function asuntoCierre(titulo: string, codFile: string): string {
++  return [titulo, codFile ? `File ${codFile}` : ""].filter(Boolean).join(" · ");
++}
++
++const valorTexto = (texto: string) => texto.trim() || "—";
++
++/** Aviso de llegada al cliente (mensaje 11): sin la master si es consolidado. */
++export function textoAvisoLlegada(datos: DatosCierre, registros: RegistrosCierre): string {
++  const llegada = registros[ARRIBO]?.valores[CAMPOS_CIERRE.llegada] ?? "";
++  return [
++    "Estimado cliente:",
++    "",
++    "Le informamos que su carga llegó a destino con los siguientes datos:",
++    "",
++    `HAWB: ${valorTexto(datos.hawb)}`,
++    ...(datos.consolidado ? [] : [`MAWB: ${valorTexto(datos.mawb)}`]),
++    `Vuelo: ${valorTexto(datos.vuelo)}`,
++    `Llegada (ATA): ${valorTexto(llegada.replace("T", " "))}`,
++    `Destino: ${valorTexto(datos.destino)}`,
++    `Piezas: ${valorTexto(datos.piezas)}`,
++    `Peso (kg): ${valorTexto(datos.peso)}`,
++    "",
++    "Saludos cordiales,",
++  ].join("\n");
++}

@@ -46,6 +46,7 @@ import { Complementaria } from "../../../combex/components/complementaria";
 import { DespachoSalida } from "../../../combex/components/despacho-salida";
 import { RecepcionCombex } from "../../../combex/components/recepcion-combex";
 import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
+import { ArriboCierre } from "../../../operaciones/components/arribo-cierre";
 import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
 import { DraftGuia } from "../../../operaciones/components/draft-guia";
 import { GestionAduanera } from "../../../operaciones/components/gestion-aduanera";
@@ -440,13 +441,21 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "OPS 11.3": Complementaria,
     "CBX 11.4": Complementaria,
     "CBX 11.5": Complementaria,
+    // Arribo y cierre: histórico de la coordinación.
+    "CBX 12.1": ArriboCierre,
+    "CBX 12.2": ArriboCierre,
+    "OPS 12.3": ArriboCierre,
+    "OPS 12.4": ArriboCierre,
+    "OPS 12.5": ArriboCierre,
+    "OPS 12.6": ArriboCierre,
+    "OPS 12.7": ArriboCierre,
   },
   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
   // al destino, gestión aduanera, recepción en bodega, liberación y despacho y
   // recepción en COMBEX, tarifas y cargos, guía final y documentación, despacho
-  // y salida y complementaria (histórico de la coordinación; los PDF de aduana, el
+  // y salida, complementaria y arribo y cierre (histórico de la coordinación; los PDF de aduana, el
   // seguro, la hoja de seguridad y la DUCA complementaria, como documentos de la
   // coordinación; el cambio de vuelo, en los tramos).
   conectadas: [
@@ -513,6 +522,13 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "OPS 11.3",
     "CBX 11.4",
     "CBX 11.5",
+    "CBX 12.1",
+    "CBX 12.2",
+    "OPS 12.3",
+    "OPS 12.4",
+    "OPS 12.5",
+    "OPS 12.6",
+    "OPS 12.7",
   ],
   informacion: {
     rutas: CAMPOS_RUTA,

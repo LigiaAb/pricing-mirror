@@ -1,6 +1,6 @@
 # Embarques v2 · Vista general (maqueta)
 
-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte), el despacho y salida (en parte), la complementaria (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte), el despacho y salida (en parte), la complementaria (en parte), el arribo y cierre (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
 lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
 campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
 
@@ -428,6 +428,17 @@ solicitud a la agencia (OPS 4.2) con la DUCA simplificada (OPS 4.4) y sube la DU
 coordinación, `dua_complementaria`). OPS 11.3 (requiere 11.2) arma la OC a la agencia. 11.4 (requiere 11.2) cuenta los
 días desde la solicitud (aviso al operador a los 3 días). 11.5 (requiere 11.4 y la DUA Complementaria subida) arma el
 aviso de cierre. Sin conectar: generación de la OC y envío de correo.
+
+### Arribo y cierre (CBX 12.1 a OPS 12.7, conectada en parte)
+
+`operaciones/components/arribo-cierre.tsx` + `operaciones/hooks/use-arribo-cierre.ts` + `operaciones/lib/arribo-cierre.ts`
+(#505): mismo formulario que la complementaria; lo capturado y lo calculado van al histórico (`origen: "arribo-cierre"`).
+CBX 12.1 (requiere CBX 10.1) compara la ATA con la ETA del último tramo. CBX 12.2 (requiere 12.1) arma el aviso de
+llegada al cliente (consolidado sin la master). OPS 12.3 y 12.4 (requieren OPS 8.1) muestran la tarifa confirmada y son
+excluyentes (NO CASS → OC; CASS → reporte), porque el back no tiene la bandera CASS. OPS 12.5 requiere el pago a la
+línea aérea (12.3 o 12.4) y «¿Cargos pendientes?» = No. OPS 12.6 resume las fechas reales (ATD, ATA, aviso,
+facturación) y OPS 12.7 las OC registradas (Bodega 5.11, 5.16, OPS 11.3 y 12.3). Sin conectar: generación de OC,
+reporte CASS, envío a facturación y correo.
 
 ## Perfiles: Operaciones, Bodegas, Combex
 
