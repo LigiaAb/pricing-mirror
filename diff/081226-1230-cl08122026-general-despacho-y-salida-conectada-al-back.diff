@@ -1,0 +1,821 @@
+diff --git a/src/features/embarques/v2/combex/components/despacho-salida.tsx b/src/features/embarques/v2/combex/components/despacho-salida.tsx
+new file mode 100644
+index 0000000..3dac981
+--- /dev/null
++++ b/src/features/embarques/v2/combex/components/despacho-salida.tsx
+@@ -0,0 +1,237 @@
++"use client";
++
++import * as React from "react";
++import { Comparacion, CorreoCliente } from "../../bodegas/components/recepcion-bodega";
++import { camposRecepcion, capturados } from "../../bodegas/lib/recepcion";
++import {
++  AvisoReserva,
++  CamposReserva,
++  gestionSinCampos,
++  ResumenRegistro,
++} from "../../operaciones/components/campos-reserva";
++import { PdfGuiaFinal } from "../../operaciones/components/guia-final";
++import { faltantes, type RegistroHistorico } from "../../operaciones/lib/reserva";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import { Dato } from "../../shared/components/utils";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import { useDespachoSalida } from "../hooks/use-despacho-salida";
++import {
++  type ActividadSalida,
++  AVISO_SALIDA,
++  asuntoSalida,
++  CAMBIO_VUELO,
++  CAMPOS_SALIDA,
++  calculadosSalida,
++  comparacionSalida,
++  esActividadSalida,
++  inicialesSalida,
++  PENDIENTES_SALIDA,
++  REFERENCIA_SALIDA,
++  requisitosSalida,
++  textoAvisoSalida,
++  textoCambioVuelo,
++} from "../lib/despacho-salida";
++
++/* ==========================================================================
++ * DESPACHO Y SALIDA · CBX 10.1 A CBX 10.7
++ *
++ * Un formulario para las actividades de la tab (ver `lib/despacho-salida.ts`)
++ * con los campos de su gestión: lo capturado y lo calculado van al histórico
++ * de la coordinación (queda «Hecha»). 10.1 compara con la reserva; 10.2 arma
++ * el aviso de salida con el PDF de la guía; 10.3 guarda el vuelo en los tramos
++ * y arma el aviso al cliente.
++ * ========================================================================== */
++
++type Salida = ReturnType<typeof useDespachoSalida>;
++
++export function DespachoSalida({
++  gestion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++  const id = props.actividad.id;
++
++  // Sin embarque (fuera de la vista general) o actividad no conectada: maqueta.
++  if (embarque == null || !esActividadSalida(id)) {
++    return <TarjetaActividad {...props} gestion={gestion} />;
++  }
++  return (
++    <ConEmbarque
++      {...props}
++      gestion={gestion}
++      actividadSalida={id}
++      embarqueId={embarque.id}
++      codFile={embarque.codFile || embarque.cod_file}
++    />
++  );
++}
++
++function ConEmbarque({
++  actividadSalida,
++  embarqueId,
++  codFile,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadSalida: ActividadSalida;
++  embarqueId: number;
++  codFile: string;
++}) {
++  const salida = useDespachoSalida(embarqueId, props.servicio, actividadSalida);
++
++  if (salida.cargando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(props.gestion, props.gestion.accion ?? "Registrar")}
++        accionDeshabilitada
++        antesDeCampos={<AvisoReserva texto="Consultando datos del embarque…" />}
++      />
++    );
++  }
++  return (
++    <FormularioSalida
++      // Se reinicia al cambiar de embarque o al registrar uno nuevo.
++      key={`${embarqueId}-${salida.registro?.id ?? "nuevo"}`}
++      {...props}
++      actividadSalida={actividadSalida}
++      embarqueId={embarqueId}
++      codFile={codFile}
++      registrado={salida.registro}
++      salida={salida}
++    />
++  );
++}
++
++/** Datos calculados (guías, vuelo real, CCA): solo consulta. */
++function Calculados({ valores }: { valores: Record<string, string> }) {
++  const entradas = Object.entries(valores);
++  if (entradas.length === 0) return null;
++  return (
++    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++      {entradas.map(([etiqueta, valor]) => (
++        <Dato key={etiqueta} label={etiqueta} valor={valor || "—"} />
++      ))}
++    </div>
++  );
++}
++
++function FormularioSalida({
++  gestion,
++  actividadSalida,
++  embarqueId,
++  codFile,
++  registrado,
++  salida,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadSalida: ActividadSalida;
++  embarqueId: number;
++  codFile: string;
++  registrado: RegistroHistorico | null;
++  salida: Salida;
++}) {
++  const { datos, registrosTab } = salida;
++  const definicion = camposRecepcion(gestion, []);
++  const { campos } = definicion;
++  const accion = gestion.accion ?? "Registrar";
++  const [editando, setEditando] = React.useState(registrado == null);
++  const [valores, setValores] = React.useState<Record<string, string>>(() =>
++    registrado == null
++      ? inicialesSalida(actividadSalida, datos, registrosTab, codFile)
++      : capturados(definicion, registrado.valores),
++  );
++  const calculados = calculadosSalida(actividadSalida, datos, registrosTab);
++  const titulo = props.actividad.resultado;
++  const referencia = REFERENCIA_SALIDA[actividadSalida] ?? "";
++  // Aviso de salida: con los documentos; consolidado, sin la master.
++  const pdf =
++    actividadSalida === AVISO_SALIDA ? (
++      <PdfGuiaFinal
++        embarqueId={embarqueId}
++        hawb={datos.hawb}
++        mawb={datos.consolidado ? "" : datos.mawb}
++      />
++    ) : null;
++
++  // Registrado: solo consulta («Editar» vuelve al formulario con lo registrado).
++  if (registrado != null && !editando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Editar")}
++        estado="hecha"
++        onAccion={() => setEditando(true)}
++        antesDeCampos={
++          <div className="space-y-3">
++            <ResumenRegistro registro={registrado} campos={campos} titulo={titulo} />
++            {actividadSalida === CAMBIO_VUELO ? null : (
++              <Comparacion
++                filas={comparacionSalida(actividadSalida, registrado.valores, datos)}
++                referencia={referencia}
++              />
++            )}
++            {pdf}
++          </div>
++        }
++      />
++    );
++  }
++
++  const completos = { ...calculados, ...valores };
++  const pendientes = [
++    ...faltantes(campos, valores),
++    ...requisitosSalida(actividadSalida, datos, registrosTab, salida.conTramos),
++  ];
++  const cambiar = (etiqueta: string, valor: string) =>
++    setValores((previos) => ({ ...previos, [etiqueta]: valor }));
++  const prefijo = `${props.actividad.id}-salida`;
++  const correo =
++    actividadSalida === AVISO_SALIDA ? (
++      <CorreoCliente
++        asunto={valores[CAMPOS_SALIDA.asunto] || asuntoSalida("Aviso de salida", codFile)}
++        texto={textoAvisoSalida(datos, registrosTab)}
++      />
++    ) : actividadSalida === CAMBIO_VUELO ? (
++      <CorreoCliente
++        asunto={asuntoSalida("Cambio de vuelo", codFile)}
++        texto={textoCambioVuelo(datos, valores)}
++      />
++    ) : null;
++
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(gestion, accion, PENDIENTES_SALIDA[actividadSalida])}
++      onAccion={() => void salida.registrar(completos)}
++      accionDeshabilitada={pendientes.length > 0}
++      procesando={salida.registrando}
++      antesDeCampos={
++        <div className="space-y-3">
++          <Calculados valores={calculados} />
++          <CamposReserva prefijo={prefijo} campos={campos} valores={valores} onCambio={cambiar} />
++          <Comparacion
++            filas={comparacionSalida(actividadSalida, valores, datos)}
++            referencia={referencia}
++          />
++          {correo}
++          {pdf}
++          {pendientes.length > 0 ? (
++            <AvisoReserva texto={`Falta: ${pendientes.join(", ")}.`} />
++          ) : null}
++          {registrado == null ? null : (
++            <button
++              type="button"
++              className="text-xs text-muted-foreground underline underline-offset-2"
++              onClick={() => setEditando(false)}
++            >
++              Cancelar edición
++            </button>
++          )}
++        </div>
++      }
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/combex/hooks/use-despacho-salida.ts b/src/features/embarques/v2/combex/hooks/use-despacho-salida.ts
+new file mode 100644
+index 0000000..85f5712
+--- /dev/null
++++ b/src/features/embarques/v2/combex/hooks/use-despacho-salida.ts
+@@ -0,0 +1,180 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import {
++  useActualizarCoordinacionLegs,
++  useCoordinacion,
++  useCoordinacionLegs,
++} from "@/features/coordinaciones";
++import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
++import { ultimos } from "../../bodegas/hooks/use-despacho-bodega";
++import { filasRutas, payloadRuta } from "../../instrucciones/lib/rutas";
++import {
++  insertarHistorico,
++  useHistoricoCoordinacion,
++  useReservaEmbarque,
++} from "../../operaciones/hooks/use-reserva-embarque";
++import { CAMPOS_GUIA_FINAL, ORIGEN_GUIA_FINAL } from "../../operaciones/lib/guia-final";
++import { registroHistorico, registrosDeOrigen } from "../../operaciones/lib/reserva";
++import {
++  ACTIVIDADES_SALIDA,
++  type ActividadSalida,
++  CAMBIO_VUELO,
++  CAMPOS_SALIDA,
++  type DatosSalida,
++  ORIGEN_SALIDA,
++} from "../lib/despacho-salida";
++
++type JsonRecord = Record<string, unknown>;
++
++const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor).trim();
++
++const numero = (valor: unknown): number => {
++  const n = Number(valor ?? 0);
++  return Number.isFinite(n) ? n : 0;
++};
++
++function primero(...valores: unknown[]): string {
++  return valores.map(texto).find((valor) => valor !== "") ?? "";
++}
++
++const numeroTexto = (valor: number): string => (valor > 0 ? String(valor) : "");
++
++/**
++ * Despacho y salida (CBX 10.1 a CBX 10.7, ver `lib/despacho-salida.ts`):
++ * - `registro` / `registrosTab`: último registro de la actividad y de cada una
++ *   de la tab en el histórico (`origen: "despacho-salida"`).
++ * - `datos`: guías, carga, tramos (vuelo, ETD y ETA), reserva confirmada
++ *   (OPS 2.3), peso oficial (OPS 9.1) y CCA (OPS 9.5), con las consultas de la
++ *   reserva (React Query las comparte).
++ * - `registrar`: guarda lo capturado en el histórico; en CBX 10.3, antes, el
++ *   vuelo y la ETD en el tramo 1 y la ETA en el último. Un solo toast.
++ */
++export function useDespachoSalida(
++  embarqueId: number | null,
++  servicio: string,
++  actividad: ActividadSalida,
++) {
++  const reserva = useReservaEmbarque(embarqueId, servicio);
++  const historico = useHistoricoCoordinacion(embarqueId);
++  const { filas, recargar } = historico;
++
++  // Mismas consultas que la reserva: para guardar el cambio de vuelo en los tramos.
++  const { data: coordinacion } = useCoordinacion(embarqueId ?? undefined);
++  const c = useMemo(() => (coordinacion ?? {}) as JsonRecord, [coordinacion]);
++  const idLegs = numero(c.embarqueId);
++  const { data: legsData, refetch: recargarLegs } = useCoordinacionLegs(
++    idLegs > 0 ? idLegs : undefined,
++    numero(c.centroId) || 16,
++    numero(c.empresaId) || 1,
++  );
++  const legs = registros(legsData);
++  const tramos = [...legs].sort((a, b) => numero(a.orden) - numero(b.orden));
++  const primerTramo = tramos[0];
++  const ultimoTramo = tramos.at(-1);
++
++  const todos = useMemo(() => registrosDeOrigen(filas, ORIGEN_SALIDA, ACTIVIDADES_SALIDA), [filas]);
++  const registro = todos.find((r) => r.actividad === actividad) ?? null;
++  const registrosTab = useMemo(() => ultimos(todos), [todos]);
++
++  const guiaFinal = useMemo(
++    () => ultimos(registrosDeOrigen(filas, ORIGEN_GUIA_FINAL, ["OPS 9.1", "OPS 9.5"] as const)),
++    [filas],
++  );
++  const { datos: r } = reserva;
++  const datos: DatosSalida = {
++    consolidado: servicio.trim().toUpperCase() === "CONSOLIDADO",
++    hawb: r.hawb,
++    mawb: r.mawb,
++    destino: r.destino,
++    piezas: guiaFinal["OPS 9.1"]?.valores[CAMPOS_GUIA_FINAL.cantidad] || numeroTexto(r.piezas),
++    peso: guiaFinal["OPS 9.1"]?.valores[CAMPOS_GUIA_FINAL.pesoOficial] || numeroTexto(r.peso),
++    vuelo: reserva.vuelo,
++    etd: r.fechaSalida,
++    eta: primero(ultimoTramo?.fechaLlegada, ultimoTramo?.fecha_llegada),
++    reserva: reserva.validacion?.valores ?? null,
++    cca: guiaFinal["OPS 9.5"]?.valores ?? null,
++  };
++
++  // Una acción = un toast: los tramos se actualizan en silencio.
++  const { mutateAsync: actualizarTramo } = useActualizarCoordinacionLegs({
++    meta: { silent: true },
++  });
++
++  /** CBX 10.3: vuelo y ETD al tramo 1; ETA al último (el mismo si hay uno). */
++  const guardarCambioVuelo = useCallback(
++    async (valores: Record<string, string>) => {
++      const filasTramos = filasRutas(legs);
++      const primera = filasTramos[0];
++      const ultima = filasTramos.at(-1);
++      if (primerTramo == null || primera?.id == null || ultimoTramo == null || ultima?.id == null) {
++        throw new Error(
++          "El embarque no tiene tramos: agregue la ruta en la carta de instrucciones.",
++        );
++      }
++      const eta = valores[CAMPOS_SALIDA.eta] || null;
++      const unSoloTramo = primera.id === ultima.id;
++      const payload = {
++        ...payloadRuta(
++          { ...primera.valores, flightNumber: valores[CAMPOS_SALIDA.vuelo] ?? "" },
++          { id: primera.id, guardado: primerTramo, orden: numero(primerTramo.orden) || 1 },
++          c,
++        ),
++        fecha_salida: valores[CAMPOS_SALIDA.etd] || null,
++        ...(unSoloTramo ? { fecha_llegada: eta } : {}),
++      };
++      exigirExitoDeMutacion(await actualizarTramo(payload), "Actualizar el tramo");
++      if (!unSoloTramo) {
++        const payloadUltimo = {
++          ...payloadRuta(
++            ultima.valores,
++            { id: ultima.id, guardado: ultimoTramo, orden: numero(ultimoTramo.orden) || 1 },
++            c,
++          ),
++          fecha_llegada: eta,
++        };
++        exigirExitoDeMutacion(await actualizarTramo(payloadUltimo), "Actualizar el último tramo");
++      }
++      await recargarLegs();
++    },
++    [legs, primerTramo, ultimoTramo, c, actualizarTramo, recargarLegs],
++  );
++
++  const mutacion = useMutation({
++    mutationFn: async (valores: Record<string, string>) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      if (actividad === CAMBIO_VUELO) await guardarCambioVuelo(valores);
++      await insertarHistorico(registroHistorico(embarqueId, ORIGEN_SALIDA, { actividad, valores }));
++      await recargar();
++    },
++    meta: { successMessage: "Despacho y salida registrado" },
++  });
++  const { mutateAsync } = mutacion;
++
++  /** `true` si quedó registrado (el toast de error lo pone el QueryClient). */
++  const registrar = useCallback(
++    async (valores: Record<string, string>): Promise<boolean> => {
++      try {
++        await mutateAsync(valores);
++        return true;
++      } catch {
++        return false;
++      }
++    },
++    [mutateAsync],
++  );
++
++  return {
++    registro,
++    registrosTab,
++    datos,
++    conTramos: primerTramo != null,
++    cargando: reserva.cargando || historico.cargando,
++    registrar,
++    registrando: mutacion.isPending,
++  };
++}
+diff --git a/src/features/embarques/v2/combex/lib/despacho-salida.ts b/src/features/embarques/v2/combex/lib/despacho-salida.ts
+new file mode 100644
+index 0000000..6045d96
+--- /dev/null
++++ b/src/features/embarques/v2/combex/lib/despacho-salida.ts
+@@ -0,0 +1,290 @@
++/* ==========================================================================
++ * DESPACHO Y SALIDA · CBX 10.1 A CBX 10.7
++ *
++ * El back no tiene confirmación de salida, aviso de salida, no salida,
++ * incidencias de vuelo ni envío de correo. Conexión (como la guía final):
++ *   - Lo capturado se registra en el histórico de la coordinación
++ *     (`insertar-historico-coordinacion`, `origen: "despacho-salida"`); con su
++ *     último registro la actividad queda «Hecha».
++ *   - Los campos son los de la gestión de cada actividad (sin archivos).
++ *   - CBX 10.1 se prellena con el vuelo del tramo 1 y se compara con la reserva
++ *     confirmada (OPS 2.3). La ATD no tiene tipo de fecha de movimiento en el
++ *     back: queda en el histórico.
++ *   - CBX 10.2 arma el aviso de salida (directo → cliente; consolidado →
++ *     cliente y destino, sin la master) con el PDF de la guía final.
++ *   - CBX 10.3 guarda el vuelo y la ETD en el tramo 1 y la ETA en el último
++ *     (como OPS 2.3, `actualizar-coordinacion-legs`) y arma el aviso al cliente.
++ *   - OPS 10.4 toma la nueva fecha y el motivo de la no salida (CBX 10.5).
++ *   - CBX 10.7 sigue el CCA registrado en OPS 9.5.
++ * ========================================================================== */
++
++import type { FilaComparacion } from "../../bodegas/lib/recepcion";
++
++/** Marca de los registros de la tab en el histórico de la coordinación. */
++export const ORIGEN_SALIDA = "despacho-salida";
++
++export const ACTIVIDADES_SALIDA = [
++  "CBX 10.1",
++  "CBX 10.2",
++  "CBX 10.3",
++  "OPS 10.4",
++  "CBX 10.5",
++  "CBX 10.6",
++  "CBX 10.7",
++] as const;
++
++export type ActividadSalida = (typeof ACTIVIDADES_SALIDA)[number];
++
++export function esActividadSalida(id: string): id is ActividadSalida {
++  return ACTIVIDADES_SALIDA.some((actividad) => actividad === id);
++}
++
++/** Avisos con correo armado (copiar o abrir en el correo del usuario). */
++export const AVISO_SALIDA = "CBX 10.2";
++export const CAMBIO_VUELO = "CBX 10.3";
++
++/** Etiquetas de los campos que se usan fuera de su actividad (o se calculan). */
++export const CAMPOS_SALIDA = {
++  vueloReal: "Vuelo real",
++  salidaReal: "Fecha y hora de salida real",
++  asunto: "Asunto",
++  destinatarios: "Destinatarios",
++  vuelo: "Nro. Vuelo",
++  etd: "ETD",
++  eta: "ETA",
++  nuevaFecha: "Nueva fecha",
++  nuevaFechaVuelo: "Nueva fecha de vuelo",
++  motivo: "Motivo",
++  datoOriginal: "Dato original",
++  datoCorregido: "Dato corregido",
++} as const;
++
++/** Actividades de la tab que deben estar registradas antes. */
++const REQUIERE: Partial<Record<ActividadSalida, readonly ActividadSalida[]>> = {
++  "CBX 10.2": ["CBX 10.1"],
++  "OPS 10.4": ["CBX 10.5"],
++};
++
++const NOMBRES: Record<ActividadSalida, string> = {
++  "CBX 10.1": "salida confirmada (CBX 10.1)",
++  "CBX 10.2": "aviso de salida (CBX 10.2)",
++  "CBX 10.3": "cambio de vuelo (CBX 10.3)",
++  "OPS 10.4": "nueva reserva (OPS 10.4)",
++  "CBX 10.5": "no salida (CBX 10.5)",
++  "CBX 10.6": "incidencia de vuelo (CBX 10.6)",
++  "CBX 10.7": "seguimiento del CCA (CBX 10.7)",
++};
++
++/** Avisos de lo que aún no hace el back, por actividad. */
++export const PENDIENTES_SALIDA: Partial<Record<ActividadSalida, string>> = {
++  "CBX 10.1":
++    "La ATD no tiene tipo de fecha de movimiento en el back: se registra en el histórico del embarque.",
++  [AVISO_SALIDA]:
++    "El back no tiene envío de correo: enviar el texto desde el correo del usuario con los documentos (directo → cliente; consolidado → cliente y destino, sin la master) y registrar el envío.",
++  [CAMBIO_VUELO]:
++    "El vuelo y la ETD se guardan en el tramo 1 y la ETA en el último. El back no tiene envío de correo: enviar el aviso al cliente desde el correo del usuario.",
++  "OPS 10.4":
++    "Se registra en el histórico del embarque; el vuelo y las fechas nuevas se guardan en el tramo con el cambio de vuelo (CBX 10.3).",
++  "CBX 10.5":
++    "El back no tiene envío de correo: avisar a OPS desde el correo del usuario; se registra en el histórico del embarque.",
++  "CBX 10.6":
++    "El back no tiene envío de correo: avisar a OPS, al cliente y al destino desde el correo del usuario; se registra en el histórico del embarque.",
++  "CBX 10.7": "El back no envía el CCA: se da seguimiento en el histórico del embarque.",
++};
++
++/** Registros de la tab (el último de cada actividad). */
++export type RegistrosSalida = Partial<
++  Record<ActividadSalida, { fecha: string; valores: Record<string, string> }>
++>;
++
++/** Lo que usa la tab, de otras tabs y de la coordinación. */
++export type DatosSalida = {
++  consolidado: boolean;
++  hawb: string;
++  mawb: string;
++  destino: string;
++  piezas: string;
++  peso: string;
++  /** Vuelo, ETD y ETA de los tramos (ISO). */
++  vuelo: string;
++  etd: string;
++  eta: string;
++  /** Reserva confirmada (OPS 2.3), si está registrada. */
++  reserva: Record<string, string> | null;
++  /** CCA (OPS 9.5), si está registrado. */
++  cca: Record<string, string> | null;
++};
++
++/** Solo la fecha (`AAAA-MM-DD`) de un valor ISO. */
++export const soloFecha = (valor: string): string => valor.slice(0, 10);
++
++/** Valores con que se prellena un registro nuevo. */
++export function inicialesSalida(
++  actividad: ActividadSalida,
++  datos: DatosSalida,
++  registros: RegistrosSalida,
++  codFile: string,
++): Record<string, string> {
++  const sinVacios = (valores: Record<string, string>) =>
++    Object.fromEntries(Object.entries(valores).filter(([, valor]) => valor !== ""));
++  if (actividad === "CBX 10.1") {
++    return sinVacios({ [CAMPOS_SALIDA.vueloReal]: datos.reserva?.["Nro. Vuelo"] || datos.vuelo });
++  }
++  if (actividad === AVISO_SALIDA) {
++    return { [CAMPOS_SALIDA.asunto]: asuntoSalida("Aviso de salida", codFile) };
++  }
++  if (actividad === CAMBIO_VUELO) {
++    return sinVacios({
++      [CAMPOS_SALIDA.vuelo]: datos.vuelo,
++      [CAMPOS_SALIDA.etd]: soloFecha(datos.etd),
++      [CAMPOS_SALIDA.eta]: soloFecha(datos.eta),
++    });
++  }
++  if (actividad === "OPS 10.4") {
++    const noSalida = registros["CBX 10.5"]?.valores ?? {};
++    return sinVacios({
++      [CAMPOS_SALIDA.nuevaFechaVuelo]: noSalida[CAMPOS_SALIDA.nuevaFecha] ?? "",
++      [CAMPOS_SALIDA.motivo]: noSalida[CAMPOS_SALIDA.motivo] ?? "",
++    });
++  }
++  return {};
++}
++
++/** Datos calculados que se muestran y se registran con lo capturado. */
++export function calculadosSalida(
++  actividad: ActividadSalida,
++  datos: DatosSalida,
++  registros: RegistrosSalida,
++): Record<string, string> {
++  const guias = { HAWB: datos.hawb, MAWB: datos.mawb };
++  if (actividad === "CBX 10.1") {
++    return { ...guias, "Reserva confirmada": datos.reserva == null ? "" : "Sí" };
++  }
++  if (actividad === AVISO_SALIDA) {
++    const salida = registros["CBX 10.1"]?.valores ?? {};
++    return {
++      [CAMPOS_SALIDA.vueloReal]: salida[CAMPOS_SALIDA.vueloReal] ?? "",
++      [CAMPOS_SALIDA.salidaReal]: salida[CAMPOS_SALIDA.salidaReal] ?? "",
++      "Enviar a": datos.consolidado ? "Cliente y destino (sin la master)" : "Cliente",
++    };
++  }
++  if (actividad === "CBX 10.7") {
++    const cca = datos.cca ?? {};
++    return {
++      [CAMPOS_SALIDA.datoOriginal]: cca[CAMPOS_SALIDA.datoOriginal] ?? "",
++      [CAMPOS_SALIDA.datoCorregido]: cca[CAMPOS_SALIDA.datoCorregido] ?? "",
++    };
++  }
++  return {};
++}
++
++/** Requisitos de la actividad que aún no están registrados. */
++export function requisitosSalida(
++  actividad: ActividadSalida,
++  datos: DatosSalida,
++  registros: RegistrosSalida,
++  conTramos: boolean,
++): string[] {
++  const faltan = (REQUIERE[actividad] ?? [])
++    .filter((requerida) => registros[requerida] == null)
++    .map((requerida) => NOMBRES[requerida]);
++  if (actividad === CAMBIO_VUELO) {
++    if (datos.reserva == null) faltan.push("reserva confirmada (OPS 2.3)");
++    if (!conTramos) faltan.push("tramos del embarque (ruta de la carta de instrucciones)");
++  }
++  if (actividad === "CBX 10.7" && datos.cca == null) faltan.push("CCA registrado (OPS 9.5)");
++  return faltan;
++}
++
++/** Fila de comparación de texto (vuelo, fecha). */
++function filaTexto(dato: string, referencia: string, actual: string): FilaComparacion {
++  const r = referencia.trim();
++  const a = actual.trim();
++  return {
++    dato,
++    referencia: r || "—",
++    actual: a || "—",
++    diferencia: !r || !a ? "—" : r === a ? "Sin diferencia" : "Cambió",
++  };
++}
++
++/** Referencia con que se compara la actividad (encabezado de la tabla). */
++export const REFERENCIA_SALIDA: Partial<Record<ActividadSalida, string>> = {
++  "CBX 10.1": "Reserva",
++  [CAMBIO_VUELO]: "Actual",
++};
++
++/** 10.1: vuelo y fecha reales contra la reserva; 10.3: vuelo, ETD y ETA nuevos contra los actuales. */
++export function comparacionSalida(
++  actividad: ActividadSalida,
++  valores: Record<string, string>,
++  datos: DatosSalida,
++): FilaComparacion[] {
++  const valor = (etiqueta: string) => valores[etiqueta] ?? "";
++  if (actividad === "CBX 10.1") {
++    const reserva = datos.reserva ?? {};
++    return [
++      filaTexto("Vuelo", reserva["Nro. Vuelo"] || datos.vuelo, valor(CAMPOS_SALIDA.vueloReal)),
++      filaTexto(
++        "Fecha de salida",
++        soloFecha(reserva["Fecha de vuelo"] || datos.etd),
++        soloFecha(valor(CAMPOS_SALIDA.salidaReal)),
++      ),
++    ];
++  }
++  if (actividad === CAMBIO_VUELO) {
++    return [
++      filaTexto("Vuelo", datos.vuelo, valor(CAMPOS_SALIDA.vuelo)),
++      filaTexto("ETD", soloFecha(datos.etd), valor(CAMPOS_SALIDA.etd)),
++      filaTexto("ETA", soloFecha(datos.eta), valor(CAMPOS_SALIDA.eta)),
++    ];
++  }
++  return [];
++}
++
++/* ---------- Avisos (CBX 10.2 y 10.3) ---------- */
++
++export function asuntoSalida(titulo: string, codFile: string): string {
++  return [titulo, codFile ? `File ${codFile}` : ""].filter(Boolean).join(" · ");
++}
++
++const valorTexto = (texto: string) => texto.trim() || "—";
++
++/** Aviso de salida (mensaje 9): sin la master si es consolidado. */
++export function textoAvisoSalida(datos: DatosSalida, registros: RegistrosSalida): string {
++  const salida = registros["CBX 10.1"]?.valores ?? {};
++  return [
++    datos.consolidado ? "Estimados:" : "Estimado cliente:",
++    "",
++    "Le informamos que la carga salió con los siguientes datos:",
++    "",
++    `HAWB: ${valorTexto(datos.hawb)}`,
++    ...(datos.consolidado ? [] : [`MAWB: ${valorTexto(datos.mawb)}`]),
++    `Vuelo: ${valorTexto(salida[CAMPOS_SALIDA.vueloReal] ?? "")}`,
++    `Salida (ATD): ${valorTexto((salida[CAMPOS_SALIDA.salidaReal] ?? "").replace("T", " "))}`,
++    `Destino: ${valorTexto(datos.destino)}`,
++    `Piezas: ${valorTexto(datos.piezas)}`,
++    `Peso (kg): ${valorTexto(datos.peso)}`,
++    "",
++    "Adjuntamos los documentos del embarque.",
++    "",
++    "Saludos cordiales,",
++  ].join("\n");
++}
++
++/** Aviso de cambio de vuelo al cliente (mensaje 10), con lo capturado. */
++export function textoCambioVuelo(datos: DatosSalida, valores: Record<string, string>): string {
++  return [
++    "Estimado cliente:",
++    "",
++    "Le informamos que el vuelo de su carga cambió:",
++    "",
++    `HAWB: ${valorTexto(datos.hawb)}`,
++    `Vuelo anterior: ${valorTexto(datos.vuelo)}`,
++    `Nuevo vuelo: ${valorTexto(valores[CAMPOS_SALIDA.vuelo] ?? "")}`,
++    `ETD: ${valorTexto(valores[CAMPOS_SALIDA.etd] ?? "")}`,
++    `ETA: ${valorTexto(valores[CAMPOS_SALIDA.eta] ?? "")}`,
++    "",
++    "Saludos cordiales,",
++  ].join("\n");
++}
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 7e962fb..da5f404 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -1,6 +1,6 @@
+ # Embarques v2 · Vista general (maqueta)
+ 
+-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
++**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte), el despacho y salida (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+ lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
+ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
+ 
+@@ -408,6 +408,17 @@ CBX 9.6, la Hoja de Seguridad MSDS (documentos de la coordinación). 9.9 y 9.10
+ (9.9 prellena el agente en destino de OPS 3.1). Requisitos: 9.2 ← 9.1; 9.3, 9.7 y 9.8 ← 9.2. Sin conectar: descartes,
+ CCA a la aerolínea, impresión de manifiesto, ND y NC.
+ 
++### Despacho y salida (CBX 10.1 a CBX 10.7, conectada en parte)
++
++`combex/components/despacho-salida.tsx` + `combex/hooks/use-despacho-salida.ts` + `combex/lib/despacho-salida.ts`
++(#501): mismo formulario que la guía final (campos de la gestión, sin campos nuevos); lo capturado y lo calculado van
++al histórico (`origen: "despacho-salida"`). 10.1 prellena el vuelo (reserva confirmada o tramo 1) y compara vuelo y
++fecha reales con la reserva (OPS 2.3). 10.2 (requiere 10.1) arma el aviso de salida: directo → cliente; consolidado →
++cliente y destino, sin la master (también sin el botón del PDF de la MAWB, `PdfGuiaFinal`). 10.3 (requiere OPS 2.3 y
++tramos) guarda el vuelo y la ETD en el tramo 1 y la ETA en el último (`actualizar-coordinacion-legs`, como OPS 2.3) y
++arma el aviso al cliente. OPS 10.4 requiere la no salida (CBX 10.5) y toma su nueva fecha y motivo. CBX 10.7 requiere
++el CCA de OPS 9.5 y lo muestra. Sin conectar: la ATD como fecha de movimiento (sin tipo en el back) y el envío de correo.
++
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index 8bc50ee..269627c 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -42,6 +42,7 @@ import {
+ import { DespachoBodega } from "../../../bodegas/components/despacho-bodega";
+ import { RecepcionBodega } from "../../../bodegas/components/recepcion-bodega";
+ import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
++import { DespachoSalida } from "../../../combex/components/despacho-salida";
+ import { RecepcionCombex } from "../../../combex/components/recepcion-combex";
+ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
+ import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
+@@ -424,14 +425,23 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "CBX 9.8": GuiaFinal,
+     "CBX 9.9": GuiaFinal,
+     "CBX 9.10": GuiaFinal,
++    // Despacho y salida: histórico de la coordinación; el cambio de vuelo, en los tramos.
++    "CBX 10.1": DespachoSalida,
++    "CBX 10.2": DespachoSalida,
++    "CBX 10.3": DespachoSalida,
++    "OPS 10.4": DespachoSalida,
++    "CBX 10.5": DespachoSalida,
++    "CBX 10.6": DespachoSalida,
++    "CBX 10.7": DespachoSalida,
+   },
+   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
+   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
+   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
+   // al destino, gestión aduanera, recepción en bodega, liberación y despacho y
+-  // recepción en COMBEX, tarifas y cargos y guía final y documentación (histórico
+-  // de la coordinación; los PDF de aduana, el seguro y la hoja de seguridad, como
+-  // documentos de la coordinación).
++  // recepción en COMBEX, tarifas y cargos, guía final y documentación y despacho
++  // y salida (histórico de la coordinación; los PDF de aduana, el seguro y la hoja
++  // de seguridad, como documentos de la coordinación; el cambio de vuelo, en los
++  // tramos).
+   conectadas: [
+     "OPS 1.1",
+     "OPS 1.2",
+@@ -484,6 +494,13 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "CBX 9.8",
+     "CBX 9.9",
+     "CBX 9.10",
++    "CBX 10.1",
++    "CBX 10.2",
++    "CBX 10.3",
++    "OPS 10.4",
++    "CBX 10.5",
++    "CBX 10.6",
++    "CBX 10.7",
+   ],
+   informacion: {
+     rutas: CAMPOS_RUTA,
+diff --git a/src/features/embarques/v2/operaciones/components/guia-final.tsx b/src/features/embarques/v2/operaciones/components/guia-final.tsx
+index c303ab7..40ec533 100644
+--- a/src/features/embarques/v2/operaciones/components/guia-final.tsx
++++ b/src/features/embarques/v2/operaciones/components/guia-final.tsx
+@@ -125,7 +125,7 @@ function Calculados({ valores }: { valores: Record<string, string> }) {
+ }
+ 
+ /** PDF de la guía final (generador del módulo actual, sin la marca «DRAFT»). */
+-function PdfGuiaFinal({
++export function PdfGuiaFinal({
+   embarqueId,
+   hawb,
+   mawb,

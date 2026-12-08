@@ -1,6 +1,6 @@
 # Embarques v2 · Vista general (maqueta)
 
-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte), el despacho y salida (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
 lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
 campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
 
@@ -407,6 +407,17 @@ muestra los datos reales para el proveedor de seguros (`DatosParaProveedor`) y e
 CBX 9.6, la Hoja de Seguridad MSDS (documentos de la coordinación). 9.9 y 9.10 muestran venta y profit de OPS 8.1
 (9.9 prellena el agente en destino de OPS 3.1). Requisitos: 9.2 ← 9.1; 9.3, 9.7 y 9.8 ← 9.2. Sin conectar: descartes,
 CCA a la aerolínea, impresión de manifiesto, ND y NC.
+
+### Despacho y salida (CBX 10.1 a CBX 10.7, conectada en parte)
+
+`combex/components/despacho-salida.tsx` + `combex/hooks/use-despacho-salida.ts` + `combex/lib/despacho-salida.ts`
+(#501): mismo formulario que la guía final (campos de la gestión, sin campos nuevos); lo capturado y lo calculado van
+al histórico (`origen: "despacho-salida"`). 10.1 prellena el vuelo (reserva confirmada o tramo 1) y compara vuelo y
+fecha reales con la reserva (OPS 2.3). 10.2 (requiere 10.1) arma el aviso de salida: directo → cliente; consolidado →
+cliente y destino, sin la master (también sin el botón del PDF de la MAWB, `PdfGuiaFinal`). 10.3 (requiere OPS 2.3 y
+tramos) guarda el vuelo y la ETD en el tramo 1 y la ETA en el último (`actualizar-coordinacion-legs`, como OPS 2.3) y
+arma el aviso al cliente. OPS 10.4 requiere la no salida (CBX 10.5) y toma su nueva fecha y motivo. CBX 10.7 requiere
+el CCA de OPS 9.5 y lo muestra. Sin conectar: la ATD como fecha de movimiento (sin tipo en el back) y el envío de correo.
 
 ## Perfiles: Operaciones, Bodegas, Combex
 
