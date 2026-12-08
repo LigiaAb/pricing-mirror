@@ -50,6 +50,7 @@ import { GestionAduanera } from "../../../operaciones/components/gestion-aduaner
 import { GestionSeguro } from "../../../operaciones/components/gestion-seguro";
 import { PreavisoDestino } from "../../../operaciones/components/preaviso-destino";
 import { SolicitudReserva } from "../../../operaciones/components/solicitud-reserva";
+import { TarifasCargos } from "../../../operaciones/components/tarifas-cargos";
 import { ValidacionReserva } from "../../../operaciones/components/validacion-reserva";
 import {
   GESTION_JEFE,
@@ -408,6 +409,8 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "CBX 7.6": RecepcionCombex,
     "CBX 7.7": RecepcionCombex,
     "CBX 7.8": RecepcionCombex,
+    // Tarifas y cargos: gastos reales contra la cotización; histórico de la coordinación.
+    "OPS 8.1": TarifasCargos,
     // Seguro con proveedor externo: datos para copiar y redirección (#412).
     "OPS 9.4": GestionSeguro,
   },
@@ -415,8 +418,8 @@ export const AEREO_EXPO: DefinicionOperacion = {
   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
   // al destino, gestión aduanera, recepción en bodega, liberación y despacho y
-  // recepción en COMBEX (histórico de la coordinación; los PDF de aduana, como
-  // documentos de la coordinación).
+  // recepción en COMBEX y tarifas y cargos (histórico de la coordinación; los PDF
+  // de aduana, como documentos de la coordinación).
   conectadas: [
     "OPS 1.1",
     "OPS 1.2",
@@ -458,6 +461,7 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "CBX 7.6",
     "CBX 7.7",
     "CBX 7.8",
+    "OPS 8.1",
   ],
   informacion: {
     rutas: CAMPOS_RUTA,
