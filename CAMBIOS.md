@@ -6,6 +6,8 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 08/12/2026
 
+- **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#509, **Bitácora conectada**): la tab Bitácora deja la maqueta y muestra el histórico de la coordinación (cambios de la carta, actividades conectadas con lo capturado y su paso, registros de la coordinación) y los documentos subidos, del más reciente al más antiguo. Diff: `081226-1300-cl08122026-general-bitacora-del-embarque-conectada-al-histor.diff`.
+
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#507, **Archivos conectados**): los campos `archivo` de las actividades se suben al momento como documentos de la coordinación (tipo «Otros», descripción `[actividad] campo: nombre`) y se listan con Ver/Descargar; la tab Archivos muestra los documentos reales. DUCA, DEPREX, MSDS, seguro y DUA complementaria siguen como documento de la carta (`comoDocumento`). Diff: `081226-1247-cl08122026-general-archivos-de-las-actividades-y-tab-archivo.diff`.
 
 - **Embarques v2 / General** (`claude/08122026-work-embarques-general`) (#505, **Arribo y cierre conectada**): CBX 12.1–OPS 12.7 registran en el histórico (`origen: "arribo-cierre"`); 12.1 compara la ATA con la ETA, 12.2 arma el aviso de llegada, 12.3/12.4 (excluyentes NO CASS/CASS) con la tarifa de OPS 8.1, 12.5 exige sin cargos pendientes, 12.6 resume fechas reales y 12.7 las OC registradas. Sin conectar: OC, reporte CASS, facturación y correo. Diff: `081226-1240-cl08122026-general-arribo-y-cierre-conectada-al-back.diff`.

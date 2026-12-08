@@ -122,7 +122,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 | Tabs con contenido propio             | `pasos/paso-informacion.tsx`, `pasos/paso-archivos.tsx`              |
 | Archivos del embarque (conectados)    | `shared/lib/archivos-actividad.ts`; `shared/hooks/use-archivos-embarque.ts` |
 | Archivos de una actividad (conectados) | `shared/components/archivos-actividad.tsx` (en `TarjetaActividad`) |
-| Bitácora del embarque (maqueta)       | `RegistroBitacora` en `shared/lib/tipos.ts`; `bitacoraMaqueta`       |
+| Bitácora del embarque                 | `bitacoraEmbarque` en `general/lib/bitacora.ts` (histórico real)    |
 
 ## Tracking general (Exportación Aérea)
 
@@ -489,8 +489,10 @@ Los campos con `comoDocumento` (DUCA, DEPREX, MSDS, seguro, DUA complementaria) 
 carta de su tipo en la tarjeta conectada. `gestionSinCampos` conserva los campos `archivo`.
 
 **Bitácora** (`pasos/paso-bitacora.tsx`, grupo `extra`, `paraTodos`): historial de solo consulta (fecha, usuario,
-acción, detalle y paso), con la misma tabla y búsqueda que Archivos. **Mock** (`bitacoraMaqueta`: creación, archivos y
-pasos completados) mientras se busca la API (#124).
+acción, detalle y paso), con la misma tabla y búsqueda que Archivos. **Real** (`lib/bitacora.ts`, `bitacoraEmbarque`): el
+histórico de la coordinación (`useHistoricoCoordinacion`) leído por `origen` (cambios de la carta, actividades conectadas
+con lo capturado y su paso, y filas sin `origen` con su tipo y un resumen del JSON) más los documentos de la coordinación
+(«Subió archivo»), del más reciente al más antiguo.
 
 **Facturación** (solo visualización): en pausa. Cuando se retome, sería otra entrada `grupo: "extra"` en
 `tabs` de la operación, de solo lectura.
