@@ -1,0 +1,691 @@
+diff --git a/src/features/embarques/v2/combex/components/complementaria.tsx b/src/features/embarques/v2/combex/components/complementaria.tsx
+new file mode 100644
+index 0000000..161ab3b
+--- /dev/null
++++ b/src/features/embarques/v2/combex/components/complementaria.tsx
+@@ -0,0 +1,217 @@
++"use client";
++
++import * as React from "react";
++import { CorreoCliente } from "../../bodegas/components/recepcion-bodega";
++import { camposRecepcion, capturados } from "../../bodegas/lib/recepcion";
++import {
++  AvisoReserva,
++  CamposReserva,
++  gestionSinCampos,
++  ResumenRegistro,
++} from "../../operaciones/components/campos-reserva";
++import { DocumentosAduana } from "../../operaciones/components/gestion-aduanera";
++import { faltantes, type RegistroHistorico } from "../../operaciones/lib/reserva";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import { Dato } from "../../shared/components/utils";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import { useComplementaria } from "../hooks/use-complementaria";
++import {
++  type ActividadComplementaria,
++  ASUNTOS,
++  asuntoComplementaria,
++  CON_DOCUMENTO,
++  calculadosComplementaria,
++  DOCUMENTO_COMPLEMENTARIA,
++  esActividadComplementaria,
++  PENDIENTES_COMPLEMENTARIA,
++  requisitosComplementaria,
++  textoComplementaria,
++} from "../lib/complementaria";
++
++/* ==========================================================================
++ * COMPLEMENTARIA · CBX 11.1 A CBX 11.5
++ *
++ * Un formulario para las actividades de la tab (ver `lib/complementaria.ts`)
++ * con los campos de su gestión: lo capturado y lo calculado van al histórico
++ * de la coordinación (queda «Hecha»). 11.2, 11.3 y 11.5 arman su correo; 11.2
++ * y 11.5 suben la DUCA complementaria a la coordinación.
++ * ========================================================================== */
++
++type ComplementariaDatos = ReturnType<typeof useComplementaria>;
++
++export function Complementaria({
++  gestion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++  const id = props.actividad.id;
++
++  // Sin embarque (fuera de la vista general) o actividad no conectada: maqueta.
++  if (embarque == null || !esActividadComplementaria(id)) {
++    return <TarjetaActividad {...props} gestion={gestion} />;
++  }
++  return (
++    <ConEmbarque
++      {...props}
++      gestion={gestion}
++      actividadComplementaria={id}
++      embarqueId={embarque.id}
++      codFile={embarque.codFile || embarque.cod_file}
++    />
++  );
++}
++
++function ConEmbarque({
++  actividadComplementaria,
++  embarqueId,
++  codFile,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadComplementaria: ActividadComplementaria;
++  embarqueId: number;
++  codFile: string;
++}) {
++  const complementaria = useComplementaria(embarqueId, codFile, actividadComplementaria);
++
++  if (complementaria.cargando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(props.gestion, props.gestion.accion ?? "Registrar")}
++        accionDeshabilitada
++        antesDeCampos={<AvisoReserva texto="Consultando datos del embarque…" />}
++      />
++    );
++  }
++  return (
++    <FormularioComplementaria
++      // Se reinicia al cambiar de embarque o al registrar uno nuevo.
++      key={`${embarqueId}-${complementaria.registro?.id ?? "nuevo"}`}
++      {...props}
++      actividadComplementaria={actividadComplementaria}
++      codFile={codFile}
++      registrado={complementaria.registro}
++      complementaria={complementaria}
++    />
++  );
++}
++
++/** Datos calculados (guías, DEPREX, agencia, días): solo consulta. */
++function Calculados({ valores }: { valores: Record<string, string> }) {
++  const entradas = Object.entries(valores);
++  if (entradas.length === 0) return null;
++  return (
++    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
++      {entradas.map(([etiqueta, valor]) => (
++        <Dato key={etiqueta} label={etiqueta} valor={valor || "—"} />
++      ))}
++    </div>
++  );
++}
++
++function FormularioComplementaria({
++  gestion,
++  actividadComplementaria,
++  codFile,
++  registrado,
++  complementaria,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadComplementaria: ActividadComplementaria;
++  codFile: string;
++  registrado: RegistroHistorico | null;
++  complementaria: ComplementariaDatos;
++}) {
++  const { datos, aduana, registrosTab } = complementaria;
++  const definicion = camposRecepcion(gestion, []);
++  const { campos } = definicion;
++  const accion = gestion.accion ?? "Registrar";
++  const [editando, setEditando] = React.useState(registrado == null);
++  const [valores, setValores] = React.useState<Record<string, string>>(() =>
++    registrado == null ? {} : capturados(definicion, registrado.valores),
++  );
++  const calculados = calculadosComplementaria(actividadComplementaria, datos, registrosTab);
++  const titulo = props.actividad.resultado;
++  const documentos = CON_DOCUMENTO.includes(actividadComplementaria) ? (
++    <DocumentosAduana
++      keys={[DOCUMENTO_COMPLEMENTARIA]}
++      subidos={aduana.documentos}
++      editable={props.editable}
++      subiendo={aduana.subiendoDocumento}
++      onSubir={aduana.subirDocumento}
++      onVer={aduana.verDocumento}
++    />
++  ) : null;
++
++  // Registrado: solo consulta («Editar» vuelve al formulario con lo registrado).
++  if (registrado != null && !editando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, "Editar")}
++        estado="hecha"
++        onAccion={() => setEditando(true)}
++        antesDeCampos={
++          <div className="space-y-3">
++            <ResumenRegistro registro={registrado} campos={campos} titulo={titulo} />
++            {documentos}
++          </div>
++        }
++      />
++    );
++  }
++
++  const completos = { ...calculados, ...valores };
++  const pendientes = [
++    ...faltantes(campos, valores),
++    ...requisitosComplementaria(actividadComplementaria, datos, registrosTab),
++  ];
++  const cambiar = (etiqueta: string, valor: string) =>
++    setValores((previos) => ({ ...previos, [etiqueta]: valor }));
++  const prefijo = `${props.actividad.id}-complementaria`;
++  const tituloCorreo = ASUNTOS[actividadComplementaria];
++  const correo =
++    tituloCorreo == null ? null : (
++      <CorreoCliente
++        asunto={asuntoComplementaria(tituloCorreo, codFile)}
++        texto={textoComplementaria(actividadComplementaria, datos, registrosTab, valores)}
++      />
++    );
++
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(
++        gestion,
++        accion,
++        PENDIENTES_COMPLEMENTARIA[actividadComplementaria],
++      )}
++      onAccion={() => void complementaria.registrar(completos)}
++      accionDeshabilitada={pendientes.length > 0}
++      procesando={complementaria.registrando}
++      antesDeCampos={
++        <div className="space-y-3">
++          <Calculados valores={calculados} />
++          <CamposReserva prefijo={prefijo} campos={campos} valores={valores} onCambio={cambiar} />
++          {documentos}
++          {correo}
++          {pendientes.length > 0 ? (
++            <AvisoReserva texto={`Falta: ${pendientes.join(", ")}.`} />
++          ) : null}
++          {registrado == null ? null : (
++            <button
++              type="button"
++              className="text-xs text-muted-foreground underline underline-offset-2"
++              onClick={() => setEditando(false)}
++            >
++              Cancelar edición
++            </button>
++          )}
++        </div>
++      }
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/combex/hooks/use-complementaria.ts b/src/features/embarques/v2/combex/hooks/use-complementaria.ts
+new file mode 100644
+index 0000000..a0b2013
+--- /dev/null
++++ b/src/features/embarques/v2/combex/hooks/use-complementaria.ts
+@@ -0,0 +1,102 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { ultimos } from "../../bodegas/hooks/use-despacho-bodega";
++import { useGestionAduanera } from "../../operaciones/hooks/use-gestion-aduanera";
++import {
++  insertarHistorico,
++  useHistoricoCoordinacion,
++} from "../../operaciones/hooks/use-reserva-embarque";
++import { CAMPOS_ADUANA, ORIGEN_ADUANA } from "../../operaciones/lib/aduana";
++import { registroHistorico, registrosDeOrigen } from "../../operaciones/lib/reserva";
++import {
++  ACTIVIDADES_COMPLEMENTARIA,
++  type ActividadComplementaria,
++  type DatosComplementaria,
++  DOCUMENTO_COMPLEMENTARIA,
++  hoyGuatemala,
++  ORIGEN_COMPLEMENTARIA,
++} from "../lib/complementaria";
++import { ORIGEN_SALIDA } from "../lib/despacho-salida";
++
++/**
++ * Complementaria (CBX 11.1 a CBX 11.5, ver `lib/complementaria.ts`):
++ * - `registro` / `registrosTab`: último registro de la actividad y de cada una
++ *   de la tab en el histórico (`origen: "complementaria"`).
++ * - `datos`: guías, DUCA simplificada (OPS 4.4), Pago de DEPREX (OPS 4.1),
++ *   agencia de aduana (OPS 4.2), salida confirmada (CBX 10.1) y si la DUCA
++ *   complementaria está subida.
++ * - `aduana`: documentos de la coordinación (DUA Complementaria).
++ * - `registrar`: guarda lo capturado en el histórico (un solo toast).
++ * Usa las consultas de la gestión aduanera (React Query las comparte).
++ */
++export function useComplementaria(
++  embarqueId: number | null,
++  codFile: string,
++  actividad: ActividadComplementaria,
++) {
++  const aduana = useGestionAduanera(embarqueId, codFile, "OPS 4.4");
++  const historico = useHistoricoCoordinacion(embarqueId);
++  const { filas, recargar } = historico;
++
++  const todos = useMemo(
++    () => registrosDeOrigen(filas, ORIGEN_COMPLEMENTARIA, ACTIVIDADES_COMPLEMENTARIA),
++    [filas],
++  );
++  const registro = todos.find((r) => r.actividad === actividad) ?? null;
++  const registrosTab = useMemo(() => ultimos(todos), [todos]);
++
++  const subidos = aduana.documentos;
++  const datos = useMemo<DatosComplementaria>(() => {
++    const deAduana = ultimos(
++      registrosDeOrigen(filas, ORIGEN_ADUANA, ["OPS 4.1", "OPS 4.2"] as const),
++    );
++    const salida = ultimos(registrosDeOrigen(filas, ORIGEN_SALIDA, ["CBX 10.1"] as const));
++    return {
++      hawb: aduana.guias.hawb,
++      mawb: aduana.guias.mawb,
++      noDuca: aduana.registro?.valores[CAMPOS_ADUANA.noDuca] ?? "",
++      deprex: deAduana["OPS 4.1"]?.valores ?? null,
++      agencia: deAduana["OPS 4.2"]?.valores[CAMPOS_ADUANA.agencia] ?? "",
++      salida: salida["CBX 10.1"]?.valores ?? null,
++      conDocumento: Boolean(subidos[DOCUMENTO_COMPLEMENTARIA]?.urlArchivo),
++      hoy: hoyGuatemala(),
++    };
++  }, [filas, aduana.guias.hawb, aduana.guias.mawb, aduana.registro, subidos]);
++
++  const mutacion = useMutation({
++    mutationFn: async (valores: Record<string, string>) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      await insertarHistorico(
++        registroHistorico(embarqueId, ORIGEN_COMPLEMENTARIA, { actividad, valores }),
++      );
++      await recargar();
++    },
++    meta: { successMessage: "Complementaria registrada" },
++  });
++  const { mutateAsync } = mutacion;
++
++  /** `true` si quedó registrado (el toast de error lo pone el QueryClient). */
++  const registrar = useCallback(
++    async (valores: Record<string, string>): Promise<boolean> => {
++      try {
++        await mutateAsync(valores);
++        return true;
++      } catch {
++        return false;
++      }
++    },
++    [mutateAsync],
++  );
++
++  return {
++    registro,
++    registrosTab,
++    datos,
++    aduana,
++    cargando: aduana.cargando || historico.cargando,
++    registrar,
++    registrando: mutacion.isPending,
++  };
++}
+diff --git a/src/features/embarques/v2/combex/lib/complementaria.ts b/src/features/embarques/v2/combex/lib/complementaria.ts
+new file mode 100644
+index 0000000..f9c1f26
+--- /dev/null
++++ b/src/features/embarques/v2/combex/lib/complementaria.ts
+@@ -0,0 +1,275 @@
++/* ==========================================================================
++ * COMPLEMENTARIA · CBX 11.1, CBX 11.2, OPS 11.3, CBX 11.4 Y CBX 11.5
++ *
++ * El back no tiene saldo del DEPREX, trámite de la complementaria, OC de
++ * aduana ni envío de correo. Conexión (como el despacho y salida):
++ *   - Lo capturado se registra en el histórico de la coordinación
++ *     (`insertar-historico-coordinacion`, `origen: "complementaria"`); con su
++ *     último registro la actividad queda «Hecha».
++ *   - Los campos son los de la gestión de cada actividad (sin archivos); la
++ *     DUCA complementaria escaneada se sube como documento de la coordinación
++ *     (`dua_complementaria`, el mismo de Instrucciones).
++ *   - CBX 11.1 muestra el Pago de DEPREX (OPS 4.1), como el saldo de CBX 4.5.
++ *   - CBX 11.2 requiere la salida confirmada (CBX 10.1) y arma la solicitud a
++ *     la agencia de aduana (OPS 4.2).
++ *   - OPS 11.3 arma la OC a la agencia; CBX 11.4 cuenta los días desde la
++ *     solicitud (aviso al operador a los 3 días); CBX 11.5 arma el aviso de
++ *     cierre y exige la DUCA complementaria.
++ * ========================================================================== */
++
++import { CAMPOS_ADUANA } from "../../operaciones/lib/aduana";
++import { CAMPOS_SALIDA } from "./despacho-salida";
++
++/** Marca de los registros de la tab en el histórico de la coordinación. */
++export const ORIGEN_COMPLEMENTARIA = "complementaria";
++
++export const ACTIVIDADES_COMPLEMENTARIA = [
++  "CBX 11.1",
++  "CBX 11.2",
++  "OPS 11.3",
++  "CBX 11.4",
++  "CBX 11.5",
++] as const;
++
++export type ActividadComplementaria = (typeof ACTIVIDADES_COMPLEMENTARIA)[number];
++
++export function esActividadComplementaria(id: string): id is ActividadComplementaria {
++  return ACTIVIDADES_COMPLEMENTARIA.some((actividad) => actividad === id);
++}
++
++export const SOLICITUD = "CBX 11.2";
++export const OC_ADUANA = "OPS 11.3";
++export const SEGUIMIENTO = "CBX 11.4";
++export const CIERRE = "CBX 11.5";
++
++/** Días desde la solicitud para avisar al operador (CBX 11.4). */
++export const DIAS_AVISO = 3;
++
++/** Documento de la coordinación (`key` de `DOCUMENTOS_CARTA`). */
++export const DOCUMENTO_COMPLEMENTARIA = "dua_complementaria";
++
++/** Actividades que suben la DUCA complementaria (11.5 la exige). */
++export const CON_DOCUMENTO: readonly ActividadComplementaria[] = [SOLICITUD, CIERRE];
++
++/** Etiquetas de los campos que se usan fuera de su actividad (o se calculan). */
++export const CAMPOS_COMPLEMENTARIA = {
++  monto: "Monto",
++  noDocumento: "No. de documento",
++  agencia: CAMPOS_ADUANA.agencia,
++  diasSolicitud: "Días desde la solicitud",
++  avisoOperador: "Aviso al operador",
++} as const;
++
++/** Actividades de la tab que deben estar registradas antes. */
++const REQUIERE: Partial<Record<ActividadComplementaria, readonly ActividadComplementaria[]>> = {
++  [OC_ADUANA]: [SOLICITUD],
++  [SEGUIMIENTO]: [SOLICITUD],
++  [CIERRE]: [SEGUIMIENTO],
++};
++
++const NOMBRES: Record<ActividadComplementaria, string> = {
++  "CBX 11.1": "saldo solicitado (CBX 11.1)",
++  [SOLICITUD]: "solicitud de la complementaria (CBX 11.2)",
++  [OC_ADUANA]: "OC de aduana (OPS 11.3)",
++  [SEGUIMIENTO]: "seguimiento de la complementaria (CBX 11.4)",
++  [CIERRE]: "cierre de la complementaria (CBX 11.5)",
++};
++
++/** Avisos de lo que aún no hace el back, por actividad. */
++export const PENDIENTES_COMPLEMENTARIA: Partial<Record<ActividadComplementaria, string>> = {
++  "CBX 11.1":
++    "Mismo proceso que el saldo de la simplificada (CBX 4.5): se registra en el histórico del embarque.",
++  [SOLICITUD]:
++    "El back no tiene envío de correo: enviar la solicitud a la agencia desde el correo del usuario; la DUCA complementaria escaneada se guarda como documento DUA Complementaria.",
++  [OC_ADUANA]:
++    "El back no genera la OC: generarla en el módulo actual, enviarla a la agencia desde el correo del usuario y registrarla en el histórico del embarque.",
++  [SEGUIMIENTO]: `A los ${DIAS_AVISO} días de la solicitud, avisar al operador con el estatus de la DUCA complementaria (desde el correo del usuario).`,
++  [CIERRE]:
++    "El back no tiene envío de correo: enviar el aviso de cierre con la copia de la DUCA complementaria desde el correo del usuario.",
++};
++
++/** Registros de la tab (el último de cada actividad). */
++export type RegistrosComplementaria = Partial<
++  Record<ActividadComplementaria, { fecha: string; valores: Record<string, string> }>
++>;
++
++/** Lo que usa la tab, de otras tabs y de la coordinación. */
++export type DatosComplementaria = {
++  hawb: string;
++  mawb: string;
++  /** No. DUCA de la simplificada (OPS 4.4). */
++  noDuca: string;
++  /** Pago de DEPREX (OPS 4.1), si está registrado. */
++  deprex: Record<string, string> | null;
++  /** Agencia de aduana (OPS 4.2). */
++  agencia: string;
++  /** Salida confirmada (CBX 10.1), si está registrada. */
++  salida: Record<string, string> | null;
++  /** DUCA complementaria subida como documento de la coordinación. */
++  conDocumento: boolean;
++  /** Fecha de hoy en Guatemala (`AAAA-MM-DD`). */
++  hoy: string;
++};
++
++/** Fecha de hoy en Guatemala (`AAAA-MM-DD`). */
++export function hoyGuatemala(ahora: Date = new Date()): string {
++  return ahora.toLocaleDateString("en-CA", { timeZone: "America/Guatemala" });
++}
++
++/** Días entre dos fechas (`AAAA-MM-DD…`); null si alguna no es válida. */
++export function diasEntre(desde: string, hasta: string): number | null {
++  const utc = (valor: string) => Date.parse(`${valor.slice(0, 10)}T00:00:00Z`);
++  const inicio = utc(desde);
++  const fin = utc(hasta);
++  if (!Number.isFinite(inicio) || !Number.isFinite(fin)) return null;
++  return Math.round((fin - inicio) / 86_400_000);
++}
++
++/** Días desde la solicitud (CBX 11.2) y si ya toca avisar al operador. */
++function estadoSeguimiento(
++  datos: DatosComplementaria,
++  registros: RegistrosComplementaria,
++): Record<string, string> {
++  const solicitud = registros[SOLICITUD];
++  const dias = solicitud == null ? null : diasEntre(solicitud.fecha, datos.hoy);
++  if (dias == null) return {};
++  const aviso =
++    registros[CIERRE] != null
++      ? "No aplica (concluida)"
++      : dias >= DIAS_AVISO
++        ? "Corresponde (sin concluir)"
++        : `A los ${DIAS_AVISO} días`;
++  return {
++    [CAMPOS_COMPLEMENTARIA.diasSolicitud]: String(dias),
++    [CAMPOS_COMPLEMENTARIA.avisoOperador]: aviso,
++  };
++}
++
++/** Datos calculados que se muestran y se registran con lo capturado. */
++export function calculadosComplementaria(
++  actividad: ActividadComplementaria,
++  datos: DatosComplementaria,
++  registros: RegistrosComplementaria,
++): Record<string, string> {
++  const guias = { HAWB: datos.hawb, MAWB: datos.mawb };
++  const noDocumento = registros[SOLICITUD]?.valores[CAMPOS_COMPLEMENTARIA.noDocumento] ?? "";
++  if (actividad === "CBX 11.1") {
++    const deprex = datos.deprex ?? {};
++    return {
++      "Pago de DEPREX": [deprex[CAMPOS_ADUANA.monto], deprex[CAMPOS_ADUANA.moneda]]
++        .filter(Boolean)
++        .join(" "),
++      [CAMPOS_ADUANA.saldo]: deprex[CAMPOS_ADUANA.saldo] ?? "",
++      [CAMPOS_ADUANA.referencia]: deprex[CAMPOS_ADUANA.referencia] ?? "",
++    };
++  }
++  if (actividad === SOLICITUD) {
++    return {
++      ...guias,
++      "DUCA simplificada": datos.noDuca,
++      [CAMPOS_COMPLEMENTARIA.agencia]: datos.agencia,
++    };
++  }
++  if (actividad === OC_ADUANA) {
++    return {
++      [CAMPOS_COMPLEMENTARIA.agencia]: datos.agencia,
++      [CAMPOS_COMPLEMENTARIA.noDocumento]: noDocumento,
++    };
++  }
++  if (actividad === SEGUIMIENTO) {
++    return {
++      [CAMPOS_COMPLEMENTARIA.noDocumento]: noDocumento,
++      ...estadoSeguimiento(datos, registros),
++    };
++  }
++  return { ...guias, [CAMPOS_COMPLEMENTARIA.noDocumento]: noDocumento };
++}
++
++/** Requisitos de la actividad que aún no están registrados. */
++export function requisitosComplementaria(
++  actividad: ActividadComplementaria,
++  datos: DatosComplementaria,
++  registros: RegistrosComplementaria,
++): string[] {
++  const faltan = (REQUIERE[actividad] ?? [])
++    .filter((requerida) => registros[requerida] == null)
++    .map((requerida) => NOMBRES[requerida]);
++  if (actividad === "CBX 11.1" && datos.deprex == null) faltan.push("Pago de DEPREX (OPS 4.1)");
++  if (actividad === SOLICITUD && datos.salida == null) {
++    faltan.push("salida confirmada (CBX 10.1)");
++  }
++  if (actividad === CIERRE && !datos.conDocumento) faltan.push("DUCA complementaria escaneada");
++  return faltan;
++}
++
++/* ---------- Correos (CBX 11.2, OPS 11.3 y CBX 11.5) ---------- */
++
++export function asuntoComplementaria(titulo: string, codFile: string): string {
++  return [titulo, codFile ? `File ${codFile}` : ""].filter(Boolean).join(" · ");
++}
++
++export const ASUNTOS: Partial<Record<ActividadComplementaria, string>> = {
++  [SOLICITUD]: "Solicitud de DUCA complementaria",
++  [OC_ADUANA]: "Orden de compra · DUCA complementaria",
++  [CIERRE]: "DUCA complementaria concluida",
++};
++
++const valorTexto = (texto: string) => texto.trim() || "—";
++
++/** Texto del correo de la actividad (vacío si no tiene). */
++export function textoComplementaria(
++  actividad: ActividadComplementaria,
++  datos: DatosComplementaria,
++  registros: RegistrosComplementaria,
++  valores: Record<string, string>,
++): string {
++  const salida = datos.salida ?? {};
++  const noDocumento =
++    valores[CAMPOS_COMPLEMENTARIA.noDocumento] ||
++    registros[SOLICITUD]?.valores[CAMPOS_COMPLEMENTARIA.noDocumento] ||
++    "";
++  const guias = [`HAWB: ${valorTexto(datos.hawb)}`, `MAWB: ${valorTexto(datos.mawb)}`];
++  if (actividad === SOLICITUD) {
++    return [
++      `Estimados ${datos.agencia.trim() || "señores de la agencia"}:`,
++      "",
++      "Solicitamos elaborar la DUCA complementaria del siguiente embarque:",
++      "",
++      ...guias,
++      `DUCA simplificada: ${valorTexto(datos.noDuca)}`,
++      `Vuelo: ${valorTexto(salida[CAMPOS_SALIDA.vueloReal] ?? "")}`,
++      `Salida: ${valorTexto((salida[CAMPOS_SALIDA.salidaReal] ?? "").replace("T", " "))}`,
++      "",
++      "Adjuntamos los documentos del embarque.",
++      "",
++      "Saludos cordiales,",
++    ].join("\n");
++  }
++  if (actividad === OC_ADUANA) {
++    return [
++      `Estimados ${datos.agencia.trim() || "señores de la agencia"}:`,
++      "",
++      "Adjuntamos la orden de compra del servicio de la DUCA complementaria:",
++      "",
++      ...guias,
++      `DUCA complementaria: ${valorTexto(noDocumento)}`,
++      "",
++      "Saludos cordiales,",
++    ].join("\n");
++  }
++  if (actividad === CIERRE) {
++    return [
++      "Estimados:",
++      "",
++      "Les informamos que la DUCA complementaria del embarque quedó concluida:",
++      "",
++      ...guias,
++      `DUCA complementaria: ${valorTexto(noDocumento)}`,
++      "",
++      "Adjuntamos la copia de la DUCA complementaria.",
++      "",
++      "Saludos cordiales,",
++    ].join("\n");
++  }
++  return "";
++}
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index da5f404..d2e24e5 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -1,6 +1,6 @@
+ # Embarques v2 · Vista general (maqueta)
+ 
+-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte), el despacho y salida (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
++**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte), la gestión aduanera (en parte), la recepción en bodega (en parte), la liberación y despacho (en parte), la recepción en COMBEX (en parte), las tarifas y cargos, la guía final y documentación (en parte), el despacho y salida (en parte), la complementaria (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
+ lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
+ campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
+ 
+@@ -419,6 +419,16 @@ tramos) guarda el vuelo y la ETD en el tramo 1 y la ETA en el último (`actualiz
+ arma el aviso al cliente. OPS 10.4 requiere la no salida (CBX 10.5) y toma su nueva fecha y motivo. CBX 10.7 requiere
+ el CCA de OPS 9.5 y lo muestra. Sin conectar: la ATD como fecha de movimiento (sin tipo en el back) y el envío de correo.
+ 
++### Complementaria (CBX 11.1 a CBX 11.5, conectada en parte)
++
++`combex/components/complementaria.tsx` + `combex/hooks/use-complementaria.ts` + `combex/lib/complementaria.ts` (#503):
++mismo formulario que el despacho y salida (campos de la gestión); lo capturado y lo calculado van al histórico
++(`origen: "complementaria"`). 11.1 muestra el Pago de DEPREX (OPS 4.1, requisito). 11.2 (requiere CBX 10.1) arma la
++solicitud a la agencia (OPS 4.2) con la DUCA simplificada (OPS 4.4) y sube la DUA Complementaria (documento de la
++coordinación, `dua_complementaria`). OPS 11.3 (requiere 11.2) arma la OC a la agencia. 11.4 (requiere 11.2) cuenta los
++días desde la solicitud (aviso al operador a los 3 días). 11.5 (requiere 11.4 y la DUA Complementaria subida) arma el
++aviso de cierre. Sin conectar: generación de la OC y envío de correo.
++
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+ `VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index 269627c..c73d65f 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -42,6 +42,7 @@ import {
+ import { DespachoBodega } from "../../../bodegas/components/despacho-bodega";
+ import { RecepcionBodega } from "../../../bodegas/components/recepcion-bodega";
+ import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
++import { Complementaria } from "../../../combex/components/complementaria";
+ import { DespachoSalida } from "../../../combex/components/despacho-salida";
+ import { RecepcionCombex } from "../../../combex/components/recepcion-combex";
+ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
+@@ -433,15 +434,21 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "CBX 10.5": DespachoSalida,
+     "CBX 10.6": DespachoSalida,
+     "CBX 10.7": DespachoSalida,
++    // Complementaria: histórico de la coordinación; la DUCA, como documento.
++    "CBX 11.1": Complementaria,
++    "CBX 11.2": Complementaria,
++    "OPS 11.3": Complementaria,
++    "CBX 11.4": Complementaria,
++    "CBX 11.5": Complementaria,
+   },
+   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
+   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
+   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
+   // al destino, gestión aduanera, recepción en bodega, liberación y despacho y
+-  // recepción en COMBEX, tarifas y cargos, guía final y documentación y despacho
+-  // y salida (histórico de la coordinación; los PDF de aduana, el seguro y la hoja
+-  // de seguridad, como documentos de la coordinación; el cambio de vuelo, en los
+-  // tramos).
++  // recepción en COMBEX, tarifas y cargos, guía final y documentación, despacho
++  // y salida y complementaria (histórico de la coordinación; los PDF de aduana, el
++  // seguro, la hoja de seguridad y la DUCA complementaria, como documentos de la
++  // coordinación; el cambio de vuelo, en los tramos).
+   conectadas: [
+     "OPS 1.1",
+     "OPS 1.2",
+@@ -501,6 +508,11 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "CBX 10.5",
+     "CBX 10.6",
+     "CBX 10.7",
++    "CBX 11.1",
++    "CBX 11.2",
++    "OPS 11.3",
++    "CBX 11.4",
++    "CBX 11.5",
+   ],
+   informacion: {
+     rutas: CAMPOS_RUTA,
