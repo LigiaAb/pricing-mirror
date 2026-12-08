@@ -22,8 +22,8 @@ import { type FilaGasto, type SeccionGastos, seccionesDeGastos } from "../lib/ga
  * Mismo formato que Due Agent y Due Carrier de Cotizaciones en lectura
  * (pricing/cotizacion/calculo/components/due-agent.tsx y due-carrier.tsx):
  * barra lateral con el título en vertical, entidad y descripción arriba. Las
- * columnas son las del módulo actual (`TablaDue` en `tabla-gastos-coordinacion.tsx`):
- * Rubro, Tipo (de pago), Costo, Venta y Detalle, con el TOTAL de costo y venta
+ * columnas son las del módulo actual (`TablaDue` en `tabla-gastos-coordinacion.tsx`)
+ * sin el costo: Rubro, Tipo (de pago), Venta y Detalle, con el TOTAL de venta
  * por moneda, y «Recargar datos». Solo consulta:
  * sin «Añadir» servicio, como en la carta (`mostrarAgregarServicio={false}`).
  * Los gastos guardados se separan y suman en `lib/gastos.ts` (#373). Con
@@ -96,7 +96,6 @@ function SeccionDue({
                 <TableRow>
                   <TableHead>Rubro</TableHead>
                   <TableHead className="text-center">Tipo</TableHead>
-                  <TableHead className="text-right">Costo</TableHead>
                   <TableHead className="text-right">Venta</TableHead>
                   <TableHead>Detalle</TableHead>
                 </TableRow>
@@ -115,9 +114,6 @@ function SeccionDue({
                     <TableCell className="text-center text-xs text-muted-foreground">
                       {gasto.tipoPago}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {gasto.simbolo} {numero.format(gasto.costo)}
-                    </TableCell>
                     <TableCell className="text-right font-medium tabular-nums">
                       {gasto.simbolo} {numero.format(gasto.venta)}
                     </TableCell>
@@ -128,16 +124,13 @@ function SeccionDue({
                 ))}
               </TableBody>
               <TableFooter>
-                {totales.map(({ codMoneda, simbolo, ...total }) => (
+                {totales.map(({ codMoneda, simbolo, venta }) => (
                   <TableRow key={codMoneda}>
                     <TableCell colSpan={2} className="font-semibold text-primary">
                       TOTAL
                     </TableCell>
                     <TableCell className="text-right font-semibold tabular-nums">
-                      {simbolo} {numero.format(total.costo)}
-                    </TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">
-                      {simbolo} {numero.format(total.venta)}
+                      {simbolo} {numero.format(venta)}
                     </TableCell>
                     <TableCell />
                   </TableRow>

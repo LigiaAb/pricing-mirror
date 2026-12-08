@@ -347,8 +347,9 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     titulo: "Gastos",
     detalle: "Gastos del embarque",
     icono: Wallet,
-    ayuda: "Gastos de la coordinación (Due Agent y Due Carrier). Solo consulta.",
-    soloOperador: true,
+    // Solo venta: el operador ve Due Agent y Due Carrier; el cliente, el total agrupado.
+    ayuda: "Valores de venta de la coordinación. Solo consulta.",
+    soloOperador: false,
     grupos: [],
   },
   {

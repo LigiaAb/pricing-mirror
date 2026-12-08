@@ -1,0 +1,445 @@
+diff --git a/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx b/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
+index ba13e84..3af47bc 100644
+--- a/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
++++ b/src/features/embarques/v2/instrucciones/components/tabla-gastos.tsx
+@@ -22,8 +22,8 @@ import { type FilaGasto, type SeccionGastos, seccionesDeGastos } from "../lib/ga
+  * Mismo formato que Due Agent y Due Carrier de Cotizaciones en lectura
+  * (pricing/cotizacion/calculo/components/due-agent.tsx y due-carrier.tsx):
+  * barra lateral con el título en vertical, entidad y descripción arriba. Las
+- * columnas son las del módulo actual (`TablaDue` en `tabla-gastos-coordinacion.tsx`):
+- * Rubro, Tipo (de pago), Costo, Venta y Detalle, con el TOTAL de costo y venta
++ * columnas son las del módulo actual (`TablaDue` en `tabla-gastos-coordinacion.tsx`)
++ * sin el costo: Rubro, Tipo (de pago), Venta y Detalle, con el TOTAL de venta
+  * por moneda, y «Recargar datos». Solo consulta:
+  * sin «Añadir» servicio, como en la carta (`mostrarAgregarServicio={false}`).
+  * Los gastos guardados se separan y suman en `lib/gastos.ts` (#373). Con
+@@ -96,7 +96,6 @@ function SeccionDue({
+                 <TableRow>
+                   <TableHead>Rubro</TableHead>
+                   <TableHead className="text-center">Tipo</TableHead>
+-                  <TableHead className="text-right">Costo</TableHead>
+                   <TableHead className="text-right">Venta</TableHead>
+                   <TableHead>Detalle</TableHead>
+                 </TableRow>
+@@ -115,9 +114,6 @@ function SeccionDue({
+                     <TableCell className="text-center text-xs text-muted-foreground">
+                       {gasto.tipoPago}
+                     </TableCell>
+-                    <TableCell className="text-right tabular-nums">
+-                      {gasto.simbolo} {numero.format(gasto.costo)}
+-                    </TableCell>
+                     <TableCell className="text-right font-medium tabular-nums">
+                       {gasto.simbolo} {numero.format(gasto.venta)}
+                     </TableCell>
+@@ -128,16 +124,13 @@ function SeccionDue({
+                 ))}
+               </TableBody>
+               <TableFooter>
+-                {totales.map(({ codMoneda, simbolo, ...total }) => (
++                {totales.map(({ codMoneda, simbolo, venta }) => (
+                   <TableRow key={codMoneda}>
+                     <TableCell colSpan={2} className="font-semibold text-primary">
+                       TOTAL
+                     </TableCell>
+                     <TableCell className="text-right font-semibold tabular-nums">
+-                      {simbolo} {numero.format(total.costo)}
+-                    </TableCell>
+-                    <TableCell className="text-right font-semibold tabular-nums">
+-                      {simbolo} {numero.format(total.venta)}
++                      {simbolo} {numero.format(venta)}
+                     </TableCell>
+                     <TableCell />
+                   </TableRow>
+diff --git a/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+index 2f0da33..a1755b3 100644
+--- a/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/public/instrucciones/ARQUITECTURA.md
+@@ -5,8 +5,8 @@ carta real con los endpoints públicos (Shipper, Consignatario, Notificación, P
+ Detalles y Fechas) y «Completar» la cierra (estado 83). Documentos sube y reemplaza los PDF con los endpoints
+ públicos (`useDocumentosCliente`) y cuenta para «Completar».
+ 
+-- Muestra las áreas de `areasDe("cliente")` (`v2/shared/lib/instrucciones/areas.ts`): sin Gastos, Rutas ni
+-  Seguimiento.
++- Muestra las áreas de `areasDe("cliente")` (`v2/shared/lib/instrucciones/areas.ts`): sin Rutas ni Seguimiento.
++  Gastos solo con los valores de venta, agrupados como el «TOTAL AGRUPADO» de Cotizaciones.
+ - Solo muestra los campos que llena el cliente; no indica quién llena qué. Un campo que el cliente no edita sale
+   deshabilitado con «Solo consulta».
+ - Botón de acción: **Completar**, habilitado cuando todas las áreas reales están completas y guardadas. Como v1:
+@@ -27,6 +27,7 @@ Referencia del módulo actual (solo lectura): `components/public/`.
+ | «Completar» (#385): descargar el formulario, subir el instructivo firmado y completar (como `SubirInstructivoModal` de v1)                                                                                                                                                                         | `components/dialogo-completar.tsx`            |
+ | `useDocumentosCliente` (#385): documentos de la coordinación con los endpoints públicos (`useAccionesDocumentos`), como `documentos-publicas.tsx` del módulo actual                                                                                                                                | `hooks/use-documentos-cliente.ts`             |
+ | `useCartaCliente` (#385): lee con `useDatosCartaPublica` (módulo actual), guarda un área y completa con `actualizar-json-link` (token del link); 1002 → «Formulario registrado»; sube el instructivo firmado (`useGuardarArchivoPublico` + documento 256) y da el PDF (`useInformacionPdfPublico`) | `hooks/use-carta-cliente.ts`                  |
++| Gastos (solo venta): `TablaGastosAgrupados` agrupa con `agruparGastos` (nombre de grupo + moneda + tipo de pago; IVA en el pie; última versión) los gastos de `useGastosCliente` (resumen público, con el símbolo de moneda del back) | `components/tabla-gastos-agrupados.tsx`, `lib/gastos-agrupados.ts`, `hooks/use-gastos-cliente.ts` |
+ | `PaginaInstruccionesCliente` (#385): página de `/public/cts-instrucciones?cli_inf=<token>` (sin lista); lee el token y muestra «Enlace inválido», «Formulario registrado» (carta Completada o recién completada), «Link expirado» o la carta                                                       | `components/pagina-instrucciones-cliente.tsx` |
+ 
+ Import de la página: `@/features/embarques/v2/public/instrucciones/components/pagina-instrucciones-cliente`. Los campos de cada
+diff --git a/src/features/embarques/v2/public/instrucciones/components/tabla-gastos-agrupados.tsx b/src/features/embarques/v2/public/instrucciones/components/tabla-gastos-agrupados.tsx
+new file mode 100644
+index 0000000..ff170fd
+--- /dev/null
++++ b/src/features/embarques/v2/public/instrucciones/components/tabla-gastos-agrupados.tsx
+@@ -0,0 +1,99 @@
++"use client";
++
++import {
++  Table,
++  TableBody,
++  TableCell,
++  TableFooter,
++  TableHead,
++  TableHeader,
++  TableRow,
++} from "@/shared/components/ui/table";
++import { SoloConsulta } from "../../../shared/components/utils";
++import { agruparGastos, GASTOS_VENTA_MAQUETA, type GastoVenta } from "../lib/gastos-agrupados";
++
++/* ==========================================================================
++ * GASTOS DEL EMBARQUE (VISTA DEL CLIENTE)
++ *
++ * Solo los valores de venta, agrupados como la tabla «TOTAL AGRUPADO» de
++ * Cotizaciones (`totales-rubros.tsx`): P / C, Nombre y Venta, con SUB TOTAL,
++ * IVA y TOTAL por moneda. Solo consulta. Sin `gastos` (maqueta), de ejemplo.
++ * ========================================================================== */
++
++const numero = new Intl.NumberFormat("es-GT", {
++  minimumFractionDigits: 2,
++  maximumFractionDigits: 2,
++});
++
++export function TablaGastosAgrupados({
++  gastos,
++}: {
++  gastos?: { lista: readonly GastoVenta[]; cargando: boolean } | undefined;
++}) {
++  if (gastos?.cargando) {
++    return <p className="text-sm text-muted-foreground">Cargando gastos…</p>;
++  }
++  const { filas, totales } = agruparGastos(gastos?.lista ?? GASTOS_VENTA_MAQUETA);
++  if (filas.length === 0 && totales.length === 0) {
++    return (
++      <p className="text-sm text-muted-foreground">El embarque no tiene gastos registrados.</p>
++    );
++  }
++  return (
++    <div className="flex flex-col gap-4">
++      <SoloConsulta className="self-start" />
++      <div className="overflow-x-auto rounded-md border">
++        <Table>
++          <TableHeader>
++            <TableRow>
++              <TableHead className="w-[90px] text-center">P / C</TableHead>
++              <TableHead>Nombre</TableHead>
++              <TableHead className="w-[160px] text-right">Venta</TableHead>
++              <TableHead className="w-[110px]" />
++            </TableRow>
++          </TableHeader>
++          <TableBody>
++            {filas.map((fila) => (
++              <TableRow key={fila.key}>
++                <TableCell className="text-center">{fila.letra}</TableCell>
++                <TableCell className="font-medium">{fila.nombre}</TableCell>
++                <TableCell className="text-right tabular-nums">
++                  {fila.simbolo} {numero.format(fila.venta)}
++                </TableCell>
++                <TableCell />
++              </TableRow>
++            ))}
++          </TableBody>
++          <TableFooter>
++            {totales.flatMap(({ codMoneda, simbolo, subtotal, iva, total }) => [
++              <TableRow key={`subtotal-${codMoneda}`}>
++                <TableCell />
++                <TableCell className="font-semibold">SUB TOTAL</TableCell>
++                <TableCell className="text-right font-semibold tabular-nums">
++                  {simbolo} {numero.format(subtotal)}
++                </TableCell>
++                <TableCell className="text-muted-foreground">Sin IVA</TableCell>
++              </TableRow>,
++              <TableRow key={`iva-${codMoneda}`}>
++                <TableCell />
++                <TableCell className="font-semibold">IVA</TableCell>
++                <TableCell className="text-right font-semibold tabular-nums">
++                  {simbolo} {numero.format(iva)}
++                </TableCell>
++                <TableCell />
++              </TableRow>,
++              <TableRow key={`total-${codMoneda}`}>
++                <TableCell />
++                <TableCell className="text-base font-bold text-primary">TOTAL</TableCell>
++                <TableCell className="text-right text-base font-bold tabular-nums">
++                  {simbolo} {numero.format(total)}
++                </TableCell>
++                <TableCell className="text-muted-foreground">Con IVA</TableCell>
++              </TableRow>,
++            ])}
++          </TableFooter>
++        </Table>
++      </div>
++    </div>
++  );
++}
+diff --git a/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx b/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx
+index f5f35b1..4c9f5e9 100644
+--- a/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx
++++ b/src/features/embarques/v2/public/instrucciones/components/vista-instrucciones-cliente.tsx
+@@ -12,13 +12,16 @@ import { VistaInstrucciones } from "../../../shared/components/instrucciones/vis
+ import type { CartaReal, GuardadoArea } from "../../../shared/lib/instrucciones/carta-real";
+ import type { DocumentosSubidos } from "../../../shared/lib/instrucciones/documentos";
+ import type { ValoresArea } from "../../../shared/lib/instrucciones/estado";
++import type { GastoVenta } from "../lib/gastos-agrupados";
+ import { DialogoCompletar } from "./dialogo-completar";
++import { TablaGastosAgrupados } from "./tabla-gastos-agrupados";
+ 
+ /**
+  * Vista del cliente (la que abre con el link). Con `carta` (#385) lee y guarda
+  * la carta real con los catálogos públicos y «Completar» (con el instructivo
+  * firmado) la cierra, con los documentos del servidor; sin ella, maqueta (datos
+- * de ejemplo, botones deshabilitados).
++ * de ejemplo, botones deshabilitados). Gastos: solo la venta, agrupada como en
++ * Cotizaciones (`TablaGastosAgrupados`).
+  */
+ export function VistaInstruccionesCliente({
+   carta,
+@@ -34,6 +37,7 @@ export function VistaInstruccionesCliente({
+         descargarPdf: (borrador: boolean) => Promise<void>;
+         generandoPdf: boolean;
+         documentos: { subidos: DocumentosSubidos; acciones: AccionesDocumentos };
++        gastos: { lista: readonly GastoVenta[]; cargando: boolean };
+       }
+     | undefined;
+ }) {
+@@ -41,6 +45,7 @@ export function VistaInstruccionesCliente({
+     return (
+       <VistaInstrucciones
+         actor="cliente"
++        contenido={{ gastos: <TablaGastosAgrupados /> }}
+         acciones={
+           <>
+             <Button type="button" variant="outline" disabled>
+@@ -61,6 +66,7 @@ export function VistaInstruccionesCliente({
+       <VistaInstrucciones
+         actor="cliente"
+         datos={carta.datos}
++        contenido={{ gastos: <TablaGastosAgrupados gastos={carta.gastos} /> }}
+         onGuardar={carta.guardar}
+         guardando={carta.guardando}
+         ConCatalogos={CatalogosCarta}
+diff --git a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+index c49062a..d66e6f8 100644
+--- a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
++++ b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+@@ -34,6 +34,7 @@ import {
+ import { ESTADOS_CARTA } from "../../../shared/lib/instrucciones/datos-maqueta";
+ import type { ValoresArea } from "../../../shared/lib/instrucciones/estado";
+ import { useDocumentosCliente } from "./use-documentos-cliente";
++import { useGastosCliente } from "./use-gastos-cliente";
+ 
+ type JsonRecord = Record<string, unknown>;
+ 
+@@ -74,6 +75,7 @@ export function useCartaCliente({
+ }) {
+   const queryClient = useQueryClient();
+   const publica = useDatosCartaPublica({ embarqueId, cliInfo, tokenReady });
++  const gastos = useGastosCliente({ cliInfo, tokenReady });
+   // Misma consulta que usa `useDatosCartaPublica` (caché): da la fila (estado de la carta).
+   const { filaCarta } = useCartaInstruccionesData({
+     apiMode: "public",
+@@ -316,5 +318,7 @@ export function useCartaCliente({
+     descargarPdf,
+     generandoPdf: pdf.isGeneratingPdf,
+     documentos,
++    /** Gastos del embarque (solo venta) para el total agrupado. */
++    gastos,
+   };
+ }
+diff --git a/src/features/embarques/v2/public/instrucciones/hooks/use-gastos-cliente.ts b/src/features/embarques/v2/public/instrucciones/hooks/use-gastos-cliente.ts
+new file mode 100644
+index 0000000..d98ac5d
+--- /dev/null
++++ b/src/features/embarques/v2/public/instrucciones/hooks/use-gastos-cliente.ts
+@@ -0,0 +1,51 @@
++"use client";
++
++import { useMemo } from "react";
++import { useResumenCoordinacionPublico } from "@/features/coordinaciones";
++import type { CliInfo } from "@/features/embarques/lib/cli-info";
++import type { GastoVenta } from "../lib/gastos-agrupados";
++
++type JsonRecord = Record<string, unknown>;
++
++const registros = (valor: unknown): readonly JsonRecord[] =>
++  Array.isArray(valor) ? (valor as JsonRecord[]) : [];
++
++const numero = (valor: unknown): number => {
++  const n = Number(valor);
++  return Number.isFinite(n) ? n : 0;
++};
++
++/**
++ * Gastos del embarque para la vista del cliente: los del resumen público de la
++ * coordinación (`resumen-coordinacion`, la misma consulta y caché que
++ * `useDatosCartaPublica`), que solo trae la venta. El back agrega la versión y
++ * el símbolo de la moneda de venta (no hay catálogo público de monedas).
++ */
++export function useGastosCliente({
++  cliInfo,
++  tokenReady,
++}: {
++  cliInfo: CliInfo;
++  tokenReady: boolean;
++}) {
++  const { data: resumen, isLoading } = useResumenCoordinacionPublico(
++    { embarque_id: cliInfo.embarque_id },
++    { enabled: tokenReady && Boolean(cliInfo.embarque_id) },
++  );
++
++  const lista = useMemo<GastoVenta[]>(
++    () =>
++      registros((resumen as JsonRecord | undefined)?.gastos).map((g) => ({
++        codRubro: numero(g.codRubro),
++        gruporubroNombre: String(g.gruporubroNombre ?? ""),
++        codTipoPago: numero(g.codTipoPago),
++        codMonedaVenta: numero(g.codMonedaVenta),
++        simbolo: String(g.simboloMonedaVenta ?? ""),
++        ventaRubro: numero(g.ventaRubro),
++        embarqueVersion: g.embarqueVersion == null ? null : numero(g.embarqueVersion),
++      })),
++    [resumen],
++  );
++
++  return { lista, cargando: !tokenReady || Boolean(isLoading) };
++}
+diff --git a/src/features/embarques/v2/public/instrucciones/lib/gastos-agrupados.ts b/src/features/embarques/v2/public/instrucciones/lib/gastos-agrupados.ts
+new file mode 100644
+index 0000000..3a892bc
+--- /dev/null
++++ b/src/features/embarques/v2/public/instrucciones/lib/gastos-agrupados.ts
+@@ -0,0 +1,112 @@
++/* ==========================================================================
++ * GASTOS DEL CLIENTE → TOTAL AGRUPADO (SOLO VENTA)
++ *
++ * Mismo criterio que la tabla «TOTAL AGRUPADO» de Cotizaciones
++ * (pricing/cotizacion/calculo/components/totales-rubros.tsx), con los gastos
++ * guardados de la coordinación (copiados de la cotización):
++ *
++ * - Al guardar, Cotizaciones deja en `GRUPORUBRO_NOMBRE` el nombre del grupo (o
++ *   el del rubro si no tiene grupo), así que una fila agrupada es la suma de la
++ *   venta de los rubros con el mismo nombre, moneda y tipo de pago.
++ * - IVA (rubro 133) no es fila: va en el pie, como en Cotizaciones.
++ * - SUB TOTAL (sin IVA), IVA y TOTAL (con IVA) por moneda de venta.
++ * - Solo la última versión de la coordinación (`embarqueVersion`); sin ella, todos.
++ *
++ * Solo transforma datos (resumen público de la coordinación o la maqueta).
++ * ========================================================================== */
++
++/** cod_rubro del IVA (`RUBRO.IVA` de Cotizaciones). */
++const COD_RUBRO_IVA = 133;
++
++/** cod_tipo_pago → letra (`TIPO_PAGO` de Cotizaciones: 127 Collect, 128 Prepaid). */
++const LETRA_TIPO_PAGO: Readonly<Record<number, "P" | "C">> = { 127: "C", 128: "P" };
++
++/** Gasto de la coordinación con lo que ve el cliente (sin costo). */
++export type GastoVenta = {
++  codRubro: number;
++  gruporubroNombre: string;
++  codTipoPago: number;
++  codMonedaVenta: number;
++  simbolo: string;
++  ventaRubro: number;
++  embarqueVersion: number | null;
++};
++
++export type FilaAgrupada = {
++  key: string;
++  letra: string;
++  nombre: string;
++  simbolo: string;
++  venta: number;
++};
++
++export type TotalAgrupado = {
++  codMoneda: number;
++  simbolo: string;
++  subtotal: number;
++  iva: number;
++  total: number;
++};
++
++export type GastosAgrupados = { filas: FilaAgrupada[]; totales: TotalAgrupado[] };
++
++const esIva = (gasto: GastoVenta) =>
++  gasto.codRubro === COD_RUBRO_IVA || gasto.gruporubroNombre.trim().toUpperCase() === "IVA";
++
++function ultimaVersion(gastos: readonly GastoVenta[]): readonly GastoVenta[] {
++  const versiones = gastos.flatMap((g) => (g.embarqueVersion == null ? [] : [g.embarqueVersion]));
++  if (versiones.length === 0) return gastos;
++  const maxima = Math.max(...versiones);
++  return gastos.filter((g) => g.embarqueVersion === maxima);
++}
++
++/** Agrupa los gastos como el «TOTAL AGRUPADO» de Cotizaciones. */
++export function agruparGastos(gastos: readonly GastoVenta[]): GastosAgrupados {
++  const filas = new Map<string, FilaAgrupada>();
++  const totales = new Map<number, TotalAgrupado>();
++
++  for (const gasto of ultimaVersion(gastos)) {
++    const total = totales.get(gasto.codMonedaVenta) ?? {
++      codMoneda: gasto.codMonedaVenta,
++      simbolo: gasto.simbolo,
++      subtotal: 0,
++      iva: 0,
++      total: 0,
++    };
++    totales.set(gasto.codMonedaVenta, {
++      ...total,
++      subtotal: total.subtotal + (esIva(gasto) ? 0 : gasto.ventaRubro),
++      iva: total.iva + (esIva(gasto) ? gasto.ventaRubro : 0),
++      total: total.total + gasto.ventaRubro,
++    });
++    if (esIva(gasto)) continue;
++
++    const nombre = gasto.gruporubroNombre.trim();
++    const key = `${nombre}|${gasto.codMonedaVenta}|${gasto.codTipoPago}`;
++    const fila = filas.get(key) ?? {
++      key,
++      letra: LETRA_TIPO_PAGO[gasto.codTipoPago] ?? "",
++      nombre,
++      simbolo: gasto.simbolo,
++      venta: 0,
++    };
++    filas.set(key, { ...fila, venta: fila.venta + gasto.ventaRubro });
++  }
++
++  return { filas: [...filas.values()], totales: [...totales.values()] };
++}
++
++/** Datos de ejemplo (vista sin carta real). */
++export const GASTOS_VENTA_MAQUETA: readonly GastoVenta[] = [
++  { codRubro: 1, gruporubroNombre: "FLETE", ventaRubro: 1480 },
++  { codRubro: 2, gruporubroNombre: "FLETE", ventaRubro: 255 },
++  { codRubro: 12, gruporubroNombre: "RECOLECCION", ventaRubro: 120 },
++  { codRubro: 127, gruporubroNombre: "DOCUMENTOS", ventaRubro: 40 },
++  { codRubro: COD_RUBRO_IVA, gruporubroNombre: "IVA", ventaRubro: 19.2 },
++].map((gasto) => ({
++  ...gasto,
++  codTipoPago: 128,
++  codMonedaVenta: 1,
++  simbolo: "$",
++  embarqueVersion: 1,
++}));
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index b7baf77..2f63ecb 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -347,8 +347,9 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     titulo: "Gastos",
+     detalle: "Gastos del embarque",
+     icono: Wallet,
+-    ayuda: "Gastos de la coordinación (Due Agent y Due Carrier). Solo consulta.",
+-    soloOperador: true,
++    // Solo venta: el operador ve Due Agent y Due Carrier; el cliente, el total agrupado.
++    ayuda: "Valores de venta de la coordinación. Solo consulta.",
++    soloOperador: false,
+     grupos: [],
+   },
+   {

@@ -12,13 +12,16 @@ import { VistaInstrucciones } from "../../../shared/components/instrucciones/vis
 import type { CartaReal, GuardadoArea } from "../../../shared/lib/instrucciones/carta-real";
 import type { DocumentosSubidos } from "../../../shared/lib/instrucciones/documentos";
 import type { ValoresArea } from "../../../shared/lib/instrucciones/estado";
+import type { GastoVenta } from "../lib/gastos-agrupados";
 import { DialogoCompletar } from "./dialogo-completar";
+import { TablaGastosAgrupados } from "./tabla-gastos-agrupados";
 
 /**
  * Vista del cliente (la que abre con el link). Con `carta` (#385) lee y guarda
  * la carta real con los catálogos públicos y «Completar» (con el instructivo
  * firmado) la cierra, con los documentos del servidor; sin ella, maqueta (datos
- * de ejemplo, botones deshabilitados).
+ * de ejemplo, botones deshabilitados). Gastos: solo la venta, agrupada como en
+ * Cotizaciones (`TablaGastosAgrupados`).
  */
 export function VistaInstruccionesCliente({
   carta,
@@ -34,6 +37,7 @@ export function VistaInstruccionesCliente({
         descargarPdf: (borrador: boolean) => Promise<void>;
         generandoPdf: boolean;
         documentos: { subidos: DocumentosSubidos; acciones: AccionesDocumentos };
+        gastos: { lista: readonly GastoVenta[]; cargando: boolean };
       }
     | undefined;
 }) {
@@ -41,6 +45,7 @@ export function VistaInstruccionesCliente({
     return (
       <VistaInstrucciones
         actor="cliente"
+        contenido={{ gastos: <TablaGastosAgrupados /> }}
         acciones={
           <>
             <Button type="button" variant="outline" disabled>
@@ -61,6 +66,7 @@ export function VistaInstruccionesCliente({
       <VistaInstrucciones
         actor="cliente"
         datos={carta.datos}
+        contenido={{ gastos: <TablaGastosAgrupados gastos={carta.gastos} /> }}
         onGuardar={carta.guardar}
         guardando={carta.guardando}
         ConCatalogos={CatalogosCarta}
