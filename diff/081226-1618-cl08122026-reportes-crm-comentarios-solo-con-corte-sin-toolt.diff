@@ -1,0 +1,26 @@
+diff --git a/src/features/reportes-crm/components/reporte-visitas.tsx b/src/features/reportes-crm/components/reporte-visitas.tsx
+index 31231ff..3f6314a 100644
+--- a/src/features/reportes-crm/components/reporte-visitas.tsx
++++ b/src/features/reportes-crm/components/reporte-visitas.tsx
+@@ -36,7 +36,7 @@ function columnasActividades(): ColumnDef<ActividadReporte>[] {
+   ];
+ }
+ 
+-/** Caracteres visibles del comentario en la tabla web (el completo va en el tooltip). */
++/** Caracteres visibles del comentario en la tabla web. */
+ const MAX_COMENTARIO = 60;
+ 
+ /** Reporte 1 (histórico): columnas del legacy `tabla_actividades_reporte_2`, con el resultado desglosado. */
+@@ -73,10 +73,8 @@ function columnasHistorico(): ColumnDef<ActividadReporte>[] {
+       header: "Comentarios",
+       accessorFn: (actividad) => actividadResultado(actividad).DESCRIPCION ?? "",
+       cell: ({ getValue }) => {
+-        const valor = getValue<string>().replace(/\s+/g, " ").trim();
+-        const corto =
+-          valor.length > MAX_COMENTARIO ? `${valor.slice(0, MAX_COMENTARIO).trimEnd()}...` : valor;
+-        return <span title={valor}>{corto}</span>;
++        const valor = getValue<string>();
++        return valor.length > MAX_COMENTARIO ? `${valor.slice(0, MAX_COMENTARIO)}...` : valor;
+       },
+     },
+     {
