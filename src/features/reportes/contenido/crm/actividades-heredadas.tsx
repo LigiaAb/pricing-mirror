@@ -91,7 +91,7 @@ export function ActividadesHeredadas<TFila extends ActividadHeredada>({
         titulo,
         nombre: NOMBRE,
         encabezado,
-        resumen: tablaResumen(resumen, nivelesExcel(resumen.data, niveles)),
+        resumen: tablaResumen(resumen, nivelesExcel(resumen.data, niveles), true),
         cargarExcel: loadExcelJS,
         fechaInicio: params.fecha_inicio,
         fechaFin: params.fecha_fin,

@@ -6,6 +6,8 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 08/12/2026
 
+- **Reportes / CRM Visitas histórico** (`claude/08122026-work-reportes-crm`) (#515, **Actividades heredadas en gris**): el Excel de «Actividades heredadas» también repite en cada fila sus niveles superiores con letra gris claro. Diff: `081226-1703-cl08122026-reportes-crm-excel-de-actividades-heredadas-con-n.diff`.
+
 - **Reportes / Excel agrupado** (`claude/08122026-work-reportes-crm`) (#515, **Niveles superiores en gris sin recursivo**): el Excel agrupado de cualquier reporte del módulo Reportes repite en cada fila sus niveles superiores en gris claro, con o sin lo recursivo. «Actividades heredadas» no cambia. Diff: `081226-1637-cl08122026-reportes-excel-agrupado-con-niveles-superiores-en.diff`.
 
 - **Reportes / CRM Visitas histórico** (`claude/08122026-work-reportes-crm`) (#515, **Niveles superiores en gris**): en el Excel agrupado con lo recursivo, cada fila repite sus niveles superiores con letra gris claro y su propio valor en color normal. Sin lo recursivo no cambia. Diff: `081226-1635-cl08122026-reportes-crm-excel-agrupado-recursivo-con-niveles.diff`.
