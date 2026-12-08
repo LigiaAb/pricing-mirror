@@ -1,6 +1,6 @@
 # Embarques v2 · Vista general (maqueta)
 
-**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte) e Información** (conectados, ver *Pantalla*). Lo demás sin API ni
+**Estado: maqueta, salvo la tabla, el tracking interactivo, las guías, la reserva (en parte) e Información** (conectados, ver _Pantalla_). Lo demás sin API ni
 lógica: datos de `lib/datos-maqueta.ts`, botones deshabilitados y
 campos sin guardado (los de las actividades se pueden llenar solo en pantalla; Información se muestra en cards de consulta). La funcionalidad se agrega después sin cambiar la estructura.
 
@@ -248,9 +248,9 @@ que la carta de instrucciones del operador y la CTS del módulo actual:
   que solo registra el Excel quedan vacías.
 - Rutas y Fechas siguen vacías hasta confirmar la reserva (`reservaConfirmada`, o la validación de OPS 2.3 registrada
   en el histórico: `useRegistrosReserva`). «Documentos de exportación» y «Editar» siguen en maqueta.
-`key` es el nombre del dato en el módulo actual, para conectar la API sin traducir; el origen de cada lista
-está anotado en el archivo. Cómo se combina cada campo en su card lo decide `pasos/paso-informacion.tsx`. Las actividades que
-piden un dato que ya existe usan el mismo nombre (p. ej. _Aerolínea_, _Nro. Vuelo_, _Cantidad (bultos)_).
+  `key` es el nombre del dato en el módulo actual, para conectar la API sin traducir; el origen de cada lista
+  está anotado en el archivo. Cómo se combina cada campo en su card lo decide `pasos/paso-informacion.tsx`. Las actividades que
+  piden un dato que ya existe usan el mismo nombre (p. ej. _Aerolínea_, _Nro. Vuelo_, _Cantidad (bultos)_).
 
 ### Gestión de cada actividad (`<actor>/lib/gestion-actividades.ts`)
 
@@ -314,6 +314,7 @@ draft se generó: el estado de la tarjeta sigue el del paso.
 
 El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `operaciones/lib/reserva.ts` +
 `operaciones/hooks/use-reserva-embarque.ts`:
+
 - OPS 2.1 (`components/solicitud-reserva.tsx`): formato General (`CAMPOS_RESERVA_GENERAL`, Excel «Solicitud de
   reserva») o el de la aerolínea del tramo 1 (`formatoDeAerolinea`); campos prellenados con coordinación, cargas,
   tramos y guías (`valorInicial`; el AWB es la MAWB). «Preparar solicitud» la registra en el histórico de la

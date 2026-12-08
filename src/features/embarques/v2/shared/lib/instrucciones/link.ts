@@ -11,7 +11,7 @@
  * ========================================================================== */
 
 /** Ruta pública de la vista del cliente de v2 (la de v1 es `/public/cts`). */
-export const RUTA_PUBLICA_INSTRUCCIONES = "/public/cts-instrucciones";
+export const RUTA_PUBLICA_INSTRUCCIONES = "/public/cts";
 
 /** Parámetro del link con el token del cliente. */
 export const PARAM_TOKEN_CLIENTE = "cli_inf";
