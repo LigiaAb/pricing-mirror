@@ -295,7 +295,8 @@ export function PantallaReporte({
   const descargas = definicion.descargas ?? {};
 
   const { loadExcelJS } = useExcelJS();
-  const tablaAgrupada = () => tablaResumen(resumen, config.niveles);
+  // Cada fila repite sus niveles superiores en gris claro (con o sin lo recursivo).
+  const tablaAgrupada = () => tablaResumen(resumen, config.niveles, true);
 
   const encabezado = (): Record<string, string> => {
     const periodo =

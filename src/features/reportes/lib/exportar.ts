@@ -37,7 +37,7 @@ export interface TablaResumenExcel {
 export function tablaResumen(
   resumen: Resumen,
   niveles: readonly CampoConfig[],
-  /** Repetir en cada fila sus niveles superiores, con letra gris claro (Excel con ramas). */
+  /** Repetir en cada fila sus niveles superiores, con letra gris claro (Excel agrupado). */
   repetirSuperiores = false,
 ): TablaResumenExcel {
   const columnasNivel = niveles.length ? niveles.map((n) => n.etiqueta) : ["Concepto"];
