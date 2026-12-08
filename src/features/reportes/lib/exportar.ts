@@ -34,7 +34,12 @@ export interface TablaResumenExcel {
  * fila escribe solo su valor, en la columna de su nivel (sin repetir los superiores). El total
  * general va en la primera; las filas con hijos y el total, en negrita.
  */
-export function tablaResumen(resumen: Resumen, niveles: readonly CampoConfig[]): TablaResumenExcel {
+export function tablaResumen(
+  resumen: Resumen,
+  niveles: readonly CampoConfig[],
+  /** Repetir en cada fila sus niveles superiores, con letra gris claro (Excel con ramas). */
+  repetirSuperiores = false,
+): TablaResumenExcel {
   const columnasNivel = niveles.length ? niveles.map((n) => n.etiqueta) : ["Concepto"];
   const filas: FilaExcel[] = [];
   const agregar = (nodos: readonly TreeNode[], ruta: string[]) => {
@@ -42,7 +47,13 @@ export function tablaResumen(resumen: Resumen, niveles: readonly CampoConfig[]):
       const esRaiz = ruta.length === 0 && nodo.id === "total";
       const rutaNodo = esRaiz ? [] : [...ruta, nodo.label];
       const columnaNodo = Math.max(0, rutaNodo.length - 1);
-      const celdasNivel = columnasNivel.map((_, i) => (i === columnaNodo ? nodo.label : null));
+      const celdasNivel = columnasNivel.map((_, i) =>
+        i === columnaNodo
+          ? nodo.label
+          : repetirSuperiores && i < columnaNodo
+            ? (rutaNodo[i] ?? null)
+            : null,
+      );
       filas.push({
         celdas: [
           ...celdasNivel,
@@ -53,6 +64,7 @@ export function tablaResumen(resumen: Resumen, niveles: readonly CampoConfig[]):
           }),
         ],
         negrita: Boolean(nodo.children?.length) || esRaiz,
+        ...(repetirSuperiores ? { gris: Array.from({ length: columnaNodo }, (_, i) => i) } : {}),
       });
       agregar(nodo.children ?? [], rutaNodo);
     }

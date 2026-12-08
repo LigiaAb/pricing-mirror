@@ -1,0 +1,92 @@
+diff --git a/src/features/reportes/components/pantalla-reporte.tsx b/src/features/reportes/components/pantalla-reporte.tsx
+index 680ae68..5f44a4c 100644
+--- a/src/features/reportes/components/pantalla-reporte.tsx
++++ b/src/features/reportes/components/pantalla-reporte.tsx
+@@ -414,6 +414,7 @@ export function PantallaReporte({
+                 config.niveles,
+                 recursivo?.columnaExcel ?? ((i) => `Nivel ${i + 1}`),
+               ),
++              true,
+             )
+           : tablaAgrupada(),
+         cargarExcel: loadExcelJS,
+diff --git a/src/features/reportes/lib/excel-reporte.ts b/src/features/reportes/lib/excel-reporte.ts
+index 0f9cb2f..8243c23 100644
+--- a/src/features/reportes/lib/excel-reporte.ts
++++ b/src/features/reportes/lib/excel-reporte.ts
+@@ -20,12 +20,15 @@ const GRIS_ENCABEZADO = "FFAAAAAA";
+ // const AZUL_PIE = "FF00205B";
+ // const BLANCO = "FFFFFFFF";
+ const NEGRO = "FF000000";
++const GRIS_CLARO = "FFA6A6A6";
+ const PIE = "- CROPA DSV 2024 -";
+ 
+ export type FilaExcel = {
+   celdas: Array<string | number | null>;
+   /** Fila de subtotal: negrita. */
+   negrita?: boolean;
++  /** Índices de las celdas con letra gris claro (ej. niveles superiores repetidos). */
++  gris?: readonly number[] | undefined;
+ };
+ 
+ export type ReporteExcel = {
+@@ -149,12 +152,16 @@ export async function agregarHojaReporte(
+   numero += 1;
+ 
+   // Cuerpo: cuadrícula como el tema "grid" del PDF.
+-  for (const { celdas, negrita } of opciones.filas) {
++  for (const { celdas, negrita, gris } of opciones.filas) {
+     const fila = hoja.getRow(numero);
+     celdas.forEach((valor, i) => {
+       const celda = fila.getCell(i + 2);
+       celda.value = valor;
+-      celda.font = { size: 9, bold: negrita === true };
++      celda.font = {
++        size: 9,
++        bold: negrita === true,
++        ...(gris?.includes(i) ? { color: { argb: GRIS_CLARO } } : {}),
++      };
+       celda.border = BORDES;
+       const formato = opciones.formatos?.[i];
+       if (formato) celda.numFmt = formato;
+diff --git a/src/features/reportes/lib/exportar.ts b/src/features/reportes/lib/exportar.ts
+index e957fd1..819c592 100644
+--- a/src/features/reportes/lib/exportar.ts
++++ b/src/features/reportes/lib/exportar.ts
+@@ -34,7 +34,12 @@ export interface TablaResumenExcel {
+  * fila escribe solo su valor, en la columna de su nivel (sin repetir los superiores). El total
+  * general va en la primera; las filas con hijos y el total, en negrita.
+  */
+-export function tablaResumen(resumen: Resumen, niveles: readonly CampoConfig[]): TablaResumenExcel {
++export function tablaResumen(
++  resumen: Resumen,
++  niveles: readonly CampoConfig[],
++  /** Repetir en cada fila sus niveles superiores, con letra gris claro (Excel con ramas). */
++  repetirSuperiores = false,
++): TablaResumenExcel {
+   const columnasNivel = niveles.length ? niveles.map((n) => n.etiqueta) : ["Concepto"];
+   const filas: FilaExcel[] = [];
+   const agregar = (nodos: readonly TreeNode[], ruta: string[]) => {
+@@ -42,7 +47,13 @@ export function tablaResumen(resumen: Resumen, niveles: readonly CampoConfig[]):
+       const esRaiz = ruta.length === 0 && nodo.id === "total";
+       const rutaNodo = esRaiz ? [] : [...ruta, nodo.label];
+       const columnaNodo = Math.max(0, rutaNodo.length - 1);
+-      const celdasNivel = columnasNivel.map((_, i) => (i === columnaNodo ? nodo.label : null));
++      const celdasNivel = columnasNivel.map((_, i) =>
++        i === columnaNodo
++          ? nodo.label
++          : repetirSuperiores && i < columnaNodo
++            ? (rutaNodo[i] ?? null)
++            : null,
++      );
+       filas.push({
+         celdas: [
+           ...celdasNivel,
+@@ -53,6 +64,7 @@ export function tablaResumen(resumen: Resumen, niveles: readonly CampoConfig[]):
+           }),
+         ],
+         negrita: Boolean(nodo.children?.length) || esRaiz,
++        ...(repetirSuperiores ? { gris: Array.from({ length: columnaNodo }, (_, i) => i) } : {}),
+       });
+       agregar(nodo.children ?? [], rutaNodo);
+     }

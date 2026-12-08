@@ -6,6 +6,8 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 08/12/2026
 
+- **Reportes / CRM Visitas histórico** (`claude/08122026-work-reportes-crm`) (#515, **Niveles superiores en gris**): en el Excel agrupado con lo recursivo, cada fila repite sus niveles superiores con letra gris claro y su propio valor en color normal. Sin lo recursivo no cambia. Diff: `081226-1635-cl08122026-reportes-crm-excel-agrupado-recursivo-con-niveles.diff`.
+
 - **Reportes / CRM Visitas histórico** (`claude/08122026-work-reportes-crm`) (#515, **Excel agrupado con lo recursivo**): con «Agrupar por resultados» el Excel agrupado ahora trae las ramas, una columna por nivel (Actividad, Resultado 1, Resultado 2…, como #379; sin sangría). Sin lo recursivo no cambia. Diff: `081226-1634-cl08122026-reportes-crm-excel-agrupado-del-historico-con-la.diff`.
 
 - **Reportes / CRM Visitas histórico** (`claude/08122026-work-reportes-crm`) (#511, **Comentarios cortados en módulo Reportes**): el reporte que se usa es el de `src/features/reportes`; la columna Comentarios de la tabla web muestra 60 caracteres + `...` (`celda`; Excel/PDF sin cambios). Diff: `081226-1620-cl08122026-reportes-crm-cortar-comentarios-en-la-tabla-del-h.diff`.

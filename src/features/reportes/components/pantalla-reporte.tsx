@@ -414,6 +414,7 @@ export function PantallaReporte({
                 config.niveles,
                 recursivo?.columnaExcel ?? ((i) => `Nivel ${i + 1}`),
               ),
+              true,
             )
           : tablaAgrupada(),
         cargarExcel: loadExcelJS,

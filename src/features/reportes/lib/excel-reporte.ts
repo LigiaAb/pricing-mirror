@@ -20,12 +20,15 @@ const GRIS_ENCABEZADO = "FFAAAAAA";
 // const AZUL_PIE = "FF00205B";
 // const BLANCO = "FFFFFFFF";
 const NEGRO = "FF000000";
+const GRIS_CLARO = "FFA6A6A6";
 const PIE = "- CROPA DSV 2024 -";
 
 export type FilaExcel = {
   celdas: Array<string | number | null>;
   /** Fila de subtotal: negrita. */
   negrita?: boolean;
+  /** Índices de las celdas con letra gris claro (ej. niveles superiores repetidos). */
+  gris?: readonly number[] | undefined;
 };
 
 export type ReporteExcel = {
@@ -149,12 +152,16 @@ export async function agregarHojaReporte(
   numero += 1;
 
   // Cuerpo: cuadrícula como el tema "grid" del PDF.
-  for (const { celdas, negrita } of opciones.filas) {
+  for (const { celdas, negrita, gris } of opciones.filas) {
     const fila = hoja.getRow(numero);
     celdas.forEach((valor, i) => {
       const celda = fila.getCell(i + 2);
       celda.value = valor;
-      celda.font = { size: 9, bold: negrita === true };
+      celda.font = {
+        size: 9,
+        bold: negrita === true,
+        ...(gris?.includes(i) ? { color: { argb: GRIS_CLARO } } : {}),
+      };
       celda.border = BORDES;
       const formato = opciones.formatos?.[i];
       if (formato) celda.numFmt = formato;
