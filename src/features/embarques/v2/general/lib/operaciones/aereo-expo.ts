@@ -42,6 +42,7 @@ import {
 import { DespachoBodega } from "../../../bodegas/components/despacho-bodega";
 import { RecepcionBodega } from "../../../bodegas/components/recepcion-bodega";
 import { GESTION_BODEGAS } from "../../../bodegas/lib/gestion-actividades";
+import { RecepcionCombex } from "../../../combex/components/recepcion-combex";
 import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
 import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
 import { DraftGuia } from "../../../operaciones/components/draft-guia";
@@ -399,15 +400,23 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "Bodega 6.5": DespachoBodega,
     "Bodega 6.6": DespachoBodega,
     "Bodega 6.7": DespachoBodega,
+    // Recepción en COMBEX: histórico de la coordinación; 7.8 arma el correo al cliente.
+    "CBX 7.1": RecepcionCombex,
+    "CBX 7.2": RecepcionCombex,
+    "CBX 7.3": RecepcionCombex,
+    "CBX 7.5": RecepcionCombex,
+    "CBX 7.6": RecepcionCombex,
+    "CBX 7.7": RecepcionCombex,
+    "CBX 7.8": RecepcionCombex,
     // Seguro con proveedor externo: datos para copiar y redirección (#412).
     "OPS 9.4": GestionSeguro,
   },
   // Con el back: HAWB (crear coordinación), MAWB (seleccionar destino de v1) y
   // draft de la guía (PDF de la guía aérea de v1 con datos reales), solicitud y
   // validación de la reserva (histórico de la coordinación y tramo 1) y preaviso
-  // al destino, gestión aduanera, recepción en bodega y liberación y despacho
-  // (histórico de la coordinación; los PDF de aduana, como documentos de la
-  // coordinación).
+  // al destino, gestión aduanera, recepción en bodega, liberación y despacho y
+  // recepción en COMBEX (histórico de la coordinación; los PDF de aduana, como
+  // documentos de la coordinación).
   conectadas: [
     "OPS 1.1",
     "OPS 1.2",
@@ -442,6 +451,13 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "Bodega 6.5",
     "Bodega 6.6",
     "Bodega 6.7",
+    "CBX 7.1",
+    "CBX 7.2",
+    "CBX 7.3",
+    "CBX 7.5",
+    "CBX 7.6",
+    "CBX 7.7",
+    "CBX 7.8",
   ],
   informacion: {
     rutas: CAMPOS_RUTA,

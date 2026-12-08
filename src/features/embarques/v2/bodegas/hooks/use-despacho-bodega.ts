@@ -30,7 +30,7 @@ const numero = (valor: unknown): number => {
 };
 
 /** Último registro de cada actividad (los registros llegan del más reciente al más antiguo). */
-function ultimos<A extends string>(
+export function ultimos<A extends string>(
   lista: readonly { actividad: A; fecha: string; valores: Record<string, string> }[],
 ): Partial<Record<A, { fecha: string; valores: Record<string, string> }>> {
   const porActividad: Partial<Record<A, { fecha: string; valores: Record<string, string> }>> = {};
