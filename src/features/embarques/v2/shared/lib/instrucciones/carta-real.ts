@@ -443,6 +443,61 @@ function contactoEnCarta(fuente: FuenteCarta, rol: "shipper" | "consignatario"):
   return Object.fromEntries(CLAVES_CONTACTO.map((clave) => [clave, leidos[clave] ?? ""]));
 }
 
+/** Contacto nuevo de Shipper / Consignatario a registrar en el maestro (#471). */
+export type ContactoNuevo = {
+  entidad_id: number;
+  entidadcontacto_nombre: string;
+  entidadcontacto_email: string;
+  entidadcontacto_telefono: string;
+  lista_cod_tipo: string[];
+};
+
+/**
+ * Contacto capturado con «Nuevo» (sin `entidadcontacto_id`) en una entidad que ya
+ * existe: hay que registrarlo en el maestro para que tenga id y se pueda consultar
+ * (sin id, `lista-entidad-contacto` no lo devuelve y el select no lo muestra).
+ * `null` si no aplica (otra área, entidad nueva, contacto elegido o vacío).
+ */
+export function contactoNuevoDe({ area, valores }: GuardadoArea): ContactoNuevo | null {
+  if (area.id !== "shipper" && area.id !== "consignatario") return null;
+  const entidadId = Number(valores.entidad_id ?? "");
+  if (!Number.isInteger(entidadId) || entidadId <= 0) return null;
+  if ((valores.entidadcontacto_id ?? "") !== "") return null;
+  const nombre = (valores.entidad_contacto_nombre ?? "").trim();
+  const email = (valores.entidad_contacto_email ?? "").trim();
+  const telefono = (valores.entidad_contacto_telefono ?? "").trim();
+  if (nombre === "" && email === "" && telefono === "") return null;
+  return {
+    entidad_id: entidadId,
+    entidadcontacto_nombre: nombre,
+    entidadcontacto_email: email,
+    entidadcontacto_telefono: telefono,
+    lista_cod_tipo: separar(valores._contacto_tipo_list),
+  };
+}
+
+/** El guardado con el id del contacto ya registrado (se guarda en la carta). */
+export const conContactoId = (guardado: GuardadoArea, id: string): GuardadoArea => ({
+  ...guardado,
+  valores: { ...guardado.valores, entidadcontacto_id: id },
+});
+
+/**
+ * Vista del cliente: id del contacto nuevo que el back registró al guardar
+ * (`contactos_registrados: [{ entidad_id, entidadcontacto_id }]` de
+ * `actualizar-json-link`, #471) para la entidad del área; `null` si no hay.
+ */
+export function contactoRegistradoDe(respuesta: unknown, guardado: GuardadoArea): string | null {
+  if (contactoNuevoDe(guardado) == null) return null;
+  const cuerpo = asRecord(asRecord(respuesta).data);
+  const lista = cuerpo.contactos_registrados ?? asRecord(respuesta).contactos_registrados;
+  const registro = (Array.isArray(lista) ? lista : [])
+    .map(asRecord)
+    .find((r) => String(r.entidad_id) === (guardado.valores.entidad_id ?? ""));
+  const id = registro?.entidadcontacto_id;
+  return id == null || id === "" ? null : String(id);
+}
+
 /**
  * Los valores de un área → payload de la carta (`buildCartaJson`, como
  * `useGuardarSeccionPrivada` del módulo actual), o `null` si no cambió nada.

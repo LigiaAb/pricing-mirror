@@ -11,6 +11,7 @@ import type { AccionesDocumentos } from "../../../shared/components/instruccione
 import { VistaInstrucciones } from "../../../shared/components/instrucciones/vista-instrucciones";
 import type { CartaReal, GuardadoArea } from "../../../shared/lib/instrucciones/carta-real";
 import type { DocumentosSubidos } from "../../../shared/lib/instrucciones/documentos";
+import type { ValoresArea } from "../../../shared/lib/instrucciones/estado";
 import { DialogoCompletar } from "./dialogo-completar";
 
 /**
@@ -26,7 +27,7 @@ export function VistaInstruccionesCliente({
     | {
         datos: CartaReal;
         fuenteCatalogos: FuenteCatalogos;
-        guardar: (guardado: GuardadoArea) => Promise<void>;
+        guardar: (guardado: GuardadoArea) => Promise<ValoresArea | undefined>;
         guardando: boolean;
         completar: (instructivo: File) => Promise<boolean>;
         completando: boolean;
