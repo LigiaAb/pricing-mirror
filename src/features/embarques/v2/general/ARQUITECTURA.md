@@ -271,6 +271,9 @@ Toda `key` debe existir en los `CAMPOS_*` de su sección.
 Tarjeta: encabezado (icono, código, actividad, responsable, tipo del Excel, estado), cuerpo (entrada,
 actividades previas, comparación, campos) y pie (control, resultado y botón). Estado de maqueta según el paso
 del embarque: Hecha / En curso / Pendiente; las excepciones dicen "Solo si aplica".
+Los campos que pinta la tarjeta (`camposDe(gestion)`) no se guardan: van dentro de `CamposSinConectarContext`
+(`shared/components/campos.tsx`) y su etiqueta lleva la bandera `BanderaSinConectar` (también en solo consulta),
+con una leyenda arriba. Las actividades conectadas pintan sus campos fuera de la tarjeta (`antesDeCampos`), sin bandera.
 
 Tab genérica: encabezado (título y descripción), aviso (si la tab lo define) y **tabs horizontales por tipo**
 del Excel (`ORDEN_TIPOS`: Principal, Opcional, Condicional, Transversal, Excepción; siempre las 5, con su
