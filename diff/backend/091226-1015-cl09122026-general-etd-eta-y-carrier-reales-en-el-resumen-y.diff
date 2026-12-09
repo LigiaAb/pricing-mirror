@@ -1,0 +1,120 @@
+diff --git a/app/controllers/admon/embarques/coordinacion_legs.js b/app/controllers/admon/embarques/coordinacion_legs.js
+index 27103e7..ec78e7b 100644
+--- a/app/controllers/admon/embarques/coordinacion_legs.js
++++ b/app/controllers/admon/embarques/coordinacion_legs.js
+@@ -121,6 +121,88 @@ module.exports.listar_coordinacion_legs = async (campos) =>{
+     }
+ }
+ 
++// ? resumen de los tramos por coordinacion (vista general de embarques v2):
++// ? ETD = salida del primer tramo, ETA = llegada del ultimo y las aerolineas
++// ? (proveedor de transporte) en el orden de los tramos. Una sola consulta
++// ? para toda la tabla, mismos tramos que listar_coordinacion_legs
++module.exports.listar_resumen_coordinacion_legs = async (campos) =>{
++    if('cod_cc' in campos && 'cod_empresa' in campos){
++        try {
++            const estructuraConsulta = azureSqlClient({COL:"COORDINACION_LEGS"})
++            .innerJoin({ CO: "COORDINACION" }, function () {
++                this.on( 'CO.EMBARQUE_ID', '=', 'COL.EMBARQUE_ID');
++            })
++            .leftJoin({ TIE: "TIPO" }, function () {
++                this.on( 'TIE.TIPO_ID', '=', 'COL.TIPO_ID_TRANSPORTE');
++            })
++            .leftJoin({ EN: "ENTIDAD" }, function () {
++                this.on( 'EN.ENTIDAD_ID', '=', 'COL.ENTIDAD_ID_PROV_TRANS');
++            })
++
++            estructuraConsulta.where("TIE.TIPO_TABLA", "TRANSPORTE");
++            estructuraConsulta.where("CO.EMPRESA_ID", `${campos.cod_empresa}`);
++            estructuraConsulta.where("CO.CENCOS_ID", `${campos.cod_cc}`);
++
++            if('embarque_id' in campos){
++                estructuraConsulta.where("COL.EMBARQUE_ID", `${campos.embarque_id}`)
++            }
++
++            const tramos = await estructuraConsulta.select(
++                "COL.EMBARQUE_ID",
++                "COL.ORDEN",
++                "COL.EMB_LEGS_ID",
++                "COL.ENTIDAD_ID_PROV_TRANS",
++                "EN.ENTIDAD_NOMBRE AS ENTIDAD_NOMBRE_PROV",
++                "COL.FECHA_SALIDA",
++                "COL.FECHA_LLEGADA"
++            )
++            .orderBy([
++                { column: "COL.EMBARQUE_ID" },
++                { column: "COL.ORDEN" },
++                { column: "COL.EMB_LEGS_ID" }
++            ]);
++
++            // ? tramos agrupados por coordinacion, ya vienen en orden
++            const por_embarque = new Map();
++            tramos.forEach((tramo) => {
++                if (!por_embarque.has(tramo.EMBARQUE_ID)) {
++                    por_embarque.set(tramo.EMBARQUE_ID, []);
++                }
++                por_embarque.get(tramo.EMBARQUE_ID).push(tramo);
++            });
++
++            const data = [...por_embarque.entries()].map(([embarque_id, lista]) => {
++                const aerolineas = [...new Set(
++                    lista
++                    .map((tramo) => String(tramo.ENTIDAD_NOMBRE_PROV ?? "").trim())
++                    .filter((nombre) => nombre !== "")
++                )];
++                return {
++                    "EMBARQUE_ID": embarque_id,
++                    "TRAMOS": lista.length,
++                    "ETD": lista[0].FECHA_SALIDA ?? null,
++                    "ETA": lista[lista.length - 1].FECHA_LLEGADA ?? null,
++                    "ENTIDAD_ID_PROV_TRANS": lista[0].ENTIDAD_ID_PROV_TRANS ?? null,
++                    "CARRIER": aerolineas.join(" / ")
++                };
++            });
++
++            return {"total_registros" : data.length, "data" : data };
++
++        } catch (error) {
++            return {
++                success : false,
++                mensaje : "Se ha presentado un error en la consulta, valida los parametros enviados",
++                error: error.toString()
++            }
++        }
++    }else{
++        return {
++            'success' : false,"cod_mensaje" : 1048, 'mensaje' : 'Faltan parametros, verifica los requeridos'
++        }
++    }
++}
++
+ module.exports.crear_coordinacion_legs = async (campos) => {
+     if( ('embarque_id' in campos) && ('cod_file' in campos)
+         && ('cod_tipo_transporte' in campos) 
+diff --git a/routes/admon/route_coordinacion.js b/routes/admon/route_coordinacion.js
+index 343a829..ed1626d 100644
+--- a/routes/admon/route_coordinacion.js
++++ b/routes/admon/route_coordinacion.js
+@@ -10,7 +10,7 @@ const { lista_coordinacion_fechas_mov, crea_coordinacion_fechas_mov, actualiza_c
+ const { getlista_coordinacion_gastos, insertar_coordinacion_gastos, actualizar_coordinacion_gastos, eliminar_coordinacion_gastos, copiar_datos_cotizacion_embarque, recalcular_embarque, getultima_version_coordinacion, recalcular_nuevos_rubros_embarque, recalcular_embarque_v2 } = require("../../app/controllers/admon/embarques/coordinacion_gastos");
+ const { getlista_coordinacion_gastos_criterio, insertar_coordinacion_gastos_criterio, actualizar_coordinacion_gastos_criterio, eliminar_coordinacion_gastos_criterio } = require("../../app/controllers/admon/embarques/coordinacion_gastos_criterios");
+ const { crear_correlativo_guias_x_criterio, listar_correlativos_guias, asignar_guia_coordinacion, listar_detalle_correlativo_guia, listar_guias_master_para_consolidaR_x_criterio_disp, actualiza_atd_coordinacion_guia_asignada, listar_guia_coordinacion, asignar_master_coordinacion } = require("../../app/controllers/admon/embarques/coordinacion_gestion_guias");
+-const { listar_coordinacion_legs, crear_coordinacion_legs, actualizar_coordinacion_legs } = require("../../app/controllers/admon/embarques/coordinacion_legs");
++const { listar_coordinacion_legs, crear_coordinacion_legs, actualizar_coordinacion_legs, listar_resumen_coordinacion_legs } = require("../../app/controllers/admon/embarques/coordinacion_legs");
+ const { crea_link_carta_instrucciones, retorna_json_carta_instrucciones, actualiza_json_carta_instrucciones, cambio_estado_carta_instrucciones, detalle_estados_carta_instrucciones, crea_link_carta_instrucciones_2 } = require("../../app/controllers/admon/embarques/coordinacion_link_carta_instrucciones");
+ const { crea_tipo_fecha_coordinacion, lista_tipo_fecha_coordinacion, actualizar_tipo_fecha_coordinacion, eliminar_tipo_fecha_coordinacion } = require("../../app/controllers/admon/embarques/coordinacion_tipo_fechas");
+ const { listar_embarques_kb, detalle_x_seguimiento_embarque_kb, inserta_proceso_x_emp, actualiza_proceso_x_emp, actualiza_orden_proceso_x_emp, actualiza_estado_cod_interno } = require("../../app/controllers/admon/embarques_kb/embarques_kb");
+@@ -231,6 +231,13 @@ module.exports.route_coordinaciones = (app) => {
+         .catch(e => res.apiResponse(undefined,e.message,404));
+     });
+ 
++    // ? ETD, ETA y aerolineas de los tramos por coordinacion (vista general v2)
++    app.get("/listar-coordinacion-legs-resumen", (req, res) => {
++        listar_resumen_coordinacion_legs(req.query)
++        .then((i) => {res.apiResponse(i)})
++        .catch(e => res.apiResponse(undefined,e.message,404));
++    });
++
+     app.post("/insertar-coordinacion-legs", (req, res) => {
+         crear_coordinacion_legs(req.body)
+         .then((i) => {res.apiResponse(i)})

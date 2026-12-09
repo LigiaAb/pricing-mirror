@@ -19,6 +19,7 @@ import type { ApiMutationResponse } from "@/shared/api/api-response";
 import { http } from "@/shared/api/client";
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
 import type { CoordinacionTracking, EmbarqueMaqueta } from "../../shared/lib/tipos";
+import { type TramosEmbarque, useTramosEmbarques } from "./use-tramos-embarques";
 
 const texto = (valor: unknown): string =>
   valor === undefined || valor === null ? "" : String(valor);
@@ -26,11 +27,14 @@ const texto = (valor: unknown): string =>
 /**
  * Fila de la vista general a partir de una coordinación real. Solo trae lo que
  * la lista de coordinaciones ya tiene (los mismos campos que la tabla de
- * tracking del módulo actual); lo demás sigue de maqueta.
+ * tracking del módulo actual) más ETD, ETA y aerolínea de sus tramos.
  * Pendiente: `pasoActual` (cómo se mapea el estado del tracking a los pasos de
- * la operación), carrier, ETD, ETA y guías.
+ * la operación).
  */
-function embarqueDeCoordinacion(fila: Coordinacion): EmbarqueMaqueta {
+function embarqueDeCoordinacion(
+  fila: Coordinacion,
+  tramos: TramosEmbarque | undefined,
+): EmbarqueMaqueta {
   const codFile = texto(fila.cod_file);
   return {
     coordinacion: fila.coordinacion,
@@ -45,9 +49,9 @@ function embarqueDeCoordinacion(fila: Coordinacion): EmbarqueMaqueta {
     servicio: texto(fila.servicio),
     origen: texto(fila.paisOrigen),
     destino: texto(fila.paisDestino),
-    carrier: "—",
-    etd: "",
-    eta: "",
+    carrier: tramos?.carrier || "—",
+    etd: tramos?.etd ?? "",
+    eta: tramos?.eta ?? "",
     estado: texto(fila.estado),
     fechaInicio: texto(fila.fechaInicio),
     pasoActual: 1,
@@ -63,6 +67,7 @@ type Movimiento = { embarque: CoordinacionTracking; payload: ActualizarEstadoTra
  * - `embarques`: coordinaciones de la empresa y centro de costo con tracking
  *   (`seg_coord_id`) y con las instrucciones finalizadas: las que siguen en CTS
  *   (estado 75) no salen; «Crear coordinación» de Instrucciones las pasa a 40.
+ *   ETD, ETA y aerolínea salen de los tramos (`useTramosEmbarques`).
  * - `codTipoDe`: tipo de tracking del embarque (catálogo
  *   `EMBARQUE_AEREO_EXPORTACIOES` del transporte, sin sufijo).
  * - `actualizar`: guarda el movimiento del tracking (estado del seguimiento y
@@ -72,20 +77,25 @@ export function useEmbarquesTracking() {
   const empresa = useContextoOperativoStore((state) => state.currentEmpresa);
   const centroCosto = useContextoOperativoStore((state) => state.currentCentroCosto);
 
-  const query = useQuery(
-    coordinacionesQueryOptions({
-      cod_empresa: empresa?.cod_empresa ?? COD_EMPRESA_EMBARQUES,
-      cod_cc: centroCosto?.cod_cc ?? COD_CC_EMBARQUES,
-    }),
+  const codEmpresa = empresa?.cod_empresa ?? COD_EMPRESA_EMBARQUES;
+  const codCc = centroCosto?.cod_cc ?? COD_CC_EMBARQUES;
+  const query = useQuery(coordinacionesQueryOptions({ cod_empresa: codEmpresa, cod_cc: codCc }));
+  const { refetch: recargarCoordinaciones } = query;
+  const { porEmbarque, recargar: recargarTramos } = useTramosEmbarques(
+    Number(codEmpresa),
+    Number(codCc),
   );
-  const { refetch } = query;
+  const refetch = useCallback(
+    () => Promise.all([recargarCoordinaciones(), recargarTramos()]),
+    [recargarCoordinaciones, recargarTramos],
+  );
 
   const embarques = useMemo<EmbarqueMaqueta[]>(
     () =>
       ((query.data ?? []) as Coordinacion[])
         .filter((fila) => !!fila.seg_coord_id && Number(fila.estadoId) !== ESTADO_CTS)
-        .map(embarqueDeCoordinacion),
-    [query.data],
+        .map((fila) => embarqueDeCoordinacion(fila, porEmbarque.get(Number(fila.coordinacion)))),
+    [query.data, porEmbarque],
   );
 
   const { data: tiposTracking } = tipos.useLista({ tipo_tabla: "EMBARQUE_AEREO_EXPORTACIOES" });

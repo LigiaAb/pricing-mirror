@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import {
   useActualizarCoordinacionLegs,
@@ -10,6 +10,7 @@ import {
 } from "@/features/coordinaciones";
 import { http } from "@/shared/api/client";
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+import { CLAVE_TRAMOS_EMBARQUES } from "../../general/hooks/use-tramos-embarques";
 import { filasRutas, payloadRuta } from "../../instrucciones/lib/rutas";
 import {
   type ActividadReserva,
@@ -185,6 +186,7 @@ export function useReservaEmbarque(embarqueId: number | null, servicio: string) 
   const { mutateAsync: actualizarTramo } = useActualizarCoordinacionLegs({
     meta: { silent: true },
   });
+  const queryClient = useQueryClient();
   const validacion = useMutation({
     mutationFn: async (valores: Record<string, string>) => {
       const fila = filasRutas(legs)[0];
@@ -204,6 +206,8 @@ export function useReservaEmbarque(embarqueId: number | null, servicio: string) 
       const respuesta: unknown = await actualizarTramo(payload);
       exigirExitoDeMutacion(respuesta, "Actualizar el tramo");
       await recargarLegs();
+      // ETD y vuelo de la tabla y el resumen de la vista general.
+      void queryClient.invalidateQueries({ queryKey: CLAVE_TRAMOS_EMBARQUES });
       await registrar({ actividad: "OPS 2.3", valores });
     },
     meta: { successMessage: "Reserva validada" },

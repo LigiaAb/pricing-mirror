@@ -1,0 +1,288 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index bf07fb8..a1d7b48 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -77,9 +77,10 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+ 1. **Tabla de embarques** — `embarques-table.tsx` (`DataTable`, mismo patrón que Cotizaciones). Coordinaciones
+    reales con tracking (`seg_coord_id`) de `hooks/use-embarques-tracking.ts` (mismo query que la tabla de
+    tracking del módulo actual), sin las que siguen en CTS (estado 75, instrucciones sin finalizar; «Crear
+-   coordinación» las pasa a 40). Solo trae File, cliente, transporte, origen, destino, servicio y estado;
+-   **pendiente**: `pasoActual` (va en 1 hasta definir el mapeo estado del tracking → paso), carrier, ETD, ETA y
+-   guías. Información es real (ver abajo); el resumen y las demás tabs siguen con la maqueta.
++   coordinación» las pasa a 40). Trae File, cliente, transporte, origen, destino, servicio y estado; ETD
++   (salida del primer tramo), ETA (llegada del último) y carrier (aerolíneas de los tramos) salen de
++   `hooks/use-tramos-embarques.ts` (`listar-coordinacion-legs-resumen`, una consulta para toda la tabla; OPS 2.3
++   la invalida). **Pendiente**: `pasoActual` (va en 1 hasta definir el mapeo estado del tracking → paso, #519).
+ 2. **Resumen del seleccionado** (siempre visible) — `resumen-embarque.tsx`: franja con file/estado,
+    botones **Actividades** (Sheet de detalle) y **Tracking** (Sheet del tracking interactivo), datos breves y el
+    **tracking general** de 6 pasos (`tracking-general.tsx`, solo visual).
+diff --git a/src/features/embarques/v2/general/components/embarques-table.tsx b/src/features/embarques/v2/general/components/embarques-table.tsx
+index 62200bc..e757224 100644
+--- a/src/features/embarques/v2/general/components/embarques-table.tsx
++++ b/src/features/embarques/v2/general/components/embarques-table.tsx
+@@ -51,6 +51,11 @@ function crearColumnas({
+       header: ({ column }) => <DataTableColumnHeader column={column} title="Destino" />,
+       enableSorting: true,
+     },
++    {
++      accessorKey: "carrier",
++      header: ({ column }) => <DataTableColumnHeader column={column} title="Carrier" />,
++      enableSorting: true,
++    },
+     {
+       accessorKey: "etd",
+       header: ({ column }) => <DataTableColumnHeader column={column} title="ETD" />,
+@@ -126,7 +131,15 @@ export function EmbarquesTable({
+       title="Embarques"
+       columns={columns}
+       data={data}
+-      searchKeys={["codFile", "cliente", "tipoTransporte", "origen", "destino", "estado"]}
++      searchKeys={[
++        "codFile",
++        "cliente",
++        "tipoTransporte",
++        "origen",
++        "destino",
++        "carrier",
++        "estado",
++      ]}
+       searchPlaceholder="Buscar embarque…"
+       emptyTitle="No hay embarques"
+       emptyMessage="No se encontraron embarques."
+diff --git a/src/features/embarques/v2/general/components/resumen-embarque.tsx b/src/features/embarques/v2/general/components/resumen-embarque.tsx
+index 19aad91..4ca988c 100644
+--- a/src/features/embarques/v2/general/components/resumen-embarque.tsx
++++ b/src/features/embarques/v2/general/components/resumen-embarque.tsx
+@@ -3,6 +3,7 @@
+ import { ListChecks, Route } from "lucide-react";
+ import { Button } from "@/shared/components/ui/button";
+ import { useGuiasEmbarque } from "../../operaciones/hooks/use-guias-embarque";
++import { useRegistrosReserva } from "../../operaciones/hooks/use-reserva-embarque";
+ import { useOperacion } from "../../shared/components/operacion-context";
+ import { Dato, SeccionEmbarque } from "../../shared/components/utils";
+ import type { EmbarqueMaqueta } from "../../shared/lib/tipos";
+@@ -23,11 +24,14 @@ export function ResumenEmbarque({
+   onVerActividades: () => void;
+ }) {
+   const operacion = useOperacion();
+-  const { guias } = operacion.informacion;
++  const { guias, rutas } = operacion.informacion;
+   // Guías reales del embarque (mismo endpoint que el detalle del módulo actual).
+   const { hawb, mawb } = useGuiasEmbarque(embarque.id);
+-  // ETD y ETA, vacías hasta confirmar la reserva; las guías, hasta que se asignan.
+-  const conReserva = reservaConfirmada(operacion, embarque.pasoActual);
++  // ETD y ETA, vacías hasta confirmar la reserva (por el paso o la validación
++  // OPS 2.3, como Información); las guías, hasta que se asignan.
++  const { validacion } = useRegistrosReserva(embarque.id);
++  const conReserva = reservaConfirmada(operacion, embarque.pasoActual) || validacion != null;
++  const etiquetaCarrier = rutas.find((campo) => campo.key === "codEntidadProv")?.label ?? "Carrier";
+   return (
+     <section className="space-y-4">
+       {/* Franja del seleccionado (igual que "Cotización" en Gestión de Cotizaciones) */}
+@@ -60,11 +64,11 @@ export function ResumenEmbarque({
+           <Dato label="Transporte" valor={embarque.tipoTransporte} />
+           <Dato label="Origen" valor={embarque.origen} />
+           <Dato label="Destino" valor={embarque.destino} />
+-          <Dato label="Carrier" valor={embarque.carrier} />
++          <Dato label={etiquetaCarrier} valor={embarque.carrier} />
+           <Dato label={guias.house} valor={hawb || "—"} />
+           <Dato label={guias.master} valor={mawb || "—"} />
+-          <Dato label="ETD" valor={conReserva ? embarque.etd : "—"} />
+-          <Dato label="ETA" valor={conReserva ? embarque.eta : "—"} />
++          <Dato label="ETD" valor={(conReserva && embarque.etd) || "—"} />
++          <Dato label="ETA" valor={(conReserva && embarque.eta) || "—"} />
+         </div>
+ 
+         <div className="border-t px-4">
+diff --git a/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+index d85ce08..1d667d5 100644
+--- a/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
++++ b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+@@ -19,6 +19,7 @@ import type { ApiMutationResponse } from "@/shared/api/api-response";
+ import { http } from "@/shared/api/client";
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+ import type { CoordinacionTracking, EmbarqueMaqueta } from "../../shared/lib/tipos";
++import { type TramosEmbarque, useTramosEmbarques } from "./use-tramos-embarques";
+ 
+ const texto = (valor: unknown): string =>
+   valor === undefined || valor === null ? "" : String(valor);
+@@ -26,11 +27,14 @@ const texto = (valor: unknown): string =>
+ /**
+  * Fila de la vista general a partir de una coordinación real. Solo trae lo que
+  * la lista de coordinaciones ya tiene (los mismos campos que la tabla de
+- * tracking del módulo actual); lo demás sigue de maqueta.
++ * tracking del módulo actual) más ETD, ETA y aerolínea de sus tramos.
+  * Pendiente: `pasoActual` (cómo se mapea el estado del tracking a los pasos de
+- * la operación), carrier, ETD, ETA y guías.
++ * la operación).
+  */
+-function embarqueDeCoordinacion(fila: Coordinacion): EmbarqueMaqueta {
++function embarqueDeCoordinacion(
++  fila: Coordinacion,
++  tramos: TramosEmbarque | undefined,
++): EmbarqueMaqueta {
+   const codFile = texto(fila.cod_file);
+   return {
+     coordinacion: fila.coordinacion,
+@@ -45,9 +49,9 @@ function embarqueDeCoordinacion(fila: Coordinacion): EmbarqueMaqueta {
+     servicio: texto(fila.servicio),
+     origen: texto(fila.paisOrigen),
+     destino: texto(fila.paisDestino),
+-    carrier: "—",
+-    etd: "",
+-    eta: "",
++    carrier: tramos?.carrier || "—",
++    etd: tramos?.etd ?? "",
++    eta: tramos?.eta ?? "",
+     estado: texto(fila.estado),
+     fechaInicio: texto(fila.fechaInicio),
+     pasoActual: 1,
+@@ -63,6 +67,7 @@ type Movimiento = { embarque: CoordinacionTracking; payload: ActualizarEstadoTra
+  * - `embarques`: coordinaciones de la empresa y centro de costo con tracking
+  *   (`seg_coord_id`) y con las instrucciones finalizadas: las que siguen en CTS
+  *   (estado 75) no salen; «Crear coordinación» de Instrucciones las pasa a 40.
++ *   ETD, ETA y aerolínea salen de los tramos (`useTramosEmbarques`).
+  * - `codTipoDe`: tipo de tracking del embarque (catálogo
+  *   `EMBARQUE_AEREO_EXPORTACIOES` del transporte, sin sufijo).
+  * - `actualizar`: guarda el movimiento del tracking (estado del seguimiento y
+@@ -72,20 +77,25 @@ export function useEmbarquesTracking() {
+   const empresa = useContextoOperativoStore((state) => state.currentEmpresa);
+   const centroCosto = useContextoOperativoStore((state) => state.currentCentroCosto);
+ 
+-  const query = useQuery(
+-    coordinacionesQueryOptions({
+-      cod_empresa: empresa?.cod_empresa ?? COD_EMPRESA_EMBARQUES,
+-      cod_cc: centroCosto?.cod_cc ?? COD_CC_EMBARQUES,
+-    }),
++  const codEmpresa = empresa?.cod_empresa ?? COD_EMPRESA_EMBARQUES;
++  const codCc = centroCosto?.cod_cc ?? COD_CC_EMBARQUES;
++  const query = useQuery(coordinacionesQueryOptions({ cod_empresa: codEmpresa, cod_cc: codCc }));
++  const { refetch: recargarCoordinaciones } = query;
++  const { porEmbarque, recargar: recargarTramos } = useTramosEmbarques(
++    Number(codEmpresa),
++    Number(codCc),
++  );
++  const refetch = useCallback(
++    () => Promise.all([recargarCoordinaciones(), recargarTramos()]),
++    [recargarCoordinaciones, recargarTramos],
+   );
+-  const { refetch } = query;
+ 
+   const embarques = useMemo<EmbarqueMaqueta[]>(
+     () =>
+       ((query.data ?? []) as Coordinacion[])
+         .filter((fila) => !!fila.seg_coord_id && Number(fila.estadoId) !== ESTADO_CTS)
+-        .map(embarqueDeCoordinacion),
+-    [query.data],
++        .map((fila) => embarqueDeCoordinacion(fila, porEmbarque.get(Number(fila.coordinacion)))),
++    [query.data, porEmbarque],
+   );
+ 
+   const { data: tiposTracking } = tipos.useLista({ tipo_tabla: "EMBARQUE_AEREO_EXPORTACIOES" });
+diff --git a/src/features/embarques/v2/general/hooks/use-tramos-embarques.ts b/src/features/embarques/v2/general/hooks/use-tramos-embarques.ts
+new file mode 100644
+index 0000000..d83d20c
+--- /dev/null
++++ b/src/features/embarques/v2/general/hooks/use-tramos-embarques.ts
+@@ -0,0 +1,64 @@
++"use client";
++
++import { useQuery } from "@tanstack/react-query";
++import { useMemo } from "react";
++import { http } from "@/shared/api/client";
++import { formatearFecha, quitarZonaHoraria } from "@/shared/lib/date";
++
++type JsonRecord = Record<string, unknown>;
++
++const ENDPOINT = "/api/appweb/listar-coordinacion-legs-resumen";
++
++/** Clave de la consulta (invalidarla cuando cambie un tramo, ej. OPS 2.3). */
++export const CLAVE_TRAMOS_EMBARQUES = ["coordinacion-legs-resumen"] as const;
++
++/** ETD, ETA y aerolíneas de los tramos de una coordinación (ya formateadas). */
++export type TramosEmbarque = { etd: string; eta: string; carrier: string };
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor).trim();
++
++/** Fecha guardada en hora local (sin la zona que agregue el back), como en Información. */
++const fecha = (valor: unknown): string => {
++  const crudo = texto(valor);
++  return crudo === "" ? "" : formatearFecha(quitarZonaHoraria(crudo));
++};
++
++/** Filas de la respuesta (`{ data: { data: [...] } }` o `{ data: [...] }`). */
++function filasDe(respuesta: unknown): readonly JsonRecord[] {
++  const externo = (respuesta as { data?: unknown } | null)?.data;
++  const interno = (externo as { data?: unknown } | null)?.data;
++  if (Array.isArray(interno)) return interno;
++  return Array.isArray(externo) ? externo : [];
++}
++
++/**
++ * Tramos de todas las coordinaciones de la empresa y centro de costo en una
++ * sola consulta (`listar-coordinacion-legs-resumen`): ETD = salida del primer
++ * tramo, ETA = llegada del último y las aerolíneas (proveedor de transporte)
++ * en el orden de los tramos. Mismo criterio que la tab Información.
++ */
++export function useTramosEmbarques(codEmpresa: number, codCc: number) {
++  const query = useQuery({
++    queryKey: [...CLAVE_TRAMOS_EMBARQUES, codEmpresa, codCc],
++    queryFn: () =>
++      http.get<unknown>(ENDPOINT, { params: { cod_empresa: codEmpresa, cod_cc: codCc } }),
++  });
++
++  const porEmbarque = useMemo(
++    () =>
++      new Map<number, TramosEmbarque>(
++        filasDe(query.data).map((fila) => [
++          Number(fila.EMBARQUE_ID ?? fila.embarque_id),
++          {
++            etd: fecha(fila.ETD ?? fila.etd),
++            eta: fecha(fila.ETA ?? fila.eta),
++            carrier: texto(fila.CARRIER ?? fila.carrier),
++          },
++        ]),
++      ),
++    [query.data],
++  );
++
++  return { porEmbarque, recargar: query.refetch };
++}
+diff --git a/src/features/embarques/v2/operaciones/hooks/use-reserva-embarque.ts b/src/features/embarques/v2/operaciones/hooks/use-reserva-embarque.ts
+index 4e418b4..287bf5a 100644
+--- a/src/features/embarques/v2/operaciones/hooks/use-reserva-embarque.ts
++++ b/src/features/embarques/v2/operaciones/hooks/use-reserva-embarque.ts
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { useMutation, useQuery } from "@tanstack/react-query";
++import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+ import { useCallback, useMemo } from "react";
+ import {
+   useActualizarCoordinacionLegs,
+@@ -10,6 +10,7 @@ import {
+ } from "@/features/coordinaciones";
+ import { http } from "@/shared/api/client";
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
++import { CLAVE_TRAMOS_EMBARQUES } from "../../general/hooks/use-tramos-embarques";
+ import { filasRutas, payloadRuta } from "../../instrucciones/lib/rutas";
+ import {
+   type ActividadReserva,
+@@ -185,6 +186,7 @@ export function useReservaEmbarque(embarqueId: number | null, servicio: string)
+   const { mutateAsync: actualizarTramo } = useActualizarCoordinacionLegs({
+     meta: { silent: true },
+   });
++  const queryClient = useQueryClient();
+   const validacion = useMutation({
+     mutationFn: async (valores: Record<string, string>) => {
+       const fila = filasRutas(legs)[0];
+@@ -204,6 +206,8 @@ export function useReservaEmbarque(embarqueId: number | null, servicio: string)
+       const respuesta: unknown = await actualizarTramo(payload);
+       exigirExitoDeMutacion(respuesta, "Actualizar el tramo");
+       await recargarLegs();
++      // ETD y vuelo de la tabla y el resumen de la vista general.
++      void queryClient.invalidateQueries({ queryKey: CLAVE_TRAMOS_EMBARQUES });
+       await registrar({ actividad: "OPS 2.3", valores });
+     },
+     meta: { successMessage: "Reserva validada" },

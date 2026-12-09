@@ -52,6 +52,11 @@ function crearColumnas({
       enableSorting: true,
     },
     {
+      accessorKey: "carrier",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Carrier" />,
+      enableSorting: true,
+    },
+    {
       accessorKey: "etd",
       header: ({ column }) => <DataTableColumnHeader column={column} title="ETD" />,
       enableSorting: true,
@@ -126,7 +131,15 @@ export function EmbarquesTable({
       title="Embarques"
       columns={columns}
       data={data}
-      searchKeys={["codFile", "cliente", "tipoTransporte", "origen", "destino", "estado"]}
+      searchKeys={[
+        "codFile",
+        "cliente",
+        "tipoTransporte",
+        "origen",
+        "destino",
+        "carrier",
+        "estado",
+      ]}
       searchPlaceholder="Buscar embarque…"
       emptyTitle="No hay embarques"
       emptyMessage="No se encontraron embarques."
