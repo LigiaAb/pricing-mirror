@@ -83,6 +83,9 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
    la invalida). `pasoActual` = `ESTADO_ID_TRACKING` (base 0) + 1 (`pasoDeEstadoTracking` en
    `shared/lib/operacion.ts`): cada nodo del proceso BPM es un paso, en el mismo orden (Expo Aérea: proceso
    10030, 6 nodos); pasado el último o con `estado_fin_tracking`, «Finalizado» (n + 1).
+   El seleccionado va en la URL (`?embarque=<sqid del id de la coordinación>`, `vista-general.tsx`): se cambia
+   con `history.replaceState` (sin historial ni petición al servidor) y al entrar con el link se selecciona solo
+   cuando la lista lo trae.
 2. **Resumen del seleccionado** (siempre visible) — `resumen-embarque.tsx`: franja con file/estado,
    botones **Actividades** (Sheet de detalle) y **Tracking** (Sheet del tracking interactivo), datos breves y el
    **tracking general** de 6 pasos (`tracking-general.tsx`, solo visual).
