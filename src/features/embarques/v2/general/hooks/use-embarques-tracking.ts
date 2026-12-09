@@ -59,14 +59,9 @@ function embarqueDeCoordinacion(
   };
   const operacion = operacionDeEmbarque(embarque);
   if (!operacion) return embarque;
-  const fin = fila.estado_fin_tracking ?? fila.estadoFinTracking;
   return {
     ...embarque,
-    pasoActual: pasoDeEstadoTracking(
-      operacion,
-      embarque.estado_id_tracking ?? 0,
-      Number(fin ?? 0) === 1,
-    ),
+    pasoActual: pasoDeEstadoTracking(operacion, embarque.estado_id_tracking ?? 0),
   };
 }
 

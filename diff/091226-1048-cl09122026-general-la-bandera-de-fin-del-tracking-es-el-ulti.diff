@@ -1,0 +1,70 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 5e87ee0..d794f66 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -82,7 +82,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+    `hooks/use-tramos-embarques.ts` (`listar-coordinacion-legs-resumen`, una consulta para toda la tabla; OPS 2.3
+    la invalida). `pasoActual` = `ESTADO_ID_TRACKING` (base 0) + 1 (`pasoDeEstadoTracking` en
+    `shared/lib/operacion.ts`): cada nodo del proceso BPM es un paso, en el mismo orden (Expo Aérea: proceso
+-   10030, 6 nodos); pasado el último o con `estado_fin_tracking`, «Finalizado» (n + 1).
++   10030, 6 nodos); el último nodo (bandera de fin) es el paso 6, sin paso extra.
+    El seleccionado va en la URL (`?embarque=<sqid del id de la coordinación>`, `vista-general.tsx`): se cambia
+    con `history.replaceState` (sin historial ni petición al servidor) y al entrar con el link se selecciona solo
+    cuando la lista lo trae.
+diff --git a/src/features/embarques/v2/general/components/embarques-table.tsx b/src/features/embarques/v2/general/components/embarques-table.tsx
+index 685370b..e757224 100644
+--- a/src/features/embarques/v2/general/components/embarques-table.tsx
++++ b/src/features/embarques/v2/general/components/embarques-table.tsx
+@@ -13,7 +13,6 @@ import { operacionDeEmbarque } from "../lib/registro-operaciones";
+ function textoPaso(embarque: EmbarqueMaqueta): string {
+   const operacion = operacionDeEmbarque(embarque);
+   if (!operacion) return String(embarque.pasoActual);
+-  if (embarque.pasoActual > operacion.pasos.length) return "Finalizado";
+   const corto = pasoTrackingDe(operacion, embarque.pasoActual)?.corto ?? "";
+   return `${embarque.pasoActual}/${operacion.pasos.length} · ${corto}`;
+ }
+diff --git a/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+index 51662c9..940c2ef 100644
+--- a/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
++++ b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+@@ -59,14 +59,9 @@ function embarqueDeCoordinacion(
+   };
+   const operacion = operacionDeEmbarque(embarque);
+   if (!operacion) return embarque;
+-  const fin = fila.estado_fin_tracking ?? fila.estadoFinTracking;
+   return {
+     ...embarque,
+-    pasoActual: pasoDeEstadoTracking(
+-      operacion,
+-      embarque.estado_id_tracking ?? 0,
+-      Number(fin ?? 0) === 1,
+-    ),
++    pasoActual: pasoDeEstadoTracking(operacion, embarque.estado_id_tracking ?? 0),
+   };
+ }
+ 
+diff --git a/src/features/embarques/v2/shared/lib/operacion.ts b/src/features/embarques/v2/shared/lib/operacion.ts
+index 7d8fc49..0d9ba35 100644
+--- a/src/features/embarques/v2/shared/lib/operacion.ts
++++ b/src/features/embarques/v2/shared/lib/operacion.ts
+@@ -138,17 +138,12 @@ export function actividadesDelPaso(
+  * Paso actual (1..n) desde el estado del tracking de la coordinación
+  * (`ESTADO_ID_TRACKING`, base 0): cada nodo del proceso BPM del tracking es un
+  * paso de la operación, en el mismo orden (Expo Aérea: proceso 10030, 6 nodos).
+- * n + 1 = finalizado (todos los pasos completados).
++ * El último nodo (bandera de fin del tracking) es el último paso, no uno extra.
+  */
+-export function pasoDeEstadoTracking(
+-  operacion: DefinicionOperacion,
+-  estado: number,
+-  finalizado = false,
+-): number {
++export function pasoDeEstadoTracking(operacion: DefinicionOperacion, estado: number): number {
+   const total = operacion.pasos.length;
+-  if (finalizado) return total + 1;
+   if (!Number.isFinite(estado) || estado < 0) return 1;
+-  return Math.min(Math.trunc(estado) + 1, total + 1);
++  return Math.min(Math.trunc(estado) + 1, total);
+ }
+ 
+ /** Paso del tracking por id. */

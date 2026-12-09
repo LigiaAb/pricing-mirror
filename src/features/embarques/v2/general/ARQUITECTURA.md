@@ -82,7 +82,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
    `hooks/use-tramos-embarques.ts` (`listar-coordinacion-legs-resumen`, una consulta para toda la tabla; OPS 2.3
    la invalida). `pasoActual` = `ESTADO_ID_TRACKING` (base 0) + 1 (`pasoDeEstadoTracking` en
    `shared/lib/operacion.ts`): cada nodo del proceso BPM es un paso, en el mismo orden (Expo Aérea: proceso
-   10030, 6 nodos); pasado el último o con `estado_fin_tracking`, «Finalizado» (n + 1).
+   10030, 6 nodos); el último nodo (bandera de fin) es el paso 6, sin paso extra.
    El seleccionado va en la URL (`?embarque=<sqid del id de la coordinación>`, `vista-general.tsx`): se cambia
    con `history.replaceState` (sin historial ni petición al servidor) y al entrar con el link se selecciona solo
    cuando la lista lo trae.

@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 09/12/2026
 
+- **Embarques v2 / General** (`claude/09122026-work-embarques-general`) (#519, **ajuste**): la bandera de fin del tracking marca el último paso, no un estado «Finalizado» extra; el paso queda entre 1 y 6. Diff: `091226-1048-cl09122026-general-la-bandera-de-fin-del-tracking-es-el-ulti.diff`.
 - **Embarques v2 / General** (`claude/09122026-work-embarques-general`) (#519, **paso desde el tracking**): `pasoActual` = estado del tracking (base 0) + 1; los 6 nodos del proceso BPM 10030 «Aereo-Exportaciones» son los 6 pasos. Pasado el último, «Finalizado» (todos completados). Diff: `091226-1028-cl09122026-general-paso-actual-desde-el-estado-del-tracking.diff`.
 - **Embarques v2 / General** (`claude/09122026-work-embarques-general`) (#518, **ETD/ETA y carrier reales**): la tabla (nueva columna Carrier) y el resumen muestran ETD (salida del primer tramo), ETA (llegada del último) y las aerolíneas de los tramos; el resumen, solo con la reserva confirmada (como Información). Back: endpoint `listar-coordinacion-legs-resumen` (una consulta para toda la tabla). Diff: `091226-1015-cl09122026-general-etd-eta-y-carrier-reales-en-el-resumen-y.diff` (+ back).
 
