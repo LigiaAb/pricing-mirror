@@ -1,7 +1,9 @@
 "use client";
 
 import { MousePointerClick, TriangleAlert } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import * as React from "react";
+import { decodeId, encodeId } from "@/shared/lib/sqids";
 import { useAuthStore } from "@/shared/stores/auth-store";
 import { EmbarqueContext } from "../../shared/components/embarque-context";
 import { OperacionContext } from "../../shared/components/operacion-context";
@@ -29,7 +31,13 @@ import { type ActualizarEstadoTracking, TrackingSheet } from "./tracking-sheet";
  * `perfil` permite reutilizar la vista en Operaciones, Bodegas y Combex.
  * Tabla y tracking interactivo con coordinaciones reales (`useEmbarquesTracking`);
  * lo demás (resumen, tabs, Información) sigue con datos de `lib/datos-maqueta.ts`.
+ * El seleccionado va en la URL (`?embarque=<sqid de la coordinación>`) para compartirlo
+ * o recargar sin perderlo; se cambia con `history.replaceState` (sin historial ni
+ * petición al servidor).
  * ========================================================================== */
+
+/** Query param con el embarque seleccionado (id de la coordinación codificado con sqids). */
+const PARAM_EMBARQUE = "embarque";
 
 type VistaGeneralProps = {
   perfil?: PerfilEmbarque;
@@ -42,7 +50,14 @@ type VistaGeneralProps = {
   onActualizarEstadoTracking?: ActualizarEstadoTracking | undefined;
 };
 
-export const VistaGeneral = ({
+/** `useSearchParams` necesita `Suspense` para no romper el prerender de la página. */
+export const VistaGeneral = (props: VistaGeneralProps) => (
+  <React.Suspense fallback={null}>
+    <VistaGeneralContenido {...props} />
+  </React.Suspense>
+);
+
+const VistaGeneralContenido = ({
   perfil = "operaciones",
   codTipoTracking,
   onActualizarEstadoTracking,
@@ -50,8 +65,9 @@ export const VistaGeneral = ({
   const authRaw = useAuthStore((state) => state.user);
   const tracking = useEmbarquesTracking();
   const { embarques } = tracking;
-  // Por id: tras reconsultar, el seleccionado se toma de la lista nueva.
-  const [seleccionadoId, setSeleccionadoId] = React.useState<number | null>(null);
+  // Por id (desde la URL): tras reconsultar, el seleccionado se toma de la lista nueva.
+  const searchParams = useSearchParams();
+  const seleccionadoId = decodeId(searchParams.get(PARAM_EMBARQUE) ?? "");
   const seleccionado = React.useMemo(
     () => embarques.find((embarque) => embarque.id === seleccionadoId) ?? null,
     [embarques, seleccionadoId],
@@ -76,14 +92,18 @@ export const VistaGeneral = ({
   const seccionRef = React.useRef<HTMLDivElement | null>(null);
 
   const seleccionar = React.useCallback((embarque: EmbarqueMaqueta) => {
-    setSeleccionadoId(embarque.id);
+    const params = new URLSearchParams(window.location.search);
+    params.set(PARAM_EMBARQUE, encodeId(embarque.id));
+    window.history.replaceState(null, "", `?${params.toString()}`);
     setTab("informacion");
   }, []);
 
+  // Con el embarque ya en la lista (al entrar con `?embarque=` la sección aparece al cargar).
+  const idEnLista = seleccionado?.id;
   React.useEffect(() => {
-    if (seleccionadoId == null) return;
+    if (idEnLista == null) return;
     seccionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [seleccionadoId]);
+  }, [idEnLista]);
 
   return (
     <OperacionContext value={operacion}>
