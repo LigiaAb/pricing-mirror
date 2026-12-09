@@ -34,28 +34,35 @@ module.exports.getlista_metodo = async (campos) => {
     return data;
 }
 
+// Fila de METODO para insertar (la usan insertar_metodos e insertar_servicio_metodo).
+const filaMetodo = async (campos, idnuevo) => ({
+    METODO_ID                       : idnuevo, 
+    SERVICIO_ID                     : campos.cod_servicio, 
+    TIPO_ID                         : campos.cod_tipo, 
+    TIPO_TARIFA_ID                  : campos.cod_tipo_tarifa, 
+    METODO_TODOS_LOS_PAISES         : campos.todos_los_paises, 
+    METODO_TODOS_LOS_CLIENTES       : campos.todos_los_clientes, 
+    METODO_TODOS_LOS_COMMODITIES    : campos.todos_los_commodities === false ? 0 : 1,
+    METODO_FECHA_INICIAL            : campos.fecha_inicial || await cropa_fecha_hora_actual(),
+    METODO_FECHA_FINAL              : campos.fecha_final, 
+    ESTADO_ID                       : campos.cod_estado || 1, 
+    METODO_MINIMO                   : campos.minimo
+})
+module.exports.filaMetodo = filaMetodo
+
+// Campos requeridos del metodo, sin cod_servicio (al crear la tarifa completa lo asigna el back).
+const tieneCamposMetodo = (campos) => ('cod_tipo' in campos) && ('cod_tipo_tarifa' in campos)
+    && ('todos_los_paises' in campos) && ('todos_los_clientes' in campos)
+module.exports.tieneCamposMetodo = tieneCamposMetodo
+
 module.exports.insertar_metodos = async (campos) => {
-    if(('cod_servicio' in campos) && ('cod_tipo' in campos) && ('cod_tipo_tarifa' in campos)
-        && ('todos_los_paises' in campos) && ('todos_los_clientes' in campos)
-    ){
+    if(('cod_servicio' in campos) && tieneCamposMetodo(campos)){
 
         let idnuevo = await recuperaAcualizaCorrelativoTabla({'tabla' : 'METODO'});
         if(idnuevo>0){
             try {
                 let resinsert = await azureSqlClient("METODO ")
-                .insert({
-                    METODO_ID                       : idnuevo, 
-                    SERVICIO_ID                     : campos.cod_servicio, 
-                    TIPO_ID                         : campos.cod_tipo, 
-                    TIPO_TARIFA_ID                  : campos.cod_tipo_tarifa, 
-                    METODO_TODOS_LOS_PAISES         : campos.todos_los_paises, 
-                    METODO_TODOS_LOS_CLIENTES       : campos.todos_los_clientes, 
-                    METODO_TODOS_LOS_COMMODITIES    : campos.todos_los_commodities === false ? 0 : 1,
-                    METODO_FECHA_INICIAL            : campos.fecha_inicial || await cropa_fecha_hora_actual(),
-                    METODO_FECHA_FINAL              : campos.fecha_final, 
-                    ESTADO_ID                       : campos.cod_estado || 1, 
-                    METODO_MINIMO                   : campos.minimo
-                }).then(async () => {
+                .insert(await filaMetodo(campos, idnuevo)).then(async () => {
                     insertar_tarifa_bitacora({
                         servicio_id: campos.cod_servicio, 
                         metodo_id: idnuevo,
@@ -93,15 +100,29 @@ module.exports.insertar_metodos = async (campos) => {
     }
 }
 
+const esIdValido = (valor) => valor != null && `${valor}`.trim() !== '' && !isNaN(Number(valor))
+
 module.exports.actualizar_metodo = async (campos) => {
     if(('cod_metodo' in campos) && ('cod_servicio' in campos) && ('cod_tipo' in campos)  && ('fecha_inicial' in campos)
         && ('cod_tipo_tarifa' in campos) && ('todos_los_paises' in campos) && ('todos_los_clientes' in campos)
         && ('cod_estado' in campos) 
     ){
         // Sin un METODO_ID numerico el WHERE quedaba METODO_ID = 'null' y SQL fallaba con
-        // "Error converting data type nvarchar to numeric" (servicio sin metodo).
-        if (campos.cod_metodo == null || `${campos.cod_metodo}`.trim() === '' || isNaN(Number(campos.cod_metodo))) {
-            return {'success' : false, "cod_mensaje" : 1043, 'mensaje' : 'La tarifa no tiene un metodo valido para actualizar, verifique'};
+        // "Error converting data type nvarchar to numeric". Pasa cuando la pantalla no tiene el
+        // metodo de la tarifa (p. ej. recien creada sin releerlo): se busca por SERVICIO_ID.
+        if (!esIdValido(campos.cod_metodo)) {
+            if (!esIdValido(campos.cod_servicio)) {
+                return {'success' : false, "cod_mensaje" : 1043, 'mensaje' : 'La tarifa no tiene un metodo valido para actualizar, verifique'};
+            }
+            const metodosServicio = await azureSqlClient("METODO")
+                .where('SERVICIO_ID', `${campos.cod_servicio}`)
+                .select('METODO_ID')
+            if (metodosServicio.length > 1) {
+                return {'success' : false, "cod_mensaje" : 1043, 'mensaje' : 'El servicio tiene mas de un metodo, vuelva a seleccionar la tarifa en la tabla'};
+            }
+            // Servicio sin metodo (alta anterior incompleta): se crea en lugar de actualizar.
+            if (metodosServicio.length === 0) return module.exports.insertar_metodos(campos);
+            campos = { ...campos, cod_metodo: metodosServicio[0].METODO_ID }
         }
         try {
             let dataActualiza = await azureSqlClient("METODO")

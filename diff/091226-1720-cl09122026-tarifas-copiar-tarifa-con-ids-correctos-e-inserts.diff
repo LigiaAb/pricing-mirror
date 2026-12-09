@@ -1,0 +1,151 @@
+diff --git a/src/features/pricing/tarifas/api/servicios.ts b/src/features/pricing/tarifas/api/servicios.ts
+index c03fad1..13cfcd4 100644
+--- a/src/features/pricing/tarifas/api/servicios.ts
++++ b/src/features/pricing/tarifas/api/servicios.ts
+@@ -266,6 +266,10 @@ export const replicarServicioOptions = () =>
+   mutationOptions({
+     mutationFn: async (payload: ReplicarServicioPayload): Promise<ReplicarServicioResultado> => {
+       const response = await http.post<unknown>("/api/appweb/replicar-servicio", payload);
++
++      // Con success:false el schema fallaba con un error técnico; así sale el motivo del back.
++      exigirExitoDeMutacion(response, "No se copió la tarifa");
++
+       const resultado = replicarServicioResponseSchema.parse(response);
+ 
+       return {
+diff --git a/src/features/pricing/tarifas/components/creacion-tarifa.tsx b/src/features/pricing/tarifas/components/creacion-tarifa.tsx
+index ff908ca..bff6893 100644
+--- a/src/features/pricing/tarifas/components/creacion-tarifa.tsx
++++ b/src/features/pricing/tarifas/components/creacion-tarifa.tsx
+@@ -174,35 +174,45 @@ export function CreacionTarifa() {
+     async (values: Partial<FilaServicioMetodo>, fechaInicio: Date, fechaFinal: Date | null) => {
+       if (values.cod_servicio == null || values.cod_metodo == null) return;
+ 
++      /*
++       * Si la copia falla, el error sigue hacia el diálogo (que queda abierto) y la tarifa
++       * original sigue seleccionada. Antes el loader «Copiando la Tarifa» se quedaba pegado.
++       */
+       setCopiando(true);
+-      setTarifaSeleccionada(null);
+-      const resultado = await replicarServicio.mutateAsync({
+-        cod_servicio: values.cod_servicio,
+-        cod_metodo: values.cod_metodo,
+-        fecha_inicial: fechaInicio,
+-        fecha_final: fechaFinal,
+-      });
+-
+-      const [serviciosResult, metodosResult] = await Promise.all([
+-        refetchServicios(),
+-        refetchMetodos(),
+-      ]);
+-
+-      const servicioCopiado = serviciosResult.data?.find(
+-        (item) => String(item.cod_servicio) === String(resultado.codServicio),
+-      );
+-
+-      const metodoCopiado = metodosResult.data?.find(
+-        (item) => String(item.cod_metodo) === String(resultado.codMetodo),
+-      );
+-
+-      setTarifaSeleccionada({
+-        ...servicioCopiado,
+-        ...metodoCopiado,
+-      } as FilaServicioMetodo);
+-
+-      setAccion("edicion");
+-      setCopiando(false);
++      try {
++        const resultado = await replicarServicio.mutateAsync({
++          cod_servicio: values.cod_servicio,
++          cod_metodo: values.cod_metodo,
++          fecha_inicial: fechaInicio,
++          fecha_final: fechaFinal,
++        });
++
++        setTarifaSeleccionada(null);
++
++        const [serviciosResult, metodosResult] = await Promise.all([
++          refetchServicios(),
++          refetchMetodos(),
++        ]);
++
++        const servicioCopiado = serviciosResult.data?.find(
++          (item) => String(item.cod_servicio) === String(resultado.codServicio),
++        );
++
++        const metodoCopiado = metodosResult.data?.find(
++          (item) => String(item.cod_metodo) === String(resultado.codMetodo),
++        );
++
++        setTarifaSeleccionada({
++          ...servicioCopiado,
++          ...metodoCopiado,
++          cod_servicio: resultado.codServicio,
++          cod_metodo: resultado.codMetodo,
++        } as FilaServicioMetodo);
++
++        setAccion("edicion");
++      } finally {
++        setCopiando(false);
++      }
+     },
+     [replicarServicio, refetchServicios, refetchMetodos],
+   );
+diff --git a/src/features/pricing/tarifas/components/tab-tarifas.tsx b/src/features/pricing/tarifas/components/tab-tarifas.tsx
+index eb661ba..54425af 100644
+--- a/src/features/pricing/tarifas/components/tab-tarifas.tsx
++++ b/src/features/pricing/tarifas/components/tab-tarifas.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { addDays, format, parseISO } from "date-fns";
++import { addDays, format, isAfter, isBefore, parseISO, startOfDay } from "date-fns";
+ import React from "react";
+ import { tipos } from "@/features/catalogos";
+ import { FichaResumen } from "@/features/pricing/shared";
+@@ -102,6 +102,17 @@ export function TarifasTabs({
+   const [fechaInicio, setFechaInicio] = React.useState<Date | null>(null);
+   const [fechaFinal, setFechaFinal] = React.useState<Date | null>(null);
+ 
++  // La copia empieza después del vencimiento de la tarifa actual y no termina antes de empezar.
++  const vencimientoActual = item?.fechaFin instanceof Date ? item.fechaFin : null;
++  const errorFechasCopia =
++    fechaInicio &&
++    vencimientoActual &&
++    !isAfter(startOfDay(fechaInicio), startOfDay(vencimientoActual))
++      ? "La fecha de inicio debe ser después del vencimiento de la tarifa actual."
++      : fechaInicio && fechaFinal && isBefore(startOfDay(fechaFinal), startOfDay(fechaInicio))
++        ? "La fecha de finalización no puede ser antes de la fecha de inicio."
++        : null;
++
+   /*
+    * NO usar useState(defaultValues).
+    *
+@@ -486,15 +497,23 @@ export function TarifasTabs({
+                     value: fechaFinal ?? null,
+                     onInput: (val) => setFechaFinal(val),
+                   })}
++                  {errorFechasCopia && (
++                    <p className="px-2 text-sm text-destructive">{errorFechasCopia}</p>
++                  )}
+                   <div className="p-2 ">
+                     <Button
+                       type="button"
+                       variant="default"
+-                      disabled={guardando || !item || !fechaInicio}
++                      disabled={guardando || !item || !fechaInicio || errorFechasCopia != null}
+                       onClick={async () => {
+-                        if (!item || !fechaInicio) return;
+-
+-                        await onCopiarTarifa(item, fechaInicio, fechaFinal);
++                        if (!item || !fechaInicio || errorFechasCopia) return;
++
++                        try {
++                          await onCopiarTarifa(item, fechaInicio, fechaFinal);
++                        } catch {
++                          // El motivo lo muestra el toast de la mutación; el diálogo sigue abierto.
++                          return;
++                        }
+                         setMostrarCopiar(false);
+                         setItem(null);
+                         setFechaInicio(null);

@@ -1,0 +1,191 @@
+diff --git a/src/features/pricing/tarifas/api/servicios.ts b/src/features/pricing/tarifas/api/servicios.ts
+index 2b9fddc..c03fad1 100644
+--- a/src/features/pricing/tarifas/api/servicios.ts
++++ b/src/features/pricing/tarifas/api/servicios.ts
+@@ -7,9 +7,11 @@ import {
+   useQueryClient,
+ } from "@tanstack/react-query";
+ import { z } from "zod";
++import { METODOS_QUERY_KEY } from "@/features/pricing/shared";
+ import { CACHE_DYNAMIC } from "@/shared/api/cache";
+ import { http } from "@/shared/api/client";
+ import { parseEnvelope } from "@/shared/api/envelope";
++import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+ import { zId } from "@/shared/lib/zod-scalars";
+ 
+ export const SERVICIOS_QUERY_KEY = ["tarifas", "servicios"] as const;
+@@ -159,6 +161,64 @@ export function useInsertarServicio() {
+   });
+ }
+ 
++/*
++ * INSERTAR TARIFA (servicio + método)
++ *
++ * El back crea los dos en una sola transacción: si falla cualquiera no queda ninguno,
++ * así no hay servicios sin método ("lo guardé pero no se muestra").
++ */
++export type InsertarTarifaPayload = {
++  servicio: ServicioMutationPayload;
++  metodo: Record<string, unknown>;
++};
++
++export type InsertarTarifaResultado = {
++  codServicio: string | number;
++  codMetodo: string | number;
++};
++
++const insertarTarifaResponseSchema = z
++  .object({
++    data: z
++      .object({
++        cod_servicio: zId,
++        cod_metodo: zId,
++      })
++      .passthrough(),
++  })
++  .passthrough();
++
++export const insertarTarifaOptions = () =>
++  mutationOptions({
++    mutationFn: async (payload: InsertarTarifaPayload): Promise<InsertarTarifaResultado> => {
++      const response = await http.post<unknown>("/api/appweb/insertar-servicio-metodo", payload);
++
++      exigirExitoDeMutacion(response, "No se creó la tarifa");
++
++      const resultado = insertarTarifaResponseSchema.parse(response);
++
++      return {
++        codServicio: resultado.data.cod_servicio,
++        codMetodo: resultado.data.cod_metodo,
++      };
++    },
++  });
++
++export function useInsertarTarifa() {
++  const queryClient = useQueryClient();
++
++  return useMutation({
++    ...insertarTarifaOptions(),
++    meta: { successMessage: "Tarifa creada" },
++    onSuccess: async () => {
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: SERVICIOS_QUERY_KEY }),
++        queryClient.invalidateQueries({ queryKey: METODOS_QUERY_KEY }),
++      ]);
++    },
++  });
++}
++
+ /*
+  * ACTUALIZAR
+  */
+diff --git a/src/features/pricing/tarifas/components/creacion-tarifa.tsx b/src/features/pricing/tarifas/components/creacion-tarifa.tsx
+index c9eb1ea..449bf6a 100644
+--- a/src/features/pricing/tarifas/components/creacion-tarifa.tsx
++++ b/src/features/pricing/tarifas/components/creacion-tarifa.tsx
+@@ -4,7 +4,7 @@ import React from "react";
+ import { useActualizarMetodo, useInsertarMetodo } from "@/features/pricing/shared";
+ import { useContextoOperativoStore } from "@/features/shell";
+ import { Loader } from "@/shared/components/ui/loader";
+-import { useActualizarServicio, useInsertarServicio, useReplicarServicio } from "../api/servicios";
++import { useActualizarServicio, useInsertarTarifa, useReplicarServicio } from "../api/servicios";
+ import type { FilaServicioMetodo } from "../api/types-api";
+ import { useCatalogosTarifas } from "../hooks/use-catalogos-tarifas";
+ import { PermisosTarifasProvider } from "../hooks/use-permisos-tarifas";
+@@ -27,12 +27,13 @@ export function CreacionTarifa() {
+ 
+   const ref = React.useRef<HTMLDivElement>(null);
+ 
+-  const insertarServicio = useInsertarServicio();
++  const insertarTarifa = useInsertarTarifa();
+   const actualizarServicio = useActualizarServicio();
+   const anularServicio = useActualizarServicio({ meta: { successMessage: "Tarifa anulada" } });
+   const replicarServicio = useReplicarServicio();
+ 
+-  // Crear y editar tarifa = servicio + método: el mensaje lo pone el método (un solo toast).
++  // Editar tarifa = servicio + método: el mensaje lo pone el método (un solo toast).
++  // insertarMetodo solo se usa para reparar servicios antiguos que quedaron sin método.
+   const insertarMetodo = useInsertarMetodo({ meta: { successMessage: "Tarifa creada" } });
+   const actualizarMetodo = useActualizarMetodo({ meta: { successMessage: "Tarifa actualizada" } });
+ 
+@@ -89,19 +90,13 @@ export function CreacionTarifa() {
+        * INGRESO
+        * =====================================================
+        *
+-       * 1. Insertar servicio.
+-       * 2. Obtener cod_servicio.
+-       * 3. Insertar método con ese cod_servicio.
+-       * 4. Reconsultar para obtener cod_metodo.
+-       * 5. Pasar el formulario a edición.
++       * 1. Insertar servicio y método juntos (una sola transacción en el back:
++       *    si falla cualquiera no se guarda ninguno y se muestra el error).
++       * 2. Reconsultar para mostrar la tarifa creada.
++       * 3. Pasar el formulario a edición.
+        */
+       if (accion === "ingreso") {
+-        const codServicio = await insertarServicio.mutateAsync(servicio);
+-
+-        await insertarMetodo.mutateAsync({
+-          ...metodo,
+-          cod_servicio: codServicio,
+-        });
++        const { codServicio, codMetodo } = await insertarTarifa.mutateAsync({ servicio, metodo });
+ 
+         const [serviciosResult, metodosResult] = await Promise.all([
+           refetchServicios(),
+@@ -113,7 +108,7 @@ export function CreacionTarifa() {
+         );
+ 
+         const metodoCreado = metodosResult.data?.find(
+-          (item) => String(item.cod_servicio) === String(codServicio),
++          (item) => String(item.cod_metodo) === String(codMetodo),
+         );
+ 
+         setTarifaSeleccionada({
+@@ -121,6 +116,7 @@ export function CreacionTarifa() {
+           ...servicioCreado,
+           ...metodoCreado,
+           cod_servicio: codServicio,
++          cod_metodo: codMetodo,
+         } as FilaServicioMetodo);
+ 
+         setAccion("edicion");
+@@ -174,7 +170,7 @@ export function CreacionTarifa() {
+     },
+     [
+       accion,
+-      insertarServicio,
++      insertarTarifa,
+       insertarMetodo,
+       actualizarServicio,
+       anularServicio,
+@@ -223,15 +219,14 @@ export function CreacionTarifa() {
+ 
+   const guardando = React.useMemo(
+     () =>
+-      insertarServicio.isPending ||
+-      insertarServicio.isPending ||
++      insertarTarifa.isPending ||
+       insertarMetodo.isPending ||
+       actualizarServicio.isPending ||
+       anularServicio.isPending ||
+       actualizarMetodo.isPending ||
+       replicarServicio.isPending,
+     [
+-      insertarServicio.isPending,
++      insertarTarifa.isPending,
+       insertarMetodo.isPending,
+       actualizarServicio.isPending,
+       anularServicio.isPending,
+diff --git a/src/features/pricing/tarifas/index.ts b/src/features/pricing/tarifas/index.ts
+index 339e74b..b77ef68 100644
+--- a/src/features/pricing/tarifas/index.ts
++++ b/src/features/pricing/tarifas/index.ts
+@@ -53,6 +53,7 @@ export {
+   serviciosOptions,
+   useActualizarServicio,
+   useInsertarServicio,
++  useInsertarTarifa,
+   useServicios,
+ } from "./api/servicios";
+ export {

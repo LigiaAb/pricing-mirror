@@ -1,6 +1,6 @@
 "use client";
 
-import { addDays, format, parseISO } from "date-fns";
+import { addDays, format, isAfter, isBefore, parseISO, startOfDay } from "date-fns";
 import React from "react";
 import { tipos } from "@/features/catalogos";
 import { FichaResumen } from "@/features/pricing/shared";
@@ -101,6 +101,17 @@ export function TarifasTabs({
   const [item, setItem] = React.useState<FilaServicioMetodo | null>(null);
   const [fechaInicio, setFechaInicio] = React.useState<Date | null>(null);
   const [fechaFinal, setFechaFinal] = React.useState<Date | null>(null);
+
+  // La copia empieza después del vencimiento de la tarifa actual y no termina antes de empezar.
+  const vencimientoActual = item?.fechaFin instanceof Date ? item.fechaFin : null;
+  const errorFechasCopia =
+    fechaInicio &&
+    vencimientoActual &&
+    !isAfter(startOfDay(fechaInicio), startOfDay(vencimientoActual))
+      ? "La fecha de inicio debe ser después del vencimiento de la tarifa actual."
+      : fechaInicio && fechaFinal && isBefore(startOfDay(fechaFinal), startOfDay(fechaInicio))
+        ? "La fecha de finalización no puede ser antes de la fecha de inicio."
+        : null;
 
   /*
    * NO usar useState(defaultValues).
@@ -486,15 +497,23 @@ export function TarifasTabs({
                     value: fechaFinal ?? null,
                     onInput: (val) => setFechaFinal(val),
                   })}
+                  {errorFechasCopia && (
+                    <p className="px-2 text-sm text-destructive">{errorFechasCopia}</p>
+                  )}
                   <div className="p-2 ">
                     <Button
                       type="button"
                       variant="default"
-                      disabled={guardando || !item || !fechaInicio}
+                      disabled={guardando || !item || !fechaInicio || errorFechasCopia != null}
                       onClick={async () => {
-                        if (!item || !fechaInicio) return;
+                        if (!item || !fechaInicio || errorFechasCopia) return;
 
-                        await onCopiarTarifa(item, fechaInicio, fechaFinal);
+                        try {
+                          await onCopiarTarifa(item, fechaInicio, fechaFinal);
+                        } catch {
+                          // El motivo lo muestra el toast de la mutación; el diálogo sigue abierto.
+                          return;
+                        }
                         setMostrarCopiar(false);
                         setItem(null);
                         setFechaInicio(null);

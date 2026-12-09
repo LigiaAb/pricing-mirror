@@ -1,10 +1,11 @@
 "use client";
 
 import React from "react";
-import { useActualizarMetodo, useInsertarMetodo } from "@/features/pricing/shared";
+import { useActualizarMetodo } from "@/features/pricing/shared";
 import { useContextoOperativoStore } from "@/features/shell";
+import { leerIdDeMutacion } from "@/shared/api/respuesta-mutacion";
 import { Loader } from "@/shared/components/ui/loader";
-import { useActualizarServicio, useInsertarServicio, useReplicarServicio } from "../api/servicios";
+import { useActualizarServicio, useInsertarTarifa, useReplicarServicio } from "../api/servicios";
 import type { FilaServicioMetodo } from "../api/types-api";
 import { useCatalogosTarifas } from "../hooks/use-catalogos-tarifas";
 import { PermisosTarifasProvider } from "../hooks/use-permisos-tarifas";
@@ -27,13 +28,12 @@ export function CreacionTarifa() {
 
   const ref = React.useRef<HTMLDivElement>(null);
 
-  const insertarServicio = useInsertarServicio();
+  const insertarTarifa = useInsertarTarifa();
   const actualizarServicio = useActualizarServicio();
   const anularServicio = useActualizarServicio({ meta: { successMessage: "Tarifa anulada" } });
   const replicarServicio = useReplicarServicio();
 
-  // Crear y editar tarifa = servicio + método: el mensaje lo pone el método (un solo toast).
-  const insertarMetodo = useInsertarMetodo({ meta: { successMessage: "Tarifa creada" } });
+  // Editar tarifa = servicio + método: el mensaje lo pone el método (un solo toast).
   const actualizarMetodo = useActualizarMetodo({ meta: { successMessage: "Tarifa actualizada" } });
 
   const { refetchServicios, refetchMetodos } = useCatalogosTarifas();
@@ -89,19 +89,13 @@ export function CreacionTarifa() {
        * INGRESO
        * =====================================================
        *
-       * 1. Insertar servicio.
-       * 2. Obtener cod_servicio.
-       * 3. Insertar método con ese cod_servicio.
-       * 4. Reconsultar para obtener cod_metodo.
-       * 5. Pasar el formulario a edición.
+       * 1. Insertar servicio y método juntos (una sola transacción en el back:
+       *    si falla cualquiera no se guarda ninguno y se muestra el error).
+       * 2. Reconsultar para mostrar la tarifa creada.
+       * 3. Pasar el formulario a edición.
        */
       if (accion === "ingreso") {
-        const codServicio = await insertarServicio.mutateAsync(servicio);
-
-        await insertarMetodo.mutateAsync({
-          ...metodo,
-          cod_servicio: codServicio,
-        });
+        const { codServicio, codMetodo } = await insertarTarifa.mutateAsync({ servicio, metodo });
 
         const [serviciosResult, metodosResult] = await Promise.all([
           refetchServicios(),
@@ -113,7 +107,7 @@ export function CreacionTarifa() {
         );
 
         const metodoCreado = metodosResult.data?.find(
-          (item) => String(item.cod_servicio) === String(codServicio),
+          (item) => String(item.cod_metodo) === String(codMetodo),
         );
 
         setTarifaSeleccionada({
@@ -121,6 +115,7 @@ export function CreacionTarifa() {
           ...servicioCreado,
           ...metodoCreado,
           cod_servicio: codServicio,
+          cod_metodo: codMetodo,
         } as FilaServicioMetodo);
 
         setAccion("edicion");
@@ -138,26 +133,18 @@ export function CreacionTarifa() {
        */
       if (accion === "edicion") {
         /*
-         * Servicio sin método (p. ej. un alta anterior que creó el servicio pero no el
-         * método): se crea el método en lugar de actualizarlo. Antes se mandaba
-         * cod_metodo = null y el back fallaba con "Error converting data type nvarchar
-         * to numeric" (WHERE METODO_ID = 'null').
+         * Si la pantalla no tiene cod_metodo, el back busca el método del servicio (o lo
+         * crea si el servicio no tiene) y devuelve su cod_metodo. No se inserta desde aquí:
+         * si el método existe y no estaba en pantalla, se duplicaría.
          */
-        const sinMetodo = metodo.cod_metodo == null || metodo.cod_metodo === "";
-        const codServicio = metodo.cod_servicio ?? servicio.cod_servicio ?? values.cod_servicio;
-
-        await Promise.all([
+        const [, respuestaMetodo] = await Promise.all([
           actualizarServicio.mutateAsync(servicio),
-          sinMetodo
-            ? insertarMetodo.mutateAsync({ ...metodo, cod_servicio: codServicio })
-            : actualizarMetodo.mutateAsync(metodo),
+          actualizarMetodo.mutateAsync(metodo),
         ]);
 
-        const [, metodosResult] = await Promise.all([refetchServicios(), refetchMetodos()]);
+        const codMetodo = leerIdDeMutacion(respuestaMetodo, "cod_metodo");
 
-        const metodoCreado = sinMetodo
-          ? metodosResult.data?.find((item) => String(item.cod_servicio) === String(codServicio))
-          : undefined;
+        await Promise.all([refetchServicios(), refetchMetodos()]);
 
         setTarifaSeleccionada((prev) => {
           if (!prev) return prev;
@@ -167,15 +154,14 @@ export function CreacionTarifa() {
             ...values,
             ...servicio,
             ...metodo,
-            ...metodoCreado,
+            ...(codMetodo == null ? {} : { cod_metodo: codMetodo }),
           } as FilaServicioMetodo;
         });
       }
     },
     [
       accion,
-      insertarServicio,
-      insertarMetodo,
+      insertarTarifa,
       actualizarServicio,
       anularServicio,
       actualizarMetodo,
@@ -188,51 +174,58 @@ export function CreacionTarifa() {
     async (values: Partial<FilaServicioMetodo>, fechaInicio: Date, fechaFinal: Date | null) => {
       if (values.cod_servicio == null || values.cod_metodo == null) return;
 
+      /*
+       * Si la copia falla, el error sigue hacia el diálogo (que queda abierto) y la tarifa
+       * original sigue seleccionada. Antes el loader «Copiando la Tarifa» se quedaba pegado.
+       */
       setCopiando(true);
-      setTarifaSeleccionada(null);
-      const resultado = await replicarServicio.mutateAsync({
-        cod_servicio: values.cod_servicio,
-        cod_metodo: values.cod_metodo,
-        fecha_inicial: fechaInicio,
-        fecha_final: fechaFinal,
-      });
+      try {
+        const resultado = await replicarServicio.mutateAsync({
+          cod_servicio: values.cod_servicio,
+          cod_metodo: values.cod_metodo,
+          fecha_inicial: fechaInicio,
+          fecha_final: fechaFinal,
+        });
 
-      const [serviciosResult, metodosResult] = await Promise.all([
-        refetchServicios(),
-        refetchMetodos(),
-      ]);
+        setTarifaSeleccionada(null);
 
-      const servicioCopiado = serviciosResult.data?.find(
-        (item) => String(item.cod_servicio) === String(resultado.codServicio),
-      );
+        const [serviciosResult, metodosResult] = await Promise.all([
+          refetchServicios(),
+          refetchMetodos(),
+        ]);
 
-      const metodoCopiado = metodosResult.data?.find(
-        (item) => String(item.cod_metodo) === String(resultado.codMetodo),
-      );
+        const servicioCopiado = serviciosResult.data?.find(
+          (item) => String(item.cod_servicio) === String(resultado.codServicio),
+        );
 
-      setTarifaSeleccionada({
-        ...servicioCopiado,
-        ...metodoCopiado,
-      } as FilaServicioMetodo);
+        const metodoCopiado = metodosResult.data?.find(
+          (item) => String(item.cod_metodo) === String(resultado.codMetodo),
+        );
 
-      setAccion("edicion");
-      setCopiando(false);
+        setTarifaSeleccionada({
+          ...servicioCopiado,
+          ...metodoCopiado,
+          cod_servicio: resultado.codServicio,
+          cod_metodo: resultado.codMetodo,
+        } as FilaServicioMetodo);
+
+        setAccion("edicion");
+      } finally {
+        setCopiando(false);
+      }
     },
     [replicarServicio, refetchServicios, refetchMetodos],
   );
 
   const guardando = React.useMemo(
     () =>
-      insertarServicio.isPending ||
-      insertarServicio.isPending ||
-      insertarMetodo.isPending ||
+      insertarTarifa.isPending ||
       actualizarServicio.isPending ||
       anularServicio.isPending ||
       actualizarMetodo.isPending ||
       replicarServicio.isPending,
     [
-      insertarServicio.isPending,
-      insertarMetodo.isPending,
+      insertarTarifa.isPending,
       actualizarServicio.isPending,
       anularServicio.isPending,
       actualizarMetodo.isPending,
