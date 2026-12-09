@@ -266,6 +266,10 @@ export const replicarServicioOptions = () =>
   mutationOptions({
     mutationFn: async (payload: ReplicarServicioPayload): Promise<ReplicarServicioResultado> => {
       const response = await http.post<unknown>("/api/appweb/replicar-servicio", payload);
+
+      // Con success:false el schema fallaba con un error técnico; así sale el motivo del back.
+      exigirExitoDeMutacion(response, "No se copió la tarifa");
+
       const resultado = replicarServicioResponseSchema.parse(response);
 
       return {

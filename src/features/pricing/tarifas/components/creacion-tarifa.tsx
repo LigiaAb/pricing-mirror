@@ -174,35 +174,45 @@ export function CreacionTarifa() {
     async (values: Partial<FilaServicioMetodo>, fechaInicio: Date, fechaFinal: Date | null) => {
       if (values.cod_servicio == null || values.cod_metodo == null) return;
 
+      /*
+       * Si la copia falla, el error sigue hacia el diálogo (que queda abierto) y la tarifa
+       * original sigue seleccionada. Antes el loader «Copiando la Tarifa» se quedaba pegado.
+       */
       setCopiando(true);
-      setTarifaSeleccionada(null);
-      const resultado = await replicarServicio.mutateAsync({
-        cod_servicio: values.cod_servicio,
-        cod_metodo: values.cod_metodo,
-        fecha_inicial: fechaInicio,
-        fecha_final: fechaFinal,
-      });
+      try {
+        const resultado = await replicarServicio.mutateAsync({
+          cod_servicio: values.cod_servicio,
+          cod_metodo: values.cod_metodo,
+          fecha_inicial: fechaInicio,
+          fecha_final: fechaFinal,
+        });
 
-      const [serviciosResult, metodosResult] = await Promise.all([
-        refetchServicios(),
-        refetchMetodos(),
-      ]);
+        setTarifaSeleccionada(null);
 
-      const servicioCopiado = serviciosResult.data?.find(
-        (item) => String(item.cod_servicio) === String(resultado.codServicio),
-      );
+        const [serviciosResult, metodosResult] = await Promise.all([
+          refetchServicios(),
+          refetchMetodos(),
+        ]);
 
-      const metodoCopiado = metodosResult.data?.find(
-        (item) => String(item.cod_metodo) === String(resultado.codMetodo),
-      );
+        const servicioCopiado = serviciosResult.data?.find(
+          (item) => String(item.cod_servicio) === String(resultado.codServicio),
+        );
 
-      setTarifaSeleccionada({
-        ...servicioCopiado,
-        ...metodoCopiado,
-      } as FilaServicioMetodo);
+        const metodoCopiado = metodosResult.data?.find(
+          (item) => String(item.cod_metodo) === String(resultado.codMetodo),
+        );
 
-      setAccion("edicion");
-      setCopiando(false);
+        setTarifaSeleccionada({
+          ...servicioCopiado,
+          ...metodoCopiado,
+          cod_servicio: resultado.codServicio,
+          cod_metodo: resultado.codMetodo,
+        } as FilaServicioMetodo);
+
+        setAccion("edicion");
+      } finally {
+        setCopiando(false);
+      }
     },
     [replicarServicio, refetchServicios, refetchMetodos],
   );
