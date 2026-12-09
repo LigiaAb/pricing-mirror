@@ -7,7 +7,7 @@ Espejo parcial de `erp-web` (Next.js) y `backend_cloud` (Node.js) para trabajar 
 | Ruta | Tipo | ¿Se copia al real? | Notas |
 | :--- | :--- | :--- | :--- |
 | `src/features/{pricing,embarques,actividades,reportes-crm,reportes}/` | Código real | **Sí** | `embarques`: modificar **solo** `src/features/embarques/v2/` (el resto es referencia de solo lectura, no tocar ni corregir `tsc`). |
-| `backend/` | Código real (parcial, JS sin TS) | **Sí** (`diff/backend/`) | Raíz = `backend_cloud` (`app/`, `routes/`, `middlewares/`, `utils/`). Sync: 27/11/2026. |
+| `backend/` | Código real (parcial, JS sin TS) | **Sí** (`diff/backend/`) | Raíz = `backend_cloud` (`app/`, `routes/`, `middlewares/`, `utils/`). Sync: 27/11/2026 (`app/controllers/tarifas/`: 09/12/2026). |
 | `src/shared/components/form/fields/async-combobox-input.tsx`<br>`src/shared/components/data-table/data-table-pagination.tsx`<br>`src/shared/lib/excel.ts` | Código real | **Sí** (en `diff/`) | Únicas rutas de `src/shared` reales que se exportan en diffs. |
 | `src/shared/**` (resto), `tracking/`, `objetivos/`, `src/types/stubs-modulos.d.ts` | Stubs (solo tipos) | **No** | No modificar lógica en stubs. Si falta un tipo de `@/shared`, agregar solo el tipo y avisar. |
 | `src/features/catalogos/{api/**,index.ts}`, `src/features/shell/**` | Código real (contexto) | **No** | `catalogos/index.ts` sin `./hooks/...` ni `Filtros`. `shell` tiene errores base de `tsc` esperados. |

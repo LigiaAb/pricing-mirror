@@ -1,6 +1,5 @@
 const { recuperaAcualizaCorrelativoTabla } = require("../admon/obtienerCorrelativoGlobal")
 const { insertar_tarifa_bitacora } = require("./tarifa_bitacora")
-const { filaMetodo, tieneCamposMetodo } = require("./metodo")
 
 module.exports.getlista_servicio = async (campos) => {
     const estructuraConsulta =  azureSqlClient({S:"SERVICIO"})
@@ -111,44 +110,39 @@ module.exports.getlista_servicio = async (campos) => {
     return data;
 }
 
-// Campos requeridos del servicio (los usan insertar_servicio e insertar_servicio_metodo).
-const tieneCamposServicio = (campos) => ('nombre' in campos) && ('siglas' in campos) && ('cod_rubro' in campos) && ('entidad_id' in campos) 
-    && ('cod_tipo_servicio' in campos) && ('cod_tipo_transporte' in campos)  && ('cod_empresa' in campos) 
-    && ('cod_cc' in campos) && ('cod_tipo_calculo' in campos) && ('cod_tipo_aplicacion' in campos)
-    && ('cod_estado' in campos)
-
-// Fila de SERVICIO para insertar.
-const filaServicio = (campos, idnuevo) => ({
-    SERVICIO_ID             : idnuevo,
-    SERVICIO_NOMBRE         : campos.nombre,
-    SERVICIO_SIGLAS         : campos.siglas,
-    RUBRO_ID                : campos.cod_rubro,
-    TIPO_SERVICIO_ID        : campos.cod_tipo_servicio,
-    TIPO_TRANSPORTE_ID      : campos.cod_tipo_transporte,
-    ENTIDAD_ID              : campos.entidad_id,
-    EMPRESA_ID              : campos.cod_empresa,
-    CENCO_ID                : campos.cod_cc,
-    TIPO_CALCULO_ID         : campos.cod_tipo_calculo,
-    TIPO_APLICACION_ID      : campos.cod_tipo_aplicacion,
-    TIPO_CARGA_ID           : campos.cod_tipo_carga || 119,
-    CLASIFICACION_CARGA_ID  : campos.cod_clasificacion_carga || 123,
-    INCOTERM_ID             : campos.incoterm_id,
-    TIPO_PAGO_ID            : campos.cod_tipo_pago,
-    ESTADO_ID               : campos.cod_estado || 1,
-    SERVICIO_INTERNO        : campos.servicio_interno,
-    SERVICIO_CLASIFICACION  : campos.clasificacion,
-    SERVICIO_ESPECIAL       : campos.servicio_especial || 0,
-    CATEGORIA_TRANSPORTE    : campos.categoria_transporte,
-    OBLIGATORIO             : campos.obligatorio
-})
-
 module.exports.insertar_servicio = async (campos) => {
-    if(tieneCamposServicio(campos)){
+    if(('nombre' in campos) && ('siglas' in campos) && ('cod_rubro' in campos) && ('entidad_id' in campos) 
+        && ('cod_tipo_servicio' in campos) && ('cod_tipo_transporte' in campos)  && ('cod_empresa' in campos) 
+        && ('cod_cc' in campos) && ('cod_tipo_calculo' in campos) && ('cod_tipo_aplicacion' in campos)
+        && ('cod_estado' in campos) 
+    ){
         let idnuevo = await recuperaAcualizaCorrelativoTabla({'tabla' : 'SERVICIO'});
         if(idnuevo>0){
             try {
                 let resinsert = await azureSqlClient("SERVICIO")
-                .insert(filaServicio(campos, idnuevo)).then(async () => {
+                .insert({
+                    SERVICIO_ID             : idnuevo,
+                    SERVICIO_NOMBRE         : campos.nombre,
+                    SERVICIO_SIGLAS         : campos.siglas,
+                    RUBRO_ID                : campos.cod_rubro,
+                    TIPO_SERVICIO_ID        : campos.cod_tipo_servicio,
+                    TIPO_TRANSPORTE_ID      : campos.cod_tipo_transporte,
+                    ENTIDAD_ID              : campos.entidad_id,
+                    EMPRESA_ID              : campos.cod_empresa,
+                    CENCO_ID                : campos.cod_cc,
+                    TIPO_CALCULO_ID         : campos.cod_tipo_calculo,
+                    TIPO_APLICACION_ID      : campos.cod_tipo_aplicacion,
+                    TIPO_CARGA_ID           : campos.cod_tipo_carga || 119,
+                    CLASIFICACION_CARGA_ID  : campos.cod_clasificacion_carga || 123,
+                    INCOTERM_ID             : campos.incoterm_id,
+                    TIPO_PAGO_ID            : campos.cod_tipo_pago,
+                    ESTADO_ID               : campos.cod_estado || 1,
+                    SERVICIO_INTERNO        : campos.servicio_interno,
+                    SERVICIO_CLASIFICACION  : campos.clasificacion,
+                    SERVICIO_ESPECIAL       : campos.servicio_especial || 0,
+                    CATEGORIA_TRANSPORTE    : campos.categoria_transporte,
+                    OBLIGATORIO             : campos.obligatorio
+                }).then(async () => {
                     console.log('Nuevo servicio creado ID:' , idnuevo);
                     return {'success' : true,
                             "cod_mensaje" : 1041,
@@ -182,69 +176,6 @@ module.exports.insertar_servicio = async (campos) => {
   
     }else{
         return {'success' : false,"cod_mensaje" : 1043, 'mensaje' : 'faltan parametros requeridos, verifique'};
-    }
-}
-
-/**
- * Crea la tarifa completa: SERVICIO y METODO en una sola transaccion.
- * Si falla cualquiera de los dos no queda ninguno (antes, con dos llamadas separadas,
- * podia quedar un servicio sin metodo que no se muestra bien en la tabla de tarifas).
- * Recibe { servicio: {...campos de insertar-servicio}, metodo: {...campos de insertar-metodos} }.
- */
-module.exports.insertar_servicio_metodo = async (campos) => {
-    const servicio = campos?.servicio
-    const metodo = campos?.metodo
-    if(!servicio || !metodo || !tieneCamposServicio(servicio) || !tieneCamposMetodo(metodo)){
-        return {'success' : false, "cod_mensaje" : 1043, 'mensaje' : 'faltan parametros requeridos, verifique'};
-    }
-
-    try {
-        const idServicio = await recuperaAcualizaCorrelativoTabla({'tabla' : 'SERVICIO'});
-        const idMetodo = await recuperaAcualizaCorrelativoTabla({'tabla' : 'METODO'});
-        if(!(idServicio > 0) || !(idMetodo > 0)){
-            return {'success' : false, "cod_mensaje" : 1047,'mensaje' : 'No existe un correlativo valido para la tabla, consulta con IT'};
-        }
-
-        const datosMetodo = { ...metodo, cod_servicio: idServicio }
-        const filaM = await filaMetodo(datosMetodo, idMetodo)
-
-        // Si un insert falla, knex hace rollback de los dos y la promesa se rechaza.
-        await azureSqlClient.transaction(async (trx) => {
-            await trx("SERVICIO").insert(filaServicio(servicio, idServicio))
-            await trx("METODO").insert(filaM)
-        })
-
-        // La bitacora no debe convertir en error una tarifa que ya quedo guardada.
-        await Promise.all([
-            insertar_tarifa_bitacora({
-                servicio_id: idServicio,
-                rubro_id: servicio.cod_rubro,
-                usuario_id: global.usuario?.USUARIO_ID || "ERP", 
-                estado_id: servicio.cod_estado || 1,
-                accion: 'C', 
-                data: servicio, 
-                tabla: "SERVICIO"
-            }),
-            insertar_tarifa_bitacora({
-                servicio_id: idServicio, 
-                metodo_id: idMetodo,
-                usuario_id: global.usuario?.USUARIO_ID || "ERP", 
-                estado_id: metodo.cod_estado || 1, 
-                accion: 'C', 
-                data: datosMetodo, 
-                tabla: "METODO"
-            }),
-        ]).catch((e) => console_log(e.toString()))
-
-        console.log('Nueva tarifa creada. Servicio:', idServicio, 'Metodo:', idMetodo);
-        return {'success' : true,
-                "cod_mensaje" : 1041,
-                'mensaje' : 'Tarifa creada correctamente',
-                'cod_servicio' : idServicio.toString(),
-                'cod_metodo' : idMetodo.toString()};
-    } catch (error) {
-        console_log(error.toString());
-        return {'success' : false, "cod_mensaje" : 1042, 'error' : error.toString()};
     }
 }
 
@@ -347,16 +278,8 @@ module.exports.eliminar_servicio = async (campos) => {
     }
 }
 
-/**
- * Copiar tarifa (api replicar-servicio): nuevo SERVICIO + METODO con rutas, entidades (clientes),
- * detalles y commodities, con las fechas nuevas. NO copia los valores (costo/venta, rangos,
- * equipos, cobertura, scalling, porcentajes): se usa cuando la tarifa vence y cambia el valor.
- */
 module.exports.copiar_servicio = async (campos) => {
     if(("cod_servicio" in campos)){
-        if(!campos.fecha_inicial){
-            return { success: false, cod_mensaje: 1043, mensaje: 'Debe enviar la fecha de inicio de la nueva tarifa' };
-        }
 
         const servicio = await azureSqlClient({S: "SERVICIO"})
         .where('S.SERVICIO_ID',`${campos.cod_servicio}`)
@@ -395,9 +318,7 @@ module.exports.copiar_servicio = async (campos) => {
         .select("*")
 
         let new_ids = {} 
-        // Inserts uno por uno: dentro de una transaccion de SQL Server no se pueden mandar
-        // varias consultas a la vez (antes Promise.all podia fallar con varias rutas/clientes).
-        const errorReplica = await azureSqlClient.transaction(async (trx) => {
+        await azureSqlClient.transaction(async (trx) => {
             try {
 
                 const  idnuevo_servicio = await recuperaAcualizaCorrelativoTabla({'tabla' : 'SERVICIO'});
@@ -411,70 +332,38 @@ module.exports.copiar_servicio = async (campos) => {
                 new_ids["METODO"] = idnuevo_metodo
 
 
-                new_ids["RUTAS"] = []
-                for (const ruta of rutas) {
+                new_ids["RUTAS"] = await Promise.all(rutas.map(async ruta => {
                     const idnuevo_ruta = await recuperaAcualizaCorrelativoTabla({ tabla: 'TARIFA_RUTA' });
                     await trx("TARIFA_RUTA").insert({ ...ruta, TARIFARUTA_ID: idnuevo_ruta, METODO_ID: idnuevo_metodo });
-                    new_ids["RUTAS"].push(idnuevo_ruta);
-                }
+                    return idnuevo_ruta;
+                }));
 
-                new_ids["ENTIDADES"] = []
-                for (const entidad of entidades) {
+                new_ids["ENTIDADES"] = await Promise.all(entidades.map(async entidad => {
                     const  idnuevo_entidad = await recuperaAcualizaCorrelativoTabla({'tabla' : 'TARIFA_ENTIDAD'});
                     await trx("TARIFA_ENTIDAD").insert({ ...entidad, TARIFAENTIDAD_ID: idnuevo_entidad, METODO_ID: idnuevo_metodo });
-                    new_ids["ENTIDADES"].push(idnuevo_entidad);
-                }
+                    return idnuevo_entidad;
+                }));
 
-                // Antes se asignaba el id nuevo a TARIFAENTIDAD_ID (columna de otra tabla) y la fila
-                // conservaba su TARIFADETALLE_ID / METODOCOMMODITY_ID original: la copia fallaba.
-                new_ids["DETALLES"] = []
-                for (const detalle of detalles) {
+                new_ids["DETALLES"] = await Promise.all(detalles.map(async detalle => {
                     const  idnuevo_detalle = await recuperaAcualizaCorrelativoTabla({'tabla' : 'TARIFA_DETALLE'});
-                    await trx("TARIFA_DETALLE").insert({ ...detalle, TARIFADETALLE_ID: idnuevo_detalle, METODO_ID: idnuevo_metodo });
-                    new_ids["DETALLES"].push(idnuevo_detalle);
-                }
+                    await trx("TARIFA_DETALLE").insert({ ...detalle, TARIFAENTIDAD_ID: idnuevo_detalle, METODO_ID: idnuevo_metodo });
+                    return idnuevo_detalle;
+                }));
 
-                new_ids["COMMODITIES"] = []
-                for (const commodity of commodities) {
+                new_ids["COMMODITIES"] = await Promise.all(commodities.map(async commodity => {
                     const  idnuevo_commodity = await recuperaAcualizaCorrelativoTabla({'tabla' : 'METODO_COMMODITY'});
-                    await trx("METODO_COMMODITY").insert({ ...commodity, METODOCOMMODITY_ID: idnuevo_commodity, METODO_ID: idnuevo_metodo });
-                    new_ids["COMMODITIES"].push(idnuevo_commodity);
-                }
+                    await trx("METODO_COMMODITY").insert({ ...commodity, TARIFAENTIDAD_ID: idnuevo_commodity, METODO_ID: idnuevo_metodo });
+                    return idnuevo_commodity;
+                }));
 
             } catch (e) {
                 throw new Error(`${e.message || e}`);
             }  
         })
-        .then(() => null)
         .catch(e => {
             // Rollback
             return { success: false, cod_mensaje: 1043, error: `Error al replicar servicio: ${e}` }; 
         })  
-
-        // Antes se ignoraba y se respondia "replicado correctamente" aunque hubiera rollback.
-        if (errorReplica) return errorReplica;
-
-        // Bitacora de la copia (no convierte en error una copia ya guardada).
-        await Promise.all([
-            insertar_tarifa_bitacora({
-                servicio_id: new_ids["SERVICIO"],
-                rubro_id: servicio.RUBRO_ID,
-                usuario_id: global.usuario?.USUARIO_ID || "ERP",
-                estado_id: servicio.ESTADO_ID || 1,
-                accion: 'C',
-                data: { copia_de_servicio: servicio.SERVICIO_ID, ...campos },
-                tabla: "SERVICIO"
-            }),
-            insertar_tarifa_bitacora({
-                servicio_id: new_ids["SERVICIO"],
-                metodo_id: new_ids["METODO"],
-                usuario_id: global.usuario?.USUARIO_ID || "ERP",
-                estado_id: metodo.ESTADO_ID || 1,
-                accion: 'C',
-                data: { copia_de_metodo: metodo.METODO_ID, ...campos },
-                tabla: "METODO"
-            }),
-        ]).catch((e) => console_log(e.toString()))
 
         return {'success' : true,
             "cod_mensaje" : 1041,
