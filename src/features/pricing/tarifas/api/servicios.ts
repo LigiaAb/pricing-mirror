@@ -7,9 +7,11 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { z } from "zod";
+import { METODOS_QUERY_KEY } from "@/features/pricing/shared";
 import { CACHE_DYNAMIC } from "@/shared/api/cache";
 import { http } from "@/shared/api/client";
 import { parseEnvelope } from "@/shared/api/envelope";
+import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
 import { zId } from "@/shared/lib/zod-scalars";
 
 export const SERVICIOS_QUERY_KEY = ["tarifas", "servicios"] as const;
@@ -155,6 +157,64 @@ export function useInsertarServicio() {
       await queryClient.invalidateQueries({
         queryKey: SERVICIOS_QUERY_KEY,
       });
+    },
+  });
+}
+
+/*
+ * INSERTAR TARIFA (servicio + método)
+ *
+ * El back crea los dos en una sola transacción: si falla cualquiera no queda ninguno,
+ * así no hay servicios sin método ("lo guardé pero no se muestra").
+ */
+export type InsertarTarifaPayload = {
+  servicio: ServicioMutationPayload;
+  metodo: Record<string, unknown>;
+};
+
+export type InsertarTarifaResultado = {
+  codServicio: string | number;
+  codMetodo: string | number;
+};
+
+const insertarTarifaResponseSchema = z
+  .object({
+    data: z
+      .object({
+        cod_servicio: zId,
+        cod_metodo: zId,
+      })
+      .passthrough(),
+  })
+  .passthrough();
+
+export const insertarTarifaOptions = () =>
+  mutationOptions({
+    mutationFn: async (payload: InsertarTarifaPayload): Promise<InsertarTarifaResultado> => {
+      const response = await http.post<unknown>("/api/appweb/insertar-servicio-metodo", payload);
+
+      exigirExitoDeMutacion(response, "No se creó la tarifa");
+
+      const resultado = insertarTarifaResponseSchema.parse(response);
+
+      return {
+        codServicio: resultado.data.cod_servicio,
+        codMetodo: resultado.data.cod_metodo,
+      };
+    },
+  });
+
+export function useInsertarTarifa() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    ...insertarTarifaOptions(),
+    meta: { successMessage: "Tarifa creada" },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: SERVICIOS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: METODOS_QUERY_KEY }),
+      ]);
     },
   });
 }

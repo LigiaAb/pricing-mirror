@@ -53,6 +53,7 @@ export {
   serviciosOptions,
   useActualizarServicio,
   useInsertarServicio,
+  useInsertarTarifa,
   useServicios,
 } from "./api/servicios";
 export {

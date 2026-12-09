@@ -4,7 +4,7 @@ import React from "react";
 import { useActualizarMetodo, useInsertarMetodo } from "@/features/pricing/shared";
 import { useContextoOperativoStore } from "@/features/shell";
 import { Loader } from "@/shared/components/ui/loader";
-import { useActualizarServicio, useInsertarServicio, useReplicarServicio } from "../api/servicios";
+import { useActualizarServicio, useInsertarTarifa, useReplicarServicio } from "../api/servicios";
 import type { FilaServicioMetodo } from "../api/types-api";
 import { useCatalogosTarifas } from "../hooks/use-catalogos-tarifas";
 import { PermisosTarifasProvider } from "../hooks/use-permisos-tarifas";
@@ -27,12 +27,13 @@ export function CreacionTarifa() {
 
   const ref = React.useRef<HTMLDivElement>(null);
 
-  const insertarServicio = useInsertarServicio();
+  const insertarTarifa = useInsertarTarifa();
   const actualizarServicio = useActualizarServicio();
   const anularServicio = useActualizarServicio({ meta: { successMessage: "Tarifa anulada" } });
   const replicarServicio = useReplicarServicio();
 
-  // Crear y editar tarifa = servicio + método: el mensaje lo pone el método (un solo toast).
+  // Editar tarifa = servicio + método: el mensaje lo pone el método (un solo toast).
+  // insertarMetodo solo se usa para reparar servicios antiguos que quedaron sin método.
   const insertarMetodo = useInsertarMetodo({ meta: { successMessage: "Tarifa creada" } });
   const actualizarMetodo = useActualizarMetodo({ meta: { successMessage: "Tarifa actualizada" } });
 
@@ -89,19 +90,13 @@ export function CreacionTarifa() {
        * INGRESO
        * =====================================================
        *
-       * 1. Insertar servicio.
-       * 2. Obtener cod_servicio.
-       * 3. Insertar método con ese cod_servicio.
-       * 4. Reconsultar para obtener cod_metodo.
-       * 5. Pasar el formulario a edición.
+       * 1. Insertar servicio y método juntos (una sola transacción en el back:
+       *    si falla cualquiera no se guarda ninguno y se muestra el error).
+       * 2. Reconsultar para mostrar la tarifa creada.
+       * 3. Pasar el formulario a edición.
        */
       if (accion === "ingreso") {
-        const codServicio = await insertarServicio.mutateAsync(servicio);
-
-        await insertarMetodo.mutateAsync({
-          ...metodo,
-          cod_servicio: codServicio,
-        });
+        const { codServicio, codMetodo } = await insertarTarifa.mutateAsync({ servicio, metodo });
 
         const [serviciosResult, metodosResult] = await Promise.all([
           refetchServicios(),
@@ -113,7 +108,7 @@ export function CreacionTarifa() {
         );
 
         const metodoCreado = metodosResult.data?.find(
-          (item) => String(item.cod_servicio) === String(codServicio),
+          (item) => String(item.cod_metodo) === String(codMetodo),
         );
 
         setTarifaSeleccionada({
@@ -121,6 +116,7 @@ export function CreacionTarifa() {
           ...servicioCreado,
           ...metodoCreado,
           cod_servicio: codServicio,
+          cod_metodo: codMetodo,
         } as FilaServicioMetodo);
 
         setAccion("edicion");
@@ -174,7 +170,7 @@ export function CreacionTarifa() {
     },
     [
       accion,
-      insertarServicio,
+      insertarTarifa,
       insertarMetodo,
       actualizarServicio,
       anularServicio,
@@ -223,15 +219,14 @@ export function CreacionTarifa() {
 
   const guardando = React.useMemo(
     () =>
-      insertarServicio.isPending ||
-      insertarServicio.isPending ||
+      insertarTarifa.isPending ||
       insertarMetodo.isPending ||
       actualizarServicio.isPending ||
       anularServicio.isPending ||
       actualizarMetodo.isPending ||
       replicarServicio.isPending,
     [
-      insertarServicio.isPending,
+      insertarTarifa.isPending,
       insertarMetodo.isPending,
       actualizarServicio.isPending,
       anularServicio.isPending,

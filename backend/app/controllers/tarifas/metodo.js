@@ -34,28 +34,35 @@ module.exports.getlista_metodo = async (campos) => {
     return data;
 }
 
+// Fila de METODO para insertar (la usan insertar_metodos e insertar_servicio_metodo).
+const filaMetodo = async (campos, idnuevo) => ({
+    METODO_ID                       : idnuevo, 
+    SERVICIO_ID                     : campos.cod_servicio, 
+    TIPO_ID                         : campos.cod_tipo, 
+    TIPO_TARIFA_ID                  : campos.cod_tipo_tarifa, 
+    METODO_TODOS_LOS_PAISES         : campos.todos_los_paises, 
+    METODO_TODOS_LOS_CLIENTES       : campos.todos_los_clientes, 
+    METODO_TODOS_LOS_COMMODITIES    : campos.todos_los_commodities === false ? 0 : 1,
+    METODO_FECHA_INICIAL            : campos.fecha_inicial || await cropa_fecha_hora_actual(),
+    METODO_FECHA_FINAL              : campos.fecha_final, 
+    ESTADO_ID                       : campos.cod_estado || 1, 
+    METODO_MINIMO                   : campos.minimo
+})
+module.exports.filaMetodo = filaMetodo
+
+// Campos requeridos del metodo, sin cod_servicio (al crear la tarifa completa lo asigna el back).
+const tieneCamposMetodo = (campos) => ('cod_tipo' in campos) && ('cod_tipo_tarifa' in campos)
+    && ('todos_los_paises' in campos) && ('todos_los_clientes' in campos)
+module.exports.tieneCamposMetodo = tieneCamposMetodo
+
 module.exports.insertar_metodos = async (campos) => {
-    if(('cod_servicio' in campos) && ('cod_tipo' in campos) && ('cod_tipo_tarifa' in campos)
-        && ('todos_los_paises' in campos) && ('todos_los_clientes' in campos)
-    ){
+    if(('cod_servicio' in campos) && tieneCamposMetodo(campos)){
 
         let idnuevo = await recuperaAcualizaCorrelativoTabla({'tabla' : 'METODO'});
         if(idnuevo>0){
             try {
                 let resinsert = await azureSqlClient("METODO ")
-                .insert({
-                    METODO_ID                       : idnuevo, 
-                    SERVICIO_ID                     : campos.cod_servicio, 
-                    TIPO_ID                         : campos.cod_tipo, 
-                    TIPO_TARIFA_ID                  : campos.cod_tipo_tarifa, 
-                    METODO_TODOS_LOS_PAISES         : campos.todos_los_paises, 
-                    METODO_TODOS_LOS_CLIENTES       : campos.todos_los_clientes, 
-                    METODO_TODOS_LOS_COMMODITIES    : campos.todos_los_commodities === false ? 0 : 1,
-                    METODO_FECHA_INICIAL            : campos.fecha_inicial || await cropa_fecha_hora_actual(),
-                    METODO_FECHA_FINAL              : campos.fecha_final, 
-                    ESTADO_ID                       : campos.cod_estado || 1, 
-                    METODO_MINIMO                   : campos.minimo
-                }).then(async () => {
+                .insert(await filaMetodo(campos, idnuevo)).then(async () => {
                     insertar_tarifa_bitacora({
                         servicio_id: campos.cod_servicio, 
                         metodo_id: idnuevo,

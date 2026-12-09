@@ -1,0 +1,262 @@
+diff --git a/app/controllers/tarifas/metodo.js b/app/controllers/tarifas/metodo.js
+index 61a7299..1326da8 100644
+--- a/app/controllers/tarifas/metodo.js
++++ b/app/controllers/tarifas/metodo.js
+@@ -34,28 +34,35 @@ module.exports.getlista_metodo = async (campos) => {
+     return data;
+ }
+ 
++// Fila de METODO para insertar (la usan insertar_metodos e insertar_servicio_metodo).
++const filaMetodo = async (campos, idnuevo) => ({
++    METODO_ID                       : idnuevo, 
++    SERVICIO_ID                     : campos.cod_servicio, 
++    TIPO_ID                         : campos.cod_tipo, 
++    TIPO_TARIFA_ID                  : campos.cod_tipo_tarifa, 
++    METODO_TODOS_LOS_PAISES         : campos.todos_los_paises, 
++    METODO_TODOS_LOS_CLIENTES       : campos.todos_los_clientes, 
++    METODO_TODOS_LOS_COMMODITIES    : campos.todos_los_commodities === false ? 0 : 1,
++    METODO_FECHA_INICIAL            : campos.fecha_inicial || await cropa_fecha_hora_actual(),
++    METODO_FECHA_FINAL              : campos.fecha_final, 
++    ESTADO_ID                       : campos.cod_estado || 1, 
++    METODO_MINIMO                   : campos.minimo
++})
++module.exports.filaMetodo = filaMetodo
++
++// Campos requeridos del metodo, sin cod_servicio (al crear la tarifa completa lo asigna el back).
++const tieneCamposMetodo = (campos) => ('cod_tipo' in campos) && ('cod_tipo_tarifa' in campos)
++    && ('todos_los_paises' in campos) && ('todos_los_clientes' in campos)
++module.exports.tieneCamposMetodo = tieneCamposMetodo
++
+ module.exports.insertar_metodos = async (campos) => {
+-    if(('cod_servicio' in campos) && ('cod_tipo' in campos) && ('cod_tipo_tarifa' in campos)
+-        && ('todos_los_paises' in campos) && ('todos_los_clientes' in campos)
+-    ){
++    if(('cod_servicio' in campos) && tieneCamposMetodo(campos)){
+ 
+         let idnuevo = await recuperaAcualizaCorrelativoTabla({'tabla' : 'METODO'});
+         if(idnuevo>0){
+             try {
+                 let resinsert = await azureSqlClient("METODO ")
+-                .insert({
+-                    METODO_ID                       : idnuevo, 
+-                    SERVICIO_ID                     : campos.cod_servicio, 
+-                    TIPO_ID                         : campos.cod_tipo, 
+-                    TIPO_TARIFA_ID                  : campos.cod_tipo_tarifa, 
+-                    METODO_TODOS_LOS_PAISES         : campos.todos_los_paises, 
+-                    METODO_TODOS_LOS_CLIENTES       : campos.todos_los_clientes, 
+-                    METODO_TODOS_LOS_COMMODITIES    : campos.todos_los_commodities === false ? 0 : 1,
+-                    METODO_FECHA_INICIAL            : campos.fecha_inicial || await cropa_fecha_hora_actual(),
+-                    METODO_FECHA_FINAL              : campos.fecha_final, 
+-                    ESTADO_ID                       : campos.cod_estado || 1, 
+-                    METODO_MINIMO                   : campos.minimo
+-                }).then(async () => {
++                .insert(await filaMetodo(campos, idnuevo)).then(async () => {
+                     insertar_tarifa_bitacora({
+                         servicio_id: campos.cod_servicio, 
+                         metodo_id: idnuevo,
+diff --git a/app/controllers/tarifas/servicio.js b/app/controllers/tarifas/servicio.js
+index 32e5fcb..8fdd2c6 100644
+--- a/app/controllers/tarifas/servicio.js
++++ b/app/controllers/tarifas/servicio.js
+@@ -1,5 +1,6 @@
+ const { recuperaAcualizaCorrelativoTabla } = require("../admon/obtienerCorrelativoGlobal")
+ const { insertar_tarifa_bitacora } = require("./tarifa_bitacora")
++const { filaMetodo, tieneCamposMetodo } = require("./metodo")
+ 
+ module.exports.getlista_servicio = async (campos) => {
+     const estructuraConsulta =  azureSqlClient({S:"SERVICIO"})
+@@ -110,39 +111,44 @@ module.exports.getlista_servicio = async (campos) => {
+     return data;
+ }
+ 
++// Campos requeridos del servicio (los usan insertar_servicio e insertar_servicio_metodo).
++const tieneCamposServicio = (campos) => ('nombre' in campos) && ('siglas' in campos) && ('cod_rubro' in campos) && ('entidad_id' in campos) 
++    && ('cod_tipo_servicio' in campos) && ('cod_tipo_transporte' in campos)  && ('cod_empresa' in campos) 
++    && ('cod_cc' in campos) && ('cod_tipo_calculo' in campos) && ('cod_tipo_aplicacion' in campos)
++    && ('cod_estado' in campos)
++
++// Fila de SERVICIO para insertar.
++const filaServicio = (campos, idnuevo) => ({
++    SERVICIO_ID             : idnuevo,
++    SERVICIO_NOMBRE         : campos.nombre,
++    SERVICIO_SIGLAS         : campos.siglas,
++    RUBRO_ID                : campos.cod_rubro,
++    TIPO_SERVICIO_ID        : campos.cod_tipo_servicio,
++    TIPO_TRANSPORTE_ID      : campos.cod_tipo_transporte,
++    ENTIDAD_ID              : campos.entidad_id,
++    EMPRESA_ID              : campos.cod_empresa,
++    CENCO_ID                : campos.cod_cc,
++    TIPO_CALCULO_ID         : campos.cod_tipo_calculo,
++    TIPO_APLICACION_ID      : campos.cod_tipo_aplicacion,
++    TIPO_CARGA_ID           : campos.cod_tipo_carga || 119,
++    CLASIFICACION_CARGA_ID  : campos.cod_clasificacion_carga || 123,
++    INCOTERM_ID             : campos.incoterm_id,
++    TIPO_PAGO_ID            : campos.cod_tipo_pago,
++    ESTADO_ID               : campos.cod_estado || 1,
++    SERVICIO_INTERNO        : campos.servicio_interno,
++    SERVICIO_CLASIFICACION  : campos.clasificacion,
++    SERVICIO_ESPECIAL       : campos.servicio_especial || 0,
++    CATEGORIA_TRANSPORTE    : campos.categoria_transporte,
++    OBLIGATORIO             : campos.obligatorio
++})
++
+ module.exports.insertar_servicio = async (campos) => {
+-    if(('nombre' in campos) && ('siglas' in campos) && ('cod_rubro' in campos) && ('entidad_id' in campos) 
+-        && ('cod_tipo_servicio' in campos) && ('cod_tipo_transporte' in campos)  && ('cod_empresa' in campos) 
+-        && ('cod_cc' in campos) && ('cod_tipo_calculo' in campos) && ('cod_tipo_aplicacion' in campos)
+-        && ('cod_estado' in campos) 
+-    ){
++    if(tieneCamposServicio(campos)){
+         let idnuevo = await recuperaAcualizaCorrelativoTabla({'tabla' : 'SERVICIO'});
+         if(idnuevo>0){
+             try {
+                 let resinsert = await azureSqlClient("SERVICIO")
+-                .insert({
+-                    SERVICIO_ID             : idnuevo,
+-                    SERVICIO_NOMBRE         : campos.nombre,
+-                    SERVICIO_SIGLAS         : campos.siglas,
+-                    RUBRO_ID                : campos.cod_rubro,
+-                    TIPO_SERVICIO_ID        : campos.cod_tipo_servicio,
+-                    TIPO_TRANSPORTE_ID      : campos.cod_tipo_transporte,
+-                    ENTIDAD_ID              : campos.entidad_id,
+-                    EMPRESA_ID              : campos.cod_empresa,
+-                    CENCO_ID                : campos.cod_cc,
+-                    TIPO_CALCULO_ID         : campos.cod_tipo_calculo,
+-                    TIPO_APLICACION_ID      : campos.cod_tipo_aplicacion,
+-                    TIPO_CARGA_ID           : campos.cod_tipo_carga || 119,
+-                    CLASIFICACION_CARGA_ID  : campos.cod_clasificacion_carga || 123,
+-                    INCOTERM_ID             : campos.incoterm_id,
+-                    TIPO_PAGO_ID            : campos.cod_tipo_pago,
+-                    ESTADO_ID               : campos.cod_estado || 1,
+-                    SERVICIO_INTERNO        : campos.servicio_interno,
+-                    SERVICIO_CLASIFICACION  : campos.clasificacion,
+-                    SERVICIO_ESPECIAL       : campos.servicio_especial || 0,
+-                    CATEGORIA_TRANSPORTE    : campos.categoria_transporte,
+-                    OBLIGATORIO             : campos.obligatorio
+-                }).then(async () => {
++                .insert(filaServicio(campos, idnuevo)).then(async () => {
+                     console.log('Nuevo servicio creado ID:' , idnuevo);
+                     return {'success' : true,
+                             "cod_mensaje" : 1041,
+@@ -179,6 +185,69 @@ module.exports.insertar_servicio = async (campos) => {
+     }
+ }
+ 
++/**
++ * Crea la tarifa completa: SERVICIO y METODO en una sola transaccion.
++ * Si falla cualquiera de los dos no queda ninguno (antes, con dos llamadas separadas,
++ * podia quedar un servicio sin metodo que no se muestra bien en la tabla de tarifas).
++ * Recibe { servicio: {...campos de insertar-servicio}, metodo: {...campos de insertar-metodos} }.
++ */
++module.exports.insertar_servicio_metodo = async (campos) => {
++    const servicio = campos?.servicio
++    const metodo = campos?.metodo
++    if(!servicio || !metodo || !tieneCamposServicio(servicio) || !tieneCamposMetodo(metodo)){
++        return {'success' : false, "cod_mensaje" : 1043, 'mensaje' : 'faltan parametros requeridos, verifique'};
++    }
++
++    try {
++        const idServicio = await recuperaAcualizaCorrelativoTabla({'tabla' : 'SERVICIO'});
++        const idMetodo = await recuperaAcualizaCorrelativoTabla({'tabla' : 'METODO'});
++        if(!(idServicio > 0) || !(idMetodo > 0)){
++            return {'success' : false, "cod_mensaje" : 1047,'mensaje' : 'No existe un correlativo valido para la tabla, consulta con IT'};
++        }
++
++        const datosMetodo = { ...metodo, cod_servicio: idServicio }
++        const filaM = await filaMetodo(datosMetodo, idMetodo)
++
++        // Si un insert falla, knex hace rollback de los dos y la promesa se rechaza.
++        await azureSqlClient.transaction(async (trx) => {
++            await trx("SERVICIO").insert(filaServicio(servicio, idServicio))
++            await trx("METODO").insert(filaM)
++        })
++
++        // La bitacora no debe convertir en error una tarifa que ya quedo guardada.
++        await Promise.all([
++            insertar_tarifa_bitacora({
++                servicio_id: idServicio,
++                rubro_id: servicio.cod_rubro,
++                usuario_id: global.usuario?.USUARIO_ID || "ERP", 
++                estado_id: servicio.cod_estado || 1,
++                accion: 'C', 
++                data: servicio, 
++                tabla: "SERVICIO"
++            }),
++            insertar_tarifa_bitacora({
++                servicio_id: idServicio, 
++                metodo_id: idMetodo,
++                usuario_id: global.usuario?.USUARIO_ID || "ERP", 
++                estado_id: metodo.cod_estado || 1, 
++                accion: 'C', 
++                data: datosMetodo, 
++                tabla: "METODO"
++            }),
++        ]).catch((e) => console_log(e.toString()))
++
++        console.log('Nueva tarifa creada. Servicio:', idServicio, 'Metodo:', idMetodo);
++        return {'success' : true,
++                "cod_mensaje" : 1041,
++                'mensaje' : 'Tarifa creada correctamente',
++                'cod_servicio' : idServicio.toString(),
++                'cod_metodo' : idMetodo.toString()};
++    } catch (error) {
++        console_log(error.toString());
++        return {'success' : false, "cod_mensaje" : 1042, 'error' : error.toString()};
++    }
++}
++
+ module.exports.actualizar_servicio = async (campos) => {
+     if(('cod_servicio' in campos) && ('nombre' in campos) && ('siglas' in campos) && ('cod_rubro' in campos) 
+         && ('cod_tipo_servicio' in campos) && ('cod_tipo_transporte' in campos)  && ('entidad_id' in campos) 
+@@ -318,7 +387,7 @@ module.exports.copiar_servicio = async (campos) => {
+         .select("*")
+ 
+         let new_ids = {} 
+-        await azureSqlClient.transaction(async (trx) => {
++        const errorReplica = await azureSqlClient.transaction(async (trx) => {
+             try {
+ 
+                 const  idnuevo_servicio = await recuperaAcualizaCorrelativoTabla({'tabla' : 'SERVICIO'});
+@@ -360,11 +429,15 @@ module.exports.copiar_servicio = async (campos) => {
+                 throw new Error(`${e.message || e}`);
+             }  
+         })
++        .then(() => null)
+         .catch(e => {
+             // Rollback
+             return { success: false, cod_mensaje: 1043, error: `Error al replicar servicio: ${e}` }; 
+         })  
+ 
++        // Antes se ignoraba y se respondia "replicado correctamente" aunque hubiera rollback.
++        if (errorReplica) return errorReplica;
++
+         return {'success' : true,
+             "cod_mensaje" : 1041,
+             'mensaje' : 'Servicio replicado correctamente' ,
+diff --git a/routes/admon/route_tarifas.js b/routes/admon/route_tarifas.js
+index c42f3e6..c8621f6 100644
+--- a/routes/admon/route_tarifas.js
++++ b/routes/admon/route_tarifas.js
+@@ -8,7 +8,7 @@ const { getlista_rubros, recupera_informacion_rubro, insertar_rubros, actualizar
+ const { getlista_rubros_cenco, insertar_rubros_cenco, actualizar_rubro_cenco, eliminar_rubro_rubro_cenco } = require("../../app/controllers/tarifas/rubro_cenco");
+ const { getlista_rubros_identificacion, insertar_rubro_identificacion, actualizar_rubro_identificacion, eliminar_rubro_identificacion } = require("../../app/controllers/tarifas/rubro_identificacion");
+ const { getlista_rubros_nombre, insertar_rubro_nombre, actualizar_rubro_nombre, eliminar_rubro_nombre } = require("../../app/controllers/tarifas/rubro_nombre");
+-const { getlista_servicio, insertar_servicio, actualizar_servicio, eliminar_servicio, copiar_servicio } = require("../../app/controllers/tarifas/servicio");
++const { getlista_servicio, insertar_servicio, insertar_servicio_metodo, actualizar_servicio, eliminar_servicio, copiar_servicio } = require("../../app/controllers/tarifas/servicio");
+ const { calcular_tarifa_plantilla, obtener_criterios_especificos, calcular_tarifa_servicios, calcular_scalling_fee } = require("../../app/controllers/tarifas/tarifa");
+ const { listar_tarifa_bitacora } = require("../../app/controllers/tarifas/tarifa_bitacora");
+ const { getlista_tarifa_cobertura, insertar_tarifa_cobertura, actualizar_tarifa_cobertura, eliminar_tarifa_cobertura } = require("../../app/controllers/tarifas/tarifa_cobertura");
+@@ -151,6 +151,13 @@ module.exports.AppCloudRoutesTarifas = (app) => {
+         .catch(e => res.apiResponse(undefined,e.message,404));
+     });
+ 
++    // Crea la tarifa (servicio + metodo) en una sola transaccion.
++    app.post("/insertar-servicio-metodo", (req, res) => {
++        insertar_servicio_metodo(req.body)
++        .then((i) => {res.apiResponse(i)})
++        .catch(e => res.apiResponse(undefined,e.message,404));
++    });
++
+     app.post("/actualizar-servicio", (req, res) => {
+         actualizar_servicio(req.body)
+         .then((i) => {res.apiResponse(i)})
