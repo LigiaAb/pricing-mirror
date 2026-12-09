@@ -13,6 +13,7 @@ import { operacionDeEmbarque } from "../lib/registro-operaciones";
 function textoPaso(embarque: EmbarqueMaqueta): string {
   const operacion = operacionDeEmbarque(embarque);
   if (!operacion) return String(embarque.pasoActual);
+  if (embarque.pasoActual > operacion.pasos.length) return "Finalizado";
   const corto = pasoTrackingDe(operacion, embarque.pasoActual)?.corto ?? "";
   return `${embarque.pasoActual}/${operacion.pasos.length} · ${corto}`;
 }

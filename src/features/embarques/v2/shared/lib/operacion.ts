@@ -134,6 +134,23 @@ export function actividadesDelPaso(
   );
 }
 
+/**
+ * Paso actual (1..n) desde el estado del tracking de la coordinación
+ * (`ESTADO_ID_TRACKING`, base 0): cada nodo del proceso BPM del tracking es un
+ * paso de la operación, en el mismo orden (Expo Aérea: proceso 10030, 6 nodos).
+ * n + 1 = finalizado (todos los pasos completados).
+ */
+export function pasoDeEstadoTracking(
+  operacion: DefinicionOperacion,
+  estado: number,
+  finalizado = false,
+): number {
+  const total = operacion.pasos.length;
+  if (finalizado) return total + 1;
+  if (!Number.isFinite(estado) || estado < 0) return 1;
+  return Math.min(Math.trunc(estado) + 1, total + 1);
+}
+
 /** Paso del tracking por id. */
 export function pasoTrackingDe(
   operacion: DefinicionOperacion,

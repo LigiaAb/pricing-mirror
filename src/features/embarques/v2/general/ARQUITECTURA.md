@@ -80,7 +80,9 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
    coordinación» las pasa a 40). Trae File, cliente, transporte, origen, destino, servicio y estado; ETD
    (salida del primer tramo), ETA (llegada del último) y carrier (aerolíneas de los tramos) salen de
    `hooks/use-tramos-embarques.ts` (`listar-coordinacion-legs-resumen`, una consulta para toda la tabla; OPS 2.3
-   la invalida). **Pendiente**: `pasoActual` (va en 1 hasta definir el mapeo estado del tracking → paso, #519).
+   la invalida). `pasoActual` = `ESTADO_ID_TRACKING` (base 0) + 1 (`pasoDeEstadoTracking` en
+   `shared/lib/operacion.ts`): cada nodo del proceso BPM es un paso, en el mismo orden (Expo Aérea: proceso
+   10030, 6 nodos); pasado el último o con `estado_fin_tracking`, «Finalizado» (n + 1).
 2. **Resumen del seleccionado** (siempre visible) — `resumen-embarque.tsx`: franja con file/estado,
    botones **Actividades** (Sheet de detalle) y **Tracking** (Sheet del tracking interactivo), datos breves y el
    **tracking general** de 6 pasos (`tracking-general.tsx`, solo visual).

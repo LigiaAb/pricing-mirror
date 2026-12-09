@@ -1,0 +1,105 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index a1d7b48..cfecfae 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -80,7 +80,9 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+    coordinación» las pasa a 40). Trae File, cliente, transporte, origen, destino, servicio y estado; ETD
+    (salida del primer tramo), ETA (llegada del último) y carrier (aerolíneas de los tramos) salen de
+    `hooks/use-tramos-embarques.ts` (`listar-coordinacion-legs-resumen`, una consulta para toda la tabla; OPS 2.3
+-   la invalida). **Pendiente**: `pasoActual` (va en 1 hasta definir el mapeo estado del tracking → paso, #519).
++   la invalida). `pasoActual` = `ESTADO_ID_TRACKING` (base 0) + 1 (`pasoDeEstadoTracking` en
++   `shared/lib/operacion.ts`): cada nodo del proceso BPM es un paso, en el mismo orden (Expo Aérea: proceso
++   10030, 6 nodos); pasado el último o con `estado_fin_tracking`, «Finalizado» (n + 1).
+ 2. **Resumen del seleccionado** (siempre visible) — `resumen-embarque.tsx`: franja con file/estado,
+    botones **Actividades** (Sheet de detalle) y **Tracking** (Sheet del tracking interactivo), datos breves y el
+    **tracking general** de 6 pasos (`tracking-general.tsx`, solo visual).
+diff --git a/src/features/embarques/v2/general/components/embarques-table.tsx b/src/features/embarques/v2/general/components/embarques-table.tsx
+index e757224..685370b 100644
+--- a/src/features/embarques/v2/general/components/embarques-table.tsx
++++ b/src/features/embarques/v2/general/components/embarques-table.tsx
+@@ -13,6 +13,7 @@ import { operacionDeEmbarque } from "../lib/registro-operaciones";
+ function textoPaso(embarque: EmbarqueMaqueta): string {
+   const operacion = operacionDeEmbarque(embarque);
+   if (!operacion) return String(embarque.pasoActual);
++  if (embarque.pasoActual > operacion.pasos.length) return "Finalizado";
+   const corto = pasoTrackingDe(operacion, embarque.pasoActual)?.corto ?? "";
+   return `${embarque.pasoActual}/${operacion.pasos.length} · ${corto}`;
+ }
+diff --git a/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+index 1d667d5..51662c9 100644
+--- a/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
++++ b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+@@ -18,7 +18,9 @@ import type { ActualizarEstadoTrackingPayload } from "@/features/tracking";
+ import type { ApiMutationResponse } from "@/shared/api/api-response";
+ import { http } from "@/shared/api/client";
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
++import { pasoDeEstadoTracking } from "../../shared/lib/operacion";
+ import type { CoordinacionTracking, EmbarqueMaqueta } from "../../shared/lib/tipos";
++import { operacionDeEmbarque } from "../lib/registro-operaciones";
+ import { type TramosEmbarque, useTramosEmbarques } from "./use-tramos-embarques";
+ 
+ const texto = (valor: unknown): string =>
+@@ -28,15 +30,14 @@ const texto = (valor: unknown): string =>
+  * Fila de la vista general a partir de una coordinación real. Solo trae lo que
+  * la lista de coordinaciones ya tiene (los mismos campos que la tabla de
+  * tracking del módulo actual) más ETD, ETA y aerolínea de sus tramos.
+- * Pendiente: `pasoActual` (cómo se mapea el estado del tracking a los pasos de
+- * la operación).
++ * `pasoActual` sale del estado del tracking (`pasoDeEstadoTracking`).
+  */
+ function embarqueDeCoordinacion(
+   fila: Coordinacion,
+   tramos: TramosEmbarque | undefined,
+ ): EmbarqueMaqueta {
+   const codFile = texto(fila.cod_file);
+-  return {
++  const embarque: EmbarqueMaqueta = {
+     coordinacion: fila.coordinacion,
+     cod_file: codFile,
+     estadoId: fila.estadoId,
+@@ -56,6 +57,17 @@ function embarqueDeCoordinacion(
+     fechaInicio: texto(fila.fechaInicio),
+     pasoActual: 1,
+   };
++  const operacion = operacionDeEmbarque(embarque);
++  if (!operacion) return embarque;
++  const fin = fila.estado_fin_tracking ?? fila.estadoFinTracking;
++  return {
++    ...embarque,
++    pasoActual: pasoDeEstadoTracking(
++      operacion,
++      embarque.estado_id_tracking ?? 0,
++      Number(fin ?? 0) === 1,
++    ),
++  };
+ }
+ 
+ type Movimiento = { embarque: CoordinacionTracking; payload: ActualizarEstadoTrackingPayload };
+diff --git a/src/features/embarques/v2/shared/lib/operacion.ts b/src/features/embarques/v2/shared/lib/operacion.ts
+index 45f6824..7d8fc49 100644
+--- a/src/features/embarques/v2/shared/lib/operacion.ts
++++ b/src/features/embarques/v2/shared/lib/operacion.ts
+@@ -134,6 +134,23 @@ export function actividadesDelPaso(
+   );
+ }
+ 
++/**
++ * Paso actual (1..n) desde el estado del tracking de la coordinación
++ * (`ESTADO_ID_TRACKING`, base 0): cada nodo del proceso BPM del tracking es un
++ * paso de la operación, en el mismo orden (Expo Aérea: proceso 10030, 6 nodos).
++ * n + 1 = finalizado (todos los pasos completados).
++ */
++export function pasoDeEstadoTracking(
++  operacion: DefinicionOperacion,
++  estado: number,
++  finalizado = false,
++): number {
++  const total = operacion.pasos.length;
++  if (finalizado) return total + 1;
++  if (!Number.isFinite(estado) || estado < 0) return 1;
++  return Math.min(Math.trunc(estado) + 1, total + 1);
++}
++
+ /** Paso del tracking por id. */
+ export function pasoTrackingDe(
+   operacion: DefinicionOperacion,

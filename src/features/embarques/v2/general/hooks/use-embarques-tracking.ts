@@ -18,7 +18,9 @@ import type { ActualizarEstadoTrackingPayload } from "@/features/tracking";
 import type { ApiMutationResponse } from "@/shared/api/api-response";
 import { http } from "@/shared/api/client";
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+import { pasoDeEstadoTracking } from "../../shared/lib/operacion";
 import type { CoordinacionTracking, EmbarqueMaqueta } from "../../shared/lib/tipos";
+import { operacionDeEmbarque } from "../lib/registro-operaciones";
 import { type TramosEmbarque, useTramosEmbarques } from "./use-tramos-embarques";
 
 const texto = (valor: unknown): string =>
@@ -28,15 +30,14 @@ const texto = (valor: unknown): string =>
  * Fila de la vista general a partir de una coordinación real. Solo trae lo que
  * la lista de coordinaciones ya tiene (los mismos campos que la tabla de
  * tracking del módulo actual) más ETD, ETA y aerolínea de sus tramos.
- * Pendiente: `pasoActual` (cómo se mapea el estado del tracking a los pasos de
- * la operación).
+ * `pasoActual` sale del estado del tracking (`pasoDeEstadoTracking`).
  */
 function embarqueDeCoordinacion(
   fila: Coordinacion,
   tramos: TramosEmbarque | undefined,
 ): EmbarqueMaqueta {
   const codFile = texto(fila.cod_file);
-  return {
+  const embarque: EmbarqueMaqueta = {
     coordinacion: fila.coordinacion,
     cod_file: codFile,
     estadoId: fila.estadoId,
@@ -55,6 +56,17 @@ function embarqueDeCoordinacion(
     estado: texto(fila.estado),
     fechaInicio: texto(fila.fechaInicio),
     pasoActual: 1,
+  };
+  const operacion = operacionDeEmbarque(embarque);
+  if (!operacion) return embarque;
+  const fin = fila.estado_fin_tracking ?? fila.estadoFinTracking;
+  return {
+    ...embarque,
+    pasoActual: pasoDeEstadoTracking(
+      operacion,
+      embarque.estado_id_tracking ?? 0,
+      Number(fin ?? 0) === 1,
+    ),
   };
 }
 
