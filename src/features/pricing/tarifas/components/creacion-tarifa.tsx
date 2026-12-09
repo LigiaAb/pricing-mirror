@@ -137,12 +137,27 @@ export function CreacionTarifa() {
        * servicio y método se actualizan en paralelo.
        */
       if (accion === "edicion") {
+        /*
+         * Servicio sin método (p. ej. un alta anterior que creó el servicio pero no el
+         * método): se crea el método en lugar de actualizarlo. Antes se mandaba
+         * cod_metodo = null y el back fallaba con "Error converting data type nvarchar
+         * to numeric" (WHERE METODO_ID = 'null').
+         */
+        const sinMetodo = metodo.cod_metodo == null || metodo.cod_metodo === "";
+        const codServicio = metodo.cod_servicio ?? servicio.cod_servicio ?? values.cod_servicio;
+
         await Promise.all([
           actualizarServicio.mutateAsync(servicio),
-          actualizarMetodo.mutateAsync(metodo),
+          sinMetodo
+            ? insertarMetodo.mutateAsync({ ...metodo, cod_servicio: codServicio })
+            : actualizarMetodo.mutateAsync(metodo),
         ]);
 
-        await Promise.all([refetchServicios(), refetchMetodos()]);
+        const [, metodosResult] = await Promise.all([refetchServicios(), refetchMetodos()]);
+
+        const metodoCreado = sinMetodo
+          ? metodosResult.data?.find((item) => String(item.cod_servicio) === String(codServicio))
+          : undefined;
 
         setTarifaSeleccionada((prev) => {
           if (!prev) return prev;
@@ -152,6 +167,7 @@ export function CreacionTarifa() {
             ...values,
             ...servicio,
             ...metodo,
+            ...metodoCreado,
           } as FilaServicioMetodo;
         });
       }
