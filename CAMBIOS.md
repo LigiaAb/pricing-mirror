@@ -4,6 +4,11 @@ Registro para dar seguimiento a lo hecho en el módulo **pricing**. Entradas nue
 Cada entrada: rama · módulo/submódulo · qué y por qué · diff generado (si aplica). **Máximo 2–3 líneas**; el detalle va
 en el comentario del issue. Solo la semana actual: lo anterior está en `docs/cambios/AAAA-MM.md`.
 
+## 09/12/2026
+
+- **Embarques v2 / General** (`claude/09122026-work-embarques-general`) (#519, **paso desde el tracking**): `pasoActual` = estado del tracking (base 0) + 1; los 6 nodos del proceso BPM 10030 «Aereo-Exportaciones» son los 6 pasos. Pasado el último, «Finalizado» (todos completados). Diff: `091226-1028-cl09122026-general-paso-actual-desde-el-estado-del-tracking.diff`.
+- **Embarques v2 / General** (`claude/09122026-work-embarques-general`) (#518, **ETD/ETA y carrier reales**): la tabla (nueva columna Carrier) y el resumen muestran ETD (salida del primer tramo), ETA (llegada del último) y las aerolíneas de los tramos; el resumen, solo con la reserva confirmada (como Información). Back: endpoint `listar-coordinacion-legs-resumen` (una consulta para toda la tabla). Diff: `091226-1015-cl09122026-general-etd-eta-y-carrier-reales-en-el-resumen-y.diff` (+ back).
+
 ## 08/12/2026
 
 - **Reportes / CRM Visitas histórico** (`claude/08122026-work-reportes-crm`) (#515, **Actividades heredadas en gris**): el Excel de «Actividades heredadas» también repite en cada fila sus niveles superiores con letra gris claro. Diff: `081226-1703-cl08122026-reportes-crm-excel-de-actividades-heredadas-con-n.diff`.

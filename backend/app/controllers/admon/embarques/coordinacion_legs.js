@@ -121,6 +121,88 @@ module.exports.listar_coordinacion_legs = async (campos) =>{
     }
 }
 
+// ? resumen de los tramos por coordinacion (vista general de embarques v2):
+// ? ETD = salida del primer tramo, ETA = llegada del ultimo y las aerolineas
+// ? (proveedor de transporte) en el orden de los tramos. Una sola consulta
+// ? para toda la tabla, mismos tramos que listar_coordinacion_legs
+module.exports.listar_resumen_coordinacion_legs = async (campos) =>{
+    if('cod_cc' in campos && 'cod_empresa' in campos){
+        try {
+            const estructuraConsulta = azureSqlClient({COL:"COORDINACION_LEGS"})
+            .innerJoin({ CO: "COORDINACION" }, function () {
+                this.on( 'CO.EMBARQUE_ID', '=', 'COL.EMBARQUE_ID');
+            })
+            .leftJoin({ TIE: "TIPO" }, function () {
+                this.on( 'TIE.TIPO_ID', '=', 'COL.TIPO_ID_TRANSPORTE');
+            })
+            .leftJoin({ EN: "ENTIDAD" }, function () {
+                this.on( 'EN.ENTIDAD_ID', '=', 'COL.ENTIDAD_ID_PROV_TRANS');
+            })
+
+            estructuraConsulta.where("TIE.TIPO_TABLA", "TRANSPORTE");
+            estructuraConsulta.where("CO.EMPRESA_ID", `${campos.cod_empresa}`);
+            estructuraConsulta.where("CO.CENCOS_ID", `${campos.cod_cc}`);
+
+            if('embarque_id' in campos){
+                estructuraConsulta.where("COL.EMBARQUE_ID", `${campos.embarque_id}`)
+            }
+
+            const tramos = await estructuraConsulta.select(
+                "COL.EMBARQUE_ID",
+                "COL.ORDEN",
+                "COL.EMB_LEGS_ID",
+                "COL.ENTIDAD_ID_PROV_TRANS",
+                "EN.ENTIDAD_NOMBRE AS ENTIDAD_NOMBRE_PROV",
+                "COL.FECHA_SALIDA",
+                "COL.FECHA_LLEGADA"
+            )
+            .orderBy([
+                { column: "COL.EMBARQUE_ID" },
+                { column: "COL.ORDEN" },
+                { column: "COL.EMB_LEGS_ID" }
+            ]);
+
+            // ? tramos agrupados por coordinacion, ya vienen en orden
+            const por_embarque = new Map();
+            tramos.forEach((tramo) => {
+                if (!por_embarque.has(tramo.EMBARQUE_ID)) {
+                    por_embarque.set(tramo.EMBARQUE_ID, []);
+                }
+                por_embarque.get(tramo.EMBARQUE_ID).push(tramo);
+            });
+
+            const data = [...por_embarque.entries()].map(([embarque_id, lista]) => {
+                const aerolineas = [...new Set(
+                    lista
+                    .map((tramo) => String(tramo.ENTIDAD_NOMBRE_PROV ?? "").trim())
+                    .filter((nombre) => nombre !== "")
+                )];
+                return {
+                    "EMBARQUE_ID": embarque_id,
+                    "TRAMOS": lista.length,
+                    "ETD": lista[0].FECHA_SALIDA ?? null,
+                    "ETA": lista[lista.length - 1].FECHA_LLEGADA ?? null,
+                    "ENTIDAD_ID_PROV_TRANS": lista[0].ENTIDAD_ID_PROV_TRANS ?? null,
+                    "CARRIER": aerolineas.join(" / ")
+                };
+            });
+
+            return {"total_registros" : data.length, "data" : data };
+
+        } catch (error) {
+            return {
+                success : false,
+                mensaje : "Se ha presentado un error en la consulta, valida los parametros enviados",
+                error: error.toString()
+            }
+        }
+    }else{
+        return {
+            'success' : false,"cod_mensaje" : 1048, 'mensaje' : 'Faltan parametros, verifica los requeridos'
+        }
+    }
+}
+
 module.exports.crear_coordinacion_legs = async (campos) => {
     if( ('embarque_id' in campos) && ('cod_file' in campos)
         && ('cod_tipo_transporte' in campos) 

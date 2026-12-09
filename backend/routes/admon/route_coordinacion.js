@@ -10,7 +10,7 @@ const { lista_coordinacion_fechas_mov, crea_coordinacion_fechas_mov, actualiza_c
 const { getlista_coordinacion_gastos, insertar_coordinacion_gastos, actualizar_coordinacion_gastos, eliminar_coordinacion_gastos, copiar_datos_cotizacion_embarque, recalcular_embarque, getultima_version_coordinacion, recalcular_nuevos_rubros_embarque, recalcular_embarque_v2 } = require("../../app/controllers/admon/embarques/coordinacion_gastos");
 const { getlista_coordinacion_gastos_criterio, insertar_coordinacion_gastos_criterio, actualizar_coordinacion_gastos_criterio, eliminar_coordinacion_gastos_criterio } = require("../../app/controllers/admon/embarques/coordinacion_gastos_criterios");
 const { crear_correlativo_guias_x_criterio, listar_correlativos_guias, asignar_guia_coordinacion, listar_detalle_correlativo_guia, listar_guias_master_para_consolidaR_x_criterio_disp, actualiza_atd_coordinacion_guia_asignada, listar_guia_coordinacion, asignar_master_coordinacion } = require("../../app/controllers/admon/embarques/coordinacion_gestion_guias");
-const { listar_coordinacion_legs, crear_coordinacion_legs, actualizar_coordinacion_legs } = require("../../app/controllers/admon/embarques/coordinacion_legs");
+const { listar_coordinacion_legs, crear_coordinacion_legs, actualizar_coordinacion_legs, listar_resumen_coordinacion_legs } = require("../../app/controllers/admon/embarques/coordinacion_legs");
 const { crea_link_carta_instrucciones, retorna_json_carta_instrucciones, actualiza_json_carta_instrucciones, cambio_estado_carta_instrucciones, detalle_estados_carta_instrucciones, crea_link_carta_instrucciones_2 } = require("../../app/controllers/admon/embarques/coordinacion_link_carta_instrucciones");
 const { crea_tipo_fecha_coordinacion, lista_tipo_fecha_coordinacion, actualizar_tipo_fecha_coordinacion, eliminar_tipo_fecha_coordinacion } = require("../../app/controllers/admon/embarques/coordinacion_tipo_fechas");
 const { listar_embarques_kb, detalle_x_seguimiento_embarque_kb, inserta_proceso_x_emp, actualiza_proceso_x_emp, actualiza_orden_proceso_x_emp, actualiza_estado_cod_interno } = require("../../app/controllers/admon/embarques_kb/embarques_kb");
@@ -227,6 +227,13 @@ module.exports.route_coordinaciones = (app) => {
     //api coordinacion legs
     app.get("/listar-coordinacion-legs", (req, res) => {
         listar_coordinacion_legs(req.query)
+        .then((i) => {res.apiResponse(i)})
+        .catch(e => res.apiResponse(undefined,e.message,404));
+    });
+
+    // ? ETD, ETA y aerolineas de los tramos por coordinacion (vista general v2)
+    app.get("/listar-coordinacion-legs-resumen", (req, res) => {
+        listar_resumen_coordinacion_legs(req.query)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });

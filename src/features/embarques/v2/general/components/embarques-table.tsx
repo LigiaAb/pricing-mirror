@@ -13,6 +13,7 @@ import { operacionDeEmbarque } from "../lib/registro-operaciones";
 function textoPaso(embarque: EmbarqueMaqueta): string {
   const operacion = operacionDeEmbarque(embarque);
   if (!operacion) return String(embarque.pasoActual);
+  if (embarque.pasoActual > operacion.pasos.length) return "Finalizado";
   const corto = pasoTrackingDe(operacion, embarque.pasoActual)?.corto ?? "";
   return `${embarque.pasoActual}/${operacion.pasos.length} · ${corto}`;
 }
@@ -49,6 +50,11 @@ function crearColumnas({
     {
       accessorKey: "destino",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Destino" />,
+      enableSorting: true,
+    },
+    {
+      accessorKey: "carrier",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Carrier" />,
       enableSorting: true,
     },
     {
@@ -126,7 +132,15 @@ export function EmbarquesTable({
       title="Embarques"
       columns={columns}
       data={data}
-      searchKeys={["codFile", "cliente", "tipoTransporte", "origen", "destino", "estado"]}
+      searchKeys={[
+        "codFile",
+        "cliente",
+        "tipoTransporte",
+        "origen",
+        "destino",
+        "carrier",
+        "estado",
+      ]}
       searchPlaceholder="Buscar embarque…"
       emptyTitle="No hay embarques"
       emptyMessage="No se encontraron embarques."
