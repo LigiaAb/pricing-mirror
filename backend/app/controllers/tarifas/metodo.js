@@ -98,6 +98,11 @@ module.exports.actualizar_metodo = async (campos) => {
         && ('cod_tipo_tarifa' in campos) && ('todos_los_paises' in campos) && ('todos_los_clientes' in campos)
         && ('cod_estado' in campos) 
     ){
+        // Sin un METODO_ID numerico el WHERE quedaba METODO_ID = 'null' y SQL fallaba con
+        // "Error converting data type nvarchar to numeric" (servicio sin metodo).
+        if (campos.cod_metodo == null || `${campos.cod_metodo}`.trim() === '' || isNaN(Number(campos.cod_metodo))) {
+            return {'success' : false, "cod_mensaje" : 1043, 'mensaje' : 'La tarifa no tiene un metodo valido para actualizar, verifique'};
+        }
         try {
             let dataActualiza = await azureSqlClient("METODO")
             .where('METODO_ID', `${campos.cod_metodo}`)
