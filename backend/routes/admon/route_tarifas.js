@@ -8,7 +8,7 @@ const { getlista_rubros, recupera_informacion_rubro, insertar_rubros, actualizar
 const { getlista_rubros_cenco, insertar_rubros_cenco, actualizar_rubro_cenco, eliminar_rubro_rubro_cenco } = require("../../app/controllers/tarifas/rubro_cenco");
 const { getlista_rubros_identificacion, insertar_rubro_identificacion, actualizar_rubro_identificacion, eliminar_rubro_identificacion } = require("../../app/controllers/tarifas/rubro_identificacion");
 const { getlista_rubros_nombre, insertar_rubro_nombre, actualizar_rubro_nombre, eliminar_rubro_nombre } = require("../../app/controllers/tarifas/rubro_nombre");
-const { getlista_servicio, insertar_servicio, actualizar_servicio, eliminar_servicio, copiar_servicio } = require("../../app/controllers/tarifas/servicio");
+const { getlista_servicio, insertar_servicio, insertar_servicio_metodo, actualizar_servicio, eliminar_servicio, copiar_servicio } = require("../../app/controllers/tarifas/servicio");
 const { calcular_tarifa_plantilla, obtener_criterios_especificos, calcular_tarifa_servicios, calcular_scalling_fee } = require("../../app/controllers/tarifas/tarifa");
 const { listar_tarifa_bitacora } = require("../../app/controllers/tarifas/tarifa_bitacora");
 const { getlista_tarifa_cobertura, insertar_tarifa_cobertura, actualizar_tarifa_cobertura, eliminar_tarifa_cobertura } = require("../../app/controllers/tarifas/tarifa_cobertura");
@@ -147,6 +147,13 @@ module.exports.AppCloudRoutesTarifas = (app) => {
 
     app.post("/insertar-servicio", (req, res) => {
         insertar_servicio(req.body)
+        .then((i) => {res.apiResponse(i)})
+        .catch(e => res.apiResponse(undefined,e.message,404));
+    });
+
+    // Crea la tarifa (servicio + metodo) en una sola transaccion.
+    app.post("/insertar-servicio-metodo", (req, res) => {
+        insertar_servicio_metodo(req.body)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });
