@@ -76,13 +76,13 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 
 1. **Tabla de embarques** — `embarques-table.tsx` (`DataTable`, mismo patrón que Cotizaciones). Coordinaciones
    reales con tracking (`seg_coord_id`) de `hooks/use-embarques-tracking.ts` (mismo query que la tabla de
-   tracking del módulo actual), sin las que siguen en CTS (estado 75, instrucciones sin finalizar; «Crear
-   coordinación» las pasa a 40). Trae File, cliente, transporte, origen, destino, servicio y estado; ETD
+   tracking del módulo actual), en todos sus estados (incluido CTS, 75) y de la más reciente a la más antigua
+   (`order: "DESC"`; el back limita a 2000 filas). Trae File, cliente, transporte, origen, destino, servicio y estado; ETD
    (salida del primer tramo), ETA (llegada del último) y carrier (aerolíneas de los tramos) salen de
    `hooks/use-tramos-embarques.ts` (`listar-coordinacion-legs-resumen`, una consulta para toda la tabla; OPS 2.3
    la invalida). `pasoActual` = `ESTADO_ID_TRACKING` (base 0) + 1 (`pasoDeEstadoTracking` en
    `shared/lib/operacion.ts`): cada nodo del proceso BPM es un paso, en el mismo orden (Expo Aérea: proceso
-   10030, 6 nodos); pasado el último o con `estado_fin_tracking`, «Finalizado» (n + 1).
+   10030, 6 nodos); el último nodo (bandera de fin) es el paso 6, sin paso extra.
    El seleccionado va en la URL (`?embarque=<sqid del id de la coordinación>`, `vista-general.tsx`): se cambia
    con `history.replaceState` (sin historial ni petición al servidor) y al entrar con el link se selecciona solo
    cuando la lista lo trae.
