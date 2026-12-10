@@ -401,10 +401,10 @@ export function ActividadForm() {
                     }
                   </SelectValue>
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="max-w-(--radix-select-trigger-width)">
                   {objetivosData.map((objetivo) => (
                     <SelectItem key={objetivo.cod_tipo} value={String(objetivo.cod_tipo)}>
-                      <span className="flex flex-col">
+                      <span className="flex flex-col whitespace-normal">
                         <span>{objetivo.nom_tipo}</span>
                         {objetivo.descripcion ? (
                           <span className="whitespace-normal text-xs text-muted-foreground">

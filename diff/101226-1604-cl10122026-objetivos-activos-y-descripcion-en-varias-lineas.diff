@@ -1,0 +1,40 @@
+diff --git a/src/features/actividades/api/objetivos-actividad.ts b/src/features/actividades/api/objetivos-actividad.ts
+index e13141f..166c9a3 100644
+--- a/src/features/actividades/api/objetivos-actividad.ts
++++ b/src/features/actividades/api/objetivos-actividad.ts
+@@ -20,6 +20,7 @@ const objetivoActividadSchema = z.looseObject({
+   cod_tipo: zId,
+   nom_tipo: texto,
+   descripcion: texto,
++  cod_estado: zId.optional(),
+ });
+ 
+ export type ObjetivoActividad = z.infer<typeof objetivoActividadSchema>;
+@@ -39,5 +40,9 @@ const objetivosActividadOptions = () =>
+   });
+ 
+ export function useObjetivosActividad() {
+-  return useQuery(objetivosActividadOptions());
++  return useQuery({
++    ...objetivosActividadOptions(),
++    // Solo objetivos activos (estado 1).
++    select: (objetivos) => objetivos.filter((objetivo) => String(objetivo.cod_estado) === "1"),
++  });
+ }
+diff --git a/src/features/actividades/components/formulario/actividad-form.tsx b/src/features/actividades/components/formulario/actividad-form.tsx
+index 555106b..4b9fb25 100644
+--- a/src/features/actividades/components/formulario/actividad-form.tsx
++++ b/src/features/actividades/components/formulario/actividad-form.tsx
+@@ -401,10 +401,10 @@ export function ActividadForm() {
+                     }
+                   </SelectValue>
+                 </SelectTrigger>
+-                <SelectContent>
++                <SelectContent className="max-w-(--radix-select-trigger-width)">
+                   {objetivosData.map((objetivo) => (
+                     <SelectItem key={objetivo.cod_tipo} value={String(objetivo.cod_tipo)}>
+-                      <span className="flex flex-col">
++                      <span className="flex flex-col whitespace-normal">
+                         <span>{objetivo.nom_tipo}</span>
+                         {objetivo.descripcion ? (
+                           <span className="whitespace-normal text-xs text-muted-foreground">
