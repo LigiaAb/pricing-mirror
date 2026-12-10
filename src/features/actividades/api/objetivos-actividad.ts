@@ -20,6 +20,7 @@ const objetivoActividadSchema = z.looseObject({
   cod_tipo: zId,
   nom_tipo: texto,
   descripcion: texto,
+  cod_estado: zId.optional(),
 });
 
 export type ObjetivoActividad = z.infer<typeof objetivoActividadSchema>;
@@ -39,5 +40,9 @@ const objetivosActividadOptions = () =>
   });
 
 export function useObjetivosActividad() {
-  return useQuery(objetivosActividadOptions());
+  return useQuery({
+    ...objetivosActividadOptions(),
+    // Solo objetivos activos (estado 1).
+    select: (objetivos) => objetivos.filter((objetivo) => String(objetivo.cod_estado) === "1"),
+  });
 }
