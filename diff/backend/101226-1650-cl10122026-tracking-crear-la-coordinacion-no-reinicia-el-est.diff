@@ -1,0 +1,28 @@
+diff --git a/app/controllers/admon/embarques/coordinacion_embarque.js b/app/controllers/admon/embarques/coordinacion_embarque.js
+index 9971a5a..58ee19d 100644
+--- a/app/controllers/admon/embarques/coordinacion_embarque.js
++++ b/app/controllers/admon/embarques/coordinacion_embarque.js
+@@ -940,7 +940,13 @@ module.exports.cambio_estado_coordinacion = async(campos) => {
+                     if(lista_estados.length>0){
+                         //cambiar de estado coordinacion del recibo al siguiente
+                         let cod_estado_actualiza = 0;
+-                        let cod_estado_tracking = campos.cod_estado_tracking
++                        // ? el estado del tracking solo se toca si viene en la solicitud;
++                        // ? crear la coordinacion (CTS) no lo envia y no debe reiniciarlo
++                        const cod_estado_tracking = campos.cod_estado_tracking;
++                        const trae_estado_tracking = cod_estado_tracking !== undefined
++                            && cod_estado_tracking !== null
++                            && String(cod_estado_tracking).trim() !== ""
++                            && Number.isFinite(Number(cod_estado_tracking));
+                         for (let index = 0; index < lista_estados.length; index++) {
+                             const element = lista_estados[index];
+                             if(element.ESTADO_ID == campos.cod_estado_siguiente){
+@@ -957,7 +963,7 @@ module.exports.cambio_estado_coordinacion = async(campos) => {
+                             })
+                             .update({
+                                 ESTADO_ID : cod_estado_actualiza,
+-                                ESTADO_ID_TRACKING: cod_estado_tracking
++                                ...(trae_estado_tracking ? { ESTADO_ID_TRACKING: Number(cod_estado_tracking) } : {})
+                             })
+                             .then(async () => {
+                                 //registrar bitacora cambios coordinacion
