@@ -1,0 +1,109 @@
+diff --git a/src/features/actividades/api/objetivos-actividad.ts b/src/features/actividades/api/objetivos-actividad.ts
+new file mode 100644
+index 0000000..e13141f
+--- /dev/null
++++ b/src/features/actividades/api/objetivos-actividad.ts
+@@ -0,0 +1,43 @@
++import { queryOptions, useQuery } from "@tanstack/react-query";
++import { z } from "zod";
++import { CACHE_SEMI_STATIC } from "@/shared/api/cache";
++import { http } from "@/shared/api/client";
++import { parseEnvelope } from "@/shared/api/envelope";
++import { zId } from "@/shared/lib/zod-scalars";
++
++const texto = z
++  .string()
++  .nullable()
++  .optional()
++  .transform((value) => value ?? "");
++
++/**
++ * Objetivo de actividad (`TIPO` con `TIPO_TABLA = 'OBJETIVO_ACTIVIDAD'`).
++ * `descripcion` = `TIPO_DETALLE`: texto que define el usuario y se muestra bajo el nombre (#401).
++ * Consulta propia porque el schema de `tipos` (catálogos) descarta las columnas que no declara.
++ */
++const objetivoActividadSchema = z.looseObject({
++  cod_tipo: zId,
++  nom_tipo: texto,
++  descripcion: texto,
++});
++
++export type ObjetivoActividad = z.infer<typeof objetivoActividadSchema>;
++
++const objetivosActividadOptions = () =>
++  queryOptions({
++    queryKey: ["actividades", "objetivos-actividad"],
++    queryFn: async () =>
++      parseEnvelope(
++        await http.get<unknown>("/api/appweb/lista-tipo", {
++          params: { tipo_tabla: "OBJETIVO_ACTIVIDAD" },
++        }),
++        objetivoActividadSchema,
++        "lista-tipo",
++      ),
++    ...CACHE_SEMI_STATIC,
++  });
++
++export function useObjetivosActividad() {
++  return useQuery(objetivosActividadOptions());
++}
+diff --git a/src/features/actividades/components/formulario/actividad-form.tsx b/src/features/actividades/components/formulario/actividad-form.tsx
+index 8b6819a..555106b 100644
+--- a/src/features/actividades/components/formulario/actividad-form.tsx
++++ b/src/features/actividades/components/formulario/actividad-form.tsx
+@@ -13,7 +13,6 @@ import {
+   configuracionActividades,
+   empleadosUsuarios,
+   empresas,
+-  tipos,
+ } from "@/features/catalogos";
+ import { TIPO_ENTIDAD } from "@/features/embarques/lib/constantes";
+ import {
+@@ -48,6 +47,7 @@ import { Textarea } from "@/shared/components/ui/textarea";
+ import { encodeId } from "@/shared/lib/sqids";
+ import { useAuthStore } from "@/shared/stores/auth-store";
+ import { actividades } from "../../api/actividades";
++import { useObjetivosActividad } from "../../api/objetivos-actividad";
+ import { iconoActividad } from "../../lib/actividad-iconos";
+ import { estadoInicialActividad, fechaActividadValida } from "../../lib/actividad-reglas";
+ 
+@@ -126,7 +126,7 @@ export function ActividadForm() {
+       ...(codCc ? { cod_cc: Number(codCc) } : {}),
+       cod_estado: 1,
+     });
+-  const { data: objetivosData = [] } = tipos.useLista({ tipo_tabla: "OBJETIVO_ACTIVIDAD" });
++  const { data: objetivosData = [] } = useObjetivosActividad();
+   const clientes = useBusquedaEntidadCriterio(
+     {
+       ref_busqueda: busquedaCliente,
+@@ -391,12 +391,27 @@ export function ActividadForm() {
+                 value={form.watch("cod_objetivo_actividad")}
+               >
+                 <SelectTrigger id="actividad-objetivo">
+-                  <SelectValue placeholder="Seleccione" />
++                  {/* Solo el nombre en el campo; la descripción se ve en las opciones (#401). */}
++                  <SelectValue placeholder="Seleccione">
++                    {
++                      objetivosData.find(
++                        (objetivo) =>
++                          String(objetivo.cod_tipo) === form.watch("cod_objetivo_actividad"),
++                      )?.nom_tipo
++                    }
++                  </SelectValue>
+                 </SelectTrigger>
+                 <SelectContent>
+                   {objetivosData.map((objetivo) => (
+-                    <SelectItem key={objetivo.codTipo} value={String(objetivo.codTipo)}>
+-                      {objetivo.nomTipo}
++                    <SelectItem key={objetivo.cod_tipo} value={String(objetivo.cod_tipo)}>
++                      <span className="flex flex-col">
++                        <span>{objetivo.nom_tipo}</span>
++                        {objetivo.descripcion ? (
++                          <span className="whitespace-normal text-xs text-muted-foreground">
++                            {objetivo.descripcion}
++                          </span>
++                        ) : null}
++                      </span>
+                     </SelectItem>
+                   ))}
+                 </SelectContent>

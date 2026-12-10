@@ -13,7 +13,6 @@ import {
   configuracionActividades,
   empleadosUsuarios,
   empresas,
-  tipos,
 } from "@/features/catalogos";
 import { TIPO_ENTIDAD } from "@/features/embarques/lib/constantes";
 import {
@@ -48,6 +47,7 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { encodeId } from "@/shared/lib/sqids";
 import { useAuthStore } from "@/shared/stores/auth-store";
 import { actividades } from "../../api/actividades";
+import { useObjetivosActividad } from "../../api/objetivos-actividad";
 import { iconoActividad } from "../../lib/actividad-iconos";
 import { estadoInicialActividad, fechaActividadValida } from "../../lib/actividad-reglas";
 
@@ -126,7 +126,7 @@ export function ActividadForm() {
       ...(codCc ? { cod_cc: Number(codCc) } : {}),
       cod_estado: 1,
     });
-  const { data: objetivosData = [] } = tipos.useLista({ tipo_tabla: "OBJETIVO_ACTIVIDAD" });
+  const { data: objetivosData = [] } = useObjetivosActividad();
   const clientes = useBusquedaEntidadCriterio(
     {
       ref_busqueda: busquedaCliente,
@@ -391,12 +391,27 @@ export function ActividadForm() {
                 value={form.watch("cod_objetivo_actividad")}
               >
                 <SelectTrigger id="actividad-objetivo">
-                  <SelectValue placeholder="Seleccione" />
+                  {/* Solo el nombre en el campo; la descripción se ve en las opciones (#401). */}
+                  <SelectValue placeholder="Seleccione">
+                    {
+                      objetivosData.find(
+                        (objetivo) =>
+                          String(objetivo.cod_tipo) === form.watch("cod_objetivo_actividad"),
+                      )?.nom_tipo
+                    }
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {objetivosData.map((objetivo) => (
-                    <SelectItem key={objetivo.codTipo} value={String(objetivo.codTipo)}>
-                      {objetivo.nomTipo}
+                    <SelectItem key={objetivo.cod_tipo} value={String(objetivo.cod_tipo)}>
+                      <span className="flex flex-col">
+                        <span>{objetivo.nom_tipo}</span>
+                        {objetivo.descripcion ? (
+                          <span className="whitespace-normal text-xs text-muted-foreground">
+                            {objetivo.descripcion}
+                          </span>
+                        ) : null}
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
