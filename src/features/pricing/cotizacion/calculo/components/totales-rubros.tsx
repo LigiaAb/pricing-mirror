@@ -3,7 +3,6 @@
 import React from "react";
 
 import type { useTotalesRubros } from "../hooks/use-totales-rubros";
-import { PORCENTAJE_IMPUESTO_MARITIMO_EXPO } from "../lib/constantes";
 import {
   construirDetalleMetodo,
   getCodMonedaVenta,
@@ -14,9 +13,6 @@ import {
 import { shortCell, ValorMoneda } from "./utils";
 
 type TotalesRubrosController = ReturnType<typeof useTotalesRubros>;
-
-/** Texto del impuesto de marítimo expo (#539), ej. "Impuesto 5.26 %". */
-const TEXTO_IMPUESTO = `Impuesto ${(PORCENTAJE_IMPUESTO_MARITIMO_EXPO * 100).toFixed(2)} %`;
 
 type Props = {
   controller: TotalesRubrosController;
@@ -163,12 +159,10 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
                 <th className="px-3 py-2 text-left">Servicio</th>
 
                 <th className="w-[150px] px-3 py-2 text-right">
-                  {maritimoExpo ? "Total" : "Venta"}
+                  {maritimoExpo ? "Subtotal" : "Venta"}
                 </th>
 
-                {maritimoExpo ? (
-                  <th className="w-[150px] px-3 py-2 text-right">Total con porcentaje</th>
-                ) : null}
+                {maritimoExpo ? <th className="w-[150px] px-3 py-2 text-right">Total</th> : null}
 
                 <th className="px-3 py-2 text-left">Detalle</th>
               </tr>
@@ -296,7 +290,7 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
                   ) : null}
 
                   <td className="px-3 py-2 text-muted-foreground">
-                    {maritimoExpo ? `Sin IVA · ${TEXTO_IMPUESTO}` : "Sin IVA"}
+                    {maritimoExpo ? "" : "Sin IVA"}
                   </td>
                 </tr>
               ))}
@@ -323,12 +317,10 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
                 <th className="w-1/2 min-w-[280px] px-3 py-2 text-left">Nombre</th>
 
                 <th className="w-[150px] px-3 py-2 text-right">
-                  {maritimoExpo ? "Total" : "Venta"}
+                  {maritimoExpo ? "Subtotal" : "Venta"}
                 </th>
 
-                {maritimoExpo ? (
-                  <th className="w-[150px] px-3 py-2 text-right">Total con porcentaje</th>
-                ) : null}
+                {maritimoExpo ? <th className="w-[150px] px-3 py-2 text-right">Total</th> : null}
 
                 <th className="px-3 py-2 text-left">Detalle</th>
               </tr>
@@ -459,9 +451,7 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
                         <ValorMoneda total simbolo={simbolo} valor={total.totalConPorcentaje} />
                       </td>
 
-                      <td className="px-3 py-2 text-muted-foreground">
-                        Sin IVA · {TEXTO_IMPUESTO}
-                      </td>
+                      <td />
                     </tr>,
                   ];
                 }

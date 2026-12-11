@@ -12,6 +12,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 11/12/2026
 
+- **Pricing / Cotización** (`claude/11122026-work-pricing-cotizacion`) (#539, **ajuste de etiquetas**): en marítimo expo las columnas se llaman Subtotal (sin porcentaje) y Total (con porcentaje), y se quita el texto «Sin IVA · Impuesto 5.26 %». Diff: `111226-0946-cl11122026-cotizacion-maritimo-expo-con-columnas-subtotal-y.diff`.
 - **Pricing / Cotización** (`claude/11122026-work-pricing-cotizacion`) (#539, **marítimo expo con impuesto 5.26 %**): con transporte marítimo y centro de costo Exportaciones (`COD_CC_EXPORTACION` = 16) la cotización va sin IVA, muestra Total y Total con porcentaje (× 1.0526) y guarda la venta (rubro y grupo) con el porcentaje; el PDF lo toma de esa venta (sin cambio en el back). Diff: `111226-0917-cl11122026-cotizacion-maritimo-expo-sin-iva-con-impuesto-de.diff`.
 
 ## 09/12/2026
