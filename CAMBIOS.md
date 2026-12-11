@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 10/12/2026
 
+- **Embarques / General / Tracking** (`claude/10122026-work-embarques-general`) (#543, **bug**): crear la coordinación desde CTS reiniciaba el paso del tracking porque `cambio_estado_coordinacion` escribía `ESTADO_ID_TRACKING` aunque no viniera `cod_estado_tracking`; ahora solo lo actualiza si llega un valor numérico. Diff: `diff/backend/101226-1650-cl10122026-tracking-crear-la-coordinacion-no-reinicia-el-est.diff`.
 - **CRM / Actividades / Formulario** (`claude/10122026-work-crm-actividades`) (#401, **ajuste**): el select de Objetivo muestra solo objetivos con estado 1 y el menú toma el ancho del campo para que la descripción quede en varias líneas. Diff: `101226-1604-cl10122026-objetivos-activos-y-descripcion-en-varias-lineas.diff`.
 - **CRM / Actividades / Formulario** (`claude/10122026-work-crm-actividades`) (#401, **mejora**): el select de Objetivo muestra la descripción del objetivo (`TIPO_DETALLE AS DESCRIPCION`, ya agregado por la usuaria en `lista-tipo`) como texto secundario bajo el nombre; el campo muestra solo el nombre. Consulta propia `api/objetivos-actividad.ts` (el schema de `tipos` descarta columnas). Diff: `101226-1555-cl10122026-descripcion-del-objetivo-bajo-cada-opcion-del-sel.diff`.
 
