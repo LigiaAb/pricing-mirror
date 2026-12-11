@@ -76,13 +76,13 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 
 1. **Tabla de embarques** — `embarques-table.tsx` (`DataTable`, mismo patrón que Cotizaciones). Coordinaciones
    reales con tracking (`seg_coord_id`) de `hooks/use-embarques-tracking.ts` (mismo query que la tabla de
-   tracking del módulo actual), en todos sus estados (incluido CTS, 75) y de la más reciente a la más antigua
-   (`order: "DESC"`; el back limita a 2000 filas). Trae File, cliente, transporte, origen, destino, servicio y estado; ETD
+   tracking del módulo actual), sin las que siguen en CTS (estado 75, instrucciones sin finalizar; «Crear
+   coordinación» las pasa a 40). Trae File, cliente, transporte, origen, destino, servicio y estado; ETD
    (salida del primer tramo), ETA (llegada del último) y carrier (aerolíneas de los tramos) salen de
    `hooks/use-tramos-embarques.ts` (`listar-coordinacion-legs-resumen`, una consulta para toda la tabla; OPS 2.3
    la invalida). `pasoActual` = `ESTADO_ID_TRACKING` (base 0) + 1 (`pasoDeEstadoTracking` en
    `shared/lib/operacion.ts`): cada nodo del proceso BPM es un paso, en el mismo orden (Expo Aérea: proceso
-   10030, 6 nodos); el último nodo (bandera de fin) es el paso 6, sin paso extra.
+   10030, 6 nodos); pasado el último o con `estado_fin_tracking`, «Finalizado» (n + 1).
    El seleccionado va en la URL (`?embarque=<sqid del id de la coordinación>`, `vista-general.tsx`): se cambia
    con `history.replaceState` (sin historial ni petición al servidor) y al entrar con el link se selecciona solo
    cuando la lista lo trae.
@@ -106,29 +106,29 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 
 ## Dónde vive cada cosa
 
-| Qué                                   | Dónde                                                                |
-| ------------------------------------- | -------------------------------------------------------------------- |
-| Pasos del tracking y tabs             | `lib/operaciones/<clave>.ts` (`pasos`, `tabs`)                       |
-| Reglas de tabs y permisos por perfil  | `lib/pasos.ts` (reciben la operación)                                |
-| Tipos (`PerfilEmbarque`, embarque)    | `shared/lib/tipos.ts`                                                |
-| Datos de ejemplo (borrar con la API)  | `lib/datos-maqueta.ts`                                               |
-| Piezas reutilizables (sección, dato…) | `shared/components/utils.tsx`                                        |
-| Campos de captura (input por tipo)    | `shared/components/campos.tsx`                                       |
-| Campos de Información (corporativos)  | `shared/lib/campos-embarque.ts`                                      |
-| Valores de Información (reales)       | `hooks/use-informacion-embarque.ts` (`useInformacionEmbarque`)       |
-| Actividades de Expo Aérea (69)        | `shared/lib/actividades-tracking.ts` (`actividades` de `AEREO_EXPO`) |
-| Tipos de interacción (9)              | `shared/lib/interacciones.ts`                                        |
-| Motor de gestión (tipo y helpers)     | `shared/lib/gestion-actividades.ts`                                  |
-| Cómo se trabaja cada actividad        | `<actor>/lib/gestion-actividades.ts` (asignado en `responsables`)    |
-| Formulario propio de una actividad    | `<actor>/components/`, asignado en `formularios` de la operación     |
-| Embarque seleccionado (formularios)   | `EmbarqueContext` en `shared/components/embarque-context.tsx`        |
-| Guías reales (HAWB, MAWB, masters)    | `operaciones/hooks/use-guias-embarque.ts` (OPS 1.1, 1.2 y cabecera)  |
-| Tarjeta genérica de una actividad     | `shared/components/tarjeta-actividad.tsx`                            |
-| Tab genérica (todas las del flujo)    | `components/pasos/paso-actividades.tsx`                              |
-| Tabs con contenido propio             | `pasos/paso-informacion.tsx`, `pasos/paso-archivos.tsx`              |
-| Archivos del embarque (conectados)    | `shared/lib/archivos-actividad.ts`; `shared/hooks/use-archivos-embarque.ts` |
-| Archivos de una actividad (conectados) | `shared/components/archivos-actividad.tsx` (en `TarjetaActividad`) |
-| Bitácora del embarque                 | `bitacoraEmbarque` en `general/lib/bitacora.ts` (histórico real)    |
+| Qué                                    | Dónde                                                                       |
+| -------------------------------------- | --------------------------------------------------------------------------- |
+| Pasos del tracking y tabs              | `lib/operaciones/<clave>.ts` (`pasos`, `tabs`)                              |
+| Reglas de tabs y permisos por perfil   | `lib/pasos.ts` (reciben la operación)                                       |
+| Tipos (`PerfilEmbarque`, embarque)     | `shared/lib/tipos.ts`                                                       |
+| Datos de ejemplo (borrar con la API)   | `lib/datos-maqueta.ts`                                                      |
+| Piezas reutilizables (sección, dato…)  | `shared/components/utils.tsx`                                               |
+| Campos de captura (input por tipo)     | `shared/components/campos.tsx`                                              |
+| Campos de Información (corporativos)   | `shared/lib/campos-embarque.ts`                                             |
+| Valores de Información (reales)        | `hooks/use-informacion-embarque.ts` (`useInformacionEmbarque`)              |
+| Actividades de Expo Aérea (69)         | `shared/lib/actividades-tracking.ts` (`actividades` de `AEREO_EXPO`)        |
+| Tipos de interacción (9)               | `shared/lib/interacciones.ts`                                               |
+| Motor de gestión (tipo y helpers)      | `shared/lib/gestion-actividades.ts`                                         |
+| Cómo se trabaja cada actividad         | `<actor>/lib/gestion-actividades.ts` (asignado en `responsables`)           |
+| Formulario propio de una actividad     | `<actor>/components/`, asignado en `formularios` de la operación            |
+| Embarque seleccionado (formularios)    | `EmbarqueContext` en `shared/components/embarque-context.tsx`               |
+| Guías reales (HAWB, MAWB, masters)     | `operaciones/hooks/use-guias-embarque.ts` (OPS 1.1, 1.2 y cabecera)         |
+| Tarjeta genérica de una actividad      | `shared/components/tarjeta-actividad.tsx`                                   |
+| Tab genérica (todas las del flujo)     | `components/pasos/paso-actividades.tsx`                                     |
+| Tabs con contenido propio              | `pasos/paso-informacion.tsx`, `pasos/paso-archivos.tsx`                     |
+| Archivos del embarque (conectados)     | `shared/lib/archivos-actividad.ts`; `shared/hooks/use-archivos-embarque.ts` |
+| Archivos de una actividad (conectados) | `shared/components/archivos-actividad.tsx` (en `TarjetaActividad`)          |
+| Bitácora del embarque                  | `bitacoraEmbarque` en `general/lib/bitacora.ts` (histórico real)            |
 
 ## Tracking general (Exportación Aérea)
 

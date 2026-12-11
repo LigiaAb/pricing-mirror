@@ -81,7 +81,9 @@ function crearColumnas(onVer: (fila: FilaInstrucciones) => void): ColumnDef<Fila
         return estado == null ? (
           <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Consultando" />
         ) : (
-          <Badge variant={ESTADO_CARTA[estado].variante}>{ESTADO_CARTA[estado].texto}</Badge>
+          <Badge variant={ESTADO_CARTA[estado].variante} className="text-white">
+            {ESTADO_CARTA[estado].texto}
+          </Badge>
         );
       },
     },

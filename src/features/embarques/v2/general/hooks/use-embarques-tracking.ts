@@ -8,7 +8,11 @@ import {
   coordinacionesQueryOptions,
   useUpdateCoordinacionEstado,
 } from "@/features/coordinaciones";
-import { COD_CC_EMBARQUES, COD_EMPRESA_EMBARQUES } from "@/features/embarques/lib/constantes";
+import {
+  COD_CC_EMBARQUES,
+  COD_EMPRESA_EMBARQUES,
+  ESTADO_CTS,
+} from "@/features/embarques/lib/constantes";
 import { useContextoOperativoStore } from "@/features/shell";
 import type { ActualizarEstadoTrackingPayload } from "@/features/tracking";
 import type { ApiMutationResponse } from "@/shared/api/api-response";
@@ -55,9 +59,14 @@ function embarqueDeCoordinacion(
   };
   const operacion = operacionDeEmbarque(embarque);
   if (!operacion) return embarque;
+  const fin = fila.estado_fin_tracking;
   return {
     ...embarque,
-    pasoActual: pasoDeEstadoTracking(operacion, embarque.estado_id_tracking ?? 0),
+    pasoActual: pasoDeEstadoTracking(
+      operacion,
+      embarque.estado_id_tracking ?? 0,
+      Number(fin ?? 0) === 1,
+    ),
   };
 }
 
@@ -68,8 +77,8 @@ type Movimiento = { embarque: CoordinacionTracking; payload: ActualizarEstadoTra
  * endpoints que la pantalla de tracking del módulo actual (`TrackingVista`):
  *
  * - `embarques`: coordinaciones de la empresa y centro de costo con tracking
- *   (`seg_coord_id`), en todos sus estados (incluido CTS, 75) y de la más
- *   reciente a la más antigua (`order: "DESC"`), como la tabla de tracking actual.
+ *   (`seg_coord_id`) y con las instrucciones finalizadas: las que siguen en CTS
+ *   (estado 75) no salen; «Crear coordinación» de Instrucciones las pasa a 40.
  *   ETD, ETA y aerolínea salen de los tramos (`useTramosEmbarques`).
  * - `codTipoDe`: tipo de tracking del embarque (catálogo
  *   `EMBARQUE_AEREO_EXPORTACIOES` del transporte, sin sufijo).
@@ -82,9 +91,7 @@ export function useEmbarquesTracking() {
 
   const codEmpresa = empresa?.cod_empresa ?? COD_EMPRESA_EMBARQUES;
   const codCc = centroCosto?.cod_cc ?? COD_CC_EMBARQUES;
-  const query = useQuery(
-    coordinacionesQueryOptions({ cod_empresa: codEmpresa, cod_cc: codCc, order: "DESC" }),
-  );
+  const query = useQuery(coordinacionesQueryOptions({ cod_empresa: codEmpresa, cod_cc: codCc }));
   const { refetch: recargarCoordinaciones } = query;
   const { porEmbarque, recargar: recargarTramos } = useTramosEmbarques(
     Number(codEmpresa),
@@ -98,7 +105,7 @@ export function useEmbarquesTracking() {
   const embarques = useMemo<EmbarqueMaqueta[]>(
     () =>
       ((query.data ?? []) as Coordinacion[])
-        .filter((fila) => !!fila.seg_coord_id)
+        .filter((fila) => !!fila.seg_coord_id && Number(fila.estadoId) !== ESTADO_CTS)
         .map((fila) => embarqueDeCoordinacion(fila, porEmbarque.get(Number(fila.coordinacion)))),
     [query.data, porEmbarque],
   );
