@@ -17,7 +17,8 @@ cotizacion/calculo/
 │  ├─ detalle-flete.ts  ← TEXTO DEL DETALLE DE FLETE por tipo de transporte
 │  ├─ totales-rubros.ts ← TOTALES Y PAYLOAD DE RUBROS: solo reexporta por nombre (consumidores importan de aquí)
 │  │  ├─ totales-rubros-tipos.ts   ← IVA_DEFAULT, Id y todos los tipos (RubroTotal, TotalesPorMoneda, ElementoAgrupado...)
-│  │  ├─ totales-rubros-helpers.ts ← getMetodo, letra P/C ↔ cod_tipo_pago, esTipoPagoPrepaid, construirDetalleMetodo
+│  │  ├─ totales-rubros-helpers.ts ← getMetodo, letra P/C ↔ cod_tipo_pago, esTipoPagoPrepaid, construirDetalleMetodo,
+│  │  │                               esMaritimoExpo / getFactorImpuestoRubros (marítimo expo: sin IVA, venta × 1.0526, #539)
 │  │  ├─ totales-rubros-estado.ts  ← separarRubrosParaTotales, agrupación guardada, lista normalizada,
 │  │  │                              estado inicial y sugerencias de nombre de grupo
 │  │  ├─ totales-rubros-calculo.ts ← calcularTotalesPorMoneda, construirElementosAgrupados

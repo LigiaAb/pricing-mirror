@@ -10,6 +10,10 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 - **CRM / Actividades / Formulario** (`claude/10122026-work-crm-actividades`) (#401, **ajuste**): el select de Objetivo muestra solo objetivos con estado 1 y el menú toma el ancho del campo para que la descripción quede en varias líneas. Diff: `101226-1604-cl10122026-objetivos-activos-y-descripcion-en-varias-lineas.diff`.
 - **CRM / Actividades / Formulario** (`claude/10122026-work-crm-actividades`) (#401, **mejora**): el select de Objetivo muestra la descripción del objetivo (`TIPO_DETALLE AS DESCRIPCION`, ya agregado por la usuaria en `lista-tipo`) como texto secundario bajo el nombre; el campo muestra solo el nombre. Consulta propia `api/objetivos-actividad.ts` (el schema de `tipos` descarta columnas). Diff: `101226-1555-cl10122026-descripcion-del-objetivo-bajo-cada-opcion-del-sel.diff`.
 
+## 11/12/2026
+
+- **Pricing / Cotización** (`claude/11122026-work-pricing-cotizacion`) (#539, **marítimo expo con impuesto 5.26 %**): con transporte marítimo y centro de costo Exportaciones (`COD_CC_EXPORTACION` = 16) la cotización va sin IVA, muestra Total y Total con porcentaje (× 1.0526) y guarda la venta (rubro y grupo) con el porcentaje; el PDF lo toma de esa venta (sin cambio en el back). Diff: `111226-0917-cl11122026-cotizacion-maritimo-expo-sin-iva-con-impuesto-de.diff`.
+
 ## 09/12/2026
 
 - **Back / SYNC tarifas** (`claude/09122026-work-pricing-tarifas`) (#527, #528): el diff del back de #527 no aplicó (el `metodo.js` real ya traía `todos_los_paises/clientes === false ? 0 : 1`). La sincronización quedó en `tarifas/tarifas/`: se movió a su ruta, se quitaron los 3 diffs del back y se regeneró uno solo con #527 + #528 sobre el código real. Diff: `091226-1728-cl09122026-tarifas-back-transaccion-metodo-por-servicio-y-co.diff` (solo `diff/backend/`).

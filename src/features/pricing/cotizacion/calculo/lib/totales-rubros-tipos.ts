@@ -100,6 +100,8 @@ export type TotalMoneda = {
   total: number;
   iva: number;
   totalConIVA: number;
+  /** Total × factor del impuesto por rubro (marítimo expo, #539); igual a `total` si no aplica. */
+  totalConPorcentaje: number;
   moneda: MonedaTotal;
 };
 

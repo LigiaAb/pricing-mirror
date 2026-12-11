@@ -21,6 +21,14 @@ import {
   type TotalesPorMoneda,
 } from "./totales-rubros-tipos";
 
+function multiplicarVenta(valor: string | number | null | undefined, factor: number) {
+  if (valor == null || factor === 1) {
+    return valor ?? null;
+  }
+
+  return Number(valor) * factor;
+}
+
 /* ==========================================================================
  * PAYLOAD FINAL PARA GUARDAR RUBROS
  * ========================================================================== */
@@ -37,6 +45,7 @@ export function construirPayloadRubrosAgrupados({
   totalPorMoneda,
   entidad,
   porcentajeIVA = IVA_DEFAULT,
+  factorImpuesto = 1,
 }: {
   listaElementos: RubroTotal[];
 
@@ -65,6 +74,9 @@ export function construirPayloadRubrosAgrupados({
   entidad?: EntidadTotal | null;
 
   porcentajeIVA?: number;
+
+  /** Impuesto por rubro (marítimo expo, #539): la venta se guarda × 1.0526; 1 si no aplica. */
+  factorImpuesto?: number;
 }): RubroAgrupadoPayload[] {
   if (!listaElementos.length) {
     return [];
@@ -157,7 +169,7 @@ export function construirPayloadRubrosAgrupados({
     const codTipoPagoDB =
       Number(codTipoPago) === TIPO_PAGO.TODOS ? letraToCodTipoPago(letra) : codTipoPago;
 
-    const ventaRubro = Number(metodo?.venta ?? 0);
+    const ventaRubro = Number(metodo?.venta ?? 0) * factorImpuesto;
 
     const costoRubro = Number(metodo?.costo ?? 0);
 
@@ -171,7 +183,7 @@ export function construirPayloadRubrosAgrupados({
       const totalGrupo = totalesPorGrupo.get(key);
 
       if (totalGrupo) {
-        ventaGrupo = Number(totalGrupo.venta_grupo ?? 0);
+        ventaGrupo = Number(totalGrupo.venta_grupo ?? 0) * factorImpuesto;
 
         costoGrupo = Number(totalGrupo.costo_grupo ?? 0);
       }
@@ -200,8 +212,9 @@ export function construirPayloadRubrosAgrupados({
 
       es_flete: item.es_flete ?? null,
 
-      // Valor original: el del SPOT si lo trae; si no, el propio del rubro.
-      original_venta: metodo?.original_venta ?? metodo?.venta ?? null,
+      // Valor original: el del SPOT si lo trae; si no, el propio del rubro. Con el mismo
+      // impuesto que la venta para que la comparación del SPOT no cambie (#539).
+      original_venta: multiplicarVenta(metodo?.original_venta ?? metodo?.venta, factorImpuesto),
 
       cod_moneda_costo: getCodMonedaCosto(item),
 

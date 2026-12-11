@@ -1,4 +1,9 @@
-import { TIPO_PAGO } from "./constantes";
+import {
+  COD_CC_EXPORTACION,
+  PORCENTAJE_IMPUESTO_MARITIMO_EXPO,
+  TIPO_PAGO,
+  TIPO_TRANSPORTE,
+} from "./constantes";
 import type { Id } from "./tipos";
 import type { MetodoTotal, RubroTotal, TipoPagoPorRubro } from "./totales-rubros-tipos";
 
@@ -119,4 +124,50 @@ export function construirDetalleMetodo(metodo?: MetodoTotal | null) {
     })
     .filter(Boolean)
     .join(", ");
+}
+
+/* ==========================================================================
+ * IMPUESTO POR RUBRO (MARÍTIMO EXPO, #539)
+ * ========================================================================== */
+
+/** Marítimo de exportación: sin IVA y con impuesto por rubro. */
+export function esMaritimoExpo({
+  codTipoTransporte,
+  codCc,
+}: {
+  codTipoTransporte?: Id | null | undefined;
+  codCc?: Id | null | undefined;
+}): boolean {
+  return (
+    Number(codTipoTransporte) === TIPO_TRANSPORTE.MARITIMO && Number(codCc) === COD_CC_EXPORTACION
+  );
+}
+
+/** Factor que se multiplica a cada venta: 1.0526 en marítimo expo, 1 en el resto. */
+export function getFactorImpuestoRubros(maritimoExpo: boolean): number {
+  return maritimoExpo ? 1 + PORCENTAJE_IMPUESTO_MARITIMO_EXPO : 1;
+}
+
+/**
+ * Una versión guardada de marítimo expo ya trae la venta con el impuesto: se divide entre el
+ * factor para volver a mostrar «Total» y «Total con porcentaje» como al calcular (#539).
+ */
+export function quitarImpuestoGuardado(rubros: RubroTotal[], factor: number): RubroTotal[] {
+  if (factor === 1) {
+    return rubros;
+  }
+
+  return rubros.map((item) => {
+    const metodo = getMetodo(item);
+
+    if (metodo?.venta == null) {
+      return item;
+    }
+
+    const sinImpuesto: MetodoTotal = { ...metodo, venta: Number(metodo.venta) / factor };
+
+    return item.servicio?.metodo
+      ? { ...item, servicio: { ...item.servicio, metodo: sinImpuesto } }
+      : { ...item, metodo: sinImpuesto };
+  });
 }

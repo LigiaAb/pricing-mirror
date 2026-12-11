@@ -3,6 +3,7 @@
 import React from "react";
 
 import type { useTotalesRubros } from "../hooks/use-totales-rubros";
+import { PORCENTAJE_IMPUESTO_MARITIMO_EXPO } from "../lib/constantes";
 import {
   construirDetalleMetodo,
   getCodMonedaVenta,
@@ -13,6 +14,9 @@ import {
 import { shortCell, ValorMoneda } from "./utils";
 
 type TotalesRubrosController = ReturnType<typeof useTotalesRubros>;
+
+/** Texto del impuesto de marítimo expo (#539), ej. "Impuesto 5.26 %". */
+const TEXTO_IMPUESTO = `Impuesto ${(PORCENTAJE_IMPUESTO_MARITIMO_EXPO * 100).toFixed(2)} %`;
 
 type Props = {
   controller: TotalesRubrosController;
@@ -77,6 +81,8 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
 
     letraTipoPagoDefault,
     mostrarTipoPago,
+    maritimoExpo,
+    factorImpuesto,
 
     gruposIngresadosSegunRubro,
     nombresGrupo,
@@ -156,7 +162,13 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
 
                 <th className="px-3 py-2 text-left">Servicio</th>
 
-                <th className="w-[150px] px-3 py-2 text-right">Venta</th>
+                <th className="w-[150px] px-3 py-2 text-right">
+                  {maritimoExpo ? "Total" : "Venta"}
+                </th>
+
+                {maritimoExpo ? (
+                  <th className="w-[150px] px-3 py-2 text-right">Total con porcentaje</th>
+                ) : null}
 
                 <th className="px-3 py-2 text-left">Detalle</th>
               </tr>
@@ -234,6 +246,19 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
                       {metodo?.venta ? <ValorMoneda simbolo={simbolo} valor={metodo.venta} /> : "—"}
                     </td>
 
+                    {maritimoExpo ? (
+                      <td className="px-3 py-2 text-right align-top">
+                        {metodo?.venta ? (
+                          <ValorMoneda
+                            simbolo={simbolo}
+                            valor={Number(metodo.venta) * factorImpuesto}
+                          />
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    ) : null}
+
                     {/* DETALLE */}
 
                     <td className="px-3 py-2 align-top">
@@ -260,7 +285,19 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
                     />
                   </td>
 
-                  <td className="px-3 py-2 text-muted-foreground">Sin IVA</td>
+                  {maritimoExpo ? (
+                    <td className="px-3 py-2 text-right">
+                      <ValorMoneda
+                        total
+                        simbolo={total.moneda.simbolo_moneda ?? total.moneda.SIMBOLO_MONEDA}
+                        valor={total.totalConPorcentaje}
+                      />
+                    </td>
+                  ) : null}
+
+                  <td className="px-3 py-2 text-muted-foreground">
+                    {maritimoExpo ? `Sin IVA · ${TEXTO_IMPUESTO}` : "Sin IVA"}
+                  </td>
                 </tr>
               ))}
             </tfoot>
@@ -285,7 +322,13 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
 
                 <th className="w-1/2 min-w-[280px] px-3 py-2 text-left">Nombre</th>
 
-                <th className="w-[150px] px-3 py-2 text-right">Venta</th>
+                <th className="w-[150px] px-3 py-2 text-right">
+                  {maritimoExpo ? "Total" : "Venta"}
+                </th>
+
+                {maritimoExpo ? (
+                  <th className="w-[150px] px-3 py-2 text-right">Total con porcentaje</th>
+                ) : null}
 
                 <th className="px-3 py-2 text-left">Detalle</th>
               </tr>
@@ -331,6 +374,15 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
                         <ValorMoneda simbolo={simbolo} valor={metodo?.venta ?? 0} />
                       </td>
 
+                      {maritimoExpo ? (
+                        <td className="px-3 py-2 text-right">
+                          <ValorMoneda
+                            simbolo={simbolo}
+                            valor={Number(metodo?.venta ?? 0) * factorImpuesto}
+                          />
+                        </td>
+                      ) : null}
+
                       <td className="px-3 py-2">
                         <DetalleMetodo metodo={metodo} />
                       </td>
@@ -365,6 +417,19 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
                       {metodo?.venta ? <ValorMoneda simbolo={simbolo} valor={metodo.venta} /> : "—"}
                     </td>
 
+                    {maritimoExpo ? (
+                      <td className="px-3 py-2 text-right">
+                        {metodo?.venta ? (
+                          <ValorMoneda
+                            simbolo={simbolo}
+                            valor={Number(metodo.venta) * factorImpuesto}
+                          />
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    ) : null}
+
                     <td className="px-3 py-2">
                       <DetalleMetodo metodo={metodo} />
                     </td>
@@ -376,6 +441,30 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
             <tfoot>
               {Object.entries(totalPorMoneda).flatMap(([codMoneda, total]) => {
                 const simbolo = total.moneda.simbolo_moneda ?? total.moneda.SIMBOLO_MONEDA;
+
+                // Marítimo expo (#539): sin IVA; el total es el total con porcentaje.
+                if (maritimoExpo) {
+                  return [
+                    <tr key={`agr-total-${codMoneda}`} className="border-t-4">
+                      <td />
+                      <td />
+
+                      <td className="px-3 py-2 text-base font-bold">TOTAL</td>
+
+                      <td className="px-3 py-2 text-right">
+                        <ValorMoneda total simbolo={simbolo} valor={total.total} />
+                      </td>
+
+                      <td className="px-3 py-2 text-right">
+                        <ValorMoneda total simbolo={simbolo} valor={total.totalConPorcentaje} />
+                      </td>
+
+                      <td className="px-3 py-2 text-muted-foreground">
+                        Sin IVA · {TEXTO_IMPUESTO}
+                      </td>
+                    </tr>,
+                  ];
+                }
 
                 return [
                   <tr key={`agr-subtotal-${codMoneda}`} className="border-t-2">

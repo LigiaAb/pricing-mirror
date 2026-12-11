@@ -51,6 +51,12 @@ export const NOMBRE_RUBRO = {
   FLETE: "FLETE",
 } as const;
 
+/** cod_cc de Exportaciones: con transporte marítimo, la cotización va sin IVA (#539). */
+export const COD_CC_EXPORTACION = 16;
+
+/** Impuesto por rubro de las cotizaciones marítimas de exportación (#539): total × 1.0526. */
+export const PORCENTAJE_IMPUESTO_MARITIMO_EXPO = 0.0526;
+
 /** cod_tipo_servicio que maneja estación y PDFs prepaid/collect. */
 export const COD_TIPO_SERVICIO_ESTACION = 81;
 

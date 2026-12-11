@@ -1,0 +1,552 @@
+diff --git a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+index 325126e..3a8e0f3 100644
+--- a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
++++ b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+@@ -17,7 +17,8 @@ cotizacion/calculo/
+ │  ├─ detalle-flete.ts  ← TEXTO DEL DETALLE DE FLETE por tipo de transporte
+ │  ├─ totales-rubros.ts ← TOTALES Y PAYLOAD DE RUBROS: solo reexporta por nombre (consumidores importan de aquí)
+ │  │  ├─ totales-rubros-tipos.ts   ← IVA_DEFAULT, Id y todos los tipos (RubroTotal, TotalesPorMoneda, ElementoAgrupado...)
+-│  │  ├─ totales-rubros-helpers.ts ← getMetodo, letra P/C ↔ cod_tipo_pago, esTipoPagoPrepaid, construirDetalleMetodo
++│  │  ├─ totales-rubros-helpers.ts ← getMetodo, letra P/C ↔ cod_tipo_pago, esTipoPagoPrepaid, construirDetalleMetodo,
++│  │  │                               esMaritimoExpo / getFactorImpuestoRubros (marítimo expo: sin IVA, venta × 1.0526, #539)
+ │  │  ├─ totales-rubros-estado.ts  ← separarRubrosParaTotales, agrupación guardada, lista normalizada,
+ │  │  │                              estado inicial y sugerencias de nombre de grupo
+ │  │  ├─ totales-rubros-calculo.ts ← calcularTotalesPorMoneda, construirElementosAgrupados
+diff --git a/src/features/pricing/cotizacion/calculo/components/totales-rubros.tsx b/src/features/pricing/cotizacion/calculo/components/totales-rubros.tsx
+index 7d2a24c..76d7e27 100644
+--- a/src/features/pricing/cotizacion/calculo/components/totales-rubros.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/totales-rubros.tsx
+@@ -3,6 +3,7 @@
+ import React from "react";
+ 
+ import type { useTotalesRubros } from "../hooks/use-totales-rubros";
++import { PORCENTAJE_IMPUESTO_MARITIMO_EXPO } from "../lib/constantes";
+ import {
+   construirDetalleMetodo,
+   getCodMonedaVenta,
+@@ -14,6 +15,9 @@ import { shortCell, ValorMoneda } from "./utils";
+ 
+ type TotalesRubrosController = ReturnType<typeof useTotalesRubros>;
+ 
++/** Texto del impuesto de marítimo expo (#539), ej. "Impuesto 5.26 %". */
++const TEXTO_IMPUESTO = `Impuesto ${(PORCENTAJE_IMPUESTO_MARITIMO_EXPO * 100).toFixed(2)} %`;
++
+ type Props = {
+   controller: TotalesRubrosController;
+   lectura?: boolean;
+@@ -77,6 +81,8 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+ 
+     letraTipoPagoDefault,
+     mostrarTipoPago,
++    maritimoExpo,
++    factorImpuesto,
+ 
+     gruposIngresadosSegunRubro,
+     nombresGrupo,
+@@ -156,7 +162,13 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+ 
+                 <th className="px-3 py-2 text-left">Servicio</th>
+ 
+-                <th className="w-[150px] px-3 py-2 text-right">Venta</th>
++                <th className="w-[150px] px-3 py-2 text-right">
++                  {maritimoExpo ? "Total" : "Venta"}
++                </th>
++
++                {maritimoExpo ? (
++                  <th className="w-[150px] px-3 py-2 text-right">Total con porcentaje</th>
++                ) : null}
+ 
+                 <th className="px-3 py-2 text-left">Detalle</th>
+               </tr>
+@@ -234,6 +246,19 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+                       {metodo?.venta ? <ValorMoneda simbolo={simbolo} valor={metodo.venta} /> : "—"}
+                     </td>
+ 
++                    {maritimoExpo ? (
++                      <td className="px-3 py-2 text-right align-top">
++                        {metodo?.venta ? (
++                          <ValorMoneda
++                            simbolo={simbolo}
++                            valor={Number(metodo.venta) * factorImpuesto}
++                          />
++                        ) : (
++                          "—"
++                        )}
++                      </td>
++                    ) : null}
++
+                     {/* DETALLE */}
+ 
+                     <td className="px-3 py-2 align-top">
+@@ -260,7 +285,19 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+                     />
+                   </td>
+ 
+-                  <td className="px-3 py-2 text-muted-foreground">Sin IVA</td>
++                  {maritimoExpo ? (
++                    <td className="px-3 py-2 text-right">
++                      <ValorMoneda
++                        total
++                        simbolo={total.moneda.simbolo_moneda ?? total.moneda.SIMBOLO_MONEDA}
++                        valor={total.totalConPorcentaje}
++                      />
++                    </td>
++                  ) : null}
++
++                  <td className="px-3 py-2 text-muted-foreground">
++                    {maritimoExpo ? `Sin IVA · ${TEXTO_IMPUESTO}` : "Sin IVA"}
++                  </td>
+                 </tr>
+               ))}
+             </tfoot>
+@@ -285,7 +322,13 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+ 
+                 <th className="w-1/2 min-w-[280px] px-3 py-2 text-left">Nombre</th>
+ 
+-                <th className="w-[150px] px-3 py-2 text-right">Venta</th>
++                <th className="w-[150px] px-3 py-2 text-right">
++                  {maritimoExpo ? "Total" : "Venta"}
++                </th>
++
++                {maritimoExpo ? (
++                  <th className="w-[150px] px-3 py-2 text-right">Total con porcentaje</th>
++                ) : null}
+ 
+                 <th className="px-3 py-2 text-left">Detalle</th>
+               </tr>
+@@ -331,6 +374,15 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+                         <ValorMoneda simbolo={simbolo} valor={metodo?.venta ?? 0} />
+                       </td>
+ 
++                      {maritimoExpo ? (
++                        <td className="px-3 py-2 text-right">
++                          <ValorMoneda
++                            simbolo={simbolo}
++                            valor={Number(metodo?.venta ?? 0) * factorImpuesto}
++                          />
++                        </td>
++                      ) : null}
++
+                       <td className="px-3 py-2">
+                         <DetalleMetodo metodo={metodo} />
+                       </td>
+@@ -365,6 +417,19 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+                       {metodo?.venta ? <ValorMoneda simbolo={simbolo} valor={metodo.venta} /> : "—"}
+                     </td>
+ 
++                    {maritimoExpo ? (
++                      <td className="px-3 py-2 text-right">
++                        {metodo?.venta ? (
++                          <ValorMoneda
++                            simbolo={simbolo}
++                            valor={Number(metodo.venta) * factorImpuesto}
++                          />
++                        ) : (
++                          "—"
++                        )}
++                      </td>
++                    ) : null}
++
+                     <td className="px-3 py-2">
+                       <DetalleMetodo metodo={metodo} />
+                     </td>
+@@ -377,6 +442,30 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+               {Object.entries(totalPorMoneda).flatMap(([codMoneda, total]) => {
+                 const simbolo = total.moneda.simbolo_moneda ?? total.moneda.SIMBOLO_MONEDA;
+ 
++                // Marítimo expo (#539): sin IVA; el total es el total con porcentaje.
++                if (maritimoExpo) {
++                  return [
++                    <tr key={`agr-total-${codMoneda}`} className="border-t-4">
++                      <td />
++                      <td />
++
++                      <td className="px-3 py-2 text-base font-bold">TOTAL</td>
++
++                      <td className="px-3 py-2 text-right">
++                        <ValorMoneda total simbolo={simbolo} valor={total.total} />
++                      </td>
++
++                      <td className="px-3 py-2 text-right">
++                        <ValorMoneda total simbolo={simbolo} valor={total.totalConPorcentaje} />
++                      </td>
++
++                      <td className="px-3 py-2 text-muted-foreground">
++                        Sin IVA · {TEXTO_IMPUESTO}
++                      </td>
++                    </tr>,
++                  ];
++                }
++
+                 return [
+                   <tr key={`agr-subtotal-${codMoneda}`} className="border-t-2">
+                     <td />
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts b/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
+index fb78e02..51a55c2 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
+@@ -489,6 +489,11 @@ export function useDetalleCalculoSecciones({
+     entidad: entidadEfectiva,
+ 
+     lectura: isReadOnly,
++
++    versionGuardada:
++      versionActual != null &&
++      versionActual.isNew !== true &&
++      Number(versionActual.cod_cotizaciondetalle) !== 0,
+   });
+ 
+   return {
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts b/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
+index 8c38d8a..03aa619 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
+@@ -10,10 +10,14 @@ import {
+   construirPayloadRubrosAgrupados,
+   construirSugerenciasNombreGrupo,
+   type EntidadTotal,
++  esMaritimoExpo,
+   type GruposPorRubro,
++  getFactorImpuestoRubros,
+   getLetraTipoPago,
+   type Id,
++  IVA_DEFAULT,
+   type NombresGrupo,
++  quitarImpuestoGuardado,
+   type RubroTotal,
+   separarRubrosParaTotales,
+   type TipoPagoPorRubro,
+@@ -33,9 +37,14 @@ type Props = {
+ 
+   lectura?: boolean;
+ 
++  /** Versión guardada: en marítimo expo sus ventas ya traen el impuesto (#539). */
++  versionGuardada?: boolean | undefined;
++
+   onRubrosAgrupados?: (rubros: ReturnType<typeof construirPayloadRubrosAgrupados>) => void;
+ };
+ 
++const SIN_RUBROS: RubroTotal[] = [];
++
+ const NOOP_RUBROS_AGRUPADOS: NonNullable<Props["onRubrosAgrupados"]> = () => {};
+ 
+ function crearFirmaEstadoInicial({
+@@ -67,6 +76,7 @@ export function useTotalesRubros({
+   cotizacion,
+   entidad,
+   lectura = false,
++  versionGuardada = false,
+   onRubrosAgrupados = NOOP_RUBROS_AGRUPADOS,
+ }: Props) {
+   const {
+@@ -78,7 +88,17 @@ export function useTotalesRubros({
+ 
+   const letraTipoPagoDefault = React.useMemo(() => getLetraTipoPago(codTipoPago), [codTipoPago]);
+ 
+-  const { rubrosIvaEnCalculo, rubrosSinIva } = React.useMemo(
++  /* Marítimo expo (#539): sin IVA y cada venta × 1.0526 («Total con porcentaje»). */
++  const maritimoExpo = esMaritimoExpo({
++    codTipoTransporte: cotizacion?.cod_tipo_transporte,
++    codCc: cotizacion?.cod_cc,
++  });
++
++  const factorImpuesto = getFactorImpuestoRubros(maritimoExpo);
++
++  const porcentajeIVA = maritimoExpo ? 0 : IVA_DEFAULT;
++
++  const { rubrosIvaEnCalculo: rubrosIvaSeparados, rubrosSinIva } = React.useMemo(
+     () =>
+       separarRubrosParaTotales({
+         rubros,
+@@ -87,13 +107,18 @@ export function useTotalesRubros({
+     [rubros, codRubroIVA],
+   );
+ 
++  const rubrosIvaEnCalculo = maritimoExpo ? SIN_RUBROS : rubrosIvaSeparados;
++
+   const listaElementos = React.useMemo(
+     () =>
+       construirListaElementos({
+-        rubros: rubrosSinIva,
++        // Una versión guardada ya trae la venta con el impuesto.
++        rubros: versionGuardada
++          ? quitarImpuestoGuardado(rubrosSinIva, factorImpuesto)
++          : rubrosSinIva,
+         codTipoPago: codTipoPago ?? null,
+       }),
+-    [rubrosSinIva, codTipoPago],
++    [rubrosSinIva, codTipoPago, versionGuardada, factorImpuesto],
+   );
+ 
+   const estadoInicial = React.useMemo(
+@@ -184,8 +209,18 @@ export function useTotalesRubros({
+         rubrosIvaEnCalculo,
+         codTipoPago: codTipoPago ?? null,
+         tipoPagoSeleccionado,
++        porcentajeIVA,
++        factorImpuesto,
+       }),
+-    [monedas, listaElementos, rubrosIvaEnCalculo, codTipoPago, tipoPagoSeleccionado],
++    [
++      monedas,
++      listaElementos,
++      rubrosIvaEnCalculo,
++      codTipoPago,
++      tipoPagoSeleccionado,
++      porcentajeIVA,
++      factorImpuesto,
++    ],
+   );
+ 
+   const elementosAgrupados = React.useMemo(
+@@ -381,6 +416,8 @@ export function useTotalesRubros({
+         codRubroIVA: codRubroIVA ?? null,
+         totalPorMoneda,
+         entidad: entidad ?? null,
++        porcentajeIVA,
++        factorImpuesto,
+       }),
+     [
+       listaElementos,
+@@ -393,6 +430,8 @@ export function useTotalesRubros({
+       codRubroIVA,
+       totalPorMoneda,
+       entidad,
++      porcentajeIVA,
++      factorImpuesto,
+     ],
+   );
+ 
+@@ -418,6 +457,10 @@ export function useTotalesRubros({
+ 
+     mostrarTipoPago: Number(codTipoPago) === TIPO_PAGO.TODOS,
+ 
++    maritimoExpo,
++
++    factorImpuesto,
++
+     gruposIngresadosSegunRubro,
+ 
+     nombresGrupo,
+diff --git a/src/features/pricing/cotizacion/calculo/lib/constantes.ts b/src/features/pricing/cotizacion/calculo/lib/constantes.ts
+index 5e5747d..3b8cf71 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/constantes.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/constantes.ts
+@@ -51,6 +51,12 @@ export const NOMBRE_RUBRO = {
+   FLETE: "FLETE",
+ } as const;
+ 
++/** cod_cc de Exportaciones: con transporte marítimo, la cotización va sin IVA (#539). */
++export const COD_CC_EXPORTACION = 16;
++
++/** Impuesto por rubro de las cotizaciones marítimas de exportación (#539): total × 1.0526. */
++export const PORCENTAJE_IMPUESTO_MARITIMO_EXPO = 0.0526;
++
+ /** cod_tipo_servicio que maneja estación y PDFs prepaid/collect. */
+ export const COD_TIPO_SERVICIO_ESTACION = 81;
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-calculo.ts b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-calculo.ts
+index 9ea5ce8..39d2079 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-calculo.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-calculo.ts
+@@ -26,6 +26,7 @@ export function calcularTotalesPorMoneda({
+   codTipoPago,
+   tipoPagoSeleccionado,
+   porcentajeIVA = IVA_DEFAULT,
++  factorImpuesto = 1,
+ }: {
+   monedas: MonedaTotal[];
+ 
+@@ -38,6 +39,9 @@ export function calcularTotalesPorMoneda({
+   tipoPagoSeleccionado: TipoPagoPorRubro;
+ 
+   porcentajeIVA?: number;
++
++  /** Impuesto por rubro (marítimo expo, #539): 1.0526; 1 si no aplica. */
++  factorImpuesto?: number;
+ }): TotalesPorMoneda {
+   const letraTipoPagoDefault = getLetraTipoPago(codTipoPago);
+ 
+@@ -91,6 +95,8 @@ export function calcularTotalesPorMoneda({
+ 
+     const total = (resultado[key]?.total ?? 0) + venta;
+ 
++    const totalConPorcentaje = (resultado[key]?.totalConPorcentaje ?? 0) + venta * factorImpuesto;
++
+     resultado[key] = {
+       total,
+ 
+@@ -99,6 +105,8 @@ export function calcularTotalesPorMoneda({
+       iva: 0,
+ 
+       totalConIVA: total,
++
++      totalConPorcentaje,
+     };
+ 
+     return resultado;
+diff --git a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-helpers.ts b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-helpers.ts
+index 2c7021c..459fdcc 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-helpers.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-helpers.ts
+@@ -1,4 +1,9 @@
+-import { TIPO_PAGO } from "./constantes";
++import {
++  COD_CC_EXPORTACION,
++  PORCENTAJE_IMPUESTO_MARITIMO_EXPO,
++  TIPO_PAGO,
++  TIPO_TRANSPORTE,
++} from "./constantes";
+ import type { Id } from "./tipos";
+ import type { MetodoTotal, RubroTotal, TipoPagoPorRubro } from "./totales-rubros-tipos";
+ 
+@@ -120,3 +125,49 @@ export function construirDetalleMetodo(metodo?: MetodoTotal | null) {
+     .filter(Boolean)
+     .join(", ");
+ }
++
++/* ==========================================================================
++ * IMPUESTO POR RUBRO (MARÍTIMO EXPO, #539)
++ * ========================================================================== */
++
++/** Marítimo de exportación: sin IVA y con impuesto por rubro. */
++export function esMaritimoExpo({
++  codTipoTransporte,
++  codCc,
++}: {
++  codTipoTransporte?: Id | null | undefined;
++  codCc?: Id | null | undefined;
++}): boolean {
++  return (
++    Number(codTipoTransporte) === TIPO_TRANSPORTE.MARITIMO && Number(codCc) === COD_CC_EXPORTACION
++  );
++}
++
++/** Factor que se multiplica a cada venta: 1.0526 en marítimo expo, 1 en el resto. */
++export function getFactorImpuestoRubros(maritimoExpo: boolean): number {
++  return maritimoExpo ? 1 + PORCENTAJE_IMPUESTO_MARITIMO_EXPO : 1;
++}
++
++/**
++ * Una versión guardada de marítimo expo ya trae la venta con el impuesto: se divide entre el
++ * factor para volver a mostrar «Total» y «Total con porcentaje» como al calcular (#539).
++ */
++export function quitarImpuestoGuardado(rubros: RubroTotal[], factor: number): RubroTotal[] {
++  if (factor === 1) {
++    return rubros;
++  }
++
++  return rubros.map((item) => {
++    const metodo = getMetodo(item);
++
++    if (metodo?.venta == null) {
++      return item;
++    }
++
++    const sinImpuesto: MetodoTotal = { ...metodo, venta: Number(metodo.venta) / factor };
++
++    return item.servicio?.metodo
++      ? { ...item, servicio: { ...item.servicio, metodo: sinImpuesto } }
++      : { ...item, metodo: sinImpuesto };
++  });
++}
+diff --git a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-payload.ts b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-payload.ts
+index 40ce4d7..fa71a23 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-payload.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-payload.ts
+@@ -21,6 +21,14 @@ import {
+   type TotalesPorMoneda,
+ } from "./totales-rubros-tipos";
+ 
++function multiplicarVenta(valor: string | number | null | undefined, factor: number) {
++  if (valor == null || factor === 1) {
++    return valor ?? null;
++  }
++
++  return Number(valor) * factor;
++}
++
+ /* ==========================================================================
+  * PAYLOAD FINAL PARA GUARDAR RUBROS
+  * ========================================================================== */
+@@ -37,6 +45,7 @@ export function construirPayloadRubrosAgrupados({
+   totalPorMoneda,
+   entidad,
+   porcentajeIVA = IVA_DEFAULT,
++  factorImpuesto = 1,
+ }: {
+   listaElementos: RubroTotal[];
+ 
+@@ -65,6 +74,9 @@ export function construirPayloadRubrosAgrupados({
+   entidad?: EntidadTotal | null;
+ 
+   porcentajeIVA?: number;
++
++  /** Impuesto por rubro (marítimo expo, #539): la venta se guarda × 1.0526; 1 si no aplica. */
++  factorImpuesto?: number;
+ }): RubroAgrupadoPayload[] {
+   if (!listaElementos.length) {
+     return [];
+@@ -157,7 +169,7 @@ export function construirPayloadRubrosAgrupados({
+     const codTipoPagoDB =
+       Number(codTipoPago) === TIPO_PAGO.TODOS ? letraToCodTipoPago(letra) : codTipoPago;
+ 
+-    const ventaRubro = Number(metodo?.venta ?? 0);
++    const ventaRubro = Number(metodo?.venta ?? 0) * factorImpuesto;
+ 
+     const costoRubro = Number(metodo?.costo ?? 0);
+ 
+@@ -171,7 +183,7 @@ export function construirPayloadRubrosAgrupados({
+       const totalGrupo = totalesPorGrupo.get(key);
+ 
+       if (totalGrupo) {
+-        ventaGrupo = Number(totalGrupo.venta_grupo ?? 0);
++        ventaGrupo = Number(totalGrupo.venta_grupo ?? 0) * factorImpuesto;
+ 
+         costoGrupo = Number(totalGrupo.costo_grupo ?? 0);
+       }
+@@ -200,8 +212,9 @@ export function construirPayloadRubrosAgrupados({
+ 
+       es_flete: item.es_flete ?? null,
+ 
+-      // Valor original: el del SPOT si lo trae; si no, el propio del rubro.
+-      original_venta: metodo?.original_venta ?? metodo?.venta ?? null,
++      // Valor original: el del SPOT si lo trae; si no, el propio del rubro. Con el mismo
++      // impuesto que la venta para que la comparación del SPOT no cambie (#539).
++      original_venta: multiplicarVenta(metodo?.original_venta ?? metodo?.venta, factorImpuesto),
+ 
+       cod_moneda_costo: getCodMonedaCosto(item),
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-tipos.ts b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-tipos.ts
+index ed877e9..fbdb2f4 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-tipos.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-tipos.ts
+@@ -100,6 +100,8 @@ export type TotalMoneda = {
+   total: number;
+   iva: number;
+   totalConIVA: number;
++  /** Total × factor del impuesto por rubro (marítimo expo, #539); igual a `total` si no aplica. */
++  totalConPorcentaje: number;
+   moneda: MonedaTotal;
+ };
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/lib/totales-rubros.ts b/src/features/pricing/cotizacion/calculo/lib/totales-rubros.ts
+index cc8b10c..8f389b3 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/totales-rubros.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/totales-rubros.ts
+@@ -12,12 +12,15 @@ export {
+ export {
+   COD_MONEDA_DEFAULT,
+   construirDetalleMetodo,
++  esMaritimoExpo,
+   esTipoPagoPrepaid,
+   getCodMonedaCosto,
+   getCodMonedaVenta,
++  getFactorImpuestoRubros,
+   getLetraTipoPago,
+   getMetodo,
+   letraToCodTipoPago,
++  quitarImpuestoGuardado,
+ } from "./totales-rubros-helpers";
+ export { construirPayloadRubrosAgrupados } from "./totales-rubros-payload";
+ export type {

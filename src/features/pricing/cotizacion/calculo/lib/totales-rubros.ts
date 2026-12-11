@@ -12,12 +12,15 @@ export {
 export {
   COD_MONEDA_DEFAULT,
   construirDetalleMetodo,
+  esMaritimoExpo,
   esTipoPagoPrepaid,
   getCodMonedaCosto,
   getCodMonedaVenta,
+  getFactorImpuestoRubros,
   getLetraTipoPago,
   getMetodo,
   letraToCodTipoPago,
+  quitarImpuestoGuardado,
 } from "./totales-rubros-helpers";
 export { construirPayloadRubrosAgrupados } from "./totales-rubros-payload";
 export type {

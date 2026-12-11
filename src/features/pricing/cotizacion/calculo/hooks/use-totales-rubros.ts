@@ -10,10 +10,14 @@ import {
   construirPayloadRubrosAgrupados,
   construirSugerenciasNombreGrupo,
   type EntidadTotal,
+  esMaritimoExpo,
   type GruposPorRubro,
+  getFactorImpuestoRubros,
   getLetraTipoPago,
   type Id,
+  IVA_DEFAULT,
   type NombresGrupo,
+  quitarImpuestoGuardado,
   type RubroTotal,
   separarRubrosParaTotales,
   type TipoPagoPorRubro,
@@ -33,8 +37,13 @@ type Props = {
 
   lectura?: boolean;
 
+  /** Versión guardada: en marítimo expo sus ventas ya traen el impuesto (#539). */
+  versionGuardada?: boolean | undefined;
+
   onRubrosAgrupados?: (rubros: ReturnType<typeof construirPayloadRubrosAgrupados>) => void;
 };
+
+const SIN_RUBROS: RubroTotal[] = [];
 
 const NOOP_RUBROS_AGRUPADOS: NonNullable<Props["onRubrosAgrupados"]> = () => {};
 
@@ -67,6 +76,7 @@ export function useTotalesRubros({
   cotizacion,
   entidad,
   lectura = false,
+  versionGuardada = false,
   onRubrosAgrupados = NOOP_RUBROS_AGRUPADOS,
 }: Props) {
   const {
@@ -78,7 +88,17 @@ export function useTotalesRubros({
 
   const letraTipoPagoDefault = React.useMemo(() => getLetraTipoPago(codTipoPago), [codTipoPago]);
 
-  const { rubrosIvaEnCalculo, rubrosSinIva } = React.useMemo(
+  /* Marítimo expo (#539): sin IVA y cada venta × 1.0526 («Total con porcentaje»). */
+  const maritimoExpo = esMaritimoExpo({
+    codTipoTransporte: cotizacion?.cod_tipo_transporte,
+    codCc: cotizacion?.cod_cc,
+  });
+
+  const factorImpuesto = getFactorImpuestoRubros(maritimoExpo);
+
+  const porcentajeIVA = maritimoExpo ? 0 : IVA_DEFAULT;
+
+  const { rubrosIvaEnCalculo: rubrosIvaSeparados, rubrosSinIva } = React.useMemo(
     () =>
       separarRubrosParaTotales({
         rubros,
@@ -87,13 +107,18 @@ export function useTotalesRubros({
     [rubros, codRubroIVA],
   );
 
+  const rubrosIvaEnCalculo = maritimoExpo ? SIN_RUBROS : rubrosIvaSeparados;
+
   const listaElementos = React.useMemo(
     () =>
       construirListaElementos({
-        rubros: rubrosSinIva,
+        // Una versión guardada ya trae la venta con el impuesto.
+        rubros: versionGuardada
+          ? quitarImpuestoGuardado(rubrosSinIva, factorImpuesto)
+          : rubrosSinIva,
         codTipoPago: codTipoPago ?? null,
       }),
-    [rubrosSinIva, codTipoPago],
+    [rubrosSinIva, codTipoPago, versionGuardada, factorImpuesto],
   );
 
   const estadoInicial = React.useMemo(
@@ -184,8 +209,18 @@ export function useTotalesRubros({
         rubrosIvaEnCalculo,
         codTipoPago: codTipoPago ?? null,
         tipoPagoSeleccionado,
+        porcentajeIVA,
+        factorImpuesto,
       }),
-    [monedas, listaElementos, rubrosIvaEnCalculo, codTipoPago, tipoPagoSeleccionado],
+    [
+      monedas,
+      listaElementos,
+      rubrosIvaEnCalculo,
+      codTipoPago,
+      tipoPagoSeleccionado,
+      porcentajeIVA,
+      factorImpuesto,
+    ],
   );
 
   const elementosAgrupados = React.useMemo(
@@ -381,6 +416,8 @@ export function useTotalesRubros({
         codRubroIVA: codRubroIVA ?? null,
         totalPorMoneda,
         entidad: entidad ?? null,
+        porcentajeIVA,
+        factorImpuesto,
       }),
     [
       listaElementos,
@@ -393,6 +430,8 @@ export function useTotalesRubros({
       codRubroIVA,
       totalPorMoneda,
       entidad,
+      porcentajeIVA,
+      factorImpuesto,
     ],
   );
 
@@ -417,6 +456,10 @@ export function useTotalesRubros({
     letraTipoPagoDefault,
 
     mostrarTipoPago: Number(codTipoPago) === TIPO_PAGO.TODOS,
+
+    maritimoExpo,
+
+    factorImpuesto,
 
     gruposIngresadosSegunRubro,
 
