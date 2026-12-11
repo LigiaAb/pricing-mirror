@@ -489,6 +489,11 @@ export function useDetalleCalculoSecciones({
     entidad: entidadEfectiva,
 
     lectura: isReadOnly,
+
+    versionGuardada:
+      versionActual != null &&
+      versionActual.isNew !== true &&
+      Number(versionActual.cod_cotizaciondetalle) !== 0,
   });
 
   return {

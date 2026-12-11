@@ -26,6 +26,7 @@ export function calcularTotalesPorMoneda({
   codTipoPago,
   tipoPagoSeleccionado,
   porcentajeIVA = IVA_DEFAULT,
+  factorImpuesto = 1,
 }: {
   monedas: MonedaTotal[];
 
@@ -38,6 +39,9 @@ export function calcularTotalesPorMoneda({
   tipoPagoSeleccionado: TipoPagoPorRubro;
 
   porcentajeIVA?: number;
+
+  /** Impuesto por rubro (marítimo expo, #539): 1.0526; 1 si no aplica. */
+  factorImpuesto?: number;
 }): TotalesPorMoneda {
   const letraTipoPagoDefault = getLetraTipoPago(codTipoPago);
 
@@ -91,6 +95,8 @@ export function calcularTotalesPorMoneda({
 
     const total = (resultado[key]?.total ?? 0) + venta;
 
+    const totalConPorcentaje = (resultado[key]?.totalConPorcentaje ?? 0) + venta * factorImpuesto;
+
     resultado[key] = {
       total,
 
@@ -99,6 +105,8 @@ export function calcularTotalesPorMoneda({
       iva: 0,
 
       totalConIVA: total,
+
+      totalConPorcentaje,
     };
 
     return resultado;
