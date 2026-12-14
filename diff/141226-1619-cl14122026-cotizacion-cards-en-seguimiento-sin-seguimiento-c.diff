@@ -1,0 +1,241 @@
+diff --git a/src/features/pricing/cotizacion/calculo/components/gestion-cotizacion.tsx b/src/features/pricing/cotizacion/calculo/components/gestion-cotizacion.tsx
+index 82df9d0..ef06f51 100644
+--- a/src/features/pricing/cotizacion/calculo/components/gestion-cotizacion.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/gestion-cotizacion.tsx
+@@ -32,6 +32,7 @@ import {
+   useGestionCotizaciones,
+ } from "../hooks/use-gestion-cotizaciones";
+ import { construirFiltrosCalculo, etiquetaCampo } from "../lib/cabecera";
++import { resumirCotizaciones } from "../lib/resumen-cotizaciones";
+ import type { Id } from "../lib/tipos";
+ import { esRegistro, mismoId } from "../lib/utils";
+ import { resolverEstadosCatalogo } from "../lib/versiones";
+@@ -286,6 +287,7 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
+   const {
+     aplicarFiltrosFormulario,
+     cotizacionesVisibles,
++    cotizacionesFiltradas,
+     mostrarConfirmados,
+     alternarConfirmados,
+     mostrarVencidas,
+@@ -321,6 +323,12 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
+     estados: estadosGestion,
+   });
+ 
++  // Cards de resumen arriba del listado (#538).
++  const resumen = React.useMemo(
++    () => resumirCotizaciones(cotizacionesFiltradas, estadosGestion),
++    [cotizacionesFiltradas, estadosGestion],
++  );
++
+   /*
+    * La ruta solicitud-cotizacion/[id] entrega el código ya decodificado.
+    * Se intenta seleccionar nuevamente cuando termina de cargar la consulta,
+@@ -639,43 +647,49 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
+         {/* ================================================================
+           INFORMACION
+         ================================================================= */}
+-        <div className="grid gap-1.5 p-4 sm:grid-cols-3 xl:grid-cols-5 xl:p-5">
++        <dl className="grid gap-1.5 p-4 sm:grid-cols-2 xl:grid-cols-4 xl:p-5">
+           <CampoDetalle
+             className={cn("bg-success/30 hover:bg-success/10")}
+             iconContainerClassName={cn("bg-success/20")}
+-            etiqueta="En Movimiento"
++            etiqueta="En Seguimiento"
+             icono={<CircleDot className={cn("text-success")} />}
+-            valor={50}
+-          />
+-          <CampoDetalle
+-            className={cn("bg-warning/30 hover:bg-warning/10")}
+-            iconContainerClassName={cn("bg-warning/20")}
+-            etiqueta="Por Vencer"
+-            icono={<CircleDot className={cn("text-warning")} />}
+-            valor={50}
++            valor={resumen.enSeguimiento}
+           />
+           <CampoDetalle
+             className={cn("bg-destructive/30 hover:bg-destructive/10")}
+             iconContainerClassName={cn("bg-destructive/20")}
+-            etiqueta="Vencidas"
++            etiqueta="Sin Seguimiento"
+             icono={<CircleDot className={cn("text-destructive")} />}
+-            valor={50}
++            valor={resumen.sinSeguimiento}
+           />
+           <CampoDetalle
+             className={cn("bg-background/70 hover:bg-foreground/5")}
+             iconContainerClassName={cn("bg-muted")}
+             etiqueta="Cerradas"
+             icono={<CircleDot className={cn("text-foreground")} />}
+-            valor={50}
++            valor={
++              <span className="grid grid-cols-2 gap-x-4">
++                <span>
++                  <span className="block text-[11px] font-medium text-muted-foreground">CTS</span>
++                  {resumen.confirmadas}
++                </span>
++                <span>
++                  <span className="block text-[11px] font-medium text-muted-foreground">
++                    Rechazadas
++                  </span>
++                  {resumen.rechazadas}
++                </span>
++              </span>
++            }
+           />
+           <CampoDetalle
+             className={cn("bg-background/70 hover:bg-foreground/5")}
+             iconContainerClassName={cn("bg-muted")}
+             etiqueta="Total"
+             icono={<CircleDot className={cn("text-foreground")} />}
+-            valor={150}
++            valor={resumen.total}
+           />
+-        </div>
++        </dl>
+         {/* ================================================================
+           LISTADO
+       ================================================================= */}
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts b/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
+index 996499f..bc15844 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
+@@ -213,15 +213,30 @@ export function useGestionCotizaciones({
+ 
+   const cotizacionesQuery = useCotizacionesCabecera(filtrosConsulta);
+ 
+-  const cotizacionesVisibles = React.useMemo(() => {
++  /*
++   * Con los filtros del usuario, incluidas confirmadas y rechazadas y sin los toggles de la
++   * tabla: base de las cards de resumen (en seguimiento, sin seguimiento, cerradas y total).
++   */
++  const cotizacionesFiltradas = React.useMemo(() => {
+     const filtrosActivos = Object.entries(filtrosConsulta).filter(
+       ([, value]) => value != null && value !== "",
+     );
+ 
+     return (cotizacionesQuery.data ?? [])
+-      .filter((cotizacion) => !mismoId(cotizacion.cod_estado, estados.RECHAZADO))
+       .filter((cotizacion) => !mismoId(cotizacion.cod_estado, COD_ESTADO_OCULTO_LEGADO))
+       .filter((cotizacion) => !mismoId(cotizacion.cod_estado, estados.FINALIZADO))
++      .filter((cotizacion) => {
++        const valoresCotizacion = extraerFiltros(cotizacion);
++
++        return filtrosActivos.every(([campo, valor]) =>
++          mismoId(valoresCotizacion[campo as keyof FiltrosCotizacionesCabecera], valor),
++        );
++      });
++  }, [cotizacionesQuery.data, filtrosConsulta, estados.FINALIZADO]);
++
++  const cotizacionesVisibles = React.useMemo(() => {
++    return cotizacionesFiltradas
++      .filter((cotizacion) => !mismoId(cotizacion.cod_estado, estados.RECHAZADO))
+       .filter((cotizacion) =>
+         mostrarConfirmados
+           ? mismoId(cotizacion.cod_estado, estados.CONFIRMADO)
+@@ -231,19 +246,10 @@ export function useGestionCotizaciones({
+         mostrarVencidas
+           ? mismoId(cotizacion.cod_estado, estados.VENCIDO)
+           : !mismoId(cotizacion.cod_estado, estados.VENCIDO),
+-      )
+-      .filter((cotizacion) => {
+-        const valoresCotizacion = extraerFiltros(cotizacion);
+-
+-        return filtrosActivos.every(([campo, valor]) =>
+-          mismoId(valoresCotizacion[campo as keyof FiltrosCotizacionesCabecera], valor),
+-        );
+-      });
++      );
+   }, [
+-    cotizacionesQuery.data,
+-    filtrosConsulta,
++    cotizacionesFiltradas,
+     estados.RECHAZADO,
+-    estados.FINALIZADO,
+     estados.CONFIRMADO,
+     estados.VENCIDO,
+     mostrarConfirmados,
+@@ -590,6 +596,7 @@ export function useGestionCotizaciones({
+ 
+     cotizaciones: cotizacionesQuery.data ?? [],
+     cotizacionesVisibles,
++    cotizacionesFiltradas,
+ 
+     mostrarConfirmados,
+     setMostrarConfirmados,
+diff --git a/src/features/pricing/cotizacion/calculo/lib/resumen-cotizaciones.ts b/src/features/pricing/cotizacion/calculo/lib/resumen-cotizaciones.ts
+new file mode 100644
+index 0000000..302b0b7
+--- /dev/null
++++ b/src/features/pricing/cotizacion/calculo/lib/resumen-cotizaciones.ts
+@@ -0,0 +1,70 @@
++import { quitarZonaHoraria } from "@/shared/lib/date";
++
++import type { CotizacionCabecera } from "./cabecera";
++import type { Id } from "./tipos";
++import { mismoId } from "./utils";
++
++/** Conteos de las cards de resumen arriba del listado de cotizaciones (#538). */
++export type ResumenCotizaciones = {
++  /** Abiertas con un seguimiento pendiente programado para hoy o después. */
++  enSeguimiento: number;
++  /** Abiertas sin seguimiento pendiente o con el seguimiento vencido (antes de hoy). */
++  sinSeguimiento: number;
++  /** Cerradas como CTS (estado Confirmada). */
++  confirmadas: number;
++  /** Cerradas como Rechazada. */
++  rechazadas: number;
++  total: number;
++};
++
++type EstadosResumen = {
++  CONFIRMADO: Id;
++  RECHAZADO: Id;
++};
++
++/** Fecha de hoy (AAAA-MM-DD) en hora de Guatemala. */
++export function hoyGuatemala(ahora = new Date()): string {
++  return ahora.toLocaleDateString("en-CA", { timeZone: "America/Guatemala" });
++}
++
++/**
++ * Día (AAAA-MM-DD) del seguimiento pendiente que devuelve `lista-cotizacion-cabecera`
++ * (`fecha_seguimiento`). El back lo guarda en hora de Guatemala y el driver le agrega "Z".
++ */
++export function diaSeguimiento(cotizacion: CotizacionCabecera): string | null {
++  const fecha = cotizacion["fecha_seguimiento"];
++  if (typeof fecha !== "string" || fecha === "") return null;
++  return quitarZonaHoraria(fecha).slice(0, 10);
++}
++
++/**
++ * Cuenta las cotizaciones para las cards. Recibe la lista con los filtros del usuario
++ * (sin los de Confirmados / Vencidas de la tabla). Total = suma de las cuatro.
++ */
++export function resumirCotizaciones(
++  cotizaciones: readonly CotizacionCabecera[],
++  estados: EstadosResumen,
++  hoy: string = hoyGuatemala(),
++): ResumenCotizaciones {
++  const resumen: ResumenCotizaciones = {
++    enSeguimiento: 0,
++    sinSeguimiento: 0,
++    confirmadas: 0,
++    rechazadas: 0,
++    total: cotizaciones.length,
++  };
++
++  for (const cotizacion of cotizaciones) {
++    if (mismoId(cotizacion.cod_estado, estados.CONFIRMADO)) {
++      resumen.confirmadas += 1;
++    } else if (mismoId(cotizacion.cod_estado, estados.RECHAZADO)) {
++      resumen.rechazadas += 1;
++    } else {
++      const dia = diaSeguimiento(cotizacion);
++      if (dia != null && dia >= hoy) resumen.enSeguimiento += 1;
++      else resumen.sinSeguimiento += 1;
++    }
++  }
++
++  return resumen;
++}
