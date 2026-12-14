@@ -1,0 +1,74 @@
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+index 12065ba..ec7e342 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+@@ -34,7 +34,8 @@ const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto")
+  * Lee con `useDatosCartaPrivada` (el mismo camino que el detalle CTS del
+  * módulo actual: coordinación + carta del cliente) y la traduce a las áreas de
+  * v2 (`cartaDesdeFuente`). `guardar` escribe un área en la carta con el mismo
+- * endpoint privado y payload que el módulo actual, y vuelve a leerla.
++ * endpoint privado que el módulo actual y el mismo payload que la vista del
++ * cliente (con la entidad relacionada, #533), y vuelve a leerla.
+  * `documentos`: los de la coordinación (área Documentos); `seguimiento`: las
+  * actividades del embarque (área Seguimiento); `crear`: lo que usa «Crear
+  * coordinación» (el mismo contexto del motor de commit que el módulo actual).
+@@ -67,7 +68,11 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+       const nuevo = contactoNuevoDe(inicial);
+       const id = nuevo == null ? null : await registrarContacto(nuevo);
+       const guardado = id == null ? inicial : conContactoId(inicial, id);
+-      const payload = payloadDeArea(fuente, guardado);
++      // Mismo JSON que la vista del cliente: Shipper y Consignatario llevan también
++      // la entidad relacionada (`recuperar-datos-entidad-relacionada`, #533).
++      const payload = payloadDeArea(fuente, guardado, {
++        entidadesRelacionadas: fuente.allEntidades,
++      });
+       if (payload == null) return undefined;
+       try {
+         await mutateAsync({ ...payload, cod_cotizacion_cabecera: fuente.cotizacionCabeceraId });
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 85a2e52..ec3cefe 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -18,7 +18,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Definición de las áreas (**fuente de verdad**), `areasDe(actor)` y `editaCampo(campo, actor)`                                                                                                                                                                                                                  | `shared/lib/instrucciones/areas.ts`                            |
+ | Datos de ejemplo de la carta (`CARTA_MAQUETA`) y estados (`ESTADOS_CARTA`: 1 Incompleta, 83 Completada)                                                                                                                                                                                                        | `shared/lib/instrucciones/datos-maqueta.ts`                    |
+ | Link del cliente (#385): ruta pública de v2 (`RUTA_PUBLICA_INSTRUCCIONES`), parámetro del token y URL de la respuesta; vencimiento según el back                                                                                                                                                               | `shared/lib/instrucciones/link.ts`                             |
+-| Carta real (#385): carta guardada (`useDatosCartaPrivada` o `useDatosCartaPublica`) → valores por área, filas y encabezado (`cartaDesdeFuente`); un área → payload de `buildCartaJson` (`payloadDeArea`; el cliente manda además la entidad relacionada); «Completar» → la carta tal cual (`payloadCompletar`) | `shared/lib/instrucciones/carta-real.ts`                       |
++| Carta real (#385): carta guardada (`useDatosCartaPrivada` o `useDatosCartaPublica`) → valores por área, filas y encabezado (`cartaDesdeFuente`); un área → payload de `buildCartaJson` (`payloadDeArea`; las dos vistas mandan además la entidad relacionada, #533); «Completar» → la carta tal cual (`payloadCompletar`) | `shared/lib/instrucciones/carta-real.ts`                       |
+ | Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                                                                                                                                                                                              | `shared/components/instrucciones/vista-instrucciones.tsx`      |
+ | Catálogos (#385): opciones de los selects, filtro de entidades por rol, llenado automático (`autofill.ts` del módulo actual) y CW con la unidad de medida (`convertirLongitud`); origen de cada catálogo en el encabezado                                                                                      | `shared/lib/instrucciones/catalogos.ts`                        |
+ | `CatalogosCarta` + `ProveedorCatalogos` (#385): catálogos de cada área (`ConCatalogos` de `VistaInstrucciones`) con endpoints privados (operador) o públicos con el token del link (cliente), según `apiMode`                                                                                                  | `shared/components/instrucciones/catalogos-carta.tsx`          |
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+index ff4c53d..3a21598 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+@@ -11,8 +11,9 @@
+  *   - Guardado: los valores de un área → `{ json_data, json_data_usuario }` con
+  *     `buildCartaJson` (el mismo payload que escribe el módulo actual), con
+  *     `_modificados` = las claves que cambiaron respecto a lo guardado. La
+- *     vista del cliente lee con `useDatosCartaPublica` (misma forma) y manda
+- *     además la entidad relacionada (`entidadesRelacionadas`, como v1).
++ *     vista del cliente lee con `useDatosCartaPublica` (misma forma). Las dos
++ *     vistas mandan además la entidad relacionada (`entidadesRelacionadas`,
++ *     como v1 público), para que el JSON sea el mismo (#533).
+  *   - Completar: la carta tal cual está guardada (`payloadCompletar`).
+  *
+  * Las claves de los campos de v2 (`campos-embarque.ts`) son las mismas que usa
+@@ -393,7 +394,7 @@ function originalesDe(fuente: FuenteCarta) {
+ }
+ 
+ /**
+- * Vista del cliente: la entidad elegida (o nueva) con lo que el cliente cambió
++ * La entidad elegida (o nueva) con lo que el usuario cambió
+  * de sus datos (`buildEntidadRelacionadaSlim`, como `guardar-seccion-publica-payload.ts`);
+  * el back la usa para actualizar el maestro de la entidad.
+  */
+@@ -502,7 +503,7 @@ export function contactoRegistradoDe(respuesta: unknown, guardado: GuardadoArea)
+ /**
+  * Los valores de un área → payload de la carta (`buildCartaJson`, como
+  * `useGuardarSeccionPrivada` del módulo actual), o `null` si no cambió nada.
+- * Con `entidadesRelacionadas` (vista del cliente), Shipper y Consignatario
++ * Con `entidadesRelacionadas` (las dos vistas), Shipper y Consignatario
+  * mandan también la entidad relacionada.
+  */
+ export function payloadDeArea(

@@ -4,6 +4,11 @@ Registro para dar seguimiento a lo hecho en el módulo **pricing**. Entradas nue
 Cada entrada: rama · módulo/submódulo · qué y por qué · diff generado (si aplica). **Máximo 2–3 líneas**; el detalle va
 en el comentario del issue. Solo la semana actual: lo anterior está en `docs/cambios/AAAA-MM.md`.
 
+## 14/12/2026
+
+- **Embarques / General / Instrucciones** (`claude/14122026-work-embarques-general`) (#533, **bug**): el guardado privado (`/api/appweb/actualizar-json-link`) tomaba el `LINK_ID` de `global.data_publica` (el último link público usado) y escribía en otra carta; ahora la ruta privada resuelve el link por `cod_link_publico` o por la cotización. El cliente no cambia. Diff: `diff/backend/141226-1414-cl14122026-instrucciones-back-el-guardado-privado-ya-no-usa.diff`.
+- **Embarques / General / Instrucciones** (`claude/14122026-work-embarques-general`) (#533, **bug**): al guardar Shipper/Consignatario el operador no mandaba `recuperar-datos-entidad-relacionada` (solo el cliente); ahora `payloadDeArea` recibe `allEntidades` en las dos vistas y el JSON queda igual. Diff: `141226-1409-cl14122026-instrucciones-el-operador-guarda-shipper-y-consig.diff`.
+
 ## 10/12/2026
 
 - **Embarques / General / Tracking** (`claude/10122026-work-embarques-general`) (#543, **bug**): crear la coordinación desde CTS reiniciaba el paso del tracking porque `cambio_estado_coordinacion` escribía `ESTADO_ID_TRACKING` aunque no viniera `cod_estado_tracking`; ahora solo lo actualiza si llega un valor numérico. Diff: `diff/backend/101226-1650-cl10122026-tracking-crear-la-coordinacion-no-reinicia-el-est.diff`.

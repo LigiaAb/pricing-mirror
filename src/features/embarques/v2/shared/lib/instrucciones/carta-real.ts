@@ -11,8 +11,9 @@
  *   - Guardado: los valores de un área → `{ json_data, json_data_usuario }` con
  *     `buildCartaJson` (el mismo payload que escribe el módulo actual), con
  *     `_modificados` = las claves que cambiaron respecto a lo guardado. La
- *     vista del cliente lee con `useDatosCartaPublica` (misma forma) y manda
- *     además la entidad relacionada (`entidadesRelacionadas`, como v1).
+ *     vista del cliente lee con `useDatosCartaPublica` (misma forma). Las dos
+ *     vistas mandan además la entidad relacionada (`entidadesRelacionadas`,
+ *     como v1 público), para que el JSON sea el mismo (#533).
  *   - Completar: la carta tal cual está guardada (`payloadCompletar`).
  *
  * Las claves de los campos de v2 (`campos-embarque.ts`) son las mismas que usa
@@ -393,7 +394,7 @@ function originalesDe(fuente: FuenteCarta) {
 }
 
 /**
- * Vista del cliente: la entidad elegida (o nueva) con lo que el cliente cambió
+ * La entidad elegida (o nueva) con lo que el usuario cambió
  * de sus datos (`buildEntidadRelacionadaSlim`, como `guardar-seccion-publica-payload.ts`);
  * el back la usa para actualizar el maestro de la entidad.
  */
@@ -502,7 +503,7 @@ export function contactoRegistradoDe(respuesta: unknown, guardado: GuardadoArea)
 /**
  * Los valores de un área → payload de la carta (`buildCartaJson`, como
  * `useGuardarSeccionPrivada` del módulo actual), o `null` si no cambió nada.
- * Con `entidadesRelacionadas` (vista del cliente), Shipper y Consignatario
+ * Con `entidadesRelacionadas` (las dos vistas), Shipper y Consignatario
  * mandan también la entidad relacionada.
  */
 export function payloadDeArea(
