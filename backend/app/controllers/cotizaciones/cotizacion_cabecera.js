@@ -57,6 +57,75 @@ const alias = {
     estado_id: "ESTADO_ID"
 };
 
+// Fecha del seguimiento pendiente de cada cotización (cards del listado de Cotización, #538).
+// La cadena empieza en la actividad SEGUIMIENTO COTIZACIÓN (TIPO_ID 65, ACTIVIDAD_COD_DOCUMENTO = cotización)
+// y sigue por ACTIVIDAD_RESULTADO.ACTIVIDAD_RESULTADO_ACTIVIDAD (el seguimiento que crea cada resultado).
+// Pendiente = actividad en proceso (ESTADO_ID 23). Si hay varias, se devuelve la fecha programada más lejana.
+const TIPO_ACTIVIDAD_SEGUIMIENTO_COTIZACION = 65;
+const ESTADO_ACTIVIDAD_EN_PROCESO = 23;
+const LOTE_WHERE_IN = 1000; // SQL Server admite hasta 2100 parámetros por consulta
+const MAX_NIVELES_SEGUIMIENTO = 100;
+
+const consultar_por_lotes = async (valores, consulta) => {
+    const filas = [];
+    for (let i = 0; i < valores.length; i += LOTE_WHERE_IN) {
+        filas.push(...await consulta(valores.slice(i, i + LOTE_WHERE_IN)));
+    }
+    return filas;
+};
+
+const agregar_fecha_seguimiento = async (cotizaciones) => {
+    const ids = [...new Set(cotizaciones
+        .map((cotizacion) => cotizacion.COD_COTIZACION_CABECERA)
+        .filter((id) => id !== null && id !== undefined)
+        .map((id) => String(id).trim()))];
+
+    const fechas = new Map(); // cotización -> fecha del seguimiento pendiente
+    const cotizacionDeActividad = new Map(); // ACTIVIDAD_ID -> cotización
+
+    let nivel = (await consultar_por_lotes(ids, (lote) => azureSqlClient("ACTIVIDAD")
+        .where("TIPO_ID", TIPO_ACTIVIDAD_SEGUIMIENTO_COTIZACION)
+        .whereIn("ACTIVIDAD_COD_DOCUMENTO", lote)
+        .select("ACTIVIDAD_ID", "ACTIVIDAD_COD_DOCUMENTO", "ESTADO_ID", "ACTIVIDAD_FECHA_PROGRAMACION")))
+        .map((actividad) => ({ ...actividad, COTIZACION: String(actividad.ACTIVIDAD_COD_DOCUMENTO).trim() }));
+
+    for (let profundidad = 0; nivel.length > 0 && profundidad < MAX_NIVELES_SEGUIMIENTO; profundidad++) {
+        const nuevas = nivel.filter((actividad) => !cotizacionDeActividad.has(String(actividad.ACTIVIDAD_ID)));
+
+        for (const actividad of nuevas) {
+            cotizacionDeActividad.set(String(actividad.ACTIVIDAD_ID), actividad.COTIZACION);
+
+            const fecha = actividad.ACTIVIDAD_FECHA_PROGRAMACION;
+            if (Number(actividad.ESTADO_ID) !== ESTADO_ACTIVIDAD_EN_PROCESO || !fecha) continue;
+
+            const actual = fechas.get(actividad.COTIZACION);
+            if (!actual || new Date(fecha).getTime() > new Date(actual).getTime()) {
+                fechas.set(actividad.COTIZACION, fecha);
+            }
+        }
+
+        const resultados = await consultar_por_lotes(nuevas.map((actividad) => actividad.ACTIVIDAD_ID), (lote) =>
+            azureSqlClient("ACTIVIDAD_RESULTADO")
+                .whereIn("ACTIVIDAD_ID", lote)
+                .whereNotNull("ACTIVIDAD_RESULTADO_ACTIVIDAD")
+                .select("ACTIVIDAD_ID", "ACTIVIDAD_RESULTADO_ACTIVIDAD"));
+
+        const cotizacionDeSeguimiento = new Map(resultados.map((resultado) => [
+            String(resultado.ACTIVIDAD_RESULTADO_ACTIVIDAD),
+            cotizacionDeActividad.get(String(resultado.ACTIVIDAD_ID)),
+        ]));
+
+        nivel = (await consultar_por_lotes([...cotizacionDeSeguimiento.keys()], (lote) => azureSqlClient("ACTIVIDAD")
+            .whereIn("ACTIVIDAD_ID", lote)
+            .select("ACTIVIDAD_ID", "ESTADO_ID", "ACTIVIDAD_FECHA_PROGRAMACION")))
+            .map((actividad) => ({ ...actividad, COTIZACION: cotizacionDeSeguimiento.get(String(actividad.ACTIVIDAD_ID)) }));
+    }
+
+    for (const cotizacion of cotizaciones) {
+        cotizacion.FECHA_SEGUIMIENTO = fechas.get(String(cotizacion.COD_COTIZACION_CABECERA).trim()) ?? null;
+    }
+};
+
 module.exports.getlista_cotizacion_cabecera = async (campos) => {
     const estructuraConsulta = azureSqlClient({ CC: "COTIZACION_CABECERA" })
     .leftJoin({ TIPSEV: "TIPO" }, function () {
@@ -263,6 +332,8 @@ module.exports.getlista_cotizacion_cabecera = async (campos) => {
         
         'VERSION_ACTIVA.COTIZACIONDETALLE_ID AS COD_VERSION_ACTIVA'
     );
+
+    await agregar_fecha_seguimiento(data);
 
     return data;
 };

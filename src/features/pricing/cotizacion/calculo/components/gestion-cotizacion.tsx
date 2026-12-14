@@ -32,6 +32,7 @@ import {
   useGestionCotizaciones,
 } from "../hooks/use-gestion-cotizaciones";
 import { construirFiltrosCalculo, etiquetaCampo } from "../lib/cabecera";
+import { resumirCotizaciones } from "../lib/resumen-cotizaciones";
 import type { Id } from "../lib/tipos";
 import { esRegistro, mismoId } from "../lib/utils";
 import { resolverEstadosCatalogo } from "../lib/versiones";
@@ -286,6 +287,7 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
   const {
     aplicarFiltrosFormulario,
     cotizacionesVisibles,
+    cotizacionesFiltradas,
     mostrarConfirmados,
     alternarConfirmados,
     mostrarVencidas,
@@ -320,6 +322,12 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
     filtrosIniciales,
     estados: estadosGestion,
   });
+
+  // Cards de resumen arriba del listado (#538).
+  const resumen = React.useMemo(
+    () => resumirCotizaciones(cotizacionesFiltradas, estadosGestion),
+    [cotizacionesFiltradas, estadosGestion],
+  );
 
   /*
    * La ruta solicitud-cotizacion/[id] entrega el código ya decodificado.
@@ -639,43 +647,49 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
         {/* ================================================================
           INFORMACION
         ================================================================= */}
-        <div className="grid gap-1.5 p-4 sm:grid-cols-3 xl:grid-cols-5 xl:p-5">
+        <dl className="grid gap-1.5 p-4 sm:grid-cols-2 xl:grid-cols-4 xl:p-5">
           <CampoDetalle
             className={cn("bg-success/30 hover:bg-success/10")}
             iconContainerClassName={cn("bg-success/20")}
-            etiqueta="En Movimiento"
+            etiqueta="En Seguimiento"
             icono={<CircleDot className={cn("text-success")} />}
-            valor={50}
-          />
-          <CampoDetalle
-            className={cn("bg-warning/30 hover:bg-warning/10")}
-            iconContainerClassName={cn("bg-warning/20")}
-            etiqueta="Por Vencer"
-            icono={<CircleDot className={cn("text-warning")} />}
-            valor={50}
+            valor={resumen.enSeguimiento}
           />
           <CampoDetalle
             className={cn("bg-destructive/30 hover:bg-destructive/10")}
             iconContainerClassName={cn("bg-destructive/20")}
-            etiqueta="Vencidas"
+            etiqueta="Sin Seguimiento"
             icono={<CircleDot className={cn("text-destructive")} />}
-            valor={50}
+            valor={resumen.sinSeguimiento}
           />
           <CampoDetalle
             className={cn("bg-background/70 hover:bg-foreground/5")}
             iconContainerClassName={cn("bg-muted")}
             etiqueta="Cerradas"
             icono={<CircleDot className={cn("text-foreground")} />}
-            valor={50}
+            valor={
+              <span className="grid grid-cols-2 gap-x-4">
+                <span>
+                  <span className="block text-[11px] font-medium text-muted-foreground">CTS</span>
+                  {resumen.confirmadas}
+                </span>
+                <span>
+                  <span className="block text-[11px] font-medium text-muted-foreground">
+                    Rechazadas
+                  </span>
+                  {resumen.rechazadas}
+                </span>
+              </span>
+            }
           />
           <CampoDetalle
             className={cn("bg-background/70 hover:bg-foreground/5")}
             iconContainerClassName={cn("bg-muted")}
             etiqueta="Total"
             icono={<CircleDot className={cn("text-foreground")} />}
-            valor={150}
+            valor={resumen.total}
           />
-        </div>
+        </dl>
         {/* ================================================================
           LISTADO
       ================================================================= */}
