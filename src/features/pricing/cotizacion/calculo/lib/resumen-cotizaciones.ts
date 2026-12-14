@@ -8,19 +8,27 @@ import { mismoId } from "./utils";
 export type ResumenCotizaciones = {
   /** Abiertas con un seguimiento pendiente programado para hoy o después. */
   enSeguimiento: number;
-  /** Abiertas sin seguimiento pendiente o con el seguimiento vencido (antes de hoy). */
+  /**
+   * Abiertas sin seguimiento pendiente o con el seguimiento vencido (antes de hoy).
+   * Incluye las cotizaciones en estado Vencida (ya no tienen versión válida activa).
+   */
   sinSeguimiento: number;
-  /** Cerradas como CTS (estado Confirmada). */
+  /** Cerradas como CTS (estado Confirmada; Finalizada cuenta igual, ya no se usa). */
   confirmadas: number;
   /** Cerradas como Rechazada. */
   rechazadas: number;
   total: number;
 };
 
-type EstadosResumen = {
+export type EstadosResumen = {
   CONFIRMADO: Id;
   RECHAZADO: Id;
+  FINALIZADO: Id;
+  VENCIDO: Id;
 };
+
+/** Card a la que pertenece una cotización (también el círculo de color de la tabla). */
+export type SeguimientoCotizacion = "en-seguimiento" | "sin-seguimiento" | "cts" | "rechazada";
 
 /** Fecha de hoy (AAAA-MM-DD) en hora de Guatemala. */
 export function hoyGuatemala(ahora = new Date()): string {
@@ -35,6 +43,21 @@ export function diaSeguimiento(cotizacion: CotizacionCabecera): string | null {
   const fecha = cotizacion["fecha_seguimiento"];
   if (typeof fecha !== "string" || fecha === "") return null;
   return quitarZonaHoraria(fecha).slice(0, 10);
+}
+
+/** Clasifica una cotización según su estado y su seguimiento pendiente. */
+export function clasificarCotizacion(
+  cotizacion: CotizacionCabecera,
+  estados: EstadosResumen,
+  hoy: string = hoyGuatemala(),
+): SeguimientoCotizacion {
+  const estado = cotizacion.cod_estado;
+  if (mismoId(estado, estados.CONFIRMADO) || mismoId(estado, estados.FINALIZADO)) return "cts";
+  if (mismoId(estado, estados.RECHAZADO)) return "rechazada";
+  if (mismoId(estado, estados.VENCIDO)) return "sin-seguimiento";
+
+  const dia = diaSeguimiento(cotizacion);
+  return dia != null && dia >= hoy ? "en-seguimiento" : "sin-seguimiento";
 }
 
 /**
@@ -55,15 +78,11 @@ export function resumirCotizaciones(
   };
 
   for (const cotizacion of cotizaciones) {
-    if (mismoId(cotizacion.cod_estado, estados.CONFIRMADO)) {
-      resumen.confirmadas += 1;
-    } else if (mismoId(cotizacion.cod_estado, estados.RECHAZADO)) {
-      resumen.rechazadas += 1;
-    } else {
-      const dia = diaSeguimiento(cotizacion);
-      if (dia != null && dia >= hoy) resumen.enSeguimiento += 1;
-      else resumen.sinSeguimiento += 1;
-    }
+    const clase = clasificarCotizacion(cotizacion, estados, hoy);
+    if (clase === "cts") resumen.confirmadas += 1;
+    else if (clase === "rechazada") resumen.rechazadas += 1;
+    else if (clase === "en-seguimiento") resumen.enSeguimiento += 1;
+    else resumen.sinSeguimiento += 1;
   }
 
   return resumen;
