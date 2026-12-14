@@ -58,7 +58,7 @@ export const VistaGeneral = (props: VistaGeneralProps) => (
 );
 
 const VistaGeneralContenido = ({
-  perfil = "operaciones",
+  perfil = "bodegas",
   codTipoTracking,
   onActualizarEstadoTracking,
 }: VistaGeneralProps) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Loader2, SearchIcon } from "lucide-react";
+import { AlertTriangle, CircleDot, Loader2, SearchIcon } from "lucide-react";
 import * as React from "react";
 
 import { OPCION_PERMISOS, usePermisosPricing } from "@/features/pricing/shared";
@@ -156,6 +156,44 @@ function obtenerIdContexto(value: unknown, keys: string[]): Id | null {
 type GestionCotizacionProps = {
   codCotizacionInicial?: Id | null;
 };
+
+function CampoDetalle({
+  etiqueta,
+  valor,
+  icono,
+  className,
+  iconContainerClassName,
+}: Readonly<{
+  etiqueta: string;
+  valor: React.ReactNode;
+  icono: React.ReactNode;
+  className?: string;
+  iconContainerClassName?: string;
+}>) {
+  return (
+    <div
+      className={cn(
+        "flex min-h-20 gap-3 rounded-xl border p-3.5 transition-colors  items-center",
+        className,
+      )}
+    >
+      <div
+        className={cn(
+          "flex size-9 shrink-0 items-center justify-center rounded-lg text-foreground",
+          iconContainerClassName,
+        )}
+      >
+        {icono}
+      </div>
+      <div className="min-w-0 space-y-1">
+        <dt className="text-[11px] font-medium uppercase tracking-wide text-foreground">
+          {etiqueta}
+        </dt>
+        <dd className="wrap-anywhere text-lg font-bold leading-5">{valor}</dd>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Pantalla de Gestión de Cotizaciones.
@@ -596,10 +634,51 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
           </div>
         </SheetContent>
       </Sheet>
-      {/* ================================================================
+
+      <section className="rounded-lg border bg-card p-4 shadow-sm">
+        {/* ================================================================
+          INFORMACION
+        ================================================================= */}
+        <div className="grid gap-1.5 p-4 sm:grid-cols-3 xl:grid-cols-5 xl:p-5">
+          <CampoDetalle
+            className={cn("bg-success/30 hover:bg-success/10")}
+            iconContainerClassName={cn("bg-success/20")}
+            etiqueta="En Movimiento"
+            icono={<CircleDot className={cn("text-success")} />}
+            valor={50}
+          />
+          <CampoDetalle
+            className={cn("bg-warning/30 hover:bg-warning/10")}
+            iconContainerClassName={cn("bg-warning/20")}
+            etiqueta="Por Vencer"
+            icono={<CircleDot className={cn("text-warning")} />}
+            valor={50}
+          />
+          <CampoDetalle
+            className={cn("bg-destructive/30 hover:bg-destructive/10")}
+            iconContainerClassName={cn("bg-destructive/20")}
+            etiqueta="Vencidas"
+            icono={<CircleDot className={cn("text-destructive")} />}
+            valor={50}
+          />
+          <CampoDetalle
+            className={cn("bg-background/70 hover:bg-foreground/5")}
+            iconContainerClassName={cn("bg-muted")}
+            etiqueta="Cerradas"
+            icono={<CircleDot className={cn("text-foreground")} />}
+            valor={50}
+          />
+          <CampoDetalle
+            className={cn("bg-background/70 hover:bg-foreground/5")}
+            iconContainerClassName={cn("bg-muted")}
+            etiqueta="Total"
+            icono={<CircleDot className={cn("text-foreground")} />}
+            valor={150}
+          />
+        </div>
+        {/* ================================================================
           LISTADO
       ================================================================= */}
-      <section className="rounded-lg border bg-card p-4 shadow-sm">
         <CotizacionesTable
           {...cotizacionesTableProps}
           filtro={

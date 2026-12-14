@@ -21,7 +21,7 @@ import { FORMATOS_RESERVA, type FormatoReserva } from "./formatos-reserva";
 export const ORIGEN_RESERVA = "reserva";
 
 /** Tipo del histórico (`TIPO_TABLA` HISTORICO_COORDINACION), el mismo de la bitácora. */
-const TIPO_HISTORICO = "ACTUALIZA";
+const TIPO_HISTORICO = "ACTUALIZACION";
 
 export type ActividadReserva = "OPS 2.1" | "OPS 2.3";
 
