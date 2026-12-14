@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 14/12/2026
 
+- **Embarques / General / Instrucciones** (`claude/14122026-work-embarques-general`) (#533, **bug**): el guardado privado (`/api/appweb/actualizar-json-link`) tomaba el `LINK_ID` de `global.data_publica` (el último link público usado) y escribía en otra carta; ahora la ruta privada resuelve el link por `cod_link_publico` o por la cotización. El cliente no cambia. Diff: `diff/backend/141226-1414-cl14122026-instrucciones-back-el-guardado-privado-ya-no-usa.diff`.
 - **Embarques / General / Instrucciones** (`claude/14122026-work-embarques-general`) (#533, **bug**): al guardar Shipper/Consignatario el operador no mandaba `recuperar-datos-entidad-relacionada` (solo el cliente); ahora `payloadDeArea` recibe `allEntidades` en las dos vistas y el JSON queda igual. Diff: `141226-1409-cl14122026-instrucciones-el-operador-guarda-shipper-y-consig.diff`.
 
 ## 10/12/2026
