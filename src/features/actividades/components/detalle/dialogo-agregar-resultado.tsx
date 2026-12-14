@@ -43,6 +43,9 @@ const MAX_REFERENCIA = 100;
  * Resultados especiales de SEGUIMIENTO COTIZACION (tipo 65). En las cotizaciones de Azure
  * (`cod_documento` = cotización) se agregan a los de la configuración; en las de Oracle son los únicos.
  */
+/** Resultados del seguimiento que confirman / rechazan la cotización (`/cerrar-seguimiento`). */
+export const RESULTADOS_CIERRE_COTIZACION: ReadonlySet<number> = new Set([67, 68, 289]);
+
 const RESULTADOS_SEGUIMIENTO_COTIZACION = [
   {
     value: 65,
@@ -150,12 +153,16 @@ export function DialogoAgregarResultado({
   const tipo = sinResultado
     ? tipoSinResultado
     : tipos.find((item) => String(item.cod_tipo_actividad) === tipoId);
+  // CERRADO POR OTRA FIGURA: la referencia es la cotización que se confirma en lugar de esta.
+  const faltaCotizacionReferencia =
+    tipo?.cod_tipo_actividad === 289 &&
+    !(/^\d+$/.test(referencia.trim()) && Number(referencia) > 0);
 
   const guardar = async () => {
     // Hora local de Guatemala sin zona (igual que crear actividad): ACTIVIDAD_FECHA_PROGRAMACION es
     // datetime y SQL Server ignora la "Z" de un ISO en UTC, así que se guardaba con 6 h de más.
     const fecha = fechaProgramada ? `${fechaProgramada}:00` : null;
-    if (!tipo || !fecha || !descripcion.trim()) return;
+    if (!tipo || !fecha || !descripcion.trim() || faltaCotizacionReferencia) return;
 
     const item: ResultadoActividad = {
       cod_resultado: null,
@@ -179,6 +186,10 @@ export function DialogoAgregarResultado({
       contactos: [],
       cod_estado: sinResultado || tipo.solo_resultado ? 24 : 23,
       cod_campana: actividad.cod_campana,
+      // El nuevo seguimiento de cotización hereda la cotización (como legacy).
+      ...(tipo.cod_tipo_actividad === 65 && actividad.cod_documento
+        ? { cod_documento: actividad.cod_documento }
+        : {}),
       crear_seguimiento: !sinResultado && !tipo.solo_resultado,
       reason_code: Number(reasonCode) || null,
     };
@@ -358,6 +369,11 @@ export function DialogoAgregarResultado({
                 maxLength={MAX_REFERENCIA}
                 onChange={(event) => setReferencia(event.target.value)}
               />
+              {tipo?.cod_tipo_actividad === 289 && (
+                <p className="text-xs text-muted-foreground">
+                  No. de la cotización que se confirma (esta queda rechazada).
+                </p>
+              )}
               <p className="text-end text-xs text-muted-foreground">
                 {referencia.length}/{MAX_REFERENCIA}
               </p>
@@ -395,7 +411,8 @@ export function DialogoAgregarResultado({
               !asesorId ||
               !tipo ||
               !fechaProgramada ||
-              !descripcion.trim()
+              !descripcion.trim() ||
+              faltaCotizacionReferencia
             }
             onClick={guardar}
           >

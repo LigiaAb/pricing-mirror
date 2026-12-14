@@ -1,0 +1,161 @@
+diff --git a/src/features/actividades/api/resultados.ts b/src/features/actividades/api/resultados.ts
+index b2960f2..2c5a568 100644
+--- a/src/features/actividades/api/resultados.ts
++++ b/src/features/actividades/api/resultados.ts
+@@ -67,3 +67,25 @@ export function useInsertarResultado() {
+     },
+   });
+ }
++
++/**
++ * Cierra el seguimiento de cotización (tipo 65) según el resultado: 67 confirma la cotización,
++ * 68 la rechaza y 289 confirma la cotización de la referencia y rechaza la de la actividad.
++ * Igual que legacy (`VistaActividadCreada`): se llama después de guardar los resultados.
++ */
++export function useCerrarSeguimiento() {
++  const queryClient = useQueryClient();
++  return useMutation<Record<string, unknown>, Error, Record<string, unknown>>({
++    mutationFn: (payload) =>
++      http
++        .post<Record<string, unknown>>("/api/appweb/cerrar-seguimiento", payload)
++        .then((respuesta) => {
++          exigirExitoDeMutacion(respuesta, "No se pudo actualizar la cotización");
++          return respuesta;
++        }),
++    meta: { successMessage: "Cotización actualizada" },
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: actividades.keys.all });
++    },
++  });
++}
+diff --git a/src/features/actividades/components/detalle/actividad-detalle.tsx b/src/features/actividades/components/detalle/actividad-detalle.tsx
+index d80617f..6e05e98 100644
+--- a/src/features/actividades/components/detalle/actividad-detalle.tsx
++++ b/src/features/actividades/components/detalle/actividad-detalle.tsx
+@@ -45,13 +45,19 @@ import {
+ } from "../../api/contactos-actividad";
+ import {
+   type ResultadoActividad,
++  useCerrarSeguimiento,
+   useInsertarResultado,
+   useResultadosActividad,
+ } from "../../api/resultados";
+-import { DialogoAgregarResultado } from "./dialogo-agregar-resultado";
++import { DialogoAgregarResultado, RESULTADOS_CIERRE_COTIZACION } from "./dialogo-agregar-resultado";
+ import { DialogoSeguimientos } from "./dialogo-seguimientos";
+ import { VisitingReport } from "./visiting-report";
+ 
++/** 67, 68 y 289 cierran la cotización: solo se admite uno y después no se agregan más. */
++function esResultadoCierreCotizacion(resultado: ResultadoActividad): boolean {
++  return RESULTADOS_CIERRE_COTIZACION.has(Number(resultado.cod_tipo_resultado));
++}
++
+ function CampoDetalle({
+   etiqueta,
+   valor,
+@@ -266,6 +272,7 @@ function Resultados({
+   const [modalAbierto, setModalAbierto] = useState(false);
+   const [modalSinResultado, setModalSinResultado] = useState(false);
+   const insertar = useInsertarResultado();
++  const cerrarSeguimiento = useCerrarSeguimiento();
+ 
+   const resultados = useResultadosActividad(Number(actividad.cod_actividad));
+   const [resultadosLocal, setResultadosLocal] = useState(
+@@ -282,10 +289,21 @@ function Resultados({
+           cod_actividad: Number(actividad.cod_actividad),
+         });
+       }
++      await actualizarActividad.mutateAsync({ ...actividad, cod_estado: 24 });
+     } catch {
+       return;
+     }
+-    actualizarActividad.mutate({ ...actividad, cod_estado: 24 });
++    // Seguimiento de cotización: confirma / rechaza la cotización (como legacy, después de cerrar).
++    const resultadoCotizacion = resultadosLocal.findLast(esResultadoCierreCotizacion);
++    if (!resultadoCotizacion) return;
++    const cotizacionReferencia = Number(resultadoCotizacion.referencia);
++    cerrarSeguimiento.mutate({
++      ...aPayloadActividad(actividad),
++      cod_tipo: Number(resultadoCotizacion.cod_tipo_resultado),
++      ...(Number.isSafeInteger(cotizacionReferencia) && cotizacionReferencia > 0
++        ? { cod_cotizacion_cabecera: cotizacionReferencia }
++        : {}),
++    });
+   };
+ 
+   // Sin resultados: el resultado se guarda de una vez y la actividad queda finalizada.
+@@ -322,7 +340,8 @@ function Resultados({
+         searchKeys={["descripcion"]}
+         searchPlaceholder="Buscar resultado…"
+         extraActions={
+-          resultados.data?.length === 0 && (
++          resultados.data?.length === 0 &&
++          !resultadosLocal.some(esResultadoCierreCotizacion) && (
+             <Button size="sm" onClick={() => setModalAbierto(true)}>
+               <Plus className="h-4 w-4" />
+               Agregar
+diff --git a/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx b/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
+index 3c61d04..56ffb3d 100644
+--- a/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
++++ b/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
+@@ -43,6 +43,9 @@ const MAX_REFERENCIA = 100;
+  * Resultados especiales de SEGUIMIENTO COTIZACION (tipo 65). En las cotizaciones de Azure
+  * (`cod_documento` = cotización) se agregan a los de la configuración; en las de Oracle son los únicos.
+  */
++/** Resultados del seguimiento que confirman / rechazan la cotización (`/cerrar-seguimiento`). */
++export const RESULTADOS_CIERRE_COTIZACION: ReadonlySet<number> = new Set([67, 68, 289]);
++
+ const RESULTADOS_SEGUIMIENTO_COTIZACION = [
+   {
+     value: 65,
+@@ -150,12 +153,16 @@ export function DialogoAgregarResultado({
+   const tipo = sinResultado
+     ? tipoSinResultado
+     : tipos.find((item) => String(item.cod_tipo_actividad) === tipoId);
++  // CERRADO POR OTRA FIGURA: la referencia es la cotización que se confirma en lugar de esta.
++  const faltaCotizacionReferencia =
++    tipo?.cod_tipo_actividad === 289 &&
++    !(/^\d+$/.test(referencia.trim()) && Number(referencia) > 0);
+ 
+   const guardar = async () => {
+     // Hora local de Guatemala sin zona (igual que crear actividad): ACTIVIDAD_FECHA_PROGRAMACION es
+     // datetime y SQL Server ignora la "Z" de un ISO en UTC, así que se guardaba con 6 h de más.
+     const fecha = fechaProgramada ? `${fechaProgramada}:00` : null;
+-    if (!tipo || !fecha || !descripcion.trim()) return;
++    if (!tipo || !fecha || !descripcion.trim() || faltaCotizacionReferencia) return;
+ 
+     const item: ResultadoActividad = {
+       cod_resultado: null,
+@@ -179,6 +186,10 @@ export function DialogoAgregarResultado({
+       contactos: [],
+       cod_estado: sinResultado || tipo.solo_resultado ? 24 : 23,
+       cod_campana: actividad.cod_campana,
++      // El nuevo seguimiento de cotización hereda la cotización (como legacy).
++      ...(tipo.cod_tipo_actividad === 65 && actividad.cod_documento
++        ? { cod_documento: actividad.cod_documento }
++        : {}),
+       crear_seguimiento: !sinResultado && !tipo.solo_resultado,
+       reason_code: Number(reasonCode) || null,
+     };
+@@ -358,6 +369,11 @@ export function DialogoAgregarResultado({
+                 maxLength={MAX_REFERENCIA}
+                 onChange={(event) => setReferencia(event.target.value)}
+               />
++              {tipo?.cod_tipo_actividad === 289 && (
++                <p className="text-xs text-muted-foreground">
++                  No. de la cotización que se confirma (esta queda rechazada).
++                </p>
++              )}
+               <p className="text-end text-xs text-muted-foreground">
+                 {referencia.length}/{MAX_REFERENCIA}
+               </p>
+@@ -395,7 +411,8 @@ export function DialogoAgregarResultado({
+               !asesorId ||
+               !tipo ||
+               !fechaProgramada ||
+-              !descripcion.trim()
++              !descripcion.trim() ||
++              faltaCotizacionReferencia
+             }
+             onClick={guardar}
+           >
