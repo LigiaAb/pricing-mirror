@@ -1,0 +1,111 @@
+diff --git a/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx b/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
+index b67fc23..3c61d04 100644
+--- a/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
++++ b/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
+@@ -39,6 +39,45 @@ const defaultDateTime = format(new Date(), "yyyy-MM-dd'T'00:00");
+ const MAX_DESCRIPCION = 500;
+ const MAX_REFERENCIA = 100;
+ 
++/**
++ * Resultados especiales de SEGUIMIENTO COTIZACION (tipo 65). En las cotizaciones de Azure
++ * (`cod_documento` = cotización) se agregan a los de la configuración; en las de Oracle son los únicos.
++ */
++const RESULTADOS_SEGUIMIENTO_COTIZACION = [
++  {
++    value: 65,
++    cod_tipo_actividad: 65,
++    label: "SEGUIMIENTO COTIZACION",
++    nom_tipo_actividad: "SEGUIMIENTO COTIZACION",
++    dias_creacion: 999,
++    solo_resultado: false,
++  },
++  {
++    value: 67,
++    cod_tipo_actividad: 67,
++    label: "COTIZACION CONFIRMADA",
++    nom_tipo_actividad: "COTIZACION CONFIRMADA",
++    dias_creacion: 999,
++    solo_resultado: true,
++  },
++  {
++    value: 68,
++    cod_tipo_actividad: 68,
++    label: "COTIZACION RECHAZADA",
++    nom_tipo_actividad: "COTIZACION RECHAZADA",
++    dias_creacion: 999,
++    solo_resultado: true,
++  },
++  {
++    value: 289,
++    cod_tipo_actividad: 289,
++    label: "CERRADO POR OTRA FIGURA",
++    nom_tipo_actividad: "CERRADO POR OTRA FIGURA",
++    dias_creacion: 999,
++    solo_resultado: true,
++  },
++];
++
+ export function DialogoAgregarResultado({
+   actividad,
+   abierto,
+@@ -87,46 +126,22 @@ export function DialogoAgregarResultado({
+   });
+   const reasonCodes = tiposFetch.useLista({ tipo_tabla: "REASON_CODE" });
+   const tipos = useMemo(() => {
+-    if (Number(actividad.cod_tipo) === 65) {
+-      return [
+-        {
+-          value: 65,
+-          cod_tipo_actividad: 65,
+-          label: "SEGUIMIENTO COTIZACION",
+-          nom_tipo_actividad: "SEGUIMIENTO COTIZACION",
+-          dias_creacion: 999,
+-          solo_resultado: false,
+-        },
+-        {
+-          value: 67,
+-          cod_tipo_actividad: 67,
+-          label: "COTIZACION CONFIRMADA",
+-          nom_tipo_actividad: "COTIZACION CONFIRMADA",
+-          dias_creacion: 999,
+-          solo_resultado: true,
+-        },
+-        {
+-          value: 68,
+-          cod_tipo_actividad: 68,
+-          label: "COTIZACION RECHAZADA",
+-          nom_tipo_actividad: "COTIZACION RECHAZADA",
+-          dias_creacion: 999,
+-          solo_resultado: true,
+-        },
+-        {
+-          value: 289,
+-          cod_tipo_actividad: 289,
+-          label: "CERRADO POR OTRA FIGURA",
+-          nom_tipo_actividad: "CERRADO POR OTRA FIGURA",
+-          dias_creacion: 999,
+-          solo_resultado: true,
+-        },
+-      ];
+-    }
+-    return [
++    const configurados = [
+       ...new Map(configuraciones.map((tipo) => [tipo.cod_tipo_actividad, tipo])).values(),
+     ].filter((tipo) => tipo.cod_tipo_actividad !== Number(actividad.cod_tipo));
+-  }, [actividad.cod_tipo, configuraciones]);
++    if (Number(actividad.cod_tipo) !== 65) return configurados;
++    const codDocumento = Number(actividad.cod_documento);
++    if (!Number.isSafeInteger(codDocumento) || codDocumento <= 0) {
++      return RESULTADOS_SEGUIMIENTO_COTIZACION;
++    }
++    const especiales = new Set(
++      RESULTADOS_SEGUIMIENTO_COTIZACION.map((tipo) => tipo.cod_tipo_actividad),
++    );
++    return [
++      ...configurados.filter((tipo) => !especiales.has(tipo.cod_tipo_actividad)),
++      ...RESULTADOS_SEGUIMIENTO_COTIZACION,
++    ];
++  }, [actividad.cod_tipo, actividad.cod_documento, configuraciones]);
+   const sinResultadoConsulta = useTipoSinResultado(Number(centroCostoId), sinResultado);
+   const tipoSinResultado = sinResultadoConsulta.data
+     ? { ...sinResultadoConsulta.data, solo_resultado: true }
