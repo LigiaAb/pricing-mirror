@@ -1,0 +1,251 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index a50f547..6936a51 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -3,13 +3,13 @@
+ **Estado: conectando** (#385). Es la vista interna de la carta de instrucciones. Con `embarqueId` lee y guarda
+ la carta real (Shipper, Consignatario, Notificación, Producto, Facturación en consulta, Detalles y Fechas, que solo se muestra con gasto de recolección, rubro 12) con
+ `useCartaInstrucciones`, los documentos de la coordinación (`useDocumentosOperador`), los Gastos
+-(`useGastosOperador`) y las Rutas (`useRutasOperador`), que el back copia de la cotización al crear la
+-coordinación, y el Seguimiento (`useSeguimientoOperador`: actividades tipo 35 del embarque, como
++(`useGastosOperador`), que el back copia de la cotización al crear la coordinación, y el Seguimiento (`useSeguimientoOperador`: actividades tipo 35 del embarque, como
+ `SeguimientoSection`). «Crear coordinación» hace lo mismo que el módulo actual y se habilita con todas las
+ áreas completas y guardadas. Sin `embarqueId`, maqueta.
+ 
+ - Muestra las áreas de `areasDe("operador")` (`v2/shared/lib/instrucciones/areas.ts`): las del cliente más
+-  Gastos, Rutas y Seguimiento.
++  Gastos y Seguimiento. Rutas se quitó de la carta (#554); `tabla-rutas.tsx`, `use-rutas-operador.ts` y
++  `lib/rutas.ts` quedan sin montar.
+ - Un campo que el operador no edita sale deshabilitado con «Solo consulta» (`editaCampo(campo, "operador")`).
+ - Botones de acción: **Link cliente** y **Crear coordinación**.
+ - La asignación de guías no va aquí: pasa al tracking (#334).
+@@ -33,7 +33,7 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | `useBitacoraOperador`: bitácora real en el histórico de la coordinación (`lista-historico-coordinacion` / `insertar-historico-coordinacion`, tipo `ACTUALIZA`, `origen: "carta-instrucciones"`); se registra cada guardado de área (campos antes → después), cada seguimiento, cada tramo de Rutas guardado (`cambiosRuta`) y cada documento subido. Aún no: lo que hace el cliente (guardar y «Completar»), porque no hay ruta pública del histórico | `hooks/use-bitacora-operador.ts`                                            |
+ | «Nuevo» / «Editar» contacto del cliente en Seguimiento (`NuevoContactoEntidad`)                                                                                                                                                                                                                                                                                                                                                                       | `components/dialogo-contacto-seguimiento.tsx`                               |
+ | `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                                                                                                                                                                                                                                                          | `hooks/use-lista-instrucciones.ts`                                          |
+-| `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»)                                                                                                                                                                                                                                                                                              | `hooks/use-carta-instrucciones.ts`                                          |
++| `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»). Tipo de servicio de Detalles: relaciones `SERVICIO` del transporte del embarque, como Cotizaciones (`serviciosDeTransporte`, #554)                                                                                                                                                          | `hooks/use-carta-instrucciones.ts`                                          |
+ | `useDocumentosOperador`: documentos de la coordinación con los endpoints privados (`useAccionesDocumentos`), como `use-documentos-coordinacion.ts` del módulo actual                                                                                                                                                                                                                                                                                  | `hooks/use-documentos-operador.ts`                                          |
+ | Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar). Con embarque, los de la última versión de la coordinación (el back los copia de `COTIZACION_DETALLE_RUBRO`), con las consultas y catálogos de `useGastosCoordinacion`                                                                                                           | `components/tabla-gastos.tsx`, `hooks/use-gastos-operador.ts`               |
+ | Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar». Con embarque, los tramos migrados a la coordinación (`useCoordinacionLegs`; el back los copia del Scalling de la cotización); sin tramos, «Sin datos»; el lápiz inserta o actualiza el tramo (`useRutasOperador`, `lib/rutas.ts`)                                                                                                                                         | `components/tabla-rutas.tsx`, `hooks/use-rutas-operador.ts`, `lib/rutas.ts` |
+diff --git a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+index 9461b12..02be13c 100644
+--- a/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
++++ b/src/features/embarques/v2/instrucciones/components/vista-instrucciones-operador.tsx
+@@ -12,8 +12,6 @@ import {
+ import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
+ import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
+ import { useGastosOperador } from "../hooks/use-gastos-operador";
+-import { type RutasOperador, useRutasOperador } from "../hooks/use-rutas-operador";
+-import { cambiosRuta } from "../lib/rutas";
+ import {
+   type ContactoSeguimiento,
+   DialogoContactoSeguimiento,
+@@ -21,16 +19,14 @@ import {
+ import { DialogoCrearCoordinacion } from "./dialogo-crear-coordinacion";
+ import { DialogoLinkCliente } from "./dialogo-link-cliente";
+ import { TablaGastos } from "./tabla-gastos";
+-import { TablaRutas } from "./tabla-rutas";
+ 
+ /**
+  * Vista del operador: las áreas del cliente (edita lo mismo que el cliente mientras
+- * la carta no está Completada, #416; Facturación en solo consulta) más Gastos,
+- * Rutas y Seguimiento.
++ * la carta no está Completada, #416; Facturación en solo consulta) más Gastos
++ * y Seguimiento.
+  *
+  * Con `embarqueId` lee y guarda la carta real (#385: Shipper, Consignatario,
+- * Notificación, Producto, Facturación, Detalles y Fechas) y las Rutas del
+- * embarque (`useRutasOperador`: las del Scalling de la cotización) y sus
++ * Notificación, Producto, Facturación, Detalles y Fechas), sus
+  * Gastos (`useGastosOperador`: copiados de la cotización) y el Seguimiento
+  * (actividades del embarque, con «Nuevo» / «Editar» contacto). Los selects usan los catálogos del módulo actual
+  * (`CatalogosCarta`, con llenado automático). «Link cliente» genera el link de
+@@ -57,24 +53,9 @@ export function VistaInstruccionesOperador({
+     bitacora,
+   } = useCartaInstrucciones(embarqueId);
+   const [contacto, setContacto] = useState<ContactoSeguimiento | null>(null);
+-  const rutasServidor = useRutasOperador(embarqueId);
+   const gastos = useGastosOperador(embarqueId);
+ 
+-  // Bitácora: cada tramo guardado (campos que cambiaron) y cada documento subido.
+-  const rutas: RutasOperador = {
+-    ...rutasServidor,
+-    guardar: async (fila, indice, valores) => {
+-      const ok = await rutasServidor.guardar(fila, indice, valores);
+-      if (ok) {
+-        void bitacora.registrar({
+-          area: "rutas",
+-          accion: fila.id == null ? "agrego" : "edito",
+-          cambios: cambiosRuta(fila, valores, rutasServidor.opciones, indice),
+-        });
+-      }
+-      return ok;
+-    },
+-  };
++  // Bitácora: cada documento subido.
+   const documentosConBitacora: typeof documentos = {
+     ...documentos,
+     acciones: {
+@@ -145,7 +126,6 @@ export function VistaInstruccionesOperador({
+             })}
+         contenido={{
+           gastos: <TablaGastos gastos={embarqueId == null ? undefined : gastos} />,
+-          rutas: <TablaRutas rutas={embarqueId == null ? undefined : rutas} />,
+         }}
+         acciones={({ pendientes }) => (
+           <>
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+index ec7e342..5eab476 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+@@ -5,6 +5,7 @@ import {
+   actualizarJsonCartaInstruccionesPrivado,
+   useActualizarJsonCartaInstruccionesPrivado,
+ } from "@/features/carta-instrucciones";
++import { relacionTipo } from "@/features/catalogos";
+ import { useCommitContextCts } from "@/features/embarques/components/cts-detalle/use-commit-context-cts";
+ import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detalle/use-datos-carta-privada";
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+@@ -19,6 +20,7 @@ import {
+   type GuardadoArea,
+   payloadDeArea,
+ } from "../../shared/lib/instrucciones/carta-real";
++import { serviciosDeTransporte } from "../../shared/lib/instrucciones/catalogos";
+ import type { ValoresArea } from "../../shared/lib/instrucciones/estado";
+ import { useBitacoraOperador } from "./use-bitacora-operador";
+ import { useDocumentosOperador } from "./use-documentos-operador";
+@@ -102,13 +104,19 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+     [fuente, mutateAsync, refetchCartaCliente, registrarBitacora, registrarContacto],
+   );
+ 
+-  const {
+-    entidadIdCliente,
+-    entidadIdClienteFacturacion,
+-    contactoIdCliente,
+-    catalogos,
+-    entidadesPublicas,
+-  } = fuente;
++  // Tipo de servicio: el del transporte del embarque, como Cotizaciones (el de
++  // `useDatosCartaPrivada` sale de la tabla de tipos y no tiene esos códigos).
++  const { data: relaciones } = relacionTipo.useLista({ cod_estado: 1 });
++  const codTransporte = fuente.embarqueData?.tipo_id_embarque ?? null;
++  const catalogos = useMemo(
++    () => ({
++      ...fuente.catalogos,
++      servicios: serviciosDeTransporte(relaciones, codTransporte),
++    }),
++    [fuente.catalogos, relaciones, codTransporte],
++  );
++  const { entidadIdCliente, entidadIdClienteFacturacion, contactoIdCliente, entidadesPublicas } =
++    fuente;
+   const fuenteCatalogos = useMemo<FuenteCatalogos>(
+     () => ({
+       apiMode: "private",
+@@ -133,7 +141,15 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+ 
+   const link = useLinkCliente(fuente, embarqueId);
+   const documentos = useDocumentosOperador(embarqueId, fuente.codFile);
+-  const commitContext = useCommitContextCts({ datos: fuente, embarqueId });
++  const commitContextBase = useCommitContextCts({ datos: fuente, embarqueId });
++  // «Crear coordinación» resuelve el servicio elegido con el mismo catálogo.
++  const commitContext = useMemo(
++    () => ({
++      ...commitContextBase,
++      catalogos: { ...commitContextBase.catalogos, tiposServicioCatalog: catalogos.servicios },
++    }),
++    [commitContextBase, catalogos.servicios],
++  );
+   const seguimiento = useSeguimientoOperador({
+     embarqueId,
+     embarqueData: fuente.embarqueData,
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index 2f63ecb..d8dd667 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -3,7 +3,7 @@
+  *
+  * Orden y nombres de los pasos: `STEPS_CTS` (components/cts-detalle/
+  * secciones-wizard-privado.tsx). Texto de ayuda: `INSTRUCCIONES_POR_PASO`
+- * (components/public/instrucciones-paso.tsx); Gastos, Rutas y Seguimiento no
++ * (components/public/instrucciones-paso.tsx); Gastos y Seguimiento no
+  * tienen texto en el módulo actual y llevan uno propio. Cuándo aplica Documentos y
+  * Fechas: `usePasosWizard` (components/public/use-pasos-wizard.ts).
+  *
+@@ -23,7 +23,6 @@ import {
+   MapPin,
+   Package,
+   Receipt,
+-  Route,
+   Wallet,
+ } from "lucide-react";
+ import {
+@@ -393,15 +392,6 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+       },
+     ],
+   },
+-  {
+-    id: "rutas",
+-    titulo: "Rutas",
+-    detalle: "Tramos y vuelos",
+-    icono: Route,
+-    ayuda: "Agrega los tramos del embarque: aerolínea, aeropuertos de origen y destino y vuelo.",
+-    soloOperador: true,
+-    grupos: [],
+-  },
+   {
+     id: "seguimiento",
+     titulo: "Seguimiento",
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+index 3a21598..54295a5 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+@@ -129,11 +129,10 @@ export const AREAS_CARTA_REAL: readonly IdAreaInstruccion[] = [
+ ];
+ 
+ /**
+- * Áreas que no bloquean «Crear coordinación» del operador: Rutas, Fechas y Seguimiento
++ * Áreas que no bloquean «Crear coordinación» del operador: Fechas y Seguimiento
+  * (como `STEPS_NO_BLOQUEANTES` del módulo actual). Se ven incompletas, pero no frenan.
+  */
+ export const AREAS_NO_BLOQUEAN_COORDINACION: readonly IdAreaInstruccion[] = [
+-  "rutas",
+   "fechas",
+   "seguimiento",
+ ];
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+index b69a879..e9801d8 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+@@ -230,6 +230,31 @@ export function shipperPorDefecto(
+   return id === "" ? null : id;
+ }
+ 
++/**
++ * Tipos de servicio del tipo de transporte del embarque, como Cotizaciones
++ * (`tiposServicio` de `useCatalogosPricing` filtrado por `cod_tipo_padre` en
++ * `use-formulario-cotizacion-reglas.ts`): relaciones activas `SERVICIO` con padre
++ * `TRANSPORTE`. `value` es el `cod_tipo` (lo que guardan la cotización y la
++ * coordinación) y `label` su descripción. Sin transporte, ninguno.
++ */
++export function serviciosDeTransporte(
++  relaciones: readonly unknown[] | undefined,
++  codTransporte: unknown,
++): { value: string; label: string }[] {
++  if (codTransporte == null || codTransporte === "") return [];
++  return (relaciones ?? []).flatMap((item) => {
++    const relacion = (item ?? {}) as JsonRecord;
++    const delTransporte =
++      relacion.tipo_tabla === "SERVICIO" &&
++      relacion.tipo_padre_tabla === "TRANSPORTE" &&
++      Number(relacion.cod_estado) === 1 &&
++      String(relacion.cod_tipo_padre) === String(codTransporte);
++    const value = texto(relacion.cod_tipo);
++    if (!delTransporte || value === "") return [];
++    return [{ value, label: texto(relacion.tipo_desc) || value }];
++  });
++}
++
+ /** Catálogos de Detalles tal como llegan (`useCatalogosCartaPrivada` / pública). */
+ export type CatalogosDetallesCarta = {
+   tipoPago?: readonly unknown[] | undefined;

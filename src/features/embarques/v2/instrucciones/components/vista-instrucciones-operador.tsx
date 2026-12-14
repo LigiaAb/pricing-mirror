@@ -12,8 +12,6 @@ import {
 import { VistaInstrucciones } from "../../shared/components/instrucciones/vista-instrucciones";
 import { useCartaInstrucciones } from "../hooks/use-carta-instrucciones";
 import { useGastosOperador } from "../hooks/use-gastos-operador";
-import { type RutasOperador, useRutasOperador } from "../hooks/use-rutas-operador";
-import { cambiosRuta } from "../lib/rutas";
 import {
   type ContactoSeguimiento,
   DialogoContactoSeguimiento,
@@ -21,16 +19,14 @@ import {
 import { DialogoCrearCoordinacion } from "./dialogo-crear-coordinacion";
 import { DialogoLinkCliente } from "./dialogo-link-cliente";
 import { TablaGastos } from "./tabla-gastos";
-import { TablaRutas } from "./tabla-rutas";
 
 /**
  * Vista del operador: las áreas del cliente (edita lo mismo que el cliente mientras
- * la carta no está Completada, #416; Facturación en solo consulta) más Gastos,
- * Rutas y Seguimiento.
+ * la carta no está Completada, #416; Facturación en solo consulta) más Gastos
+ * y Seguimiento.
  *
  * Con `embarqueId` lee y guarda la carta real (#385: Shipper, Consignatario,
- * Notificación, Producto, Facturación, Detalles y Fechas) y las Rutas del
- * embarque (`useRutasOperador`: las del Scalling de la cotización) y sus
+ * Notificación, Producto, Facturación, Detalles y Fechas), sus
  * Gastos (`useGastosOperador`: copiados de la cotización) y el Seguimiento
  * (actividades del embarque, con «Nuevo» / «Editar» contacto). Los selects usan los catálogos del módulo actual
  * (`CatalogosCarta`, con llenado automático). «Link cliente» genera el link de
@@ -57,24 +53,9 @@ export function VistaInstruccionesOperador({
     bitacora,
   } = useCartaInstrucciones(embarqueId);
   const [contacto, setContacto] = useState<ContactoSeguimiento | null>(null);
-  const rutasServidor = useRutasOperador(embarqueId);
   const gastos = useGastosOperador(embarqueId);
 
-  // Bitácora: cada tramo guardado (campos que cambiaron) y cada documento subido.
-  const rutas: RutasOperador = {
-    ...rutasServidor,
-    guardar: async (fila, indice, valores) => {
-      const ok = await rutasServidor.guardar(fila, indice, valores);
-      if (ok) {
-        void bitacora.registrar({
-          area: "rutas",
-          accion: fila.id == null ? "agrego" : "edito",
-          cambios: cambiosRuta(fila, valores, rutasServidor.opciones, indice),
-        });
-      }
-      return ok;
-    },
-  };
+  // Bitácora: cada documento subido.
   const documentosConBitacora: typeof documentos = {
     ...documentos,
     acciones: {
@@ -145,7 +126,6 @@ export function VistaInstruccionesOperador({
             })}
         contenido={{
           gastos: <TablaGastos gastos={embarqueId == null ? undefined : gastos} />,
-          rutas: <TablaRutas rutas={embarqueId == null ? undefined : rutas} />,
         }}
         acciones={({ pendientes }) => (
           <>
