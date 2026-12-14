@@ -34,7 +34,8 @@ const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto")
  * Lee con `useDatosCartaPrivada` (el mismo camino que el detalle CTS del
  * módulo actual: coordinación + carta del cliente) y la traduce a las áreas de
  * v2 (`cartaDesdeFuente`). `guardar` escribe un área en la carta con el mismo
- * endpoint privado y payload que el módulo actual, y vuelve a leerla.
+ * endpoint privado que el módulo actual y el mismo payload que la vista del
+ * cliente (con la entidad relacionada, #533), y vuelve a leerla.
  * `documentos`: los de la coordinación (área Documentos); `seguimiento`: las
  * actividades del embarque (área Seguimiento); `crear`: lo que usa «Crear
  * coordinación» (el mismo contexto del motor de commit que el módulo actual).
@@ -67,7 +68,11 @@ export function useCartaInstrucciones(embarqueId: number | null) {
       const nuevo = contactoNuevoDe(inicial);
       const id = nuevo == null ? null : await registrarContacto(nuevo);
       const guardado = id == null ? inicial : conContactoId(inicial, id);
-      const payload = payloadDeArea(fuente, guardado);
+      // Mismo JSON que la vista del cliente: Shipper y Consignatario llevan también
+      // la entidad relacionada (`recuperar-datos-entidad-relacionada`, #533).
+      const payload = payloadDeArea(fuente, guardado, {
+        entidadesRelacionadas: fuente.allEntidades,
+      });
       if (payload == null) return undefined;
       try {
         await mutateAsync({ ...payload, cod_cotizacion_cabecera: fuente.cotizacionCabeceraId });
