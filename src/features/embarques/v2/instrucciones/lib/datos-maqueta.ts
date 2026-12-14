@@ -3,7 +3,6 @@
  *
  * Gastos: forma de los gastos guardados de la coordinación y sus catálogos;
  * `lib/gastos.ts` los separa en Due Agent y Due Carrier como el módulo actual.
- * Rutas: claves de `CAMPOS_RUTA` (v2/shared/lib/campos-embarque.ts).
  * ========================================================================== */
 
 /**
@@ -113,24 +112,5 @@ export const GASTOS_MAQUETA: readonly GastoMaqueta[] = [
     costoRubro: 45,
     ventaRubro: 45,
     detalles: [],
-  },
-];
-
-export const RUTAS_MAQUETA: readonly Record<string, string>[] = [
-  {
-    codEntidadProv: "Avianca",
-    codPaisOrigen: "Guatemala",
-    puertoIdOrigen: "GUA - La Aurora",
-    codPaisDestino: "El Salvador",
-    puertoIdDestino: "SAL - Monseñor Romero",
-    flightNumber: "AV 625",
-  },
-  {
-    codEntidadProv: "Avianca",
-    codPaisOrigen: "El Salvador",
-    puertoIdOrigen: "SAL - Monseñor Romero",
-    codPaisDestino: "Estados Unidos",
-    puertoIdDestino: "MIA - Miami",
-    flightNumber: "AV 580",
   },
 ];

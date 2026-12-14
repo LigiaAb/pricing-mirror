@@ -1,0 +1,525 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index 6936a51..55a6d5d 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -8,8 +8,7 @@ la carta real (Shipper, Consignatario, Notificación, Producto, Facturación en
+ áreas completas y guardadas. Sin `embarqueId`, maqueta.
+ 
+ - Muestra las áreas de `areasDe("operador")` (`v2/shared/lib/instrucciones/areas.ts`): las del cliente más
+-  Gastos y Seguimiento. Rutas se quitó de la carta (#554); `tabla-rutas.tsx`, `use-rutas-operador.ts` y
+-  `lib/rutas.ts` quedan sin montar.
++  Gastos y Seguimiento. Rutas se quitó de la carta (#554).
+ - Un campo que el operador no edita sale deshabilitado con «Solo consulta» (`editaCampo(campo, "operador")`).
+ - Botones de acción: **Link cliente** y **Crear coordinación**.
+ - La asignación de guías no va aquí: pasa al tracking (#334).
+@@ -21,29 +20,29 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ 
+ ## Archivos
+ 
+-| Qué                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Dónde                                                                       |
+-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+-| `VistaInstruccionesOperador({ embarqueId })`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»; carga y «sin carta»                                                                                                                                                                                                                                                                                                         | `components/vista-instrucciones-operador.tsx`                               |
+-| `ListaInstrucciones` (#419): embarques en CTS con su carta en tabs Incompletas (incluye «Sin carta») / Completas; «Ver» lleva a `<ruta actual>/<id encriptado>` (`encodeId`). Se monta en la página de la lista                                                                                                                                                                                                                                       | `components/lista-instrucciones.tsx`                                        |
+-| `PaginaInstruccionesOperador({ id })`: página `[id]` de la lista (decodifica con `decodeId`), «Volver a la lista» y la carta del embarque                                                                                                                                                                                                                                                                                                             | `components/pagina-instrucciones-operador.tsx`                              |
+-| «Link cliente» (#385): diálogo que genera el link de la vista del cliente de v2 (`/public/cts-instrucciones`), con la opción de enviarlo por correo y «Copiar»                                                                                                                                                                                                                                                                                        | `components/dialogo-link-cliente.tsx`                                       |
+-| `useLinkCliente`: mismo endpoint y payload que v1 (`genera-link-carta-instrucciones-v2`), con la ruta de v2; no guarda el link en la coordinación                                                                                                                                                                                                                                                                                                     | `hooks/use-link-cliente.ts`                                                 |
+-| `useSeguimientoOperador`: Seguimiento como `SeguimientoSection` del módulo actual: «Guardar» crea la actividad tipo 35 («Coordinación: [embarque]»), historial = actividades del usuario de ese tipo con el embarque en el asunto, contactos del cliente (3 o Pre-Cliente 5); lógica pura en `lib/seguimiento.ts`                                                                                                                                     | `hooks/use-seguimiento-operador.ts`                                         |
+-| «Crear coordinación» (`DialogoCrearCoordinacion`): como `CrearCoordinacionModal` del módulo actual (motor de commit de la carta, guía House si es Consolidado o estado 40, «sin seguimiento» = creada) y vuelve a la lista de v2; deshabilitado con áreas pendientes (tooltip con cuáles); Rutas, Fechas y Seguimiento no bloquean (`AREAS_NO_BLOQUEAN_COORDINACION`)                                                                                 | `components/dialogo-crear-coordinacion.tsx`                                 |
+-| `useBitacoraOperador`: bitácora real en el histórico de la coordinación (`lista-historico-coordinacion` / `insertar-historico-coordinacion`, tipo `ACTUALIZA`, `origen: "carta-instrucciones"`); se registra cada guardado de área (campos antes → después), cada seguimiento, cada tramo de Rutas guardado (`cambiosRuta`) y cada documento subido. Aún no: lo que hace el cliente (guardar y «Completar»), porque no hay ruta pública del histórico | `hooks/use-bitacora-operador.ts`                                            |
+-| «Nuevo» / «Editar» contacto del cliente en Seguimiento (`NuevoContactoEntidad`)                                                                                                                                                                                                                                                                                                                                                                       | `components/dialogo-contacto-seguimiento.tsx`                               |
+-| `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                                                                                                                                                                                                                                                          | `hooks/use-lista-instrucciones.ts`                                          |
+-| `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»). Tipo de servicio de Detalles: relaciones `SERVICIO` del transporte del embarque, como Cotizaciones (`serviciosDeTransporte`, #554)                                                                                                                                                          | `hooks/use-carta-instrucciones.ts`                                          |
+-| `useDocumentosOperador`: documentos de la coordinación con los endpoints privados (`useAccionesDocumentos`), como `use-documentos-coordinacion.ts` del módulo actual                                                                                                                                                                                                                                                                                  | `hooks/use-documentos-operador.ts`                                          |
+-| Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar). Con embarque, los de la última versión de la coordinación (el back los copia de `COTIZACION_DETALLE_RUBRO`), con las consultas y catálogos de `useGastosCoordinacion`                                                                                                           | `components/tabla-gastos.tsx`, `hooks/use-gastos-operador.ts`               |
+-| Rutas: formato de Gastos (barra «RUTAS»), un tramo por fila; sin «Agregar». Con embarque, los tramos migrados a la coordinación (`useCoordinacionLegs`; el back los copia del Scalling de la cotización); sin tramos, «Sin datos»; el lápiz inserta o actualiza el tramo (`useRutasOperador`, `lib/rutas.ts`)                                                                                                                                         | `components/tabla-rutas.tsx`, `hooks/use-rutas-operador.ts`, `lib/rutas.ts` |
+-| Gastos guardados → Due Agent / Due Carrier (por `COD_ENTIDAD_DUE_AGENT` de `pricing/shared`), nombres de catálogos y TOTAL por moneda, como el módulo actual (#373)                                                                                                                                                                                                                                                                                   | `lib/gastos.ts`                                                             |
+-| Datos de ejemplo de Gastos (forma de los gastos guardados y sus catálogos) y Rutas                                                                                                                                                                                                                                                                                                                                                                    | `lib/datos-maqueta.ts`                                                      |
++| Qué                                                                                                                                                                                                                                                                                                                                                                                                     | Dónde                                                         |
++| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
++| `VistaInstruccionesOperador({ embarqueId })`: `VistaInstrucciones` de `shared` con «Link cliente» y «Crear coordinación»; carga y «sin carta»                                                                                                                                                                                                                                                           | `components/vista-instrucciones-operador.tsx`                 |
++| `ListaInstrucciones` (#419): embarques en CTS con su carta en tabs Incompletas (incluye «Sin carta») / Completas; «Ver» lleva a `<ruta actual>/<id encriptado>` (`encodeId`). Se monta en la página de la lista                                                                                                                                                                                         | `components/lista-instrucciones.tsx`                          |
++| `PaginaInstruccionesOperador({ id })`: página `[id]` de la lista (decodifica con `decodeId`), «Volver a la lista» y la carta del embarque                                                                                                                                                                                                                                                               | `components/pagina-instrucciones-operador.tsx`                |
++| «Link cliente» (#385): diálogo que genera el link de la vista del cliente de v2 (`/public/cts-instrucciones`), con la opción de enviarlo por correo y «Copiar»                                                                                                                                                                                                                                          | `components/dialogo-link-cliente.tsx`                         |
++| `useLinkCliente`: mismo endpoint y payload que v1 (`genera-link-carta-instrucciones-v2`), con la ruta de v2; no guarda el link en la coordinación                                                                                                                                                                                                                                                       | `hooks/use-link-cliente.ts`                                   |
++| `useSeguimientoOperador`: Seguimiento como `SeguimientoSection` del módulo actual: «Guardar» crea la actividad tipo 35 («Coordinación: [embarque]»), historial = actividades del usuario de ese tipo con el embarque en el asunto, contactos del cliente (3 o Pre-Cliente 5); lógica pura en `lib/seguimiento.ts`                                                                                       | `hooks/use-seguimiento-operador.ts`                           |
++| «Crear coordinación» (`DialogoCrearCoordinacion`): como `CrearCoordinacionModal` del módulo actual (motor de commit de la carta, guía House si es Consolidado o estado 40, «sin seguimiento» = creada) y vuelve a la lista de v2; deshabilitado con áreas pendientes (tooltip con cuáles); Fechas y Seguimiento no bloquean (`AREAS_NO_BLOQUEAN_COORDINACION`)                                          | `components/dialogo-crear-coordinacion.tsx`                   |
++| `useBitacoraOperador`: bitácora real en el histórico de la coordinación (`lista-historico-coordinacion` / `insertar-historico-coordinacion`, tipo `ACTUALIZA`, `origen: "carta-instrucciones"`); se registra cada guardado de área (campos antes → después), cada seguimiento y cada documento subido. Aún no: lo que hace el cliente (guardar y «Completar»), porque no hay ruta pública del histórico | `hooks/use-bitacora-operador.ts`                              |
++| «Nuevo» / «Editar» contacto del cliente en Seguimiento (`NuevoContactoEntidad`)                                                                                                                                                                                                                                                                                                                         | `components/dialogo-contacto-seguimiento.tsx`                 |
++| `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                                                                                                                                                                                                            | `hooks/use-lista-instrucciones.ts`                            |
++| `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»). Tipo de servicio de Detalles: relaciones `SERVICIO` del transporte del embarque, como Cotizaciones (`serviciosDeTransporte`, #554)                                                                                                            | `hooks/use-carta-instrucciones.ts`                            |
++| `useDocumentosOperador`: documentos de la coordinación con los endpoints privados (`useAccionesDocumentos`), como `use-documentos-coordinacion.ts` del módulo actual                                                                                                                                                                                                                                    | `hooks/use-documentos-operador.ts`                            |
++| Gastos: Due Agent y Due Carrier con el formato de Cotizaciones en lectura y columnas del módulo actual (Rubro, Tipo de pago, Costo, Venta, Detalle, TOTAL, Recargar). Con embarque, los de la última versión de la coordinación (el back los copia de `COTIZACION_DETALLE_RUBRO`), con las consultas y catálogos de `useGastosCoordinacion`                                                             | `components/tabla-gastos.tsx`, `hooks/use-gastos-operador.ts` |
++| `filasRutas` / `payloadRuta`: tramos del embarque (`lista-coordinacion-legs`) ↔ filas y payload; ya no se muestran en la carta (#554), los usan Reserva, Despacho de salida y la vista general                                                                                                                                                                                                          | `lib/rutas.ts`                                                |
++| Gastos guardados → Due Agent / Due Carrier (por `COD_ENTIDAD_DUE_AGENT` de `pricing/shared`), nombres de catálogos y TOTAL por moneda, como el módulo actual (#373)                                                                                                                                                                                                                                     | `lib/gastos.ts`                                               |
++| Datos de ejemplo de Gastos (forma de los gastos guardados y sus catálogos)                                                                                                                                                                                                                                                                                                                              | `lib/datos-maqueta.ts`                                        |
+ 
+ Los catálogos de los selects (`CatalogosCarta`, modo privado) están en `v2/shared/` porque también los usa la
+ vista del cliente.
+ 
+-Gastos y Rutas se pasan a `VistaInstrucciones` con `contenido` (en lugar de los campos del área). Seguimiento
++Gastos se pasa a `VistaInstrucciones` con `contenido` (en lugar de los campos del área). Seguimiento
+ usa los campos de `areas.ts` (descripción, contacto y fecha; los llena el operador) con su «Guardar».
+ 
+ Import: `@/features/embarques/v2/instrucciones/components/vista-instrucciones-operador`.
+diff --git a/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx b/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx
+deleted file mode 100644
+index 9d99d59..0000000
+--- a/src/features/embarques/v2/instrucciones/components/tabla-rutas.tsx
++++ /dev/null
+@@ -1,237 +0,0 @@
+-"use client";
+-
+-import { Pencil, Save } from "lucide-react";
+-import { useState } from "react";
+-import { Button } from "@/shared/components/ui/button";
+-import {
+-  Dialog,
+-  DialogContent,
+-  DialogFooter,
+-  DialogHeader,
+-  DialogTitle,
+-} from "@/shared/components/ui/dialog";
+-import {
+-  Table,
+-  TableBody,
+-  TableCell,
+-  TableHead,
+-  TableHeader,
+-  TableRow,
+-} from "@/shared/components/ui/table";
+-import { CampoPorTipo } from "../../shared/components/campos";
+-import { CAMPOS_RUTA } from "../../shared/lib/campos-embarque";
+-import type { RutasOperador } from "../hooks/use-rutas-operador";
+-import { RUTAS_MAQUETA } from "../lib/datos-maqueta";
+-import type { FilaRuta } from "../lib/rutas";
+-
+-/* ==========================================================================
+- * RUTAS DEL EMBARQUE (SOLO OPERADOR)
+- *
+- * Como `RutasSection` en la carta del módulo actual (`secciones-wizard-privado.tsx`):
+- * sin «Agregar» (`mostrarBotonAgregar={false}`) ni aviso «Faltan rutas»
+- * (`required={false}`). Formato de `TablaDue`, como Gastos: barra vertical
+- * «RUTAS», un tramo por fila con la aerolínea y las columnas País Origen,
+- * Aeropuerto Origen, País Destino, Aeropuerto Destino y Vuelo. El lápiz abre
+- * «Editar Ruta» (`ruta-dialog.tsx`) con los campos de `CAMPOS_RUTA`.
+- *
+- * Con `rutas` (`useRutasOperador`): los tramos migrados al embarque (los del
+- * Scalling de la cotización), y «Guardar»
+- * inserta o actualiza el tramo. Sin `rutas` (maqueta): datos de ejemplo y
+- * «Guardar» solo actualiza la tabla en pantalla.
+- * ========================================================================== */
+-
+-type Ruta = Readonly<Record<string, string>>;
+-
+-/** Datos de ejemplo como filas (los valores ya son los nombres). */
+-const FILAS_MAQUETA: readonly FilaRuta[] = RUTAS_MAQUETA.map((valores) => ({
+-  id: null,
+-  valores: { ...valores },
+-  nombres: { ...valores },
+-}));
+-
+-/** Columnas de detalle (todas menos la aerolínea, que va en la primera columna). */
+-const COLUMNAS = CAMPOS_RUTA.filter((campo) => campo.key !== "codEntidadProv");
+-
+-export function TablaRutas({ rutas: reales }: { rutas?: RutasOperador | undefined }) {
+-  const [maqueta, setMaqueta] = useState<readonly FilaRuta[]>(FILAS_MAQUETA);
+-  const rutas = reales?.filas ?? maqueta;
+-  /** Tramo abierto en «Editar Ruta». */
+-  const [editando, setEditando] = useState<number | null>(null);
+-  const [borrador, setBorrador] = useState<Ruta>({});
+-
+-  const opciones = reales?.opciones;
+-  /** Opciones de cada campo del diálogo; los aeropuertos, los del país elegido. */
+-  const opcionesDe = (clave: string) => {
+-    if (opciones == null) return undefined;
+-    switch (clave) {
+-      case "codEntidadProv":
+-        return opciones.aerolineas;
+-      case "codPaisOrigen":
+-      case "codPaisDestino":
+-        return opciones.paises;
+-      case "puertoIdOrigen":
+-      case "puertoIdDestino": {
+-        const pais = borrador[clave === "puertoIdOrigen" ? "codPaisOrigen" : "codPaisDestino"];
+-        return opciones.puertos.filter((p) => p.codPais === pais);
+-      }
+-      default:
+-        return undefined;
+-    }
+-  };
+-  /** Nombre que se muestra en la tabla: el del catálogo o el que trae el tramo. */
+-  const nombre = (fila: FilaRuta, clave: string): string => {
+-    const valor = fila.valores[clave] ?? "";
+-    return opcionesDe(clave)?.find((o) => o.value === valor)?.label ?? fila.nombres[clave] ?? valor;
+-  };
+-  /** Cambiar el país limpia su aeropuerto. */
+-  const cambiar = (clave: string, valor: string) => {
+-    const aeropuerto =
+-      clave === "codPaisOrigen"
+-        ? "puertoIdOrigen"
+-        : clave === "codPaisDestino"
+-          ? "puertoIdDestino"
+-          : null;
+-    setBorrador({ ...borrador, [clave]: valor, ...(aeropuerto ? { [aeropuerto]: "" } : {}) });
+-  };
+-
+-  const faltan = CAMPOS_RUTA.some((campo) => campo.requerido && !borrador[campo.key]);
+-  const guardar = async () => {
+-    if (editando == null) return;
+-    const fila = rutas[editando];
+-    if (reales == null || fila == null) {
+-      setMaqueta(
+-        maqueta.map((f, indice) =>
+-          indice === editando ? { ...f, valores: borrador, nombres: borrador } : f,
+-        ),
+-      );
+-      setEditando(null);
+-      return;
+-    }
+-    if (await reales.guardar(fila, editando, borrador)) setEditando(null);
+-  };
+-
+-  return (
+-    <section className="flex flex-row overflow-hidden rounded-lg border">
+-      <div className="flex w-12 shrink-0 items-center justify-center bg-primary text-primary-foreground">
+-        <span className="-rotate-90 whitespace-nowrap text-sm font-semibold tracking-[0.2em]">
+-          RUTAS
+-        </span>
+-      </div>
+-      <div className="min-w-0 flex-1 p-4">
+-        <div className="overflow-x-auto rounded-md border">
+-          <Table>
+-            <TableHeader>
+-              <TableRow>
+-                <TableHead className="w-px">
+-                  <span className="sr-only">Acciones</span>
+-                </TableHead>
+-                <TableHead>
+-                  <span className="sr-only">Aerolínea</span>
+-                </TableHead>
+-                {COLUMNAS.map((campo) => (
+-                  <TableHead key={campo.key} className="text-right">
+-                    {campo.label}
+-                  </TableHead>
+-                ))}
+-              </TableRow>
+-            </TableHeader>
+-            <TableBody>
+-              {reales?.cargando ? (
+-                <TableRow>
+-                  <TableCell
+-                    colSpan={COLUMNAS.length + 2}
+-                    className="text-center text-muted-foreground"
+-                  >
+-                    Cargando rutas…
+-                  </TableCell>
+-                </TableRow>
+-              ) : rutas.length === 0 ? (
+-                <TableRow>
+-                  <TableCell
+-                    colSpan={COLUMNAS.length + 2}
+-                    className="text-center text-muted-foreground"
+-                  >
+-                    Sin datos
+-                  </TableCell>
+-                </TableRow>
+-              ) : (
+-                rutas.map((ruta, indice) => (
+-                  // Los tramos no tienen id en la maqueta; la posición es su identidad.
+-                  // biome-ignore lint/suspicious/noArrayIndexKey: tramos sin id propio.
+-                  <TableRow key={indice}>
+-                    <TableCell>
+-                      <Button
+-                        type="button"
+-                        variant="ghost"
+-                        size="icon"
+-                        className="size-8"
+-                        aria-label="Editar ruta"
+-                        title="Editar"
+-                        onClick={() => {
+-                          setBorrador(ruta.valores);
+-                          setEditando(indice);
+-                        }}
+-                      >
+-                        <Pencil className="size-4" />
+-                      </Button>
+-                    </TableCell>
+-                    <TableCell className="text-sm font-medium text-primary">
+-                      {nombre(ruta, "codEntidadProv") || `Leg ${indice + 1}`}
+-                    </TableCell>
+-                    {COLUMNAS.map((campo) => (
+-                      <TableCell key={campo.key} className="text-right text-xs font-medium">
+-                        {nombre(ruta, campo.key) || "—"}
+-                      </TableCell>
+-                    ))}
+-                  </TableRow>
+-                ))
+-              )}
+-            </TableBody>
+-          </Table>
+-        </div>
+-      </div>
+-
+-      <Dialog
+-        open={editando != null}
+-        onOpenChange={(abrir) => {
+-          if (!abrir) setEditando(null);
+-        }}
+-      >
+-        <DialogContent className="sm:max-w-lg">
+-          <DialogHeader>
+-            <DialogTitle>Editar Ruta</DialogTitle>
+-          </DialogHeader>
+-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+-            {CAMPOS_RUTA.map((campo) => (
+-              <CampoPorTipo
+-                key={`${editando}-${campo.key}`}
+-                id={`ruta-${campo.key}`}
+-                campo={{
+-                  label: campo.label,
+-                  requerido: campo.requerido === true,
+-                  ...(campo.tipo == null ? {} : { tipo: campo.tipo }),
+-                }}
+-                valor={borrador[campo.key]}
+-                opcionesCatalogo={opcionesDe(campo.key)}
+-                onCambio={(valor) => cambiar(campo.key, valor)}
+-              />
+-            ))}
+-          </div>
+-          <DialogFooter>
+-            <Button type="button" variant="outline" onClick={() => setEditando(null)}>
+-              Cancelar
+-            </Button>
+-            <Button
+-              type="button"
+-              onClick={() => void guardar()}
+-              disabled={faltan || reales?.guardando === true}
+-            >
+-              <Save />
+-              Guardar
+-            </Button>
+-          </DialogFooter>
+-        </DialogContent>
+-      </Dialog>
+-    </section>
+-  );
+-}
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts b/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts
+deleted file mode 100644
+index 80ca44c..0000000
+--- a/src/features/embarques/v2/instrucciones/hooks/use-rutas-operador.ts
++++ /dev/null
+@@ -1,111 +0,0 @@
+-"use client";
+-
+-import { useCallback, useMemo } from "react";
+-import { paises, puntosEnlace } from "@/features/catalogos";
+-import {
+-  useActualizarCoordinacionLegs,
+-  useCoordinacion,
+-  useCoordinacionLegs,
+-  useInsertarCoordinacionLegs,
+-} from "@/features/coordinaciones";
+-import { useFetchEntidadConfiguracion } from "@/features/entidades";
+-import type { OpcionCatalogoCampo } from "../../shared/lib/instrucciones/tipos";
+-import { type FilaRuta, filasRutas, payloadRuta, type ValoresRuta } from "../lib/rutas";
+-
+-type JsonRecord = Record<string, unknown>;
+-
+-/**
+- * Lista de la API leída como registros sueltos. Recibe `unknown` porque los
+- * tipos de los hooks (`Entidad`, `CoordinacionGasto`, …) son interfaces sin
+- * firma de índice y no se pueden convertir directo a `JsonRecord[]`.
+- */
+-const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
+-
+-/** Aerolíneas: entidades con la configuración 8, como `RutasSection`. */
+-const CONFIGURACION_AEROLINEAS = 8;
+-
+-export type OpcionPuerto = OpcionCatalogoCampo & { codPais: string };
+-
+-/**
+- * Rutas del embarque para la vista del operador: los tramos migrados a la
+- * coordinación (copiados del Scalling de la cotización, `useCoordinacionLegs`);
+- * catálogos de aerolíneas, países y aeropuertos; `guardar`
+- * inserta o actualiza el tramo, como `RutasSection` del módulo actual.
+- */
+-export function useRutasOperador(embarqueId: number | null) {
+-  const { data: coordinacion } = useCoordinacion(embarqueId ?? undefined);
+-  const c = useMemo(() => (coordinacion ?? {}) as JsonRecord, [coordinacion]);
+-  const idEmbarque = (c.embarqueId ?? null) as number | null;
+-  const {
+-    data: legs = [],
+-    isLoading,
+-    refetch,
+-  } = useCoordinacionLegs(
+-    idEmbarque ?? undefined,
+-    (c.centroId ?? 16) as number,
+-    (c.empresaId ?? 1) as number,
+-  );
+-  const { mutateAsync: insertar, isPending: insertando } = useInsertarCoordinacionLegs({
+-    meta: { successMessage: "Ruta agregada correctamente" },
+-  });
+-  const { mutateAsync: actualizar, isPending: actualizando } = useActualizarCoordinacionLegs({
+-    meta: { successMessage: "Ruta actualizada correctamente" },
+-  });
+-
+-  const { data: aerolineas = [] } = useFetchEntidadConfiguracion({
+-    configuracion_id: CONFIGURACION_AEROLINEAS,
+-  });
+-  const { data: listaPaises = [] } = paises.useLista({});
+-  const { data: listaPuertos = [] } = puntosEnlace.useLista({});
+-
+-  const opciones = useMemo(
+-    () => ({
+-      aerolineas: registros(aerolineas).map((a) => ({
+-        value: String(a.entidadId ?? ""),
+-        label: String(a.entidadNombre ?? a.configuracionDescripcion ?? a.entidadId ?? ""),
+-      })),
+-      paises: listaPaises.map((p) => ({ value: String(p.cod_pais), label: p.nombre_pais })),
+-      puertos: listaPuertos.map(
+-        (p): OpcionPuerto => ({
+-          value: String(p.cod_puntoenlace),
+-          label: p.label,
+-          codPais: String(p.cod_pais),
+-        }),
+-      ),
+-    }),
+-    [aerolineas, listaPaises, listaPuertos],
+-  );
+-
+-  const guardados = registros(legs);
+-  const filas = useMemo(() => filasRutas(guardados), [guardados]);
+-
+-  const guardar = useCallback(
+-    async (fila: FilaRuta, indice: number, valores: ValoresRuta): Promise<boolean> => {
+-      const guardado = guardados.find((leg) => String(leg.embLegsId) === fila.id) ?? {};
+-      const payload = payloadRuta(
+-        valores,
+-        { id: fila.id, guardado, orden: Number(guardado.orden ?? indice + 1) },
+-        c,
+-      );
+-      try {
+-        await (fila.id == null ? insertar(payload) : actualizar(payload));
+-      } catch {
+-        // El toast de error lo pone el QueryClient; el diálogo queda abierto.
+-        return false;
+-      }
+-      await refetch();
+-      return true;
+-    },
+-    [guardados, c, insertar, actualizar, refetch],
+-  );
+-
+-  return {
+-    filas,
+-    opciones,
+-    cargando: idEmbarque == null || isLoading,
+-    guardar,
+-    guardando: insertando || actualizando,
+-  };
+-}
+-
+-export type RutasOperador = ReturnType<typeof useRutasOperador>;
+diff --git a/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts b/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts
+index 2adbf86..d021337 100644
+--- a/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts
++++ b/src/features/embarques/v2/instrucciones/lib/datos-maqueta.ts
+@@ -3,7 +3,6 @@
+  *
+  * Gastos: forma de los gastos guardados de la coordinación y sus catálogos;
+  * `lib/gastos.ts` los separa en Due Agent y Due Carrier como el módulo actual.
+- * Rutas: claves de `CAMPOS_RUTA` (v2/shared/lib/campos-embarque.ts).
+  * ========================================================================== */
+ 
+ /**
+@@ -115,22 +114,3 @@ export const GASTOS_MAQUETA: readonly GastoMaqueta[] = [
+     detalles: [],
+   },
+ ];
+-
+-export const RUTAS_MAQUETA: readonly Record<string, string>[] = [
+-  {
+-    codEntidadProv: "Avianca",
+-    codPaisOrigen: "Guatemala",
+-    puertoIdOrigen: "GUA - La Aurora",
+-    codPaisDestino: "El Salvador",
+-    puertoIdDestino: "SAL - Monseñor Romero",
+-    flightNumber: "AV 625",
+-  },
+-  {
+-    codEntidadProv: "Avianca",
+-    codPaisOrigen: "El Salvador",
+-    puertoIdOrigen: "SAL - Monseñor Romero",
+-    codPaisDestino: "Estados Unidos",
+-    puertoIdDestino: "MIA - Miami",
+-    flightNumber: "AV 580",
+-  },
+-];
+diff --git a/src/features/embarques/v2/instrucciones/lib/rutas.ts b/src/features/embarques/v2/instrucciones/lib/rutas.ts
+index 1b9e39b..ac911c0 100644
+--- a/src/features/embarques/v2/instrucciones/lib/rutas.ts
++++ b/src/features/embarques/v2/instrucciones/lib/rutas.ts
+@@ -1,12 +1,13 @@
+ /* ==========================================================================
+- * RUTAS DEL EMBARQUE (OPERADOR): TRAMOS ↔ FILAS DE LA TABLA
++ * RUTAS DEL EMBARQUE: TRAMOS ↔ FILAS
+  *
+  * Los tramos del embarque son los de la cotización: al crear la coordinación el
+  * back copia los legs del Scalling de la versión activa (`COTIZACION_LEGS` →
+  * `COORDINACION_LEGS`, `copiar_datos_cotizacion_embarque`). Se leen y guardan
+  * con los mismos hooks que `RutasSection` del módulo actual
+  * (`useCoordinacionLegs`: la API de las rutas ya migradas al embarque),
+- * insertar / actualizar. Sin tramos migrados, la tabla queda «Sin datos».
++ * insertar / actualizar. Lo usan Reserva (operaciones), Despacho de salida
++ * (combex) y la vista general; la carta del operador ya no muestra Rutas (#554).
+  * ========================================================================== */
+ 
+ type JsonRecord = Record<string, unknown>;
+@@ -97,46 +98,3 @@ export function payloadRuta(
+     costo_real: decimal(guardado.costoReal),
+   };
+ }
+-
+-/** Opciones con que se muestran los tramos (aerolíneas, países y aeropuertos). */
+-type OpcionesRuta = {
+-  aerolineas: readonly { value: string; label: string }[];
+-  paises: readonly { value: string; label: string }[];
+-  puertos: readonly { value: string; label: string }[];
+-};
+-
+-/** Campos del tramo para la bitácora (los de `CAMPOS_RUTA`). */
+-const CAMPOS_BITACORA_RUTA: readonly { key: string; label: string; lista?: keyof OpcionesRuta }[] =
+-  [
+-    { key: "codEntidadProv", label: "Aerolínea", lista: "aerolineas" },
+-    { key: "codPaisOrigen", label: "País Origen", lista: "paises" },
+-    { key: "puertoIdOrigen", label: "Aeropuerto Origen", lista: "puertos" },
+-    { key: "codPaisDestino", label: "País Destino", lista: "paises" },
+-    { key: "puertoIdDestino", label: "Aeropuerto Destino", lista: "puertos" },
+-    { key: "flightNumber", label: "Nro. Vuelo" },
+-  ];
+-
+-/**
+- * Bitácora de un tramo guardado: cada campo que cambió, con el nombre del
+- * catálogo (o el que trae el tramo) y el número de tramo.
+- */
+-export function cambiosRuta(
+-  fila: FilaRuta,
+-  valores: ValoresRuta,
+-  opciones: OpcionesRuta | undefined,
+-  indice: number,
+-): { campo: string; antes: string; despues: string }[] {
+-  const nombre = (campo: (typeof CAMPOS_BITACORA_RUTA)[number], valor: string, previo: boolean) =>
+-    (campo.lista == null
+-      ? undefined
+-      : opciones?.[campo.lista].find((opcion) => opcion.value === valor)?.label) ??
+-    (previo ? fila.nombres[campo.key] : undefined) ??
+-    valor;
+-  return CAMPOS_BITACORA_RUTA.filter(
+-    (campo) => (fila.valores[campo.key] ?? "") !== (valores[campo.key] ?? ""),
+-  ).map((campo) => ({
+-    campo: `${campo.label} (tramo ${indice + 1})`,
+-    antes: nombre(campo, fila.valores[campo.key] ?? "", true),
+-    despues: nombre(campo, valores[campo.key] ?? "", false),
+-  }));
+-}
