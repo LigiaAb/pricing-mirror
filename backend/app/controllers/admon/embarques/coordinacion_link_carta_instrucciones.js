@@ -176,32 +176,10 @@ module.exports.crea_link_carta_instrucciones = async (campos) => {
     }
 }
 
-/** Link de la carta para el guardado privado: cod_link_publico o la fila de la cotizacion (#533). */
-async function link_id_privado(campos) {
-    if (campos.cod_link_publico) return campos.cod_link_publico;
-    if (!campos.cod_cotizacion_cabecera) return null;
-    const filtro = { LLAVE : campos.cod_cotizacion_cabecera };
-    if (campos.cod_cc) filtro.CENCOS_ID = campos.cod_cc;
-    if (campos.cod_empresa) filtro.EMPRESA_ID = campos.cod_empresa;
-    if (campos.cod_modulo) filtro.MODULO_ID = campos.cod_modulo;
-    const fila = await azureSqlClient("LINK_PUBLICO").where(filtro).select("LINK_ID").first();
-    return fila ? fila.LINK_ID : null;
-}
-
-module.exports.actualiza_json_carta_instrucciones = async (campos, accesoPublico, opciones = {}) => {
+module.exports.actualiza_json_carta_instrucciones = async (campos, accesoPublico) => {
     if('json_data' in campos){
         //const cod_llave = global.data_publica.LLAVE;
-        // Privado (operador, #533): no usar global.data_publica (lo deja el ultimo request
-        // publico del proceso y apunta al link de otro cliente). La fila sale de
-        // cod_link_publico o, si no viene, de la cotizacion (como fila-carta-instrucciones).
-        const link_id = accesoPublico
-            ? accesoPublico.LINK_ID
-            : opciones.privado
-                ? await link_id_privado(campos)
-                : (global.data_publica ? global.data_publica.LINK_ID : campos.cod_link_publico);
-        if(!link_id){
-            return {'success' : false, "cod_mensaje" : 1055, 'mensaje' : 'Carta de instrucciones no localizada'};
-        }
+        const link_id = accesoPublico ? accesoPublico.LINK_ID : (global.data_publica ? global.data_publica.LINK_ID : campos.cod_link_publico);
         const now = await cropa_fecha_hora_actual();
         
         const resultado = await azureSqlClient("LINK_PUBLICO")
