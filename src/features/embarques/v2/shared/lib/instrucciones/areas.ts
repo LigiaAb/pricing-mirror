@@ -3,7 +3,7 @@
  *
  * Orden y nombres de los pasos: `STEPS_CTS` (components/cts-detalle/
  * secciones-wizard-privado.tsx). Texto de ayuda: `INSTRUCCIONES_POR_PASO`
- * (components/public/instrucciones-paso.tsx); Gastos, Rutas y Seguimiento no
+ * (components/public/instrucciones-paso.tsx); Gastos y Seguimiento no
  * tienen texto en el módulo actual y llevan uno propio. Cuándo aplica Documentos y
  * Fechas: `usePasosWizard` (components/public/use-pasos-wizard.ts).
  *
@@ -23,7 +23,6 @@ import {
   MapPin,
   Package,
   Receipt,
-  Route,
   Wallet,
 } from "lucide-react";
 import {
@@ -392,15 +391,6 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
         ),
       },
     ],
-  },
-  {
-    id: "rutas",
-    titulo: "Rutas",
-    detalle: "Tramos y vuelos",
-    icono: Route,
-    ayuda: "Agrega los tramos del embarque: aerolínea, aeropuertos de origen y destino y vuelo.",
-    soloOperador: true,
-    grupos: [],
   },
   {
     id: "seguimiento",

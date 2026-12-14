@@ -5,6 +5,7 @@ import {
   actualizarJsonCartaInstruccionesPrivado,
   useActualizarJsonCartaInstruccionesPrivado,
 } from "@/features/carta-instrucciones";
+import { relacionTipo } from "@/features/catalogos";
 import { useCommitContextCts } from "@/features/embarques/components/cts-detalle/use-commit-context-cts";
 import { useDatosCartaPrivada } from "@/features/embarques/components/cts-detalle/use-datos-carta-privada";
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
@@ -19,6 +20,7 @@ import {
   type GuardadoArea,
   payloadDeArea,
 } from "../../shared/lib/instrucciones/carta-real";
+import { serviciosDeTransporte } from "../../shared/lib/instrucciones/catalogos";
 import type { ValoresArea } from "../../shared/lib/instrucciones/estado";
 import { useBitacoraOperador } from "./use-bitacora-operador";
 import { useDocumentosOperador } from "./use-documentos-operador";
@@ -102,13 +104,19 @@ export function useCartaInstrucciones(embarqueId: number | null) {
     [fuente, mutateAsync, refetchCartaCliente, registrarBitacora, registrarContacto],
   );
 
-  const {
-    entidadIdCliente,
-    entidadIdClienteFacturacion,
-    contactoIdCliente,
-    catalogos,
-    entidadesPublicas,
-  } = fuente;
+  // Tipo de servicio: el del transporte del embarque, como Cotizaciones (el de
+  // `useDatosCartaPrivada` sale de la tabla de tipos y no tiene esos códigos).
+  const { data: relaciones } = relacionTipo.useLista({ cod_estado: 1 });
+  const codTransporte = fuente.embarqueData?.tipo_id_embarque ?? null;
+  const catalogos = useMemo(
+    () => ({
+      ...fuente.catalogos,
+      servicios: serviciosDeTransporte(relaciones, codTransporte),
+    }),
+    [fuente.catalogos, relaciones, codTransporte],
+  );
+  const { entidadIdCliente, entidadIdClienteFacturacion, contactoIdCliente, entidadesPublicas } =
+    fuente;
   const fuenteCatalogos = useMemo<FuenteCatalogos>(
     () => ({
       apiMode: "private",
@@ -133,7 +141,15 @@ export function useCartaInstrucciones(embarqueId: number | null) {
 
   const link = useLinkCliente(fuente, embarqueId);
   const documentos = useDocumentosOperador(embarqueId, fuente.codFile);
-  const commitContext = useCommitContextCts({ datos: fuente, embarqueId });
+  const commitContextBase = useCommitContextCts({ datos: fuente, embarqueId });
+  // «Crear coordinación» resuelve el servicio elegido con el mismo catálogo.
+  const commitContext = useMemo(
+    () => ({
+      ...commitContextBase,
+      catalogos: { ...commitContextBase.catalogos, tiposServicioCatalog: catalogos.servicios },
+    }),
+    [commitContextBase, catalogos.servicios],
+  );
   const seguimiento = useSeguimientoOperador({
     embarqueId,
     embarqueData: fuente.embarqueData,

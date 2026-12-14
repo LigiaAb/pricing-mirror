@@ -129,11 +129,10 @@ export const AREAS_CARTA_REAL: readonly IdAreaInstruccion[] = [
 ];
 
 /**
- * Áreas que no bloquean «Crear coordinación» del operador: Rutas, Fechas y Seguimiento
+ * Áreas que no bloquean «Crear coordinación» del operador: Fechas y Seguimiento
  * (como `STEPS_NO_BLOQUEANTES` del módulo actual). Se ven incompletas, pero no frenan.
  */
 export const AREAS_NO_BLOQUEAN_COORDINACION: readonly IdAreaInstruccion[] = [
-  "rutas",
   "fechas",
   "seguimiento",
 ];

@@ -230,6 +230,31 @@ export function shipperPorDefecto(
   return id === "" ? null : id;
 }
 
+/**
+ * Tipos de servicio del tipo de transporte del embarque, como Cotizaciones
+ * (`tiposServicio` de `useCatalogosPricing` filtrado por `cod_tipo_padre` en
+ * `use-formulario-cotizacion-reglas.ts`): relaciones activas `SERVICIO` con padre
+ * `TRANSPORTE`. `value` es el `cod_tipo` (lo que guardan la cotización y la
+ * coordinación) y `label` su descripción. Sin transporte, ninguno.
+ */
+export function serviciosDeTransporte(
+  relaciones: readonly unknown[] | undefined,
+  codTransporte: unknown,
+): { value: string; label: string }[] {
+  if (codTransporte == null || codTransporte === "") return [];
+  return (relaciones ?? []).flatMap((item) => {
+    const relacion = (item ?? {}) as JsonRecord;
+    const delTransporte =
+      relacion.tipo_tabla === "SERVICIO" &&
+      relacion.tipo_padre_tabla === "TRANSPORTE" &&
+      Number(relacion.cod_estado) === 1 &&
+      String(relacion.cod_tipo_padre) === String(codTransporte);
+    const value = texto(relacion.cod_tipo);
+    if (!delTransporte || value === "") return [];
+    return [{ value, label: texto(relacion.tipo_desc) || value }];
+  });
+}
+
 /** Catálogos de Detalles tal como llegan (`useCatalogosCartaPrivada` / pública). */
 export type CatalogosDetallesCarta = {
   tipoPago?: readonly unknown[] | undefined;

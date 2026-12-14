@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 14/12/2026
 
+- **Embarques / General / Instrucciones** (`claude/14122026-work-embarques-general`) (#554, **bug**): vista del operador sin el área Rutas; en Detalles el Tipo de servicio usa las relaciones `SERVICIO` del transporte del embarque (como Cotizaciones), así muestra la opción y no el código, y «Crear coordinación» lo resuelve igual. Diff: `141226-1610-cl14122026-instrucciones-sin-rutas-y-tipo-de-servicio-por-tr.diff`.
 - **Embarques / General / Instrucciones** (`claude/14122026-work-embarques-general`) (#533, **bug**): al guardar Shipper/Consignatario el operador no mandaba `recuperar-datos-entidad-relacionada` (solo el cliente); ahora `payloadDeArea` recibe `allEntidades` en las dos vistas y el JSON queda igual. Diff: `141226-1409-cl14122026-instrucciones-el-operador-guarda-shipper-y-consig.diff`.
 
 ## 10/12/2026
