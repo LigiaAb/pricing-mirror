@@ -214,8 +214,9 @@ export function useGestionCotizaciones({
   const cotizacionesQuery = useCotizacionesCabecera(filtrosConsulta);
 
   /*
-   * Con los filtros del usuario, incluidas confirmadas y rechazadas y sin los toggles de la
-   * tabla: base de las cards de resumen (en seguimiento, sin seguimiento, cerradas y total).
+   * Con los filtros del usuario, incluidas confirmadas, finalizadas y rechazadas y sin los
+   * toggles de la tabla: base de las cards de resumen (en seguimiento, sin seguimiento,
+   * cerradas y total).
    */
   const cotizacionesFiltradas = React.useMemo(() => {
     const filtrosActivos = Object.entries(filtrosConsulta).filter(
@@ -224,7 +225,6 @@ export function useGestionCotizaciones({
 
     return (cotizacionesQuery.data ?? [])
       .filter((cotizacion) => !mismoId(cotizacion.cod_estado, COD_ESTADO_OCULTO_LEGADO))
-      .filter((cotizacion) => !mismoId(cotizacion.cod_estado, estados.FINALIZADO))
       .filter((cotizacion) => {
         const valoresCotizacion = extraerFiltros(cotizacion);
 
@@ -232,11 +232,12 @@ export function useGestionCotizaciones({
           mismoId(valoresCotizacion[campo as keyof FiltrosCotizacionesCabecera], valor),
         );
       });
-  }, [cotizacionesQuery.data, filtrosConsulta, estados.FINALIZADO]);
+  }, [cotizacionesQuery.data, filtrosConsulta]);
 
   const cotizacionesVisibles = React.useMemo(() => {
     return cotizacionesFiltradas
       .filter((cotizacion) => !mismoId(cotizacion.cod_estado, estados.RECHAZADO))
+      .filter((cotizacion) => !mismoId(cotizacion.cod_estado, estados.FINALIZADO))
       .filter((cotizacion) =>
         mostrarConfirmados
           ? mismoId(cotizacion.cod_estado, estados.CONFIRMADO)
@@ -250,6 +251,7 @@ export function useGestionCotizaciones({
   }, [
     cotizacionesFiltradas,
     estados.RECHAZADO,
+    estados.FINALIZADO,
     estados.CONFIRMADO,
     estados.VENCIDO,
     mostrarConfirmados,

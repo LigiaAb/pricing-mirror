@@ -1,13 +1,20 @@
 "use client";
 
 import { format } from "date-fns";
-import { Eye, Plus, ShieldCheck, Trash, Trash2 } from "lucide-react";
+import { Circle, Eye, Plus, ShieldCheck, Trash, Trash2 } from "lucide-react";
 import * as React from "react";
 import { DataTable, DataTableColumnHeader } from "@/shared/components/data-table/data-table";
 import { Button } from "@/shared/components/ui/button";
 import type { ColumnDef } from "@/shared/lib/tanstack-table";
+import { cn } from "@/shared/lib/utils";
 import type { CotizacionCabecera } from "../api/cotizacion-cabecera";
 import { useCatalogosCotizacion } from "../hooks/use-catalogos-cotizacion";
+import {
+  clasificarCotizacion,
+  type EstadosResumen,
+  hoyGuatemala,
+  type SeguimientoCotizacion,
+} from "../lib/resumen-cotizaciones";
 import type { Id } from "../lib/tipos";
 import { mismoId } from "../lib/utils";
 import { shortCell } from "./utils";
@@ -25,10 +32,21 @@ type CotizacionTabla = CotizacionCabecera & {
   tipoCarga: string;
   tipoPago: string;
   clasificacionCarga: string;
+  seguimiento: SeguimientoCotizacion;
+};
+
+/** Círculo de la primera columna: mismo color que las cards En Seguimiento / Sin Seguimiento. */
+const CIRCULO_SEGUIMIENTO: Record<SeguimientoCotizacion, { titulo: string; clase: string }> = {
+  "en-seguimiento": { titulo: "En seguimiento", clase: "fill-success text-success" },
+  "sin-seguimiento": { titulo: "Sin seguimiento", clase: "fill-destructive text-destructive" },
+  cts: { titulo: "Cerrada: CTS", clase: "text-muted-foreground" },
+  rechazada: { titulo: "Cerrada: rechazada", clase: "text-muted-foreground" },
 };
 
 export type CotizacionesTableProps = {
   cotizacionesVisibles: CotizacionCabecera[];
+  /** Estados para clasificar cada fila (círculo verde / rojo de seguimiento). */
+  estadosSeguimiento: EstadosResumen;
   mostrarConfirmados: boolean;
   mostrarVencidas: boolean;
   alternarConfirmados: () => void;
@@ -86,6 +104,20 @@ function crearCotizacionesColumns({
   accionesDeshabilitadas: boolean;
 }): ColumnDef<CotizacionTabla>[] {
   return [
+    {
+      accessorKey: "seguimiento",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="" />,
+      enableSorting: true,
+      enableHiding: false,
+      cell: ({ row }) => {
+        const circulo = CIRCULO_SEGUIMIENTO[row.original.seguimiento];
+        return (
+          <span title={circulo.titulo} className="flex justify-center">
+            <Circle className={cn("size-3.5", circulo.clase)} aria-label={circulo.titulo} />
+          </span>
+        );
+      },
+    },
     {
       accessorKey: "fecha_creacion",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Fecha" />,
@@ -234,6 +266,7 @@ function crearCotizacionesColumns({
 
 export function CotizacionesTable({
   cotizacionesVisibles,
+  estadosSeguimiento,
   mostrarConfirmados,
   mostrarVencidas,
   alternarConfirmados,
@@ -257,6 +290,9 @@ export function CotizacionesTable({
 }: CotizacionesTableProps) {
   const { formulario: catalogos } = useCatalogosCotizacion();
 
+  // Día de hoy (Guatemala) para el círculo de seguimiento (texto: no invalida el memo).
+  const hoy = hoyGuatemala();
+
   const data = React.useMemo<CotizacionTabla[]>(
     () =>
       cotizacionesVisibles
@@ -271,10 +307,13 @@ export function CotizacionesTable({
             catalogos.clasificacionesCarga,
             cotizacion.cod_clasificacion_carga,
           ),
+          seguimiento: clasificarCotizacion(cotizacion, estadosSeguimiento, hoy),
         }))
         .sort((a, b) => Number(a.cod_cotizacion_cabecera) - Number(b.cod_cotizacion_cabecera)),
     [
       cotizacionesVisibles,
+      estadosSeguimiento,
+      hoy,
       catalogos.clientes,
       catalogos.tiposTransporte,
       catalogos.tiposServicio,

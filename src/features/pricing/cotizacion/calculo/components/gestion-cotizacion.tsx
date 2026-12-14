@@ -533,6 +533,7 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
 
   const cotizacionesTableProps: Omit<CotizacionesTableProps, "filtro"> = {
     cotizacionesVisibles,
+    estadosSeguimiento: estadosGestion,
     mostrarConfirmados,
     alternarConfirmados,
     mostrarVencidas,
