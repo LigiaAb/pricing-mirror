@@ -114,11 +114,6 @@ export function puedeEditar(
   return acceso.puedeEditar && perfil != null && acceso.perfiles.includes(perfil);
 }
 
-/** Información: la edita solo Operaciones (con la acción Editar). */
-export function puedeEditarInformacion(acceso: AccesoEmbarque): boolean {
-  return acceso.puedeEditar && acceso.perfiles.includes("operaciones");
-}
-
 /**
  * La reserva ya está confirmada (maqueta: la actividad que la confirma es de un
  * paso anterior al actual). Antes, Ruta, Fechas, ETD y ETA se muestran vacías.

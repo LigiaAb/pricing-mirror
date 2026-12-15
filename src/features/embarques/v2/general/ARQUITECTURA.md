@@ -49,7 +49,8 @@ Reglas de pantalla de la revisión (#334, `reservaConfirmada` en `lib/pasos.ts`)
   la reserva.
 - Información: Rutas y Fechas vacías hasta confirmar la reserva. En Detalles, Pago y Servicio vienen de la
   cotización (solo lectura) y la fila «Carga» es tipo / clasificación («GENERAL/GENERAL»). La card
-  «Documentos de exportación» (factura y packing list) sale solo si se cotizó ese servicio; los carga y revisa OPS.
+  «Documentos de exportación» muestra siempre la factura (254) y el packing list (217) reales de la coordinación,
+  solo para ver: los pide la CTS y se suben en OPS 4.2 o en Instrucciones.
 - `actividadesDelPaso` cuenta solo las actividades de tabs del flujo: Cancelación no es de un paso.
 
 - `VistaGeneral` obtiene la operación con `operacionDeEmbarque(seleccionado)` y la entrega con
@@ -242,7 +243,7 @@ Inicio, Fecha de Recolección, ETD, ETA y Fecha de entrega COMBEX) y las que reg
 (envío de solicitud de reserva, recepción en bodega, salida real, aviso de salida, nueva fecha de salida y llegada
 real). Cada fecha anota su origen y, en `actividad`, la actividad del Excel que la registra. Los documentos CROPA la CTS los pide solo con el gasto 127, por
 eso sin valor no se dibujan. Cod File no se repite (está en el
-resumen). Botón Editar solo para Operaciones (deshabilitado en la maqueta). De la CTS se toman los **pasos** y los
+resumen). Información es solo consulta para todos (sin botón Editar): los datos se cambian en el formulario de cada paso. De la CTS se toman los **pasos** y los
 **campos**: misma clave, nombre, obligatorio y opciones (`CAMPOS_SHIPPER`, `CAMPOS_CONSIGNATARIO`,
 `CAMPOS_NOTIFICACION`, `CAMPOS_FACTURACION`, `CAMPOS_DETALLES`, `CAMPOS_PRODUCTO`, `CAMPOS_RUTA`,
 `CAMPOS_FECHAS`, `CAMPO_COD_FILE`); no sus pestañas ni formularios. Los valores son reales (`useInformacionEmbarque`, por `key`), con las mismas fuentes
@@ -258,7 +259,7 @@ que la carta de instrucciones del operador y la CTS del módulo actual:
   recolección, si no se registró, la de la carta), ETD (salida del primer tramo) y ETA (llegada del último). Las
   que solo registra el Excel quedan vacías.
 - Rutas y Fechas siguen vacías hasta confirmar la reserva (`reservaConfirmada`, o la validación de OPS 2.3 registrada
-  en el histórico: `useRegistrosReserva`). «Documentos de exportación» y «Editar» siguen en maqueta.
+  en el histórico: `useRegistrosReserva`). «Documentos de exportación»: archivos reales (`useArchivosEmbarque`, por `tipoId`).
   `key` es el nombre del dato en el módulo actual, para conectar la API sin traducir; el origen de cada lista
   está anotado en el archivo. Cómo se combina cada campo en su card lo decide `pasos/paso-informacion.tsx`. Las actividades que
   piden un dato que ya existe usan el mismo nombre (p. ej. _Aerolínea_, _Nro. Vuelo_, _Cantidad (bultos)_).
@@ -474,7 +475,7 @@ combex):
 - `perfilesDeTab`: qué perfiles ven la tab (`paraTodos` = Información y Archivos: Operaciones y los perfiles de
   las áreas de la operación; sin actividades y sin `paraTodos` = solo Operaciones).
 - `pasosDelAcceso` / `actividadesDelAcceso` / `veResponsable`: tabs, actividades y áreas que ve el usuario.
-- `puedeEditar` / `puedeEditarInformacion`: si edita la actividad / Información. Sin edición la tarjeta muestra
+- `puedeEditar`: si edita la actividad (Información nunca se edita). Sin edición la tarjeta muestra
   "Solo consulta", los datos registrados y no tiene botón.
 - El Sheet de actividades y el buscador de pasos también siguen el acceso.
 

@@ -5,19 +5,19 @@ import {
   Building2,
   CalendarDays,
   ClipboardList,
+  Eye,
   FileCheck2,
   type LucideIcon,
   Mail,
   Package,
-  Pencil,
   Phone,
   Receipt,
   UserRound,
 } from "lucide-react";
 import type * as React from "react";
 import { useCallback, useState } from "react";
-import { Button } from "@/shared/components/ui/button";
 import { Skeleton } from "@/shared/components/ui/skeleton";
+import { formatearFechaHora } from "@/shared/lib/date";
 import { cn } from "@/shared/lib/utils";
 import { useRegistrosReserva } from "../../../operaciones/hooks/use-reserva-embarque";
 import { SEPARADOR_CASILLAS } from "../../../shared/components/campos";
@@ -27,6 +27,8 @@ import {
 } from "../../../shared/components/instrucciones/catalogos-carta";
 import { useOperacion } from "../../../shared/components/operacion-context";
 import { EncabezadoPaso, SoloConsulta } from "../../../shared/components/utils";
+import { useArchivosEmbarque } from "../../../shared/hooks/use-archivos-embarque";
+import type { ArchivoCoordinacion } from "../../../shared/lib/archivos-actividad";
 import {
   CAMPOS_DETALLES,
   CAMPOS_NOTIFICACION,
@@ -52,15 +54,10 @@ import { reservaConfirmada } from "../../lib/pasos";
  * muestran los campos de la CTS (`shared/lib/campos-embarque.ts`, por `key`).
  * Datos reales del embarque seleccionado (`useInformacionEmbarque`): la carta
  * de instrucciones, los tramos y las fechas de la coordinación.
- * La ven todos los perfiles; solo Operaciones la edita (`editable`).
+ * Solo consulta para todos los perfiles: los datos se cambian en el
+ * formulario de cada paso (actividades) o en Instrucciones, nunca aquí.
  */
-export function PasoInformacion({
-  embarque,
-  editable = false,
-}: {
-  embarque: EmbarqueMaqueta;
-  editable?: boolean | undefined;
-}) {
+export function PasoInformacion({ embarque }: { embarque: EmbarqueMaqueta }) {
   const info = useInformacionEmbarque(embarque.id, embarque.fechaInicio ?? "");
   // Confirmada por el paso del embarque o por la validación registrada (OPS 2.3).
   const { validacion } = useRegistrosReserva(embarque.id);
@@ -71,16 +68,7 @@ export function PasoInformacion({
       <EncabezadoPaso
         titulo="Información del embarque"
         descripcion="Datos de la CTS: partes, notificación, detalles, ruta, fechas y carga."
-        acciones={
-          editable ? (
-            <Button type="button" size="sm" variant="outline" disabled>
-              <Pencil className="size-4" aria-hidden="true" />
-              Editar
-            </Button>
-          ) : (
-            <SoloConsulta />
-          )
-        }
+        acciones={<SoloConsulta />}
       />
 
       {info.cargando || info.carta == null ? (
@@ -94,7 +82,8 @@ export function PasoInformacion({
             rutas={conReserva ? info.rutas : []}
             fechas={conReserva ? info.fechas : {}}
             conReserva={conReserva}
-            documentosExportacion={embarque.documentosExportacion === true}
+            embarqueId={embarque.id}
+            codFile={embarque.codFile || embarque.cod_file}
           />
         </ProveedorCatalogos>
       )}
@@ -190,13 +179,15 @@ function CardsInformacion({
   rutas,
   fechas,
   conReserva,
-  documentosExportacion,
+  embarqueId,
+  codFile,
 }: {
   carta: CartaReal;
   rutas: readonly ValoresEmbarque[];
   fechas: ValoresEmbarque;
   conReserva: boolean;
-  documentosExportacion: boolean;
+  embarqueId: number | null;
+  codFile: string;
 }) {
   // Lo que llenan los catálogos al cargar (solo en pantalla: aquí no se guarda).
   const [rellenos, setRellenos] = useState<PorArea<ValoresArea>>({});
@@ -230,7 +221,7 @@ function CardsInformacion({
       ))}
       <CardRutas rutas={rutas} conReserva={conReserva} />
       <CardFechas valores={fechas} />
-      {documentosExportacion ? <CardDocumentosExportacion /> : null}
+      <CardDocumentosExportacion embarqueId={embarqueId} codFile={codFile} />
       <ConNombres id="producto" valores={{}} rellenar={rellenar}>
         {(_, catalogos) => (
           <CardProducto
@@ -445,19 +436,79 @@ function CardFechas({ valores }: { valores: ValoresEmbarque }) {
   );
 }
 
+/** Documentos de exportación de la card: tipo de documento de la coordinación (`DOCUMENTOS_CARTA`). */
+const DOCUMENTOS_EXPORTACION = [
+  { label: "Factura", tipoId: 254 },
+  { label: "Packing list", tipoId: 217 },
+] as const;
+
 /**
- * Factura y packing list: solo si se cotizó el servicio de documentos de
- * exportación; los carga y revisa Operaciones (aún sin archivos).
+ * Factura (Factura Electrónica) y packing list (Copia Lista de Empaque): los
+ * archivos reales de la coordinación, solo para ver. Los pide la CTS; en
+ * Embarques se suben en el campo de archivos de la actividad (OPS 4.2) o en
+ * los documentos de Instrucciones.
  */
-function CardDocumentosExportacion() {
+function CardDocumentosExportacion({
+  embarqueId,
+  codFile,
+}: {
+  embarqueId: number | null;
+  codFile: string;
+}) {
+  const archivos = useArchivosEmbarque(embarqueId, codFile);
+  const subidos = DOCUMENTOS_EXPORTACION.filter((doc) =>
+    archivos.archivos.some((archivo) => archivo.tipoId === doc.tipoId),
+  ).length;
   return (
-    <CardInfo titulo="Documentos de exportación" icono={FileCheck2}>
+    <CardInfo
+      titulo="Documentos de exportación"
+      icono={FileCheck2}
+      meta={archivos.cargando ? undefined : `${subidos} de ${DOCUMENTOS_EXPORTACION.length}`}
+    >
       <Datos>
-        <Fila label="Factura">Sin archivo</Fila>
-        <Fila label="Packing list">Sin archivo</Fila>
+        {DOCUMENTOS_EXPORTACION.map((doc) => {
+          const lista = archivos.archivos.filter((archivo) => archivo.tipoId === doc.tipoId);
+          return (
+            <Fila key={doc.tipoId} label={doc.label}>
+              {lista.length ? (
+                <ul className="space-y-1">
+                  {lista.map((archivo) => (
+                    <ArchivoDocumento
+                      key={archivo.id}
+                      archivo={archivo}
+                      onVer={() => archivos.ver(archivo.urlArchivo)}
+                    />
+                  ))}
+                </ul>
+              ) : archivos.cargando ? (
+                <Skeleton className="h-4 w-24" />
+              ) : (
+                <span className="text-muted-foreground">Sin archivo</span>
+              )}
+            </Fila>
+          );
+        })}
       </Datos>
-      <Secundario texto="Se cotizó el servicio: los carga y revisa Operaciones." />
+      <Secundario texto="Los pide la CTS; se suben en la actividad OPS 4.2 o en Instrucciones." />
     </CardInfo>
+  );
+}
+
+/** Archivo de un documento: nombre (abre el archivo) y quién y cuándo lo subió. */
+function ArchivoDocumento({ archivo, onVer }: { archivo: ArchivoCoordinacion; onVer: () => void }) {
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        className="inline-flex max-w-full items-center gap-1 text-left text-primary hover:underline"
+        title={`Ver ${archivo.nombre}`}
+        onClick={onVer}
+      >
+        <Eye className="size-3.5 shrink-0" aria-hidden="true" />
+        <span className="truncate">{archivo.nombre}</span>
+      </button>
+      <Secundario texto={unir([archivo.usuario || undefined, formatearFechaHora(archivo.fecha)])} />
+    </li>
   );
 }
 
