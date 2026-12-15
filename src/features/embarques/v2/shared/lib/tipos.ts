@@ -61,6 +61,8 @@ export type EmbarqueMaqueta = CoordinacionTracking & {
   id: number;
   cliente: string;
   tipoTransporte: string;
+  /** Centro de costo de la coordinación: dice si es exportación o importación (#551). */
+  codCc?: number | undefined;
   /** Tipo de servicio por nombre (tabla de tipos `SERVICIO`, ej. "CONSOLIDADO"). */
   servicio: string;
   origen: string;

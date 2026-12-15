@@ -1,0 +1,188 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 386dc9f..6e5dafb 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -55,8 +55,10 @@ Reglas de pantalla de la revisión (#334, `reservaConfirmada` en `lib/pasos.ts`)
+ - `VistaGeneral` obtiene la operación con `operacionDeEmbarque(seleccionado)` y la entrega con
+   `OperacionContext`. Si el embarque es de una operación sin definir, muestra un aviso en lugar del resumen y las
+   tabs. La tabla toma los pasos de la operación de cada fila.
+-- `operacionDeEmbarque` usa hoy el tipo de transporte (`AEREO` → `aereo-expo`). **Pendiente:** el campo del
+-  backend que dice si es exportación o importación (y, si aplica, FCL/LCL).
++- `operacionDeEmbarque` arma la clave con el transporte (`AEREO` → `aereo`) y el sentido según el centro de costo
++  de la coordinación (`codCc`, el de la lista: 16 = `expo`, cualquier otro = `impo`, como el back en gastos y
++  tarifas; #551). Sin operación definida (hoy, toda importación) la vista indica «Operación sin configurar» y la
++  tabla muestra solo el número de paso. **Pendiente:** FCL/LCL si aplica.
+ - `validarOperacion(definicion)` devuelve la lista de problemas (vacía = consistente): pasos 1..n; responsables de
+   pasos y actividades definidos; ids de actividades y tabs únicos; cada actividad con gestión y en exactamente una
+   tab; las tabs solo usan ids que existen (Información, Archivos y Bitácora sin actividades); la gestión solo define
+@@ -67,7 +69,7 @@ Reglas de pantalla de la revisión (#334, `reservaConfirmada` en `lib/pasos.ts`)
+ 
+ 1. `lib/operaciones/<clave>.ts` con su `DefinicionOperacion` (actividades, gestión por área en la carpeta de
+    cada actor y formularios propios si los hay).
+-2. 1 entrada en `OPERACIONES` y, mientras no venga del backend, su transporte en `OPERACION_POR_TRANSPORTE`.
++2. 1 entrada en `OPERACIONES` y, si es un transporte nuevo, en `TRANSPORTE_OPERACION`.
+ 3. `validarOperacion` sin errores.
+ 
+ Las rutas de abajo sin carpeta son relativas a `general/`.
+diff --git a/src/features/embarques/v2/general/components/vista-general.tsx b/src/features/embarques/v2/general/components/vista-general.tsx
+index 694605e..ca8c1b4 100644
+--- a/src/features/embarques/v2/general/components/vista-general.tsx
++++ b/src/features/embarques/v2/general/components/vista-general.tsx
+@@ -10,7 +10,7 @@ import { AbrirTrackingContext } from "../../shared/components/tarjeta-actividad"
+ import type { EmbarqueMaqueta, PerfilEmbarque } from "../../shared/lib/tipos";
+ import { useAccesoEmbarque } from "../hooks/use-acceso-embarque";
+ import { useEmbarquesTracking } from "../hooks/use-embarques-tracking";
+-import { operacionDeEmbarque } from "../lib/registro-operaciones";
++import { nombreOperacionDeEmbarque, operacionDeEmbarque } from "../lib/registro-operaciones";
+ import { DetalleActividadesSheet } from "./detalle-actividades-sheet";
+ import { EmbarquesTable } from "./embarques-table";
+ import { ResumenEmbarque } from "./resumen-embarque";
+@@ -159,8 +159,8 @@ const VistaGeneralContenido = ({
+             className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-muted bg-card p-6 text-center text-sm text-muted-foreground"
+           >
+             <TriangleAlert className="size-5" aria-hidden="true" />
+-            La operación de este embarque ({seleccionado.tipoTransporte}) aún no tiene pasos ni
+-            actividades definidos.
++            Operación sin configurar: la de este embarque ({nombreOperacionDeEmbarque(seleccionado)}
++            ) aún no tiene pasos ni actividades definidos.
+           </div>
+         ) : (
+           <div className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-muted bg-card p-6 text-sm text-muted-foreground">
+diff --git a/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+index cc535ca..c394f3b 100644
+--- a/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
++++ b/src/features/embarques/v2/general/hooks/use-embarques-tracking.ts
+@@ -30,11 +30,14 @@ const texto = (valor: unknown): string =>
+  * Fila de la vista general a partir de una coordinación real. Solo trae lo que
+  * la lista de coordinaciones ya tiene (los mismos campos que la tabla de
+  * tracking del módulo actual) más ETD, ETA y aerolínea de sus tramos.
++ * `codCc` es el centro de costo con el que se pidió la lista (todas las filas
++ * son de ese centro de costo): define exportación o importación (#551).
+  * `pasoActual` sale del estado del tracking (`pasoDeEstadoTracking`).
+  */
+ function embarqueDeCoordinacion(
+   fila: Coordinacion,
+   tramos: TramosEmbarque | undefined,
++  codCc: number,
+ ): EmbarqueMaqueta {
+   const codFile = texto(fila.cod_file);
+   const embarque: EmbarqueMaqueta = {
+@@ -47,6 +50,7 @@ function embarqueDeCoordinacion(
+     codFile,
+     cliente: texto(fila.cliente),
+     tipoTransporte: texto(fila.tipoEmbarque),
++    codCc,
+     servicio: texto(fila.servicio),
+     origen: texto(fila.paisOrigen),
+     destino: texto(fila.paisDestino),
+@@ -106,8 +110,10 @@ export function useEmbarquesTracking() {
+     () =>
+       ((query.data ?? []) as Coordinacion[])
+         .filter((fila) => !!fila.seg_coord_id && Number(fila.estadoId) !== ESTADO_CTS)
+-        .map((fila) => embarqueDeCoordinacion(fila, porEmbarque.get(Number(fila.coordinacion)))),
+-    [query.data, porEmbarque],
++        .map((fila) =>
++          embarqueDeCoordinacion(fila, porEmbarque.get(Number(fila.coordinacion)), Number(codCc)),
++        ),
++    [query.data, porEmbarque, codCc],
+   );
+ 
+   const { data: tiposTracking } = tipos.useLista({ tipo_tabla: "EMBARQUE_AEREO_EXPORTACIOES" });
+diff --git a/src/features/embarques/v2/general/lib/registro-operaciones.ts b/src/features/embarques/v2/general/lib/registro-operaciones.ts
+index 17abc80..df11d35 100644
+--- a/src/features/embarques/v2/general/lib/registro-operaciones.ts
++++ b/src/features/embarques/v2/general/lib/registro-operaciones.ts
+@@ -1,12 +1,19 @@
+ /* ==========================================================================
+  * REGISTRO DE OPERACIONES
+  *
+- * Una definición por clave (`shared/lib/operacion.ts`). Agregar una operación
+- * = su archivo en `operaciones/` + 1 entrada en `OPERACIONES` (y, mientras no
+- * venga del backend, su transporte en `OPERACION_POR_TRANSPORTE`).
++ * Una definición por clave (`shared/lib/operacion.ts`): transporte del embarque
++ * + exportación o importación según su centro de costo (#551). Agregar una
++ * operación = su archivo en `operaciones/` + 1 entrada en `OPERACIONES` (y, si
++ * es un transporte nuevo, en `TRANSPORTE_OPERACION`).
+  * ========================================================================== */
+ 
+-import type { ClaveOperacion, DefinicionOperacion } from "../../shared/lib/operacion";
++import { COD_CC_EMBARQUES } from "@/features/embarques/lib/constantes";
++import type {
++  ClaveOperacion,
++  DefinicionOperacion,
++  SentidoOperacion,
++  TransporteOperacion,
++} from "../../shared/lib/operacion";
+ import type { EmbarqueMaqueta } from "../../shared/lib/tipos";
+ import { AEREO_EXPO } from "./operaciones/aereo-expo";
+ 
+@@ -14,13 +21,20 @@ export const OPERACIONES: Readonly<Partial<Record<ClaveOperacion, DefinicionOper
+   "aereo-expo": AEREO_EXPO,
+ };
+ 
++/** Transporte de la operación por tipo de transporte del embarque (sin tildes, en mayúsculas). */
++const TRANSPORTE_OPERACION: Readonly<Record<string, TransporteOperacion>> = {
++  AEREO: "aereo",
++};
++
+ /**
+- * Operación por tipo de transporte (sin tildes, en mayúsculas).
+- * Pendiente (#122): el campo del backend que dice si el embarque es de
+- * exportación o importación; mientras tanto, todo es exportación.
++ * Centro de costo de Exportaciones (16, `COD_CC_EMBARQUES`); cualquier otro es
++ * importación, como `cod_cc == 16 ? destino : origen` del back (gastos y tarifas).
+  */
+-const OPERACION_POR_TRANSPORTE: Readonly<Record<string, ClaveOperacion>> = {
+-  AEREO: "aereo-expo",
++const COD_CC_EXPORTACION = COD_CC_EMBARQUES;
++
++const NOMBRE_SENTIDO: Readonly<Record<SentidoOperacion, string>> = {
++  expo: "Exportación",
++  impo: "Importación",
+ };
+ 
+ function normalizar(texto: string): string {
+@@ -31,8 +45,29 @@ function normalizar(texto: string): string {
+     .toUpperCase();
+ }
+ 
++/** Exportación o importación según el centro de costo de la coordinación (null = sin dato). */
++export function sentidoDeEmbarque(embarque: EmbarqueMaqueta): SentidoOperacion | null {
++  if (embarque.codCc == null) return null;
++  return embarque.codCc === COD_CC_EXPORTACION ? "expo" : "impo";
++}
++
++/** Clave de la operación del embarque: transporte + expo/impo (null = no se puede armar). */
++export function claveDeEmbarque(embarque: EmbarqueMaqueta): ClaveOperacion | null {
++  const transporte = TRANSPORTE_OPERACION[normalizar(embarque.tipoTransporte)];
++  const sentido = sentidoDeEmbarque(embarque);
++  return transporte && sentido ? `${transporte}-${sentido}` : null;
++}
++
++/** Texto de la operación para avisos, ej. "AEREO · Importación". */
++export function nombreOperacionDeEmbarque(embarque: EmbarqueMaqueta): string {
++  const sentido = sentidoDeEmbarque(embarque);
++  return [embarque.tipoTransporte, sentido ? NOMBRE_SENTIDO[sentido] : ""]
++    .filter(Boolean)
++    .join(" · ");
++}
++
+ /** Operación del embarque (null = su operación aún no está definida). */
+ export function operacionDeEmbarque(embarque: EmbarqueMaqueta): DefinicionOperacion | null {
+-  const clave = OPERACION_POR_TRANSPORTE[normalizar(embarque.tipoTransporte)];
++  const clave = claveDeEmbarque(embarque);
+   return (clave && OPERACIONES[clave]) ?? null;
+ }
+diff --git a/src/features/embarques/v2/shared/lib/tipos.ts b/src/features/embarques/v2/shared/lib/tipos.ts
+index 8880259..fa34628 100644
+--- a/src/features/embarques/v2/shared/lib/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/tipos.ts
+@@ -61,6 +61,8 @@ export type EmbarqueMaqueta = CoordinacionTracking & {
+   id: number;
+   cliente: string;
+   tipoTransporte: string;
++  /** Centro de costo de la coordinación: dice si es exportación o importación (#551). */
++  codCc?: number | undefined;
+   /** Tipo de servicio por nombre (tabla de tipos `SERVICIO`, ej. "CONSOLIDADO"). */
+   servicio: string;
+   origen: string;

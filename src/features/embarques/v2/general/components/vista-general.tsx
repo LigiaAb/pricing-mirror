@@ -10,7 +10,7 @@ import { AbrirTrackingContext } from "../../shared/components/tarjeta-actividad"
 import type { EmbarqueMaqueta, PerfilEmbarque } from "../../shared/lib/tipos";
 import { useAccesoEmbarque } from "../hooks/use-acceso-embarque";
 import { useEmbarquesTracking } from "../hooks/use-embarques-tracking";
-import { operacionDeEmbarque } from "../lib/registro-operaciones";
+import { nombreOperacionDeEmbarque, operacionDeEmbarque } from "../lib/registro-operaciones";
 import { DetalleActividadesSheet } from "./detalle-actividades-sheet";
 import { EmbarquesTable } from "./embarques-table";
 import { ResumenEmbarque } from "./resumen-embarque";
@@ -159,8 +159,8 @@ const VistaGeneralContenido = ({
             className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-muted bg-card p-6 text-center text-sm text-muted-foreground"
           >
             <TriangleAlert className="size-5" aria-hidden="true" />
-            La operación de este embarque ({seleccionado.tipoTransporte}) aún no tiene pasos ni
-            actividades definidos.
+            Operación sin configurar: la de este embarque ({nombreOperacionDeEmbarque(seleccionado)}
+            ) aún no tiene pasos ni actividades definidos.
           </div>
         ) : (
           <div className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-muted bg-card p-6 text-sm text-muted-foreground">

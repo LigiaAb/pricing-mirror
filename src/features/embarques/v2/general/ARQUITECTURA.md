@@ -55,8 +55,10 @@ Reglas de pantalla de la revisión (#334, `reservaConfirmada` en `lib/pasos.ts`)
 - `VistaGeneral` obtiene la operación con `operacionDeEmbarque(seleccionado)` y la entrega con
   `OperacionContext`. Si el embarque es de una operación sin definir, muestra un aviso en lugar del resumen y las
   tabs. La tabla toma los pasos de la operación de cada fila.
-- `operacionDeEmbarque` usa hoy el tipo de transporte (`AEREO` → `aereo-expo`). **Pendiente:** el campo del
-  backend que dice si es exportación o importación (y, si aplica, FCL/LCL).
+- `operacionDeEmbarque` arma la clave con el transporte (`AEREO` → `aereo`) y el sentido según el centro de costo
+  de la coordinación (`codCc`, el de la lista: 16 = `expo`, cualquier otro = `impo`, como el back en gastos y
+  tarifas; #551). Sin operación definida (hoy, toda importación) la vista indica «Operación sin configurar» y la
+  tabla muestra solo el número de paso. **Pendiente:** FCL/LCL si aplica.
 - `validarOperacion(definicion)` devuelve la lista de problemas (vacía = consistente): pasos 1..n; responsables de
   pasos y actividades definidos; ids de actividades y tabs únicos; cada actividad con gestión y en exactamente una
   tab; las tabs solo usan ids que existen (Información, Archivos y Bitácora sin actividades); la gestión solo define
@@ -67,7 +69,7 @@ Reglas de pantalla de la revisión (#334, `reservaConfirmada` en `lib/pasos.ts`)
 
 1. `lib/operaciones/<clave>.ts` con su `DefinicionOperacion` (actividades, gestión por área en la carpeta de
    cada actor y formularios propios si los hay).
-2. 1 entrada en `OPERACIONES` y, mientras no venga del backend, su transporte en `OPERACION_POR_TRANSPORTE`.
+2. 1 entrada en `OPERACIONES` y, si es un transporte nuevo, en `TRANSPORTE_OPERACION`.
 3. `validarOperacion` sin errores.
 
 Las rutas de abajo sin carpeta son relativas a `general/`.
