@@ -31,13 +31,26 @@ import { useSeguimientoOperador } from "./use-seguimiento-operador";
 const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto");
 
 /**
+ * Link de la fila de la carta que se leyó (`fila-carta-instrucciones`: cotización +
+ * módulo + centro de costo + empresa). El guardado privado lo manda para escribir
+ * en esa misma fila: solo con la cotización, el back buscaba por `LLAVE` y podía
+ * tomar la fila de otro módulo con la misma llave; se guardaba ahí y al recargar
+ * el consignatario no aparecía (#533).
+ */
+function linkDeFila(fila: Record<string, unknown> | null): { cod_link_publico?: number } {
+  const id = Number(fila?.cod_link_publico ?? fila?.COD_LINK_PUBLICO ?? fila?.LINK_ID);
+  return Number.isInteger(id) && id > 0 ? { cod_link_publico: id } : {};
+}
+
+/**
  * Carta de instrucciones real del embarque para la vista del operador (#385).
  *
  * Lee con `useDatosCartaPrivada` (el mismo camino que el detalle CTS del
  * módulo actual: coordinación + carta del cliente) y la traduce a las áreas de
  * v2 (`cartaDesdeFuente`). `guardar` escribe un área en la carta con el mismo
  * endpoint privado que el módulo actual y el mismo payload que la vista del
- * cliente (con la entidad relacionada, #533), y vuelve a leerla.
+ * cliente (con la entidad relacionada, #533), en la misma fila que leyó
+ * (`cod_link_publico`, #533), y vuelve a leerla.
  * `documentos`: los de la coordinación (área Documentos); `seguimiento`: las
  * actividades del embarque (área Seguimiento); `crear`: lo que usa «Crear
  * coordinación» (el mismo contexto del motor de commit que el módulo actual).
@@ -77,7 +90,11 @@ export function useCartaInstrucciones(embarqueId: number | null) {
       });
       if (payload == null) return undefined;
       try {
-        await mutateAsync({ ...payload, cod_cotizacion_cabecera: fuente.cotizacionCabeceraId });
+        await mutateAsync({
+          ...payload,
+          cod_cotizacion_cabecera: fuente.cotizacionCabeceraId,
+          ...linkDeFila(fuente.filaCartaCliente),
+        });
       } catch {
         // El toast de error lo pone el QueryClient; lo escrito queda en pantalla.
         return undefined;
