@@ -1,0 +1,33 @@
+diff --git a/src/features/pricing/cotizacion/calculo/components/gestion-cotizacion.tsx b/src/features/pricing/cotizacion/calculo/components/gestion-cotizacion.tsx
+index 05a78ba..1b8204d 100644
+--- a/src/features/pricing/cotizacion/calculo/components/gestion-cotizacion.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/gestion-cotizacion.tsx
+@@ -33,7 +33,7 @@ import {
+   useGestionCotizaciones,
+ } from "../hooks/use-gestion-cotizaciones";
+ import { construirFiltrosCalculo, etiquetaCampo } from "../lib/cabecera";
+-import { resumirCotizaciones } from "../lib/resumen-cotizaciones";
++import { hoyGuatemala, inicioUltimoMes, resumirCotizaciones } from "../lib/resumen-cotizaciones";
+ import type { Id } from "../lib/tipos";
+ import { esRegistro, mismoId } from "../lib/utils";
+ import { resolverEstadosCatalogo } from "../lib/versiones";
+@@ -363,6 +363,9 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
+     () => resumirCotizaciones(cotizacionesFiltradas, estadosGestion),
+     [cotizacionesFiltradas, estadosGestion],
+   );
++  const hoyResumen = hoyGuatemala();
++  /** AAAA-MM-DD → DD/MM/AAAA para el texto del periodo de las cards. */
++  const formatoDia = (dia: string) => dia.split("-").reverse().join("/");
+ 
+   /*
+    * La ruta solicitud-cotizacion/[id] entrega el código ya decodificado.
+@@ -684,7 +687,8 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
+           INFORMACION
+         ================================================================= */}
+         <p className="px-4 pt-2 text-xs text-muted-foreground xl:px-5">
+-          Resumen del último mes (cotizaciones creadas desde el mismo día del mes anterior)
++          Resumen del último mes: cotizaciones creadas del {formatoDia(inicioUltimoMes(hoyResumen))}{" "}
++          al {formatoDia(hoyResumen)}
+         </p>
+         <dl className="grid gap-1.5 p-4 pt-2 sm:grid-cols-2 xl:grid-cols-4 xl:px-5 xl:pb-5">
+           <CampoDetalle
