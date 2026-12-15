@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 15/12/2026
 
+- **Pricing / Cotización / Listado** (`claude/15122026-work-pricing-cotizacion`) (#577, **mejora**): el texto del periodo de las cards muestra la fecha inicial y final (ej. del 15/11/2026 al 15/12/2026). Diff: `151226-1151-cl15122026-cotizacion-fechas-del-periodo-en-el-resumen-de-la.diff`.
 - **Embarques / Instrucciones / Producto** (`claude/15122026-work-embarques-general`) (#535, **mejora**): agregar, editar o eliminar productos ya no guarda en la carta: quedan en una lista temporal (filas «Sin guardar», aviso «Pendiente de guardar» y «Descartar cambios») y se guardan al dar clic en **Guardar** de la tabla. Diff: `151226-1132-cl15122026-instrucciones-productos-en-lista-temporal-hasta-g.diff`.
 - **Pricing / Cotización / Listado** (`claude/15122026-work-pricing-cotizacion`) (#577, **mejora**): las cards de resumen ahora cuentan solo las cotizaciones creadas en el último mes (desde el mismo día del mes anterior), no el histórico; la tabla no cambia. Diff: `151226-1133-cl15122026-cotizacion-cards-de-resumen-solo-con-el-ultimo-me.diff`.
 - **Embarques / Instrucciones / Producto** (`claude/15122026-work-embarques-general`) (#575, **bug**): Producto no tomaba las cargas de la coordinación (el back las manda en MAYÚSCULAS: `BULTOS`, `PESO`…); ahora se normalizan como en v1 (`normalizeCargaRows`) al leer y al guardar (con `embCargaId`, para no duplicar al crear la coordinación). Diff: `151226-1117-cl15122026-instrucciones-producto-toma-las-cargas-de-la-coor.diff`.
