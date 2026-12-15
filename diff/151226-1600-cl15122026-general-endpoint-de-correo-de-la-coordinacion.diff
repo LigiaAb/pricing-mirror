@@ -1,0 +1,184 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 90c2836..a6b589e 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -132,6 +132,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+ | Archivos del embarque (conectados)     | `shared/lib/archivos-actividad.ts`; `shared/hooks/use-archivos-embarque.ts` |
+ | Archivos de una actividad (conectados) | `shared/components/archivos-actividad.tsx` (en `TarjetaActividad`)          |
+ | Bitácora del embarque                  | `bitacoraEmbarque` en `general/lib/bitacora.ts` (histórico real)            |
++| Correo de una actividad (2.1)          | `useEnviarCorreo` + `shared/lib/correo.ts` → `enviar-correo-coordinacion`   |
+ 
+ ## Tracking general (Exportación Aérea)
+ 
+diff --git a/src/features/embarques/v2/general/lib/bitacora.ts b/src/features/embarques/v2/general/lib/bitacora.ts
+index 77524e9..fcab4dd 100644
+--- a/src/features/embarques/v2/general/lib/bitacora.ts
++++ b/src/features/embarques/v2/general/lib/bitacora.ts
+@@ -7,6 +7,8 @@
+  *   - `carta-instrucciones` → cambios de la carta (área, acción y campos).
+  *   - actividades conectadas (reserva, preaviso, aduana…) → la actividad
+  *     (código y nombre) con lo capturado y su paso del tracking.
++ *   - `correo` (`enviar-correo-coordinacion`) → «Correo enviado» con la
++ *     actividad que lo mandó (si la trae), destinatarios, asunto y adjuntos.
+  *   - sin `origen` (creación y cambios de la coordinación) → el tipo del
+  *     histórico (`TIPO_DESCRIPCION`) con un resumen del JSON.
+  * Los documentos entran como «Subió archivo» (con su actividad si la tienen).
+@@ -14,6 +16,7 @@
+  * ========================================================================== */
+ 
+ import type { ArchivoCoordinacion } from "../../shared/lib/archivos-actividad";
++import { ORIGEN_CORREO } from "../../shared/lib/correo";
+ import { areasDe } from "../../shared/lib/instrucciones/areas";
+ import { ACCIONES_BITACORA, entradasDesdeHistorico } from "../../shared/lib/instrucciones/bitacora";
+ import type { DefinicionOperacion } from "../../shared/lib/operacion";
+@@ -122,15 +125,19 @@ function entradasHistorico(
+     };
+ 
+     const codigo = texto(registro.actividad);
+-    if (registro.origen != null && codigo !== "") {
++    const esCorreo = registro.origen === ORIGEN_CORREO;
++    if (registro.origen != null && (codigo !== "" || esCorreo)) {
+       const actividad = operacion.actividades.find((item) => item.id === codigo);
+       const formato = texto(registro.formato);
+       const valores = resumen(json(registro.valores) ?? {});
++      const nombre = actividad ? `${actividad.id} · ${actividad.actividad}` : codigo;
+       return [
+         {
+           ...base,
+-          accion: actividad ? `${actividad.id} · ${actividad.actividad}` : codigo,
+-          detalle: [formato ? `Formato: ${formato}` : "", valores].filter(Boolean).join("; "),
++          accion: esCorreo ? [nombre, "Correo enviado"].filter(Boolean).join(" · ") : nombre,
++          detalle: [formato && !esCorreo ? `Formato: ${formato}` : "", valores]
++            .filter(Boolean)
++            .join("; "),
+           ...(actividad == null ? {} : { paso: actividad.paso }),
+         },
+       ];
+diff --git a/src/features/embarques/v2/shared/hooks/use-enviar-correo.ts b/src/features/embarques/v2/shared/hooks/use-enviar-correo.ts
+new file mode 100644
+index 0000000..11ba240
+--- /dev/null
++++ b/src/features/embarques/v2/shared/hooks/use-enviar-correo.ts
+@@ -0,0 +1,31 @@
++"use client";
++
++import { useMutation, useQueryClient } from "@tanstack/react-query";
++import { http } from "@/shared/api/client";
++import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
++import { cuerpoEnvioCorreo, type SolicitudCorreo } from "../lib/correo";
++
++const ENDPOINT = "/api/appweb/enviar-correo-coordinacion";
++
++/**
++ * Envía el correo de una actividad (ver `lib/correo.ts`): el back lo manda con
++ * los adjuntos de la coordinación y lo registra en el histórico; al terminar se
++ * relee el histórico (Bitácora y estado de la actividad). Un solo toast.
++ * La pantalla valida con `validarCorreo` antes de llamar a la mutación.
++ */
++export function useEnviarCorreo() {
++  const queryClient = useQueryClient();
++  return useMutation({
++    mutationFn: async (solicitud: SolicitudCorreo) => {
++      const respuesta = await http.post<unknown>(ENDPOINT, cuerpoEnvioCorreo(solicitud));
++      exigirExitoDeMutacion(respuesta, "Enviar el correo");
++      return respuesta;
++    },
++    onSuccess: (_respuesta, solicitud) => {
++      void queryClient.invalidateQueries({
++        queryKey: ["historico-coordinacion", solicitud.embarqueId],
++      });
++    },
++    meta: { successMessage: "Correo enviado" },
++  });
++}
+diff --git a/src/features/embarques/v2/shared/lib/correo.ts b/src/features/embarques/v2/shared/lib/correo.ts
+new file mode 100644
+index 0000000..8f8b732
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/correo.ts
+@@ -0,0 +1,85 @@
++/* ==========================================================================
++ * CORREO DE UNA ACTIVIDAD (endpoint `enviar-correo-coordinacion`)
++ *
++ * El back envía el correo (destinatarios, asunto, cuerpo en texto y adjuntos
++ * que son documentos de la coordinación, por `DOCUMENTO_ID_COORD`) y lo
++ * registra en el histórico de la coordinación (tipo `ACTUALIZACION`) con
++ * `origen: "correo"`, la actividad, `formato: "Correo"` y en `valores`
++ * Destinatarios, Asunto y Adjuntos: el mismo formato de las demás actividades,
++ * así la Bitácora lo muestra con la actividad y su paso, y la actividad puede
++ * leer su último envío con `registrosDeOrigen(filas, ORIGEN_CORREO, [...])`.
++ * El correo del usuario en sesión va en copia salvo `copiaRemitente: false`.
++ * ========================================================================== */
++
++/** Marca de los correos en el histórico de la coordinación. */
++export const ORIGEN_CORREO = "correo";
++
++/** Límites del back (se validan antes de enviar). */
++export const LIMITES_CORREO = {
++  destinatarios: 50,
++  adjuntos: 20,
++  asunto: 250,
++  cuerpo: 20000,
++} as const;
++
++export type SolicitudCorreo = {
++  embarqueId: number;
++  /** Código de la actividad que envía (ej. «OPS 2.2»). */
++  actividad: string;
++  destinatarios: readonly string[];
++  asunto: string;
++  /** Texto plano: el back lo escapa y respeta los saltos de línea. */
++  cuerpo: string;
++  /** `DOCUMENTO_ID_COORD` de los documentos de la coordinación que se adjuntan. */
++  documentos?: readonly number[] | undefined;
++  /** Copia al usuario en sesión (por defecto sí). */
++  copiaRemitente?: boolean | undefined;
++};
++
++const PATRON_CORREO = /^[^\s@<>(),;:"[\]\\]+@[^\s@<>(),;:"[\]\\]+\.[A-Za-z]{2,}$/;
++
++/** Correos de un texto separado por coma, punto y coma o saltos de línea (sin repetir). */
++export function listaCorreos(valor: string): string[] {
++  const correos = valor
++    .split(/[,;\s]+/)
++    .map((correo) => correo.trim().toLowerCase())
++    .filter((correo) => correo !== "");
++  return [...new Set(correos)];
++}
++
++/** Mensaje del primer problema de la solicitud (null si se puede enviar). */
++export function validarCorreo(solicitud: SolicitudCorreo): string | null {
++  if (solicitud.destinatarios.length === 0) return "Agregue al menos un destinatario.";
++  const invalidos = solicitud.destinatarios.filter((correo) => !PATRON_CORREO.test(correo));
++  if (invalidos.length > 0) return `Correos no válidos: ${invalidos.join(", ")}.`;
++  if (solicitud.destinatarios.length > LIMITES_CORREO.destinatarios) {
++    return `Máximo ${LIMITES_CORREO.destinatarios} destinatarios.`;
++  }
++  const asunto = solicitud.asunto.trim();
++  if (asunto === "") return "Escriba el asunto.";
++  if (asunto.length > LIMITES_CORREO.asunto) {
++    return `El asunto admite hasta ${LIMITES_CORREO.asunto} caracteres.`;
++  }
++  const cuerpo = solicitud.cuerpo.trim();
++  if (cuerpo === "") return "Escriba el cuerpo del correo.";
++  if (cuerpo.length > LIMITES_CORREO.cuerpo) {
++    return `El cuerpo admite hasta ${LIMITES_CORREO.cuerpo} caracteres.`;
++  }
++  if ((solicitud.documentos?.length ?? 0) > LIMITES_CORREO.adjuntos) {
++    return `Máximo ${LIMITES_CORREO.adjuntos} adjuntos.`;
++  }
++  return null;
++}
++
++/** Cuerpo de `enviar-correo-coordinacion`. */
++export function cuerpoEnvioCorreo(solicitud: SolicitudCorreo): Record<string, unknown> {
++  return {
++    embarque_id: solicitud.embarqueId,
++    actividad: solicitud.actividad,
++    destinatarios: [...solicitud.destinatarios],
++    asunto: solicitud.asunto.trim(),
++    cuerpo: solicitud.cuerpo.trim(),
++    documentos: [...new Set(solicitud.documentos ?? [])],
++    copia_remitente: solicitud.copiaRemitente ?? true,
++  };
++}
