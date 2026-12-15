@@ -1,0 +1,614 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 48df361..944f7a7 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -449,9 +449,16 @@ reporte CASS, envío a facturación y correo.
+ 
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+-`VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
+-perfil_), según el responsable de cada actividad y el `perfil` que la operación le da (`responsables`; en Expo
+-Aérea: OPS, Jefe y Sistema → operaciones, Bodega → bodegas, CBX → combex):
++Los perfiles salen de los **permisos reales** (`hooks/use-acceso-embarque.ts`, #550): acciones
++`permite-operaciones`, `permite-bodega` y `permite-combex` de la opción `OPCION_PERMISOS_EMBARQUE` de la categoría
++de la pantalla. Un usuario puede tener varias: ve la **unión**. Encima, las acciones normales de esa opción: sin Ver
++→ mensaje "sin permisos"; sin Editar → todo en solo consulta. Las funciones de `lib/pasos.ts` reciben un
++`AccesoEmbarque` (`perfiles` + `puedeEditar`). El prop `perfil` de `VistaGeneral` se ignora (deprecado).
++Pendiente: segundo nivel por puesto (operador / jefe / gerente).
++
++Reglas en `lib/pasos.ts` (sección _Permisos por perfil_), según el responsable de cada actividad y el `perfil` que
++la operación le da (`responsables`; en Expo Aérea: OPS, Jefe y Sistema → operaciones, Bodega → bodegas, CBX →
++combex):
+ 
+ | Perfil      | Tabs                                       | Actividades                                                                                 | Información   |
+ | ----------- | ------------------------------------------ | ------------------------------------------------------------------------------------------- | ------------- |
+@@ -461,12 +468,10 @@ Aérea: OPS, Jefe y Sistema → operaciones, Bodega → bodegas, CBX → combex)
+ 
+ - `perfilesDeTab`: qué perfiles ven la tab (`paraTodos` = Información y Archivos: Operaciones y los perfiles de
+   las áreas de la operación; sin actividades y sin `paraTodos` = solo Operaciones).
+-- `actividadesDelPerfil`: actividades de la tab que ve el perfil.
++- `pasosDelAcceso` / `actividadesDelAcceso` / `veResponsable`: tabs, actividades y áreas que ve el usuario.
+ - `puedeEditar` / `puedeEditarInformacion`: si edita la actividad / Información. Sin edición la tarjeta muestra
+   "Solo consulta", los datos registrados y no tiene botón.
+-- El Sheet de actividades también sigue el perfil.
+-
+-Las pantallas de cada actor montan `VistaGeneral` con su perfil.
++- El Sheet de actividades y el buscador de pasos también siguen el acceso.
+ 
+ ## Archivos del embarque
+ 
+diff --git a/src/features/embarques/v2/general/components/detalle-actividades-sheet.tsx b/src/features/embarques/v2/general/components/detalle-actividades-sheet.tsx
+index e5ae63a..d27dfeb 100644
+--- a/src/features/embarques/v2/general/components/detalle-actividades-sheet.tsx
++++ b/src/features/embarques/v2/general/components/detalle-actividades-sheet.tsx
+@@ -15,28 +15,27 @@ import { OperacionContext } from "../../shared/components/operacion-context";
+ import {
+   actividadesDelPaso,
+   type DefinicionOperacion,
+-  perfilDeResponsable,
+   responsablesDe,
+ } from "../../shared/lib/operacion";
+-import type { EmbarqueMaqueta, PerfilEmbarque } from "../../shared/lib/tipos";
+-import { estadoPaso } from "../lib/pasos";
++import type { AccesoEmbarque, EmbarqueMaqueta } from "../../shared/lib/tipos";
++import { estadoPaso, veResponsable } from "../lib/pasos";
+ 
+ /**
+  * Sheet lateral con el detalle de actividades del Excel por paso y área.
+  * Es independiente del Sheet de tracking interactivo (`tracking-sheet.tsx`),
+  * que queda reservado para el componente existente.
+- * Operaciones ve todas las áreas; Bodegas y Combex solo la suya.
++ * Operaciones ve todas las áreas; Bodegas y Combex solo la suya (unión si tiene varios).
+  */
+ export function DetalleActividadesSheet({
+   open,
+   onOpenChange,
+   embarque,
+-  perfil,
++  acceso,
+ }: {
+   open: boolean;
+   onOpenChange: (open: boolean) => void;
+   embarque: EmbarqueMaqueta | null;
+-  perfil: PerfilEmbarque;
++  acceso: AccesoEmbarque;
+ }) {
+   const operacion = use(OperacionContext);
+ 
+@@ -65,7 +64,7 @@ export function DetalleActividadesSheet({
+             <ActividadesPorPaso
+               operacion={operacion}
+               pasoActual={embarque.pasoActual}
+-              perfil={perfil}
++              acceso={acceso}
+             />
+           ) : null}
+         </div>
+@@ -78,15 +77,13 @@ export function DetalleActividadesSheet({
+ function ActividadesPorPaso({
+   operacion,
+   pasoActual,
+-  perfil,
++  acceso,
+ }: {
+   operacion: DefinicionOperacion;
+   pasoActual: number;
+-  perfil: PerfilEmbarque;
++  acceso: AccesoEmbarque;
+ }) {
+-  const areas = responsablesDe(operacion).filter(
+-    (area) => perfil === "operaciones" || perfilDeResponsable(operacion, area) === perfil,
+-  );
++  const areas = responsablesDe(operacion).filter((area) => veResponsable(operacion, area, acceso));
+ 
+   return (
+     <div className="space-y-3">
+diff --git a/src/features/embarques/v2/general/components/pasos/paso-actividades.tsx b/src/features/embarques/v2/general/components/pasos/paso-actividades.tsx
+index deff9a2..1924481 100644
+--- a/src/features/embarques/v2/general/components/pasos/paso-actividades.tsx
++++ b/src/features/embarques/v2/general/components/pasos/paso-actividades.tsx
+@@ -16,8 +16,8 @@ import {
+   type PasoEmbarque,
+   pasoTrackingDe,
+ } from "../../../shared/lib/operacion";
+-import type { PerfilEmbarque } from "../../../shared/lib/tipos";
+-import { actividadesDelPerfil, pasoDeTab, puedeEditar } from "../../lib/pasos";
++import type { AccesoEmbarque } from "../../../shared/lib/tipos";
++import { actividadesDelAcceso, pasoDeTab, puedeEditar } from "../../lib/pasos";
+ 
+ /* ==========================================================================
+  * TAB GENÉRICA DE ACTIVIDADES (SOLO MAQUETA)
+@@ -30,8 +30,9 @@ import { actividadesDelPerfil, pasoDeTab, puedeEditar } from "../../lib/pasos";
+  *      no tienen actividades.
+  *      Dentro, agrupadas por proceso, en el orden de la tab.
+  *
+- * Según el perfil: Operaciones ve todas las actividades (edita solo las de
+- * OPS); Bodegas y Combex ven solo las de su área.
++ * Según los perfiles del usuario (unión si tiene varios): Operaciones ve todas
++ * las actividades (edita solo las de OPS); Bodegas y Combex ven solo las de su
++ * área. Sin la acción Editar, todo en solo consulta.
+  *
+  * Los formularios no viven aquí: cada actividad usa la tarjeta común con la
+  * gestión de su responsable en la operación, o su formulario propio
+@@ -72,17 +73,17 @@ export function PasoActividades({
+   paso,
+   pasoActual,
+   servicio,
+-  perfil,
++  acceso,
+   enfoque,
+ }: {
+   paso: PasoEmbarque;
+   pasoActual: number;
+   servicio: string;
+-  perfil: PerfilEmbarque;
++  acceso: AccesoEmbarque;
+   enfoque?: EnfoqueActividad | null | undefined;
+ }) {
+   const operacion = useOperacion();
+-  const actividades = actividadesDelPerfil(operacion, paso, perfil);
++  const actividades = actividadesDelAcceso(operacion, paso, acceso);
+   const porTipo = ORDEN_TIPOS.map((tipo) => ({
+     tipo,
+     actividades: actividades.filter((actividad) => actividad.tipo === tipo),
+@@ -135,7 +136,7 @@ export function PasoActividades({
+ 
+       {tipoInicial ? (
+         <Tabs
+-          key={perfil}
++          key={acceso.perfiles.join("-")}
+           value={tipo ?? tipoInicial}
+           onValueChange={(valor) =>
+             setTipoElegido(ORDEN_TIPOS.find((item) => item === valor) ?? null)
+@@ -185,7 +186,7 @@ export function PasoActividades({
+                         actividad={actividad}
+                         pasoActual={pasoActual}
+                         servicio={servicio}
+-                        editable={puedeEditar(operacion, actividad, perfil)}
++                        editable={puedeEditar(operacion, actividad, acceso)}
+                       />
+                     </div>
+                   ))}
+diff --git a/src/features/embarques/v2/general/components/tabs-embarque.tsx b/src/features/embarques/v2/general/components/tabs-embarque.tsx
+index 8c7112b..c24686b 100644
+--- a/src/features/embarques/v2/general/components/tabs-embarque.tsx
++++ b/src/features/embarques/v2/general/components/tabs-embarque.tsx
+@@ -7,11 +7,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui
+ import { cn } from "@/shared/lib/utils";
+ import { useOperacion } from "../../shared/components/operacion-context";
+ import type { DefinicionOperacion, PasoEmbarque } from "../../shared/lib/operacion";
+-import type { EmbarqueMaqueta, PerfilEmbarque } from "../../shared/lib/tipos";
++import type { AccesoEmbarque, EmbarqueMaqueta } from "../../shared/lib/tipos";
+ import {
+-  actividadesDelPerfil,
++  actividadesDelAcceso,
+   pasoDeTab,
+-  pasosDelPerfil,
++  pasosDelAcceso,
+   puedeEditarInformacion,
+ } from "../lib/pasos";
+ import { type EnfoqueActividad, PasoActividades } from "./pasos/paso-actividades";
+@@ -27,12 +27,12 @@ import { PasoInformacion } from "./pasos/paso-informacion";
+ function contenidoPaso(
+   paso: PasoEmbarque,
+   embarque: EmbarqueMaqueta,
+-  perfil: PerfilEmbarque,
++  acceso: AccesoEmbarque,
+   enfoque: EnfoqueActividad | null,
+ ): React.ReactNode {
+   switch (paso.value) {
+     case "informacion":
+-      return <PasoInformacion embarque={embarque} editable={puedeEditarInformacion(perfil)} />;
++      return <PasoInformacion embarque={embarque} editable={puedeEditarInformacion(acceso)} />;
+     case "archivos":
+       return <PasoArchivos paso={paso} embarque={embarque} />;
+     case "bitacora":
+@@ -43,7 +43,7 @@ function contenidoPaso(
+           paso={paso}
+           pasoActual={embarque.pasoActual}
+           servicio={embarque.servicio}
+-          perfil={perfil}
++          acceso={acceso}
+           enfoque={enfoque}
+         />
+       );
+@@ -99,13 +99,13 @@ function gruposPorPaso(operacion: DefinicionOperacion, pasos: readonly PasoEmbar
+ const PREFIJO_TAB = "tab:";
+ 
+ /**
+- * Opciones del buscador: las tabs y las actividades que ve el perfil. Se busca
++ * Opciones del buscador: las tabs y las actividades que ve el usuario. Se busca
+  * por nombre o código (`3.1`, `OPS 3.1`) sin distinguir tildes ni mayúsculas.
+  */
+ function opcionesBuscador(
+   operacion: DefinicionOperacion,
+   pasos: readonly PasoEmbarque[],
+-  perfil: PerfilEmbarque,
++  acceso: AccesoEmbarque,
+ ): { opciones: ComboboxOption[]; tabDeActividad: Map<string, string> } {
+   const opciones: ComboboxOption[] = [];
+   const tabDeActividad = new Map<string, string>();
+@@ -116,7 +116,7 @@ function opcionesBuscador(
+       description: paso.detalle,
+       icon: paso.icono,
+     });
+-    for (const actividad of actividadesDelPerfil(operacion, paso, perfil)) {
++    for (const actividad of actividadesDelAcceso(operacion, paso, acceso)) {
+       if (tabDeActividad.has(actividad.id)) continue;
+       tabDeActividad.set(actividad.id, paso.value);
+       opciones.push({
+@@ -131,27 +131,27 @@ function opcionesBuscador(
+ 
+ /**
+  * Tabs verticales de gestión del embarque (mismo patrón que `TarifasTabs`).
+- * Los pasos visibles dependen del perfil (Operaciones, Bodegas, Combex).
++ * Los pasos visibles dependen de los perfiles del usuario (Operaciones, Bodegas, Combex).
+  */
+ export function TabsEmbarque({
+   embarque,
+-  perfil,
++  acceso,
+   value,
+   onValueChange,
+ }: {
+   embarque: EmbarqueMaqueta;
+-  perfil: PerfilEmbarque;
++  acceso: AccesoEmbarque;
+   value: string;
+   onValueChange: (value: string) => void;
+ }) {
+   const operacion = useOperacion();
+-  const pasos = pasosDelPerfil(operacion, perfil);
++  const pasos = pasosDelAcceso(operacion, acceso);
+   const { sinPaso, grupos } = gruposPorPaso(
+     operacion,
+     pasos.filter((paso) => paso.grupo === "flujo"),
+   );
+   const extra = pasos.filter((paso) => paso.grupo === "extra");
+-  const { opciones, tabDeActividad } = opcionesBuscador(operacion, pasos, perfil);
++  const { opciones, tabDeActividad } = opcionesBuscador(operacion, pasos, acceso);
+   // `vez` permite volver a ir a la misma actividad.
+   const [enfoque, setEnfoque] = React.useState<EnfoqueActividad | null>(null);
+ 
+@@ -215,7 +215,7 @@ export function TabsEmbarque({
+ 
+         {pasos.map((paso) => (
+           <TabsContent key={paso.value} value={paso.value} className="min-w-0 grow p-4">
+-            {contenidoPaso(paso, embarque, perfil, enfoque)}
++            {contenidoPaso(paso, embarque, acceso, enfoque)}
+           </TabsContent>
+         ))}
+       </Tabs>
+diff --git a/src/features/embarques/v2/general/components/vista-general.tsx b/src/features/embarques/v2/general/components/vista-general.tsx
+index 7b7ddb8..694605e 100644
+--- a/src/features/embarques/v2/general/components/vista-general.tsx
++++ b/src/features/embarques/v2/general/components/vista-general.tsx
+@@ -1,14 +1,14 @@
+ "use client";
+ 
+-import { MousePointerClick, TriangleAlert } from "lucide-react";
++import { Lock, MousePointerClick, TriangleAlert } from "lucide-react";
+ import { useSearchParams } from "next/navigation";
+ import * as React from "react";
+ import { decodeId, encodeId } from "@/shared/lib/sqids";
+-import { useAuthStore } from "@/shared/stores/auth-store";
+ import { EmbarqueContext } from "../../shared/components/embarque-context";
+ import { OperacionContext } from "../../shared/components/operacion-context";
+ import { AbrirTrackingContext } from "../../shared/components/tarjeta-actividad";
+ import type { EmbarqueMaqueta, PerfilEmbarque } from "../../shared/lib/tipos";
++import { useAccesoEmbarque } from "../hooks/use-acceso-embarque";
+ import { useEmbarquesTracking } from "../hooks/use-embarques-tracking";
+ import { operacionDeEmbarque } from "../lib/registro-operaciones";
+ import { DetalleActividadesSheet } from "./detalle-actividades-sheet";
+@@ -22,13 +22,14 @@ import { type ActualizarEstadoTracking, TrackingSheet } from "./tracking-sheet";
+  *
+  * 1. Tabla de embarques.
+  * 2. Resumen del seleccionado + tracking general (solo visual).
+- * 3. Tabs con los pasos de gestión (según el perfil de la pantalla).
++ * 3. Tabs con los pasos de gestión (según los permisos del usuario).
+  * 4. Sheet lateral con el tracking interactivo existente (`TrackingDetalle`).
+  * 5. Sheet lateral con el detalle de actividades del Excel (aparte).
+  *
+  * Pasos, tabs y actividades salen de la operación del embarque seleccionado
+  * (`lib/registro-operaciones.ts`), que se entrega con `OperacionContext`.
+- * `perfil` permite reutilizar la vista en Operaciones, Bodegas y Combex.
++ * Los perfiles (Operaciones, Bodegas, Combex; varios = unión) y Ver/Editar
++ * salen de los permisos del menú (`useAccesoEmbarque`).
+  * Tabla y tracking interactivo con coordinaciones reales (`useEmbarquesTracking`);
+  * lo demás (resumen, tabs, Información) sigue con datos de `lib/datos-maqueta.ts`.
+  * El seleccionado va en la URL (`?embarque=<sqid de la coordinación>`) para compartirlo
+@@ -40,7 +41,11 @@ import { type ActualizarEstadoTracking, TrackingSheet } from "./tracking-sheet";
+ const PARAM_EMBARQUE = "embarque";
+ 
+ type VistaGeneralProps = {
+-  perfil?: PerfilEmbarque;
++  /**
++   * @deprecated Se ignora: el perfil sale de los permisos del usuario
++   * (`useAccesoEmbarque`). Se puede quitar de la página.
++   */
++  perfil?: PerfilEmbarque | undefined;
+   /** Tipo de tracking para `TrackingDetalle`. Sin valor: el del transporte del embarque. */
+   codTipoTracking?: number | undefined;
+   /**
+@@ -58,11 +63,11 @@ export const VistaGeneral = (props: VistaGeneralProps) => (
+ );
+ 
+ const VistaGeneralContenido = ({
+-  perfil = "operaciones",
+   codTipoTracking,
+   onActualizarEstadoTracking,
+ }: VistaGeneralProps) => {
+-  const authRaw = useAuthStore((state) => state.user);
++  const accesoEmbarque = useAccesoEmbarque();
++  const acceso = accesoEmbarque.estado === "listo" ? accesoEmbarque.acceso : null;
+   const tracking = useEmbarquesTracking();
+   const { embarques } = tracking;
+   // Por id (desde la URL): tras reconsultar, el seleccionado se toma de la lista nueva.
+@@ -76,16 +81,6 @@ const VistaGeneralContenido = ({
+   const [trackingOpen, setTrackingOpen] = React.useState(false);
+   const [actividadesOpen, setActividadesOpen] = React.useState(false);
+ 
+-  // Asignacion de permisos quemados para pruebas configuradas segun peticion de usuarios
+-  const perfilQuemadoDePruebas: PerfilEmbarque =
+-    authRaw?.email === "mario.hernandez@cropa.com.gt"
+-      ? "operaciones"
+-      : authRaw?.email === "alejandro.calito@cropa.com.gt"
+-        ? "bodegas"
+-        : authRaw?.email === "estuardo.xocop@cropa.com.gt"
+-          ? "combex"
+-          : perfil;
+-
+   const abrirTracking = React.useCallback(() => setTrackingOpen(true), []);
+   const operacion = seleccionado ? operacionDeEmbarque(seleccionado) : null;
+ 
+@@ -105,6 +100,16 @@ const VistaGeneralContenido = ({
+     seccionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+   }, [idEnLista]);
+ 
++  if (accesoEmbarque.estado === "sin-permiso") {
++    return (
++      <div className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-muted bg-card p-6 text-center text-sm text-muted-foreground">
++        <Lock className="size-5" aria-hidden="true" />
++        No tiene permisos para Embarques (Operaciones, Bodega o Combex). Solicítelos a su
++        administrador.
++      </div>
++    );
++  }
++
+   return (
+     <OperacionContext value={operacion}>
+       <div className="space-y-4 w-full">
+@@ -125,7 +130,7 @@ const VistaGeneralContenido = ({
+         {/* ================================================================
+           EMBARQUE SELECCIONADO
+       ================================================================= */}
+-        {seleccionado && operacion ? (
++        {seleccionado && operacion && acceso ? (
+           <div ref={seccionRef} className="space-y-4">
+             <ResumenEmbarque
+               embarque={seleccionado}
+@@ -140,7 +145,7 @@ const VistaGeneralContenido = ({
+                   <TabsEmbarque
+                     key={seleccionado.id}
+                     embarque={seleccionado}
+-                    perfil={perfilQuemadoDePruebas}
++                    acceso={acceso}
+                     value={tab}
+                     onValueChange={setTab}
+                   />
+@@ -148,7 +153,7 @@ const VistaGeneralContenido = ({
+               </EmbarqueContext>
+             </section>
+           </div>
+-        ) : seleccionado ? (
++        ) : seleccionado && acceso == null ? null : seleccionado ? (
+           <div
+             ref={seccionRef}
+             className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-muted bg-card p-6 text-center text-sm text-muted-foreground"
+@@ -172,12 +177,14 @@ const VistaGeneralContenido = ({
+           onActualizarEstado={onActualizarEstadoTracking ?? tracking.actualizar}
+         />
+ 
+-        <DetalleActividadesSheet
+-          open={actividadesOpen}
+-          onOpenChange={setActividadesOpen}
+-          embarque={seleccionado}
+-          perfil={perfilQuemadoDePruebas}
+-        />
++        {acceso ? (
++          <DetalleActividadesSheet
++            open={actividadesOpen}
++            onOpenChange={setActividadesOpen}
++            embarque={seleccionado}
++            acceso={acceso}
++          />
++        ) : null}
+       </div>
+     </OperacionContext>
+   );
+diff --git a/src/features/embarques/v2/general/hooks/use-acceso-embarque.ts b/src/features/embarques/v2/general/hooks/use-acceso-embarque.ts
+new file mode 100644
+index 0000000..fbe5911
+--- /dev/null
++++ b/src/features/embarques/v2/general/hooks/use-acceso-embarque.ts
+@@ -0,0 +1,56 @@
++"use client";
++
++import {
++  useObtenerAccionesPorNombreOpcionActual,
++  useObtenerNombresOpcionesCategoriaActual,
++  usePermisosCategoria,
++} from "@/features/shell";
++import type { AccesoEmbarque, PerfilEmbarque } from "../../shared/lib/tipos";
++
++/* ==========================================================================
++ * ACCESO A LA VISTA GENERAL (PERMISOS REALES)
++ *
++ * Permisos = menú → categoría → opción → acción (como pricing y actividades).
++ * - Perfil: acciones por nombre `permite-operaciones`, `permite-bodega` y
++ *   `permite-combex`. Un usuario puede tener varias: ve la unión.
++ * - Acciones normales (Ver, Editar, …) de la misma opción encima del perfil:
++ *   sin Ver no se muestra nada; sin Editar todo queda en solo consulta.
++ *
++ * Solo es control de interfaz: el backend sigue validando cada request.
++ * ========================================================================== */
++
++/** Opción de la categoría de la pantalla que tiene las acciones de embarques. */
++export const OPCION_PERMISOS_EMBARQUE = "Lista";
++
++/** Acción del menú (`nom_accion`, sin mayúsculas) → perfil que da. */
++const PERFIL_POR_ACCION: ReadonlyArray<readonly [string, PerfilEmbarque]> = [
++  ["permite-operaciones", "operaciones"],
++  ["permite-bodega", "bodegas"],
++  ["permite-combex", "combex"],
++];
++
++/** Lo que se usa de una acción del menú (`@/features/permisos`). */
++type AccionMenu = { nom_accion: string };
++
++export type EstadoAccesoEmbarque =
++  | { estado: "cargando" }
++  | { estado: "sin-permiso" }
++  | { estado: "listo"; acceso: AccesoEmbarque };
++
++export function useAccesoEmbarque(): EstadoAccesoEmbarque {
++  const opciones = useObtenerNombresOpcionesCategoriaActual();
++  const acciones = useObtenerAccionesPorNombreOpcionActual(OPCION_PERMISOS_EMBARQUE);
++  const permisos = usePermisosCategoria(OPCION_PERMISOS_EMBARQUE);
++
++  if (opciones == null) return { estado: "cargando" };
++
++  const nombres = new Set(
++    acciones.map((accion: AccionMenu) => accion.nom_accion.trim().toLowerCase()),
++  );
++  const perfiles = PERFIL_POR_ACCION.filter(([accion]) => nombres.has(accion)).map(
++    ([, perfil]) => perfil,
++  );
++  if (!permisos.puedeVer || perfiles.length === 0) return { estado: "sin-permiso" };
++
++  return { estado: "listo", acceso: { perfiles, puedeEditar: permisos.puedeEditar } };
++}
+diff --git a/src/features/embarques/v2/general/lib/pasos.ts b/src/features/embarques/v2/general/lib/pasos.ts
+index 5e2d975..f3b2b17 100644
+--- a/src/features/embarques/v2/general/lib/pasos.ts
++++ b/src/features/embarques/v2/general/lib/pasos.ts
+@@ -15,7 +15,12 @@ import {
+   perfilDeResponsable,
+   responsablesDe,
+ } from "../../shared/lib/operacion";
+-import type { EstadoPaso, PerfilEmbarque } from "../../shared/lib/tipos";
++import type {
++  AccesoEmbarque,
++  EstadoPaso,
++  PerfilEmbarque,
++  ResponsableTracking,
++} from "../../shared/lib/tipos";
+ 
+ export function estadoPaso(idPaso: number, pasoActual: number): EstadoPaso {
+   if (idPaso < pasoActual) return "completado";
+@@ -26,14 +31,17 @@ export function estadoPaso(idPaso: number, pasoActual: number): EstadoPaso {
+ /* --------------------------------------------------------------------------
+  * PERMISOS POR PERFIL
+  *
++ * Los perfiles salen de las acciones `permite-*` del menú (`useAccesoEmbarque`);
++ * un usuario con varios ve la unión de lo que le toca a cada uno.
+  * - Operaciones orquesta el embarque: ve todas las tabs y todas las
+  *   actividades, pero solo edita las de OPS; las de Bodega y Combex las ve
+- *   en solo consulta.
++ *   en solo consulta (salvo que también tenga ese perfil).
+  * - Bodegas y Combex ven solo su parte: las tabs con actividades de su área
+  *   y, dentro de ellas, solo sus actividades.
+  * - Información la ven todos; solo Operaciones la edita.
+  * - Archivos la ven todos (solo consulta y descarga).
+  * - Cancelación: solo Operaciones.
++ * - Sin la acción Editar, todo queda en solo consulta.
+  * ------------------------------------------------------------------------ */
+ 
+ /** Perfiles que ven la tab. */
+@@ -56,36 +64,51 @@ export function perfilesDeTab(
+   return [...perfiles];
+ }
+ 
+-export function pasosDelPerfil(
++/** Tabs que ve el usuario (las de cualquiera de sus perfiles). */
++export function pasosDelAcceso(
+   operacion: DefinicionOperacion,
+-  perfil: PerfilEmbarque,
++  acceso: AccesoEmbarque,
+ ): PasoEmbarque[] {
+-  return operacion.tabs.filter((paso) => perfilesDeTab(operacion, paso).includes(perfil));
++  return operacion.tabs.filter((paso) =>
++    perfilesDeTab(operacion, paso).some((perfil) => acceso.perfiles.includes(perfil)),
++  );
+ }
+ 
+-/** Actividades de la tab que ve el perfil (Operaciones: todas; los demás: las de su área). */
+-export function actividadesDelPerfil(
++/** El usuario ve el área: Operaciones ve todas; los demás, las de sus perfiles. */
++export function veResponsable(
++  operacion: DefinicionOperacion,
++  responsable: ResponsableTracking,
++  acceso: AccesoEmbarque,
++): boolean {
++  if (acceso.perfiles.includes("operaciones")) return true;
++  const perfil = perfilDeResponsable(operacion, responsable);
++  return perfil != null && acceso.perfiles.includes(perfil);
++}
++
++/** Actividades de la tab que ve el usuario. */
++export function actividadesDelAcceso(
+   operacion: DefinicionOperacion,
+   paso: PasoEmbarque,
+-  perfil: PerfilEmbarque,
++  acceso: AccesoEmbarque,
+ ): ActividadTracking[] {
+-  const actividades = actividadesPorId(operacion, paso.actividades);
+-  if (perfil === "operaciones") return actividades;
+-  return actividades.filter((actividad) => puedeEditar(operacion, actividad, perfil));
++  return actividadesPorId(operacion, paso.actividades).filter((actividad) =>
++    veResponsable(operacion, actividad.responsable, acceso),
++  );
+ }
+ 
+-/** El perfil edita solo las actividades de su área. */
++/** Edita solo las actividades de sus áreas, y solo con la acción Editar. */
+ export function puedeEditar(
+   operacion: DefinicionOperacion,
+   actividad: ActividadTracking,
+-  perfil: PerfilEmbarque,
++  acceso: AccesoEmbarque,
+ ): boolean {
+-  return perfilDeResponsable(operacion, actividad.responsable) === perfil;
++  const perfil = perfilDeResponsable(operacion, actividad.responsable);
++  return acceso.puedeEditar && perfil != null && acceso.perfiles.includes(perfil);
+ }
+ 
+-/** Información: la edita solo Operaciones. */
+-export function puedeEditarInformacion(perfil: PerfilEmbarque): boolean {
+-  return perfil === "operaciones";
++/** Información: la edita solo Operaciones (con la acción Editar). */
++export function puedeEditarInformacion(acceso: AccesoEmbarque): boolean {
++  return acceso.puedeEditar && acceso.perfiles.includes("operaciones");
+ }
+ 
+ /**
+diff --git a/src/features/embarques/v2/shared/lib/tipos.ts b/src/features/embarques/v2/shared/lib/tipos.ts
+index ddfcd0c..aa6eed7 100644
+--- a/src/features/embarques/v2/shared/lib/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/tipos.ts
+@@ -9,6 +9,15 @@
+ /** Pantallas que van a compartir esta vista (cada una ve sus pasos). */
+ export type PerfilEmbarque = "operaciones" | "bodegas" | "combex";
+ 
++/**
++ * Lo que el usuario puede hacer en la vista general: sus perfiles (acciones
++ * `permite-*` del menú; varios = ve la unión) y si tiene la acción Editar.
++ */
++export type AccesoEmbarque = {
++  perfiles: readonly PerfilEmbarque[];
++  puedeEditar: boolean;
++};
++
+ /** Estado visual de un paso del tracking. */
+ export type EstadoPaso = "completado" | "actual" | "pendiente";
+ 

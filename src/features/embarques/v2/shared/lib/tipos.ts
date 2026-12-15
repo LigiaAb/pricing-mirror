@@ -9,6 +9,15 @@
 /** Pantallas que van a compartir esta vista (cada una ve sus pasos). */
 export type PerfilEmbarque = "operaciones" | "bodegas" | "combex";
 
+/**
+ * Lo que el usuario puede hacer en la vista general: sus perfiles (acciones
+ * `permite-*` del menú; varios = ve la unión) y si tiene la acción Editar.
+ */
+export type AccesoEmbarque = {
+  perfiles: readonly PerfilEmbarque[];
+  puedeEditar: boolean;
+};
+
 /** Estado visual de un paso del tracking. */
 export type EstadoPaso = "completado" | "actual" | "pendiente";
 

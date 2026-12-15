@@ -7,11 +7,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui
 import { cn } from "@/shared/lib/utils";
 import { useOperacion } from "../../shared/components/operacion-context";
 import type { DefinicionOperacion, PasoEmbarque } from "../../shared/lib/operacion";
-import type { EmbarqueMaqueta, PerfilEmbarque } from "../../shared/lib/tipos";
+import type { AccesoEmbarque, EmbarqueMaqueta } from "../../shared/lib/tipos";
 import {
-  actividadesDelPerfil,
+  actividadesDelAcceso,
   pasoDeTab,
-  pasosDelPerfil,
+  pasosDelAcceso,
   puedeEditarInformacion,
 } from "../lib/pasos";
 import { type EnfoqueActividad, PasoActividades } from "./pasos/paso-actividades";
@@ -27,12 +27,12 @@ import { PasoInformacion } from "./pasos/paso-informacion";
 function contenidoPaso(
   paso: PasoEmbarque,
   embarque: EmbarqueMaqueta,
-  perfil: PerfilEmbarque,
+  acceso: AccesoEmbarque,
   enfoque: EnfoqueActividad | null,
 ): React.ReactNode {
   switch (paso.value) {
     case "informacion":
-      return <PasoInformacion embarque={embarque} editable={puedeEditarInformacion(perfil)} />;
+      return <PasoInformacion embarque={embarque} editable={puedeEditarInformacion(acceso)} />;
     case "archivos":
       return <PasoArchivos paso={paso} embarque={embarque} />;
     case "bitacora":
@@ -43,7 +43,7 @@ function contenidoPaso(
           paso={paso}
           pasoActual={embarque.pasoActual}
           servicio={embarque.servicio}
-          perfil={perfil}
+          acceso={acceso}
           enfoque={enfoque}
         />
       );
@@ -99,13 +99,13 @@ function gruposPorPaso(operacion: DefinicionOperacion, pasos: readonly PasoEmbar
 const PREFIJO_TAB = "tab:";
 
 /**
- * Opciones del buscador: las tabs y las actividades que ve el perfil. Se busca
+ * Opciones del buscador: las tabs y las actividades que ve el usuario. Se busca
  * por nombre o código (`3.1`, `OPS 3.1`) sin distinguir tildes ni mayúsculas.
  */
 function opcionesBuscador(
   operacion: DefinicionOperacion,
   pasos: readonly PasoEmbarque[],
-  perfil: PerfilEmbarque,
+  acceso: AccesoEmbarque,
 ): { opciones: ComboboxOption[]; tabDeActividad: Map<string, string> } {
   const opciones: ComboboxOption[] = [];
   const tabDeActividad = new Map<string, string>();
@@ -116,7 +116,7 @@ function opcionesBuscador(
       description: paso.detalle,
       icon: paso.icono,
     });
-    for (const actividad of actividadesDelPerfil(operacion, paso, perfil)) {
+    for (const actividad of actividadesDelAcceso(operacion, paso, acceso)) {
       if (tabDeActividad.has(actividad.id)) continue;
       tabDeActividad.set(actividad.id, paso.value);
       opciones.push({
@@ -131,27 +131,27 @@ function opcionesBuscador(
 
 /**
  * Tabs verticales de gestión del embarque (mismo patrón que `TarifasTabs`).
- * Los pasos visibles dependen del perfil (Operaciones, Bodegas, Combex).
+ * Los pasos visibles dependen de los perfiles del usuario (Operaciones, Bodegas, Combex).
  */
 export function TabsEmbarque({
   embarque,
-  perfil,
+  acceso,
   value,
   onValueChange,
 }: {
   embarque: EmbarqueMaqueta;
-  perfil: PerfilEmbarque;
+  acceso: AccesoEmbarque;
   value: string;
   onValueChange: (value: string) => void;
 }) {
   const operacion = useOperacion();
-  const pasos = pasosDelPerfil(operacion, perfil);
+  const pasos = pasosDelAcceso(operacion, acceso);
   const { sinPaso, grupos } = gruposPorPaso(
     operacion,
     pasos.filter((paso) => paso.grupo === "flujo"),
   );
   const extra = pasos.filter((paso) => paso.grupo === "extra");
-  const { opciones, tabDeActividad } = opcionesBuscador(operacion, pasos, perfil);
+  const { opciones, tabDeActividad } = opcionesBuscador(operacion, pasos, acceso);
   // `vez` permite volver a ir a la misma actividad.
   const [enfoque, setEnfoque] = React.useState<EnfoqueActividad | null>(null);
 
@@ -215,7 +215,7 @@ export function TabsEmbarque({
 
         {pasos.map((paso) => (
           <TabsContent key={paso.value} value={paso.value} className="min-w-0 grow p-4">
-            {contenidoPaso(paso, embarque, perfil, enfoque)}
+            {contenidoPaso(paso, embarque, acceso, enfoque)}
           </TabsContent>
         ))}
       </Tabs>
