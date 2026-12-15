@@ -234,15 +234,8 @@ export function useGestionCotizaciones({
       ([, value]) => value != null && value !== "",
     );
 
-    // Filtro por usuario: las cotizaciones sin usuario asignado se muestran siempre.
     return (cotizacionesQuery.data ?? [])
       .filter((cotizacion) => !mismoId(cotizacion.cod_estado, COD_ESTADO_OCULTO_LEGADO))
-      .filter(
-        (cotizacion) =>
-          usuarioFiltro == null ||
-          cotizacion.cod_usuario == null ||
-          mismoId(cotizacion.cod_usuario, usuarioFiltro),
-      )
       .filter((cotizacion) => {
         const valoresCotizacion = extraerFiltros(cotizacion);
 
@@ -250,10 +243,17 @@ export function useGestionCotizaciones({
           mismoId(valoresCotizacion[campo as keyof FiltrosCotizacionesCabecera], valor),
         );
       });
-  }, [cotizacionesQuery.data, filtrosConsulta, usuarioFiltro]);
+  }, [cotizacionesQuery.data, filtrosConsulta]);
 
   const cotizacionesVisibles = React.useMemo(() => {
+    // Filtro por usuario (solo la tabla, no las cards): sin usuario asignado se muestran siempre.
     return cotizacionesFiltradas
+      .filter(
+        (cotizacion) =>
+          usuarioFiltro == null ||
+          cotizacion.cod_usuario == null ||
+          mismoId(cotizacion.cod_usuario, usuarioFiltro),
+      )
       .filter((cotizacion) => !mismoId(cotizacion.cod_estado, estados.RECHAZADO))
       .filter((cotizacion) => !mismoId(cotizacion.cod_estado, estados.FINALIZADO))
       .filter((cotizacion) =>
@@ -274,6 +274,7 @@ export function useGestionCotizaciones({
     estados.VENCIDO,
     mostrarConfirmados,
     mostrarVencidas,
+    usuarioFiltro,
   ]);
 
   const aplicarFiltrosFormulario = React.useCallback((values: CotizacionCabeceraPayload) => {
