@@ -9,6 +9,11 @@
  * así la Bitácora lo muestra con la actividad y su paso, y la actividad puede
  * leer su último envío con `registrosDeOrigen(filas, ORIGEN_CORREO, [...])`.
  * El correo del usuario en sesión va en copia salvo `copiaRemitente: false`.
+ *
+ * Notificaciones aún no habilitadas: el back solo arma el correo (formato y
+ * validaciones) y lo registra con `enviado: false`; lo envía únicamente con
+ * `ENVIAR_CORREO_COORDINACION=1` (bandera verde). La respuesta trae `enviado`
+ * y el HTML (`respuestaCorreo`) para mostrarlo o copiarlo mientras tanto.
  * ========================================================================== */
 
 /** Marca de los correos en el histórico de la coordinación. */
@@ -35,6 +40,31 @@ export type SolicitudCorreo = {
   /** Copia al usuario en sesión (por defecto sí). */
   copiaRemitente?: boolean | undefined;
 };
+
+/** Lo que devuelve el back: si salió el correo y su formato. */
+export type RespuestaCorreo = {
+  enviado: boolean;
+  asunto: string;
+  html: string;
+  destinatarios: string[];
+};
+
+/** Lee la respuesta (`{ data: {...} }` o el objeto directo). */
+export function respuestaCorreo(respuesta: unknown): RespuestaCorreo {
+  const externo = (respuesta as { data?: unknown } | null)?.data ?? respuesta;
+  const datos = (externo != null && typeof externo === "object" ? externo : {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    enviado: datos.enviado === true,
+    asunto: typeof datos.asunto === "string" ? datos.asunto : "",
+    html: typeof datos.html_doc === "string" ? datos.html_doc : "",
+    destinatarios: Array.isArray(datos.destinatarios)
+      ? datos.destinatarios.filter((correo): correo is string => typeof correo === "string")
+      : [],
+  };
+}
 
 const PATRON_CORREO = /^[^\s@<>(),;:"[\]\\]+@[^\s@<>(),;:"[\]\\]+\.[A-Za-z]{2,}$/;
 

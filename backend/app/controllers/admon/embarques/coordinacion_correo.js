@@ -18,11 +18,15 @@ const { insertar_bitacora_coordinacion } = require("./bitacora_coordinacion");
  *   - copia_remitente (opcional, por defecto true): agrega el correo del usuario en sesión
  *     a la lista de distribución, como evidencia del envío.
  *
- * El correo se encola con insertar_notificacion_correo_transaccion (mismo servicio que la
- * cotización aprobada; los adjuntos van como rutas del SFTP separadas por coma).
+ * Notificaciones aún no habilitadas (#601): el correo solo se arma (formato, destinatarios y
+ * adjuntos validados) y se devuelve; se envía únicamente con ENVIAR_CORREO_COORDINACION=1 en
+ * el back (bandera verde cuando se habiliten). Al enviar se encola con
+ * insertar_notificacion_correo_transaccion (mismo servicio que la cotización aprobada; los
+ * adjuntos van como rutas del SFTP separadas por coma).
  * Histórico: COORDINACION_HISTORICO tipo ACTUALIZACION con
- *   { origen: "correo", actividad, formato: "Correo", valores: { Destinatarios, Asunto,
- *     Adjuntos }, cod_notificacion_correo }
+ *   { origen: "correo", actividad, formato: "Correo", enviado, valores: { Destinatarios,
+ *     Asunto, Adjuntos }, cod_notificacion_correo }
+ * (enviado = false mientras las notificaciones estén apagadas).
  * (mismo formato que las demás actividades de v2: `v2/general/lib/bitacora.ts`).
  */
 
@@ -30,6 +34,9 @@ const { insertar_bitacora_coordinacion } = require("./bitacora_coordinacion");
 const TIPO_HISTORICO = "ACTUALIZACION";
 /** Marca de los registros del correo en JSON_MODIFICACIONES. */
 const ORIGEN_HISTORICO = "correo";
+
+/** Notificaciones habilitadas: solo con la bandera del entorno se envía el correo. */
+const notificacionesHabilitadas = () => process.env.ENVIAR_CORREO_COORDINACION === "1";
 
 const MAXIMO_DESTINATARIOS = 50;
 const MAXIMO_ADJUNTOS = 20;
@@ -150,25 +157,30 @@ module.exports.enviar_correo_coordinacion = async (campos, usuario) => {
       ]),
     ];
     const rutas = con_archivo.map((documento) => texto(documento.URL_ARCHIVO));
+    const html_doc = cuerpoHtml(cuerpo, [remitente, correo_usuario].filter(Boolean).join("\n"));
+    const enviado = notificacionesHabilitadas();
 
-    const notificacion = await insertar_notificacion_correo_transaccion({
-      autor: remitente,
-      asunto,
-      nombre: remitente,
-      lista_distribucion: lista_distribucion.join(","),
-      version: "0.0.1",
-      html_doc: cuerpoHtml(cuerpo, [remitente, correo_usuario].filter(Boolean).join("\n")),
-      ...(rutas.length ? { attachments: rutas.join(",") } : {}),
-    });
-    if (notificacion?.success === false)
-      return {
-        success: false,
-        cod_mensaje: 1042,
-        mensaje: notificacion.mensaje || notificacion.error || "No fue posible enviar el correo",
-      };
-
-    const cod_notificacion_correo =
-      notificacion?.cod_notificacion_correo ?? notificacion?.cod_notificacion ?? null;
+    // ? Notificaciones apagadas: solo se arma el formato (no se llama al servicio de correo).
+    let cod_notificacion_correo = null;
+    if (enviado) {
+      const notificacion = await insertar_notificacion_correo_transaccion({
+        autor: remitente,
+        asunto,
+        nombre: remitente,
+        lista_distribucion: lista_distribucion.join(","),
+        version: "0.0.1",
+        html_doc,
+        ...(rutas.length ? { attachments: rutas.join(",") } : {}),
+      });
+      if (notificacion?.success === false)
+        return {
+          success: false,
+          cod_mensaje: 1042,
+          mensaje: notificacion.mensaje || notificacion.error || "No fue posible enviar el correo",
+        };
+      cod_notificacion_correo =
+        notificacion?.cod_notificacion_correo ?? notificacion?.cod_notificacion ?? null;
+    }
 
     const historico = await insertar_bitacora_coordinacion({
       embarque_id,
@@ -177,6 +189,7 @@ module.exports.enviar_correo_coordinacion = async (campos, usuario) => {
         origen: ORIGEN_HISTORICO,
         actividad,
         formato: "Correo",
+        enviado,
         valores: {
           Destinatarios: lista_distribucion.join(", "),
           Asunto: asunto,
@@ -196,11 +209,14 @@ module.exports.enviar_correo_coordinacion = async (campos, usuario) => {
     return {
       success: true,
       cod_mensaje: 1041,
-      mensaje: historico?.success
-        ? "Correo enviado correctamente"
-        : "Correo enviado; no fue posible registrarlo en el historico",
+      mensaje: `${enviado ? "Correo enviado" : "Correo preparado (notificaciones desactivadas, no se envio)"}${
+        historico?.success ? "" : "; no fue posible registrarlo en el historico"
+      }`,
       cod_embarque: embarque_id,
+      enviado,
       cod_notificacion_correo,
+      asunto,
+      html_doc,
       destinatarios: lista_distribucion,
       adjuntos: con_archivo.length,
       historico_registrado: Boolean(historico?.success),
