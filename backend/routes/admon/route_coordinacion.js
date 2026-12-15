@@ -382,7 +382,7 @@ module.exports.route_coordinaciones = (app) => {
     });
 
     app.post("/actualizar-json-link", (req, res) => {
-      actualiza_json_carta_instrucciones(req.body)
+      actualiza_json_carta_instrucciones(req.body, undefined, { privado: true })
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });
