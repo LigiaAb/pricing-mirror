@@ -1,0 +1,221 @@
+diff --git a/src/features/pricing/cotizacion/calculo/components/gestion-cotizacion.tsx b/src/features/pricing/cotizacion/calculo/components/gestion-cotizacion.tsx
+index d5b4316..fa77ab2 100644
+--- a/src/features/pricing/cotizacion/calculo/components/gestion-cotizacion.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/gestion-cotizacion.tsx
+@@ -6,6 +6,7 @@ import * as React from "react";
+ import { OPCION_PERMISOS, usePermisosPricing } from "@/features/pricing/shared";
+ import { useContextoOperativoStore } from "@/features/shell";
+ import { Button } from "@/shared/components/ui/button";
++import { Combobox, type ComboboxOption } from "@/shared/components/ui/combobox";
+ import {
+   Sheet,
+   SheetContent,
+@@ -67,6 +68,9 @@ const SIN_CAMPOS: readonly string[] = [];
+ /** Campos del filtro que pide el permiso "Filtrar Empresa Centro Costo". */
+ const CAMPOS_EMPRESA_CC = ["empresa", "centroCosto"] as const;
+ 
++/** Valor de la opción "Todos los usuarios" del filtro por usuario. */
++const OPCION_TODOS_USUARIOS = "todos";
++
+ const CAMPOS_EDICION_NORMAL = ["cliente", "empresa", "contacto"] as const;
+ 
+ const CAMPOS_EDICION_CONFIRMADO = [
+@@ -246,7 +250,7 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
+    * CATÁLOGOS (centralizados en hooks/use-catalogos-cotizacion.tsx)
+    * ========================================================================== */
+ 
+-  const { isLoading: isLoadingCatalogos } = useCatalogosCotizacion();
++  const { isLoading: isLoadingCatalogos, nombresUsuarios } = useCatalogosCotizacion();
+ 
+   // Mismo catálogo de estados que usa el cálculo (una sola consulta).
+   const { catalogo: catalogoEstados } = useEstadosCotizacion();
+@@ -286,6 +290,9 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
+ 
+   const {
+     aplicarFiltrosFormulario,
++    usuarioFiltro,
++    setUsuarioFiltro,
++    cotizaciones,
+     cotizacionesVisibles,
+     cotizacionesFiltradas,
+     mostrarConfirmados,
+@@ -321,8 +328,33 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
+   } = useGestionCotizaciones({
+     filtrosIniciales,
+     estados: estadosGestion,
++    codUsuarioActual: codUsuario,
+   });
+ 
++  /*
++   * Filtro por usuario: el usuario en sesión y los que tienen cotizaciones en el listado.
++   * Sin selección = todos. Las cotizaciones sin usuario asignado se muestran siempre.
++   */
++  const opcionesUsuario = React.useMemo<ComboboxOption[]>(() => {
++    const opciones = new Map<string, string>();
++    const agregar = (codigo: Id | null | undefined, nombre?: string | null) => {
++      if (codigo == null || codigo === "") return;
++      const clave = String(codigo);
++      if (opciones.has(clave)) return;
++      opciones.set(clave, nombresUsuarios.get(clave) ?? nombre ?? clave);
++    };
++
++    agregar(codUsuario);
++    for (const cotizacion of cotizaciones) agregar(cotizacion.cod_usuario, cotizacion.usuario);
++
++    return [
++      { value: OPCION_TODOS_USUARIOS, label: "Todos los usuarios" },
++      ...[...opciones]
++        .map(([value, label]) => ({ value, label }))
++        .sort((a, b) => a.label.localeCompare(b.label, "es")),
++    ];
++  }, [codUsuario, cotizaciones, nombresUsuarios]);
++
+   // Cards de resumen arriba del listado (#538).
+   const resumen = React.useMemo(
+     () => resumirCotizaciones(cotizacionesFiltradas, estadosGestion),
+@@ -697,14 +729,29 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
+         <CotizacionesTable
+           {...cotizacionesTableProps}
+           filtro={
+-            <Button
+-              size="sm"
+-              variant="outline"
+-              className="border-teal-600 "
+-              onClick={() => setAbrirFiltro(true)}
+-            >
+-              Filtrar
+-            </Button>
++            <>
++              <Combobox
++                value={usuarioFiltro == null ? OPCION_TODOS_USUARIOS : String(usuarioFiltro)}
++                onChange={(value) =>
++                  setUsuarioFiltro(value === "" || value === OPCION_TODOS_USUARIOS ? null : value)
++                }
++                options={opcionesUsuario}
++                ariaLabel="Filtrar por usuario"
++                placeholder="Todos los usuarios"
++                searchPlaceholder="Buscar usuario..."
++                emptyMessage="Sin usuarios"
++                className="h-8 w-56"
++              />
++              <Button
++                type="button"
++                size="sm"
++                variant="outline"
++                className="border-teal-600 "
++                onClick={() => setAbrirFiltro(true)}
++              >
++                Filtrar
++              </Button>
++            </>
+           }
+         />
+       </section>
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx b/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
+index 3842bce..6f6fcd8 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
+@@ -176,6 +176,20 @@ function useConstruirCatalogosCotizacion() {
+   const codigosFletes = React.useMemo(() => obtenerCodigosFletes(base.rubros), [base.rubros]);
+   const codRubroIVA = React.useMemo(() => obtenerCodRubroIVA(base.rubros), [base.rubros]);
+ 
++  // Nombre visible de cada usuario por código (filtro por usuario del listado).
++  const nombresUsuarios = React.useMemo(() => {
++    const mapa = new Map<string, string>();
++
++    for (const usuario of base.usuarios) {
++      const codigo = usuario.codUsuario ?? usuario.value;
++      const nombre = usuario.usuario ?? usuario.label;
++
++      if (codigo != null && nombre != null) mapa.set(String(codigo), String(nombre));
++    }
++
++    return mapa;
++  }, [base.usuarios]);
++
+   // Commodities activos (mismo catálogo que la pestaña Commodities de Tarifas).
+   const commoditiesFetch = catalogoCommodities.useLista({ cod_estado: COD_ESTADO_ACTIVO });
+   const criterios = React.useMemo<Record<string, OpcionCriterio[]>>(
+@@ -208,8 +222,11 @@ function useConstruirCatalogosCotizacion() {
+ 
+       /** cod_rubro del IVA (buscado por nombre). */
+       codRubroIVA,
++
++      /** Nombre de cada usuario por código (como texto). */
++      nombresUsuarios,
+     }),
+-    [isLoading, calculo, formulario, criterios, codigosFletes, codRubroIVA],
++    [isLoading, calculo, formulario, criterios, codigosFletes, codRubroIVA, nombresUsuarios],
+   );
+ }
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts b/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
+index 0d78587..2e06dda 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
+@@ -67,6 +67,9 @@ type Props = {
+    * conserva el punto de integración.
+    */
+   onLimpiarPlantillas?: () => void;
++
++  /** Usuario en sesión: valor inicial del filtro por usuario. */
++  codUsuarioActual?: Id | null | undefined;
+ };
+ 
+ function tieneValorLegado(value: unknown) {
+@@ -171,6 +174,7 @@ export function useGestionCotizaciones({
+   filtrosIniciales = {},
+   estados,
+   onLimpiarPlantillas,
++  codUsuarioActual = null,
+ }: Props) {
+   /* ==========================================================================
+    * FILTROS / LISTADO
+@@ -194,6 +198,13 @@ export function useGestionCotizaciones({
+     setFiltrosBorrador(filtrosABorrador(filtrosIniciales));
+   }
+ 
++  /*
++   * Filtro por usuario. `undefined` = aún no se tocó: sigue al usuario en sesión (que
++   * puede llegar después del primer render, al hidratar el store). `null` = todos.
++   */
++  const [usuarioElegido, setUsuarioElegido] = React.useState<Id | null | undefined>(undefined);
++  const usuarioFiltro = usuarioElegido === undefined ? codUsuarioActual : usuarioElegido;
++
+   const [mostrarConfirmados, setMostrarConfirmados] = React.useState(false);
+   const [mostrarVencidas, setMostrarVencidas] = React.useState(false);
+ 
+@@ -223,8 +234,15 @@ export function useGestionCotizaciones({
+       ([, value]) => value != null && value !== "",
+     );
+ 
++    // Filtro por usuario: las cotizaciones sin usuario asignado se muestran siempre.
+     return (cotizacionesQuery.data ?? [])
+       .filter((cotizacion) => !mismoId(cotizacion.cod_estado, COD_ESTADO_OCULTO_LEGADO))
++      .filter(
++        (cotizacion) =>
++          usuarioFiltro == null ||
++          cotizacion.cod_usuario == null ||
++          mismoId(cotizacion.cod_usuario, usuarioFiltro),
++      )
+       .filter((cotizacion) => {
+         const valoresCotizacion = extraerFiltros(cotizacion);
+ 
+@@ -232,7 +250,7 @@ export function useGestionCotizaciones({
+           mismoId(valoresCotizacion[campo as keyof FiltrosCotizacionesCabecera], valor),
+         );
+       });
+-  }, [cotizacionesQuery.data, filtrosConsulta]);
++  }, [cotizacionesQuery.data, filtrosConsulta, usuarioFiltro]);
+ 
+   const cotizacionesVisibles = React.useMemo(() => {
+     return cotizacionesFiltradas
+@@ -595,6 +613,8 @@ export function useGestionCotizaciones({
+     filtrosConsulta,
+     setFiltros,
+     aplicarFiltrosFormulario,
++    usuarioFiltro,
++    setUsuarioFiltro: setUsuarioElegido,
+ 
+     cotizaciones: cotizacionesQuery.data ?? [],
+     cotizacionesVisibles,
