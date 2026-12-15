@@ -4,6 +4,10 @@ Registro para dar seguimiento a lo hecho en el módulo **pricing**. Entradas nue
 Cada entrada: rama · módulo/submódulo · qué y por qué · diff generado (si aplica). **Máximo 2–3 líneas**; el detalle va
 en el comentario del issue. Solo la semana actual: lo anterior está en `docs/cambios/AAAA-MM.md`.
 
+## 15/12/2026
+
+- **Pricing / Cotización / Due Agent** (`claude/15122026-work-pricing-cotizacion`) (#563, **bug**): Costo por porcentaje no aplicaba el % (costo 1000 → venta 1000): el back devolvía los servicios ABIERTO sin `PORCENTAJE_COTIZACION`; ahora el 504 no toma ese atajo. Due Carrier ya funcionaba. Diff: `backend/151226-0855-cl15122026-due-agent-aplica-el-porcentaje-en-costo-por-porce.diff`.
+
 ## 14/12/2026
 
 - **CRM / Actividades** (`claude/14122026-work-crm-actividades`) (#561, **mejora**): como legacy, al guardar un resultado 67/68/289 del seguimiento de cotización se llama `/cerrar-seguimiento` (confirma/rechaza la cotización; 289 exige el No. de la cotización confirmada en Referencia); el seguimiento 65 hereda `cod_documento`; el back pasa `req.user` a `cerrar_seguimiento`. Diffs: `141226-1703-cl14122026-actividades-resultados-de-cotizacion-llaman-cerra.diff` (front y `backend/`).
