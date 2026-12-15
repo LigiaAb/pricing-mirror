@@ -30,11 +30,14 @@ const texto = (valor: unknown): string =>
  * Fila de la vista general a partir de una coordinación real. Solo trae lo que
  * la lista de coordinaciones ya tiene (los mismos campos que la tabla de
  * tracking del módulo actual) más ETD, ETA y aerolínea de sus tramos.
+ * `codCc` es el centro de costo con el que se pidió la lista (todas las filas
+ * son de ese centro de costo): define exportación o importación (#551).
  * `pasoActual` sale del estado del tracking (`pasoDeEstadoTracking`).
  */
 function embarqueDeCoordinacion(
   fila: Coordinacion,
   tramos: TramosEmbarque | undefined,
+  codCc: number,
 ): EmbarqueMaqueta {
   const codFile = texto(fila.cod_file);
   const embarque: EmbarqueMaqueta = {
@@ -47,6 +50,7 @@ function embarqueDeCoordinacion(
     codFile,
     cliente: texto(fila.cliente),
     tipoTransporte: texto(fila.tipoEmbarque),
+    codCc,
     servicio: texto(fila.servicio),
     origen: texto(fila.paisOrigen),
     destino: texto(fila.paisDestino),
@@ -106,8 +110,10 @@ export function useEmbarquesTracking() {
     () =>
       ((query.data ?? []) as Coordinacion[])
         .filter((fila) => !!fila.seg_coord_id && Number(fila.estadoId) !== ESTADO_CTS)
-        .map((fila) => embarqueDeCoordinacion(fila, porEmbarque.get(Number(fila.coordinacion)))),
-    [query.data, porEmbarque],
+        .map((fila) =>
+          embarqueDeCoordinacion(fila, porEmbarque.get(Number(fila.coordinacion)), Number(codCc)),
+        ),
+    [query.data, porEmbarque, codCc],
   );
 
   const { data: tiposTracking } = tipos.useLista({ tipo_tabla: "EMBARQUE_AEREO_EXPORTACIOES" });
