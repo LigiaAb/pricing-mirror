@@ -334,6 +334,7 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
   /*
    * Filtro por usuario: el usuario en sesión y los que tienen cotizaciones en el listado.
    * Sin selección = todos. Las cotizaciones sin usuario asignado se muestran siempre.
+   * Solo filtra la tabla; las cards de resumen no cambian.
    */
   const opcionesUsuario = React.useMemo<ComboboxOption[]>(() => {
     const opciones = new Map<string, string>();
