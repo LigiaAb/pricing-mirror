@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 15/12/2026
 
+- **Pricing / Cotización / Listado** (`claude/15122026-work-pricing-cotizacion`) (#570, **mejora**): el filtro por usuario ahora lista todo el catálogo de usuarios y permite escribir para buscar (antes solo salían el usuario en sesión y los de las cotizaciones cargadas). Diff: `151226-0950-cl15122026-filtro-por-usuario-con-todo-el-catalogo-de-usuari.diff`.
 - **Pricing / Cotización / Listado** (`claude/15122026-work-pricing-cotizacion`) (#568, **mejora**): el filtro por usuario ahora aplica solo a la tabla; las tarjetas de resumen ya no cambian con él. Diff: `151226-0939-cl15122026-filtro-por-usuario-solo-en-la-tabla-de-cotizacion.diff`.
 - **Pricing / Cotización / Listado** (`claude/15122026-work-pricing-cotizacion`) (#566, **mejora**): filtro por usuario junto a "Filtrar" (por defecto el usuario en sesión; se puede cambiar o elegir "Todos los usuarios"); las cotizaciones sin usuario asignado aparecen siempre. Diff: `151226-0933-cl15122026-filtro-por-usuario-en-el-listado-de-cotizaciones.diff`.
 - **Pricing / Cotización / Due Agent** (`claude/15122026-work-pricing-cotizacion`) (#563, **bug**): el back ahora, dentro de ABIERTO (340), si el método es 504 manda `PORCENTAJE_COTIZACION` con el % de la tarifa (sin tocar la validación de ABIERTO); reemplaza el cambio anterior de la condición. Diff: `backend/151226-0900-cl15122026-costo-por-porcentaje-dentro-de-abierto-en-calcula.diff`.
