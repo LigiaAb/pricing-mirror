@@ -1,0 +1,26 @@
+diff --git a/app/controllers/admon/embarques/coordinacion_embarque.js b/app/controllers/admon/embarques/coordinacion_embarque.js
+index 58ee19d..b077728 100644
+--- a/app/controllers/admon/embarques/coordinacion_embarque.js
++++ b/app/controllers/admon/embarques/coordinacion_embarque.js
+@@ -639,7 +639,7 @@ module.exports.actualizar_coordinacion = async (campos) => {
+                             console_log("registar en historico la actualizacion");
+                             await insertar_bitacora_coordinacion({
+                                 embarque_id :  campos.embarque_id.toString(),
+-                                cod_tipo : "ACTUALIZA",
++                                cod_tipo : "ACTUALIZACION",
+                                 json_modificacion : campos,
+                                 json_previo : fila_consulta_coor
+                             });
+diff --git a/app/controllers/admon/embarques/coordinacion_legs.js b/app/controllers/admon/embarques/coordinacion_legs.js
+index ec78e7b..d25bfcf 100644
+--- a/app/controllers/admon/embarques/coordinacion_legs.js
++++ b/app/controllers/admon/embarques/coordinacion_legs.js
+@@ -337,7 +337,7 @@ module.exports.actualizar_coordinacion_legs = async (campos) => {
+                 await insertar_bitacora_coordinacion({
+                     'cod_emb_legs' : campos.emb_legs_id.toString(),
+                     'embarque_id' : campos.embarque_id.toString(),
+-                    cod_tipo : "ACTUALIZA",
++                    cod_tipo : "ACTUALIZACION",
+                     json_modificacion : campos,
+                     json_previo : fila_consulta_coo
+                 });
