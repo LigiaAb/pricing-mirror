@@ -121,10 +121,6 @@ module.exports.listar_coordinacion_legs = async (campos) =>{
     }
 }
 
-// ? resumen de los tramos por coordinacion (vista general de embarques v2):
-// ? ETD = salida del primer tramo, ETA = llegada del ultimo y las aerolineas
-// ? (proveedor de transporte) en el orden de los tramos. Una sola consulta
-// ? para toda la tabla, mismos tramos que listar_coordinacion_legs
 module.exports.listar_resumen_coordinacion_legs = async (campos) =>{
     if('cod_cc' in campos && 'cod_empresa' in campos){
         try {
@@ -162,7 +158,6 @@ module.exports.listar_resumen_coordinacion_legs = async (campos) =>{
                 { column: "COL.EMB_LEGS_ID" }
             ]);
 
-            // ? tramos agrupados por coordinacion, ya vienen en orden
             const por_embarque = new Map();
             tramos.forEach((tramo) => {
                 if (!por_embarque.has(tramo.EMBARQUE_ID)) {

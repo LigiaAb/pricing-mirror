@@ -98,6 +98,14 @@ module.exports.listar_coordinacion = async (campos) =>{
             })
             .leftJoin({ TEP: "TIPO_RELACION" }, function () {
                 this.on( 'TEP.TIPO_PADRE_ID', '=', 'CO.TIPO_ID_EMBARQUE');
+                // ? Desempate: un tipo de embarque puede tener varias relaciones
+                // ? de tracking (bifurcaciones); sin esto el listado duplica filas.
+                this.andOn(azureSqlClient.raw(
+                    '(TEP.TIPO_ID = (SELECT MIN(X.TIPO_ID) FROM TIPO_RELACION X WHERE X.TIPO_PADRE_ID = CO.TIPO_ID_EMBARQUE AND X.ES_TRACKING = 1))'
+                ));
+            })
+            .leftJoin({ TITRA: "TIPO" }, function () {
+                this.on( 'TITRA.TIPO_ID', '=', 'TEP.TIPO_ID');
             })
 
             estructuraConsulta.where( 'TEP.ES_TRACKING', '=', '1');
@@ -211,13 +219,19 @@ module.exports.listar_coordinacion = async (campos) =>{
                 "NOM_BARCO",            
                 "FECHA_ATRAQUE",
                 "TIPO_ID_COORDINACION",
-                "ESTADO_ID_TRACKING",
+                azureSqlClient.raw(
+                    "COALESCE(TCORD.ESTADO_ID_ACTUAL, CO.ESTADO_ID_TRACKING) AS ESTADO_ID_TRACKING",
+                ),
                 "ESTADO_FIN_TRACKING",
                 "TCORD.SEG_COORD_ID",
+                // ? Nodo BPM vigente de la fila (Fase 1 de bifurcaciones): con
+                // ? el el frontend pinta la rama correcta del proceso.
+                "TCORD.BPMNODO_ID_ACTUAL AS BPMNODO_ID_TRACKING",
                 "TICORD.TIPO_DESCRIPCION AS TIPO_CORRDINACION_DESC",
                 "CO.TIPO_ID_SALIDA_CORD",
                 "TIPCODSAL.TIPO_DESCRIPCION AS TIPO_DES_SAL_COR",
                 "TEP.TIPO_ID AS TIPO_TRACKING_ID",
+                "TITRA.TIPO_DESCRIPCION AS TIPO_DESCRIPCION_TRACKING",
                 "TCORD.COORD_FECHA_FIN_SEGUIMIENTO",
                 "CO.DOCUMENTO_SALIDA AS DOCUMENTO_SALIDA",
                 "CO.NUMERO_PIPA AS NUMERO_PIPA"
@@ -260,8 +274,7 @@ module.exports.crear_coordinacion = async (campos, usuario) => {
     if( ('cod_empresa' in campos) && ('cod_cc' in campos)
         && ('cod_tipo_embarque' in campos) && ('cod_entidad_cli' in campos)
         && ('cod_pais_origen' in campos) && ('cod_pais_destino' in campos) && ('puerto_id_origen' in campos)
-        && ('puerto_id_destino' in campos) && ('cod_servicio' in campos) && ('cod_tipo_carga' in campos)
-        && ('cod_cotizacion_cabecera' in campos)){
+        && ('puerto_id_destino' in campos) && ('cod_servicio' in campos) && ('cod_tipo_carga' in campos)){
             
         //usuario_crea tomar el que lo envia
         //El estado del embarque yo lo coloco como inicial
@@ -284,7 +297,11 @@ module.exports.crear_coordinacion = async (campos, usuario) => {
             return {"success" : false, "cod_mensaje" : 1047,"mensaje" : "El centro de costo no tiene CODCROPA, validar"};
         }
 
-        if(!campos.cod_tipo_coord){
+        const tieneCotizacion = campos.cod_cotizacion_cabecera !== undefined
+            && campos.cod_cotizacion_cabecera !== null
+            && campos.cod_cotizacion_cabecera !== '';
+
+        if(tieneCotizacion){
             const fila_cotizacion = await azureSqlClient("COTIZACION_CABECERA")
                                     .where("COTIZACIONCABECERA_ID", campos.cod_cotizacion_cabecera)
                                     .first();
@@ -310,12 +327,15 @@ module.exports.crear_coordinacion = async (campos, usuario) => {
                 "PUNTOENLACE_ID_DESTINO"    : 'puerto_id_destino' in campos ? campos.puerto_id_destino : null,
                 "ID_SERVICIO"               : 'cod_servicio' in campos ? campos.cod_servicio : null,
                 "TIPO_ID_CARGA"             : 'cod_tipo_carga' in campos ? campos.cod_tipo_carga : null,
-                "COTIZACIONCABECERA_ID"     : 'cod_cotizacion_cabecera' in campos ? campos.cod_cotizacion_cabecera : null,
                 "ENTIDAD_ID_SHIPPER"        : 'cod_entidad_shipper' in campos ? campos.cod_entidad_shipper : null,
                 "ENTIDAD_ID_CONSIGNATARIO"  : 'cod_entidad_consignatario' in campos ? campos.cod_entidad_consignatario : null,
                 "TIPO_ID_COORDINACION"      : 'cod_tipo_coord' in campos ? campos.cod_tipo_coord : null,
                 "NOM_BARCO"                 : 'nom_barco' in campos ? campos.nom_barco : null
             });
+
+            if (tieneCotizacion) {
+                consulta_coor.where("COTIZACIONCABECERA_ID", campos.cod_cotizacion_cabecera);
+            }
 
             if ('fecha_atraque' in campos && campos.fecha_atraque) {
                 const fecha_atraque_guatemala = moment.utc(campos.fecha_atraque).tz("America/Guatemala");
@@ -431,7 +451,7 @@ module.exports.crear_coordinacion = async (campos, usuario) => {
             "USUARIO_ID_ASESOR"  : 'cod_asesor' in campos ? campos.cod_asesor : null,
             "OBSERVACIONES"      : 'observacion' in campos ? campos.observacion : null,
             "EMBARQUE_ID_PADRE"  : 'cod_embarque_padre' in campos ? campos.cod_embarque_padre : null,
-            "COTIZACIONCABECERA_ID"     : campos.cod_cotizacion_cabecera,
+            "COTIZACIONCABECERA_ID"     : campos.cod_cotizacion_cabecera ?? null,
             "PELIGROSIDAD"       : 'peligrosidad' in campos ?  campos.peligrosidad : null,
             "NIT_EXP"            : 'nit_exp' in campos ? campos.nit_exp : null,
             "NOMBRE_EXP"         : 'nombre_exp' in campos ? campos.nombre_exp : null,
@@ -500,6 +520,20 @@ module.exports.crear_coordinacion = async (campos, usuario) => {
                             fecha_segui : new Date(),
                             observacion : "CREACION DE SOLICITUD"
                         }, usuario);
+
+                        // ? Aviso de creacion (opt-in del host con `notificar_creacion`): 
+                        if (campos.notificar_creacion === true || campos.notificar_creacion === "true") {
+                            try {
+                                await enviar_correo_creacion_tracking({
+                                    embarqueId: id_coordinacion[0]["EMBARQUE_ID"],
+                                    codTipoCoord: campos.cod_tipo_coord,
+                                    contactos: campos.contactos_notificar,
+                                    usuario,
+                                });
+                            } catch (error_correo) {
+                                console_log("No fue posible enviar la notificacion de creacion:", error_correo?.message ?? error_correo);
+                            }
+                        }
                     }
 
                 }).catch(async (e) => {
@@ -550,6 +584,91 @@ function formatearFechaParaSQL(fechaISO) {
   }
 
   return limpia;
+}
+
+async function enviar_correo_creacion_tracking({
+  embarqueId,
+  codTipoCoord,
+  contactos,
+  usuario,
+}) {
+  const notificacion = await insertar_notificacion({ cod_tipo: 245 });
+  if (!notificacion?.success) {
+    throw new Error(
+      notificacion?.error || notificacion?.mensaje || "No fue posible crear la notificacion",
+    );
+  }
+
+  // ? Tipo de coordinación para el asunto/enlace de la plantilla (SAP no lo
+  // ? envía: queda null y la plantilla usa su enlace por defecto).
+  let tipo_registro = null;
+  if (codTipoCoord !== undefined && codTipoCoord !== null && codTipoCoord !== '') {
+    const fila_tipo = await azureSqlClient("TIPO")
+      .where("TIPO_ID", codTipoCoord)
+      .first("TIPO_DESCRIPCION");
+    tipo_registro = fila_tipo ? fila_tipo.TIPO_DESCRIPCION : null;
+  }
+
+  const cod_usu_actualiza = await azureSqlClient("USUARIO_EMPLEADO_PUESTO")
+    .where("USUARIO_ID", usuario.USUARIO_ID)
+    .first();
+
+  let nombre_envia = "Gestion Tracking";
+  if (cod_usu_actualiza) {
+    const datos_empleado = await azureSqlClient("EMPLEADO")
+      .where("EMPLEADO_ID", cod_usu_actualiza.EMPLEADO_ID)
+      .first();
+
+    if (datos_empleado) {
+      nombre_envia = `${datos_empleado.EMPLEADO_NOMBRES} ${datos_empleado.EMPLEADO_APELLIDOS}`;
+    }
+  }
+
+  // ? Misma lista base de las actualizaciones (correos del negocio + usuario)
+  // ? más los contactos elegidos en el alta.
+  const correos = [
+    "edgar.saban@cropa.com.gt",
+    "luis.vasquez@cropa.com.gt",
+  ];
+  if (usuario?.USUARIO_CORREO) correos.push(usuario.USUARIO_CORREO);
+  if (Array.isArray(contactos)) {
+    contactos.forEach((correo) => {
+      if (typeof correo === "string" && correo.trim() !== "") {
+        correos.push(correo.trim());
+      }
+    });
+  }
+  const lista_distribucion = [...new Set(correos)].join(", ");
+
+  const cuerpo = await formatoCorreoDigital({
+    tipo_registro,
+    embarque_id: embarqueId,
+    desc_estado: "CREACION DE SOLICITUD",
+    observacion: "CREACION DE SOLICITUD",
+  });
+
+  const notificacionCorreo = await insertar_notificacion_correo({
+    cod_notificacion: notificacion.cod_notificacion,
+    autor: nombre_envia,
+    asunto: `Creación de solicitud | Gestión Aduanal No. ${embarqueId}`,
+    nombre: nombre_envia,
+    lista_distribucion,
+    version: "0.0.1",
+    html_doc: cuerpo,
+  });
+
+  if (!notificacionCorreo?.success) {
+    throw new Error(
+      notificacionCorreo?.error ||
+        notificacionCorreo?.mensaje ||
+        "No fue posible crear la notificacion de correo",
+    );
+  }
+
+  console_log(
+    "Notificacion de creacion enviada",
+    notificacionCorreo.cod_notificacion_correo,
+  );
 }
 
 module.exports.actualizar_coordinacion = async (campos) => {
@@ -1087,6 +1206,49 @@ module.exports.actualizar_estado_tracking_coordinacion = async (
           cierre_flujo && !Number(fila_consulta_coor.ESTADO_FIN_TRACKING);
 
         const resultado_crea = await azureSqlClient.transaction(async (trx) => {
+          // ? El movimiento del tracking se valida y escribe antes de tocar
+          // ? COORDINACION, dentro de la misma transacción: si el grafo o los
+          // ? permisos rechazan la rama, no queda un estado avanzado sin
+          // ? historial. Con trx, actualiza_estado_cod_interno no abre otra
+          // ? transacción ni envía correos (se envían al confirmar esta).
+          const fila_det_track = await trx("TRACKING_COORDINACION")
+            .where("EMBARQUE_ID", campos.embarque_id)
+            .first();
+
+          if (fila_det_track) {
+            const actualiza_estado = await actualiza_estado_cod_interno(
+              {
+                cod_interno: fila_det_track.SEG_COORD_ID,
+                cod_estado: campos.cod_estado_tracking,
+                estado_final: campos.estado_fin,
+                paso_descripcion: campos.paso_descripcion,
+                fecha_segui: campos.fecha_segui,
+                observacion: campos.observacion,
+                // ? Bifurcaciones: la rama elegida del motor global
+                // ? (direccion + transicion + nodo destino) viaja al motor, que
+                // ? valida el grafo y estampa el nodo; sin transicion el
+                // ? payload legacy por indice sigue igual. cod_tipo_cord
+                // ? resuelve el proceso cuando la modalidad de la fila no
+                // ? alcanza (familias TRACK_GEST_ADUA / TRACK_ADUA_SAP).
+                direccion: campos.direccion,
+                cod_bpmtransicion: campos.cod_bpmtransicion,
+                cod_bpmnodo: campos.cod_bpmnodo,
+                cod_tipo_cord: fila_consulta_coor.TIPO_ID_EMBARQUE,
+                cod_tipo_tracking: campos.cod_tipo_tracking,
+              },
+              usuario,
+              trx,
+            );
+
+            if (actualiza_estado?.success === false) {
+              throw new Error(
+                actualiza_estado.error ||
+                  actualiza_estado.mensaje ||
+                  "No fue posible actualizar el estado del seguimiento",
+              );
+            }
+          }
+
           const resultado_update = await trx("COORDINACION")
             .where({
               EMBARQUE_ID: campos.embarque_id,
@@ -1129,40 +1291,63 @@ module.exports.actualizar_estado_tracking_coordinacion = async (
         })
           .then(async (registro_carga) => {
 
-            const fila_det_track = await azureSqlClient("TRACKING_COORDINACION")
-              .where("EMBARQUE_ID", campos.embarque_id)
-              .first();
-
-            // ? registra en det tracking
-            if (fila_det_track) {
-              const actualiza_estado = await actualiza_estado_cod_interno({
-                cod_interno: fila_det_track.SEG_COORD_ID,
-                cod_estado: campos.cod_estado_tracking,
-                estado_final: campos.estado_fin,
-                paso_descripcion: campos.paso_descripcion,
-                fecha_segui: campos.fecha_segui,
-                observacion: campos.observacion,
-              }, usuario);
-
-              console.log({ actualiza_estado: actualiza_estado });
-
               /* 
                 ? --------- envia notificacion (correo) en cada actualizacion de estado tracking ---------
               */
 
-              // ? lista de contactos para enviar notificacion
-              const contactos = await listar_coordinacion_contactos({
-                embarque_id: campos.embarque_id,
-              });
+              // ? Flujo de contactos seleccionados (tracking global): el host
+              // ? manda `notificar_paso_actual` y los correos elegidos en
+              // ? `contactos`; solo se notifica cuando el paso lo pide y a esos
+              // ? contactos.
+              const usa_contactos_seleccionados = "notificar_paso_actual" in campos;
+              const debe_notificar = usa_contactos_seleccionados
+                ? campos.notificar_paso_actual === true ||
+                  ["true", "1"].includes(
+                    String(campos.notificar_paso_actual ?? "").trim().toLowerCase(),
+                  )
+                : true;
 
-              console.log({ contactos: contactos.data });
+              if (debe_notificar) {
+                let correos = [
+                  "edgar.saban@cropa.com.gt",
+                  "luis.vasquez@cropa.com.gt",
+                ];
 
-              // ? crea notificacion nueva
-              const notificacion = await insertar_notificacion({
-                cod_tipo: 245,
-              }); // ? 245 = NOTIFICACION_CORREO
-              const cod_notificacion = notificacion.cod_notificacion;
-              console.log({ cod_notificacion });
+                if (usa_contactos_seleccionados) {
+                  if (Array.isArray(campos.contactos)) {
+                    campos.contactos.forEach((contacto) => {
+                      const correo =
+                        typeof contacto === "string" ? contacto : contacto?.email;
+                      if (typeof correo === "string" && correo.trim() !== "") {
+                        correos.push(correo.trim());
+                      }
+                    });
+                  }
+                } else {
+                  const contactos = await listar_coordinacion_contactos({
+                    embarque_id: campos.embarque_id,
+                  });
+
+                  if (contactos?.data?.length > 0) {
+                    contactos.data.forEach((element) => {
+                      correos.push(element.ENTIDAD_CONTACTO_EMAIL);
+                    });
+                  }
+
+                  if (usuario?.USUARIO_CORREO) {
+                    correos.push(usuario.USUARIO_CORREO);
+                  }
+                }
+
+                correos = [...new Set(correos.filter(Boolean))];
+                const correos_envia = correos.join(", ");
+
+                // ? crea notificacion nueva
+                const notificacion = await insertar_notificacion({
+                  cod_tipo: 245,
+                }); // ? 245 = NOTIFICACION_CORREO
+                const cod_notificacion = notificacion.cod_notificacion;
+                console.log({ cod_notificacion });
 
               const cod_usu_actualiza = await azureSqlClient(
                 "USUARIO_EMPLEADO_PUESTO",
@@ -1182,44 +1367,32 @@ module.exports.actualizar_estado_tracking_coordinacion = async (
                 }
               }
 
-              // ? revisar si se localizaron contactos para notificar
-
-              const correos = [];
-              let correos_envia = "";
-              correos.push("edgar.saban@cropa.com.gt");
-              correos.push("luis.vasquez@cropa.com.gt");
-              correos.push(usuario.USUARIO_CORREO)
-
-              if (contactos.data.length > 0) {
-                contactos.data.forEach((element) => {
-                  correos.push(element.ENTIDAD_CONTACTO_EMAIL);
-                });
-              }
-
-              correos_envia = correos.join(", ");
-
-              let descripcion_estado = "";
-
-              // ? Fase 1 (bifurcaciones): el nodo BPM vigente del registro da
-              // ? la descripcion directa; el indice lineal queda como
-              // ? fallback para registros sin nodo (sin backfill). La fila se
-              // ? relee despues de actualiza_estado_cod_interno para tomar el
-              // ? nodo nuevo; al finalizar (ESTADO_ID_COORD 42) sigue
-              // ? "SOLICITUD CONFIRMADA" igual que el caso legacy.
+              // ? El aviso describe el paso EJECUTADO (el que se deja), igual
+              // ? que el historial (DET_TRACKING_COORDINACION
+              // ? .ESTTRA_DESCRIPCION_KB): el host lo manda en
+              // ? `paso_descripcion`. El nodo BPM vigente se relee despues de
+              // ? actualiza_estado_cod_interno, asi que BPMNODO_ID_ACTUAL ya
+              // ? apunta al DESTINO del movimiento y no sirve para el aviso:
+              // ? solo se usa cuando el paso no viene en el payload.
               const fila_track_nodo = await azureSqlClient("TRACKING_COORDINACION")
                 .where("EMBARQUE_ID", campos.embarque_id)
                 .first("BPMNODO_ID_ACTUAL", "ESTADO_ID_COORD");
 
-              if (fila_track_nodo?.BPMNODO_ID_ACTUAL) {
-                if (fila_track_nodo.ESTADO_ID_COORD === 42) {
-                  descripcion_estado = "SOLICITUD CONFIRMADA";
-                } else {
-                  const nodo_track = await azureSqlClient("BPM_NODO")
-                    .where("BPMNODO_ID", `${fila_track_nodo.BPMNODO_ID_ACTUAL}`)
-                    .first("BPMNODO_DESCRIPCION");
-                  if (nodo_track) {
-                    descripcion_estado = nodo_track.BPMNODO_DESCRIPCION;
-                  }
+              let descripcion_estado =
+                typeof campos.paso_descripcion === "string"
+                  ? campos.paso_descripcion.trim()
+                  : "";
+
+              // ? Al finalizar (ESTADO_ID_COORD 42) sigue "SOLICITUD
+              // ? CONFIRMADA" igual que el caso legacy.
+              if (cierre_flujo || fila_track_nodo?.ESTADO_ID_COORD === 42) {
+                descripcion_estado = "SOLICITUD CONFIRMADA";
+              } else if (descripcion_estado === "" && fila_track_nodo?.BPMNODO_ID_ACTUAL) {
+                const nodo_track = await azureSqlClient("BPM_NODO")
+                  .where("BPMNODO_ID", `${fila_track_nodo.BPMNODO_ID_ACTUAL}`)
+                  .first("BPMNODO_DESCRIPCION");
+                if (nodo_track) {
+                  descripcion_estado = nodo_track.BPMNODO_DESCRIPCION;
                 }
               }
 
@@ -1356,7 +1529,7 @@ module.exports.actualizar_estado_tracking_coordinacion = async (
               success: false,
               cod_mensaje: 1042,
               error: e.toString(),
-              ...(e.mensaje_carga ? { mensaje: e.mensaje_carga } : {}),
+              ...(e.mensaje_carga ? { mensaje: e.mensaje_carga } : { mensaje: e.message }),
             };
           });
 
@@ -1467,7 +1640,11 @@ module.exports.anular_coordinacion = async (
         }, usuario);
 
         if (resultado_tracking?.success === false) {
-          throw new Error(resultado_tracking.error || resultado_tracking.mensaje);
+          throw new Error(
+            resultado_tracking.error ||
+              resultado_tracking.mensaje ||
+              "No fue posible actualizar el tracking de coordinacion",
+          );
         }
       }
 
@@ -1581,40 +1758,6 @@ module.exports.anular_coordinacion = async (
       parametros_faltantes: parametrosFaltantes,
     };
   }
-};
-
-// Seguimiento de CTS (CRM) que nace con la coordinacion creada desde la cotizacion (#532).
-// Tipo 35 = SEGUIMIENTO_COD_TIPO_CTS del front: la carta lo lista por el asunto «[embarque]».
-const TIPO_ACTIVIDAD_SEGUIMIENTO_CTS = 35;
-const crear_seguimiento_cts_coordinacion = async ({ embarque_id, cotizacion, asesor, usuario }) => {
-    try {
-        // require diferido: actividades no se carga al iniciar este controlador
-        const { insertar_actividad } = require("../../actividades/actividades");
-        const existente = await azureSqlClient("ACTIVIDAD")
-            .where("TIPO_ID", TIPO_ACTIVIDAD_SEGUIMIENTO_CTS)
-            .where("ACTIVIDAD_COD_DOCUMENTO", `${embarque_id}`)
-            .first("ACTIVIDAD_ID");
-        if (existente) return { success: true, cod_actividad: existente.ACTIVIDAD_ID };
-
-        const res = await insertar_actividad({
-            asunto: `Coordinación: [${embarque_id}]`,
-            descripcion: `SEGUIMIENTO CTS COTIZACIÓN #${cotizacion.COD_COTIZACION_CABECERA}`,
-            cod_tipo: TIPO_ACTIVIDAD_SEGUIMIENTO_CTS,
-            fecha_programada: await cropa_fecha_hora_actual(),
-            cod_cliente: cotizacion.ENTIDAD_ID,
-            contactos: cotizacion.ENTIDADCONTACTO_ID ? [cotizacion.ENTIDADCONTACTO_ID] : [],
-            cod_emp: cotizacion.COD_EMPRESA,
-            cod_cc: cotizacion.COD_CC,
-            cod_asesor: asesor || usuario?.USUARIO_ID,
-            cod_estado: 23,
-            cod_documento: `${embarque_id}`
-        });
-        if (!res?.success) console_log("No se creo el seguimiento de CTS del embarque", embarque_id, res);
-        return res;
-    } catch (e) {
-        console_log("Error al crear el seguimiento de CTS del embarque", embarque_id, e.toString());
-        return { success: false, error: e.toString() };
-    }
 };
 
 module.exports.crear_coordinacion_cotizacion = async (campos, usuario) => {
@@ -1833,16 +1976,6 @@ module.exports.crear_coordinacion_cotizacion = async (campos, usuario) => {
                   console_log(e);
                   console_log("No fue posible crear el resgistro en tracking coordinacion");
               });
-            // Seguimiento de CTS (CRM, #532): se crea solo al crear la coordinacion desde la cotizacion,
-            // ya no a mano desde la carta. Actividad tipo 35 del operador asignado, con el asunto que
-            // reconoce la carta («Coordinacion: [embarque]») y el embarque como documento. Si falla, la
-            // coordinacion queda creada igual.
-            await crear_seguimiento_cts_coordinacion({
-                embarque_id : id_coordinacion[0]["EMBARQUE_ID"].toString(),
-                cotizacion,
-                asesor,
-                usuario
-            });
             return {'success' : true,
                     "cod_mensaje" : 1041,
                     'mensaje' : 'Coordinacion creada correctamente' ,
