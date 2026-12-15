@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 15/12/2026
 
+- **Pricing / Cotización / Due Agent** (`claude/15122026-work-pricing-cotizacion`) (#563, **bug**): el back ahora, dentro de ABIERTO (340), si el método es 504 manda `PORCENTAJE_COTIZACION` con el % de la tarifa (sin tocar la validación de ABIERTO); reemplaza el cambio anterior de la condición. Diff: `backend/151226-0900-cl15122026-costo-por-porcentaje-dentro-de-abierto-en-calcula.diff`.
 - **Pricing / Cotización / Due Agent** (`claude/15122026-work-pricing-cotizacion`) (#563, **bug**): Costo por porcentaje no aplicaba el % (costo 1000 → venta 1000): el back devolvía los servicios ABIERTO sin `PORCENTAJE_COTIZACION`; ahora el 504 no toma ese atajo. Due Carrier ya funcionaba. Diff: `backend/151226-0855-cl15122026-due-agent-aplica-el-porcentaje-en-costo-por-porce.diff`.
 
 ## 14/12/2026

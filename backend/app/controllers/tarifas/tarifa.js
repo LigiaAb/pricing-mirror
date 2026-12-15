@@ -709,9 +709,7 @@ module.exports.calcular_tarifa_servicios = async (campos) => {
                     })
                     if(!ruta) continue 
 
-                    // ABIERTO sin tarifa: el usuario escribe la venta. El 504 (costo por porcentaje)
-                    // sigue abajo para devolver PORCENTAJE_VENTA, ES_PORCENTAJE y MINIMO_VENTA.
-                    if(servicio.COD_TIPO_CALCULO == 340 && metodo.COD_TIPO_METODO != 504){
+                    if(servicio.COD_TIPO_CALCULO == 340){
                         const detalles = await azureSqlClient({TD: "TARIFA_DETALLE"})
                         .where('TD.METODO_ID',`${metodo.COD_METODO}`)
                         .where('TD.ESTADO_ID', 1)
@@ -721,6 +719,44 @@ module.exports.calcular_tarifa_servicios = async (campos) => {
                             "TD.TARIFADETALLE_VALOR",
                             "TD.TIPO_ID", 
                         )
+
+                        // ABIERTO con costo por porcentaje: se manda el porcentaje de la tarifa
+                        // para que Cotizaciones calcule la venta con el costo que escribe el usuario.
+                        if(metodo.COD_TIPO_METODO == 504){
+                            const calculo = await azureSqlClient({TP:"TARIFA_PORCENTAJE"})
+                            .where('TP.METODO_ID', metodo.COD_METODO)
+                            .where('TP.ESTADO_ID', 1)
+                            .select(
+                                'TP.TARIFAPORCENTAJE_PORCENTAJE_COSTO', 
+                                'TP.TARIFAPORCENTAJE_PORCENTAJE_VENTA', 
+                                'TP.TARIFAPORCENTAJE_MINIMO_COSTO',
+                                'TP.TARIFAPORCENTAJE_MINIMO_VENTA',    
+                                'TP.MONEDA_COSTO_ID', 
+                                'TP.MONEDA_VENTA_ID',
+                                'TP.TARIFAPORCENTAJE_ES_PORCENTAJE',  
+                            ).first()
+
+                            if(calculo){
+                                rubro.SERVICIOS.push({
+                                    ...servicio,
+                                    PORCENTAJE_COTIZACION: {
+                                        ...metodo,
+                                        PORCENTAJE_COSTO: calculo.TARIFAPORCENTAJE_PORCENTAJE_COSTO,
+                                        PORCENTAJE_VENTA: calculo.TARIFAPORCENTAJE_PORCENTAJE_VENTA,
+                                        COD_MONEDA_COSTO: calculo.MONEDA_COSTO_ID,
+                                        COD_MONEDA_VENTA: calculo.MONEDA_VENTA_ID,
+                                        DETALLES: detalles,
+                                        RATE_COSTO: calculo.TARIFAPORCENTAJE_PORCENTAJE_COSTO,
+                                        RATE_VENTA: calculo.TARIFAPORCENTAJE_PORCENTAJE_VENTA,
+                                        MINIMO_COSTO: calculo.TARIFAPORCENTAJE_MINIMO_COSTO,
+                                        MINIMO_VENTA: calculo.TARIFAPORCENTAJE_MINIMO_VENTA,
+                                        ES_PORCENTAJE: calculo.TARIFAPORCENTAJE_ES_PORCENTAJE
+                                    },
+                                })
+                                continue
+                            }
+                        }
+
                         rubro.SERVICIOS.push({
                             ...servicio,
                             METODO: {
