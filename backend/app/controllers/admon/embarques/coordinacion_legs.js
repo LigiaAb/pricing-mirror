@@ -337,7 +337,7 @@ module.exports.actualizar_coordinacion_legs = async (campos) => {
                 await insertar_bitacora_coordinacion({
                     'cod_emb_legs' : campos.emb_legs_id.toString(),
                     'embarque_id' : campos.embarque_id.toString(),
-                    cod_tipo : "ACTUALIZA",
+                    cod_tipo : "ACTUALIZACION",
                     json_modificacion : campos,
                     json_previo : fila_consulta_coo
                 });

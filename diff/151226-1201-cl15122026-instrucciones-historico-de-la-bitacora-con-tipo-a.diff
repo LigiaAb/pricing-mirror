@@ -1,0 +1,74 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index bbc3793..48df361 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -330,7 +330,7 @@ El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `ope
+ - OPS 2.1 (`components/solicitud-reserva.tsx`): formato General (`CAMPOS_RESERVA_GENERAL`, Excel «Solicitud de
+   reserva») o el de la aerolínea del tramo 1 (`formatoDeAerolinea`); campos prellenados con coordinación, cargas,
+   tramos y guías (`valorInicial`; el AWB es la MAWB). «Preparar solicitud» la registra en el histórico de la
+-  coordinación (`insertar-historico-coordinacion`, `ACTUALIZA`, `origen: "reserva"`) y descarga su Excel
++  coordinación (`insertar-historico-coordinacion`, `ACTUALIZACION`, `origen: "reserva"`) y descarga su Excel
+   (`lib/documento-reserva.ts`, ExcelJS por `exportarExcel`): General, Iberia y Delta como formulario dato · valor
+   (el General junta UN / Clase / PI en «Si es carga DG incluir»); LATAM, una fila por guía (`disposicion`). Ya
+   registrada, «Descargar Excel» lo vuelve a generar con lo registrado.
+diff --git a/src/features/embarques/v2/general/lib/bitacora.ts b/src/features/embarques/v2/general/lib/bitacora.ts
+index 5aa4128..77524e9 100644
+--- a/src/features/embarques/v2/general/lib/bitacora.ts
++++ b/src/features/embarques/v2/general/lib/bitacora.ts
+@@ -73,7 +73,7 @@ function resumen(datos: Record<string, unknown>, maximo = Number.POSITIVE_INFINI
+   return [...visibles, ...(resto > 0 ? [`(+${resto} más)`] : [])].join("; ");
+ }
+ 
+-/** «Actualiza» a partir de `ACTUALIZA` (tipos del histórico en mayúsculas). */
++/** «Actualizacion» a partir de `ACTUALIZACION` (tipos del histórico en mayúsculas). */
+ function tipoTexto(tipo: string): string {
+   const minusculas = tipo.toLowerCase().replace(/_/g, " ");
+   return minusculas.charAt(0).toUpperCase() + minusculas.slice(1);
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index 55a6d5d..89b10d6 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -29,7 +29,7 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | `useLinkCliente`: mismo endpoint y payload que v1 (`genera-link-carta-instrucciones-v2`), con la ruta de v2; no guarda el link en la coordinación                                                                                                                                                                                                                                                       | `hooks/use-link-cliente.ts`                                   |
+ | `useSeguimientoOperador`: Seguimiento como `SeguimientoSection` del módulo actual: «Guardar» crea la actividad tipo 35 («Coordinación: [embarque]»), historial = actividades del usuario de ese tipo con el embarque en el asunto, contactos del cliente (3 o Pre-Cliente 5); lógica pura en `lib/seguimiento.ts`                                                                                       | `hooks/use-seguimiento-operador.ts`                           |
+ | «Crear coordinación» (`DialogoCrearCoordinacion`): como `CrearCoordinacionModal` del módulo actual (motor de commit de la carta, guía House si es Consolidado o estado 40, «sin seguimiento» = creada) y vuelve a la lista de v2; deshabilitado con áreas pendientes (tooltip con cuáles); Fechas y Seguimiento no bloquean (`AREAS_NO_BLOQUEAN_COORDINACION`)                                          | `components/dialogo-crear-coordinacion.tsx`                   |
+-| `useBitacoraOperador`: bitácora real en el histórico de la coordinación (`lista-historico-coordinacion` / `insertar-historico-coordinacion`, tipo `ACTUALIZA`, `origen: "carta-instrucciones"`); se registra cada guardado de área (campos antes → después), cada seguimiento y cada documento subido. Aún no: lo que hace el cliente (guardar y «Completar»), porque no hay ruta pública del histórico | `hooks/use-bitacora-operador.ts`                              |
++| `useBitacoraOperador`: bitácora real en el histórico de la coordinación (`lista-historico-coordinacion` / `insertar-historico-coordinacion`, tipo `ACTUALIZACION`, `origen: "carta-instrucciones"`); se registra cada guardado de área (campos antes → después), cada seguimiento y cada documento subido. Aún no: lo que hace el cliente (guardar y «Completar»), porque no hay ruta pública del histórico | `hooks/use-bitacora-operador.ts`                              |
+ | «Nuevo» / «Editar» contacto del cliente en Seguimiento (`NuevoContactoEntidad`)                                                                                                                                                                                                                                                                                                                         | `components/dialogo-contacto-seguimiento.tsx`                 |
+ | `useListaInstrucciones()`: `useCoordinaciones` (estado 75) + estado de la carta por cotización (`fila-carta-instrucciones`), mismos endpoints que la lista del módulo actual                                                                                                                                                                                                                            | `hooks/use-lista-instrucciones.ts`                            |
+ | `useCartaInstrucciones(embarqueId)`: lee con `useDatosCartaPrivada` (módulo actual) y guarda un área (endpoint privado, toast «Instrucciones guardadas»). Tipo de servicio de Detalles: relaciones `SERVICIO` del transporte del embarque, como Cotizaciones (`serviciosDeTransporte`, #554)                                                                                                            | `hooks/use-carta-instrucciones.ts`                            |
+diff --git a/src/features/embarques/v2/operaciones/lib/reserva.ts b/src/features/embarques/v2/operaciones/lib/reserva.ts
+index f37022a..e8f3b9c 100644
+--- a/src/features/embarques/v2/operaciones/lib/reserva.ts
++++ b/src/features/embarques/v2/operaciones/lib/reserva.ts
+@@ -5,7 +5,7 @@
+  * Conexión parcial (#456):
+  *   OPS 2.1 → la solicitud (formato General o de la aerolínea) se prellena con
+  *             los datos reales del embarque y se registra en el histórico de la
+- *             coordinación (`insertar-historico-coordinacion`, tipo `ACTUALIZA`,
++ *             coordinación (`insertar-historico-coordinacion`, tipo `ACTUALIZACION`,
+  *             `origen: "reserva"`), como la bitácora de Instrucciones.
+  *   OPS 2.3 → vuelo y fecha de salida se guardan en el tramo 1
+  *             (`actualizar-coordinacion-legs`); booking y condiciones, en el
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts b/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
+index 7544a37..534aa92 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/bitacora.ts
+@@ -4,7 +4,7 @@
+  * Quién (cliente u operador), qué (área, acción y campos: antes → después) y
+  * cuándo. Real (#385): se guarda en el histórico de la coordinación
+  * (`COORDINACION_HISTORICO`, rutas `insertar-historico-coordinacion` y
+- * `lista-historico-coordinacion`) con el tipo `ACTUALIZA` y
++ * `lista-historico-coordinacion`) con el tipo `ACTUALIZACION` y
+  * `origen: "carta-instrucciones"` (`registroBitacora` / `entradasDesdeHistorico`);
+  * sin datos reales, ejemplo (`BITACORA_MAQUETA`).
+  *
+@@ -160,7 +160,7 @@ export function bitacoraDe({
+ export const ORIGEN_BITACORA = "carta-instrucciones";
+ 
+ /** Tipo del histórico (`TIPO_TABLA` HISTORICO_COORDINACION) con que se registra. */
+-export const TIPO_HISTORICO_BITACORA = "ACTUALIZA";
++export const TIPO_HISTORICO_BITACORA = "ACTUALIZACION";
+ 
+ /** Separador de las casillas (como `SEPARADOR_CASILLAS` de `campos.tsx`; aquí sin React). */
+ const SEPARADOR = "|";

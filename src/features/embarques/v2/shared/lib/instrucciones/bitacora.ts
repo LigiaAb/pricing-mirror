@@ -4,7 +4,7 @@
  * Quién (cliente u operador), qué (área, acción y campos: antes → después) y
  * cuándo. Real (#385): se guarda en el histórico de la coordinación
  * (`COORDINACION_HISTORICO`, rutas `insertar-historico-coordinacion` y
- * `lista-historico-coordinacion`) con el tipo `ACTUALIZA` y
+ * `lista-historico-coordinacion`) con el tipo `ACTUALIZACION` y
  * `origen: "carta-instrucciones"` (`registroBitacora` / `entradasDesdeHistorico`);
  * sin datos reales, ejemplo (`BITACORA_MAQUETA`).
  *
@@ -160,7 +160,7 @@ export function bitacoraDe({
 export const ORIGEN_BITACORA = "carta-instrucciones";
 
 /** Tipo del histórico (`TIPO_TABLA` HISTORICO_COORDINACION) con que se registra. */
-export const TIPO_HISTORICO_BITACORA = "ACTUALIZA";
+export const TIPO_HISTORICO_BITACORA = "ACTUALIZACION";
 
 /** Separador de las casillas (como `SEPARADOR_CASILLAS` de `campos.tsx`; aquí sin React). */
 const SEPARADOR = "|";

@@ -5,7 +5,7 @@
  * Conexión parcial (#456):
  *   OPS 2.1 → la solicitud (formato General o de la aerolínea) se prellena con
  *             los datos reales del embarque y se registra en el histórico de la
- *             coordinación (`insertar-historico-coordinacion`, tipo `ACTUALIZA`,
+ *             coordinación (`insertar-historico-coordinacion`, tipo `ACTUALIZACION`,
  *             `origen: "reserva"`), como la bitácora de Instrucciones.
  *   OPS 2.3 → vuelo y fecha de salida se guardan en el tramo 1
  *             (`actualizar-coordinacion-legs`); booking y condiciones, en el
