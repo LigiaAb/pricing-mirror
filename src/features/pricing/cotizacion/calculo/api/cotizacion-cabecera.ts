@@ -214,11 +214,21 @@ export function useActualizarCotizacionCabecera({
  * RECHAZAR
  * ========================================================================== */
 
+export type RechazarCotizacionVariables = {
+  codCotizacionCabecera: Id;
+  /** Actividad del árbol que recibe el resultado COTIZACION RECHAZADA (sin ella: la más reciente). */
+  codActividadFinal?: Id | undefined;
+};
+
 export const rechazarCotizacionCabeceraOptions = () =>
   mutationOptions({
-    mutationFn: async (codCotizacionCabecera: Id) => {
+    mutationFn: async ({
+      codCotizacionCabecera,
+      codActividadFinal,
+    }: RechazarCotizacionVariables) => {
       const response = await http.post<unknown>("/api/appweb/rechazar-cotizacion-cabecera", {
         cod_cotizacion_cabecera: codCotizacionCabecera,
+        ...(codActividadFinal == null ? {} : { cod_actividad_final: codActividadFinal }),
       });
 
       /*
@@ -291,7 +301,7 @@ const actividadFinalCotizacionSchema = z.looseObject({
 
 export type ActividadFinalCotizacion = z.infer<typeof actividadFinalCotizacionSchema>;
 
-/** Actividades finales del árbol de la cotización, la más reciente primero (sin caché: se pide al confirmar). */
+/** Actividades finales del árbol de la cotización (confirmar / rechazar), la más reciente primero (sin caché: se pide al confirmar). */
 export async function fetchActividadesFinalesCotizacion(
   codCotizacionCabecera: Id,
 ): Promise<ActividadFinalCotizacion[]> {

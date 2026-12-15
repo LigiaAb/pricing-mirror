@@ -535,9 +535,9 @@ export function useGestionCotizaciones({
   );
 
   const rechazarCotizacion = React.useCallback(
-    async (codCotizacionCabecera: Id) => {
+    async (codCotizacionCabecera: Id, codActividadFinal?: Id | undefined) => {
       try {
-        await rechazarMutateAsync(codCotizacionCabecera);
+        await rechazarMutateAsync({ codCotizacionCabecera, codActividadFinal });
 
         return true;
       } catch {

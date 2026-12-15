@@ -23,16 +23,29 @@ function formatearFecha(fecha: string | null | undefined) {
   return `${dia}/${mes}/${anio} ${hora}:${minuto}`;
 }
 
+export type AccionActividadFinal = "confirmar" | "rechazar";
+
+const TEXTOS: Record<AccionActividadFinal, { titulo: string; resultado: string; boton: string }> = {
+  confirmar: {
+    titulo: "Confirmar",
+    resultado: "Cotización confirmada",
+    boton: "Confirmar cotización",
+  },
+  rechazar: { titulo: "Rechazar", resultado: "Cotización rechazada", boton: "Rechazar cotización" },
+};
+
 /**
- * Al confirmar una cotización cuyo árbol de actividades tiene varias actividades finales: se elige
- * en cuál queda el resultado COTIZACION CONFIRMADA (por defecto la más reciente, la primera).
+ * Al confirmar o rechazar una cotización cuyo árbol de actividades tiene varias actividades finales:
+ * se elige en cuál queda el resultado (por defecto la más reciente, la primera).
  */
 export function ActividadFinalDialog({
+  accion,
   codCotizacionCabecera,
   actividades,
   onConfirmar,
   onCancelar,
 }: Readonly<{
+  accion: AccionActividadFinal;
   codCotizacionCabecera: Id | null;
   actividades: ActividadFinalCotizacion[];
   onConfirmar: (codActividadFinal: Id) => void;
@@ -42,6 +55,7 @@ export function ActividadFinalDialog({
   const primera = actividades[0];
   const valor = seleccion || (primera ? String(primera.cod_actividad) : "");
   const elegida = actividades.find((actividad) => String(actividad.cod_actividad) === valor);
+  const textos = TEXTOS[accion];
 
   return (
     <Dialog
@@ -55,10 +69,12 @@ export function ActividadFinalDialog({
     >
       <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Confirmar cotización #{codCotizacionCabecera}</DialogTitle>
+          <DialogTitle>
+            {textos.titulo} cotización #{codCotizacionCabecera}
+          </DialogTitle>
           <DialogDescription>
-            La cotización tiene varias actividades finales. Elige en cuál queda el resultado
-            «Cotización confirmada».
+            La cotización tiene varias actividades finales. Elige en cuál queda el resultado «
+            {textos.resultado}».
           </DialogDescription>
         </DialogHeader>
         <RadioGroup value={valor} onValueChange={setSeleccion} className="gap-3">
@@ -107,7 +123,7 @@ export function ActividadFinalDialog({
               onConfirmar(elegida.cod_actividad);
             }}
           >
-            Confirmar cotización
+            {textos.boton}
           </Button>
         </DialogFooter>
       </DialogContent>

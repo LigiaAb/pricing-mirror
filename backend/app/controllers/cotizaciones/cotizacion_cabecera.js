@@ -543,7 +543,8 @@ module.exports.rechazar_cotizacion_cabecera = async (campos) => {
                 })
             
             await registrar_bitacora_cotizacion({ cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera , cod_tipo: 'CAMBIO_ESTADO', json_modificacion : campos, tabla: "COTIZACION_CABECERA" });
-            await this.cerrar_seguimientos_auto({cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera, cod_tipo: 68})
+            // El resultado COTIZACION RECHAZADA va solo en la actividad final del arbol (la elegida o la mas reciente)
+            await this.cerrar_seguimientos_auto({cod_cotizacion_cabecera : campos.cod_cotizacion_cabecera, cod_tipo: 68, cod_actividad_final: campos.cod_actividad_final})
 
             return {
                 success: true,
@@ -1019,13 +1020,17 @@ module.exports.cerrar_seguimiento = async (campos, usuario = global.usuario) => 
                     await this.confirmar_cotizacion_cabecera({
                         cod_cotizacion_cabecera: campos.cod_cotizacion_cabecera
                     }, usuario)
+                    // La actividad que se cierra (resultado 289) es la final de la cotizacion rechazada
                     return await this.rechazar_cotizacion_cabecera({
-                        cod_cotizacion_cabecera: actividad.COD_DOCUMENTO
+                        cod_cotizacion_cabecera: actividad.COD_DOCUMENTO,
+                        cod_actividad_final: campos.cod_actividad
                     })
                 }
                 else {
+                    // La actividad que se cierra ya tiene el resultado 68: es la final del arbol
                     return await this.rechazar_cotizacion_cabecera({
-                        cod_cotizacion_cabecera: actividad.COD_DOCUMENTO
+                        cod_cotizacion_cabecera: actividad.COD_DOCUMENTO,
+                        cod_actividad_final: campos.cod_actividad
                     })
                 }
                 
@@ -1067,7 +1072,7 @@ const arbol_actividades_cotizacion = async (cod_cotizacion_cabecera) => {
 }
 module.exports.arbol_actividades_cotizacion = arbol_actividades_cotizacion;
 
-// Actividades finales del arbol (para elegir en cual queda COTIZACION CONFIRMADA). La mas reciente primero.
+// Actividades finales del arbol (para elegir en cual queda COTIZACION CONFIRMADA / RECHAZADA). La mas reciente primero.
 module.exports.listar_actividades_finales_cotizacion = async (campos) => {
     if (!("cod_cotizacion_cabecera" in campos)) {
         return { success: false, cod_mensaje: 1043, mensaje: 'faltan parametros requeridos, verifique' };
@@ -1093,9 +1098,12 @@ module.exports.listar_actividades_finales_cotizacion = async (campos) => {
         );
 }
 
-// Confirmada: cierra las actividades abiertas del arbol y deja el resultado 67 solo en la final
-// (cod_actividad_final si es del arbol; si no, la final mas reciente). No lo duplica si ya lo tiene.
-const cerrar_seguimientos_confirmada = async (campos) => {
+// Confirmada (67) o rechazada (68): cierra las actividades abiertas del arbol y deja el resultado solo en
+// la final (cod_actividad_final si es del arbol; si no, la final mas reciente). No lo agrega si la final ya
+// tiene un resultado de cierre (67, 68 o 289: CERRADO POR OTRA FIGURA).
+const RESULTADOS_CIERRE_COTIZACION = [67, 68, 289];
+const cerrar_seguimientos_final = async (campos) => {
+    const cod_tipo = Number(campos.cod_tipo);
     const { ids, finales } = await arbol_actividades_cotizacion(campos.cod_cotizacion_cabecera);
     if (!ids.length) return { success: true, mensaje: 'La cotizacion no tiene actividades de seguimiento' };
 
@@ -1120,12 +1128,13 @@ const cerrar_seguimientos_confirmada = async (campos) => {
         .where('ACTIVIDAD_ID', `${final}`)
         .update({ "ESTADO_ID": 24 });
 
-    const yaConfirmada = await azureSqlClient("ACTIVIDAD_RESULTADO")
-        .where({ ACTIVIDAD_ID: final, TIPO_ID: 67 })
+    const yaCerrada = await azureSqlClient("ACTIVIDAD_RESULTADO")
+        .where('ACTIVIDAD_ID', final)
+        .whereIn('TIPO_ID', RESULTADOS_CIERRE_COTIZACION)
         .first('ACTIVIDAD_RESULTADO_ID');
-    if (!yaConfirmada) {
+    if (!yaCerrada) {
         const tipo = await azureSqlClient({"T": "TIPO"})
-            .where('T.TIPO_ID', 67)
+            .where('T.TIPO_ID', cod_tipo)
             .first("T.TIPO_DESCRIPCION");
         const idnuevo = await recuperaAcualizaCorrelativoTabla({'tabla' : 'ACTIVIDAD_RESULTADO'});
         if (idnuevo > 0) {
@@ -1133,10 +1142,10 @@ const cerrar_seguimientos_confirmada = async (campos) => {
                 .insert({
                     "ACTIVIDAD_RESULTADO_ID"            : idnuevo,
                     "ACTIVIDAD_RESULTADO_FECHA"         : await cropa_fecha_hora_actual(),
-                    "TIPO_ID"                           : 67,
+                    "TIPO_ID"                           : cod_tipo,
                     "ESTADO_ID"                         : 24,
                     "ACTIVIDAD_ID"                      : final,
-                    "ACTIVIDAD_RESULTADO_DESCRIPCION"   : `${tipo?.TIPO_DESCRIPCION || 'COTIZACION CONFIRMADA'} - ${await cropa_fecha_hora_actual()}`,
+                    "ACTIVIDAD_RESULTADO_DESCRIPCION"   : `${tipo?.TIPO_DESCRIPCION || (cod_tipo == 67 ? 'COTIZACION CONFIRMADA' : 'COTIZACION RECHAZADA')} - ${await cropa_fecha_hora_actual()}`,
                     "ACTIVIDAD_RESULTADO_ACTIVIDAD"     : null,
                 })
         }
@@ -1147,8 +1156,8 @@ const cerrar_seguimientos_confirmada = async (campos) => {
 module.exports.cerrar_seguimientos_auto = async (campos) => {
    try {
      if("cod_cotizacion_cabecera" in campos && "cod_tipo" in campos){
-        if(Number(campos.cod_tipo) == 67){
-            return await cerrar_seguimientos_confirmada(campos);
+        if(Number(campos.cod_tipo) == 67 || Number(campos.cod_tipo) == 68){
+            return await cerrar_seguimientos_final(campos);
         }
 
         const tipo = await azureSqlClient({"T": "TIPO"}) 
