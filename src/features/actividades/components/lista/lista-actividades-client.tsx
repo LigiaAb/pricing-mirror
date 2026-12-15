@@ -138,14 +138,19 @@ export function ListaActividadesClient({
         </p>
       )}
       <DataTable
-        key={consulta.data?.map((item) => item.cod_actividad).join(",")}
-        data={consulta.data ?? []}
+        key={JSON.stringify([sinAsignar, filtrosServidor])}
+        data={(consulta.data ?? [])?.filter((item) =>
+          filtrosServidor.cod_creador
+            ? item.cod_creador === Number(filtrosServidor.cod_creador)
+            : true,
+        )}
         columns={columns}
         searchKeys={["asunto"]}
         searchPlaceholder="Buscar actividad..."
         onRefresh={() => consulta.refetch()}
         isRefreshing={consulta.isFetching}
         enableSelectAll={false}
+        getRowId={(row) => String(row.cod_actividad)}
         enableRowSelection={sinAsignar && puedeAsignar}
         onSelectionChange={setSeleccion}
         extraActions={

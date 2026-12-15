@@ -40,7 +40,7 @@ export function hoyGuatemala(ahora = new Date()): string {
  * (`fecha_seguimiento`). El back lo guarda en hora de Guatemala y el driver le agrega "Z".
  */
 export function diaSeguimiento(cotizacion: CotizacionCabecera): string | null {
-  const fecha = cotizacion["fecha_seguimiento"];
+  const fecha = cotizacion.fecha_seguimiento;
   if (typeof fecha !== "string" || fecha === "") return null;
   return quitarZonaHoraria(fecha).slice(0, 10);
 }

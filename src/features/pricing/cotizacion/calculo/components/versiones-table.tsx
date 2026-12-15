@@ -274,7 +274,7 @@ export function VersionesTable({
                 const selected =
                   String(version.cod_cotizaciondetalle) ===
                   String(versionActual?.cod_cotizaciondetalle);
-                const vencida = version.vencida;
+                // const vencida = version.vencida;
 
                 return (
                   <TableRow
@@ -311,9 +311,7 @@ export function VersionesTable({
                       })}
                     </TableCell>
 
-                    <TableCell className="p-0 m-0 text-center text-destructive">
-                      {vencida && "Vencida"}
-                    </TableCell>
+                    <TableCell className="p-0 m-0 text-center text-destructive"></TableCell>
 
                     <TableCell
                       className={cn(
