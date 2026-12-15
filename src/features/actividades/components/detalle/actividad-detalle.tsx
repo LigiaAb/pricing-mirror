@@ -23,7 +23,12 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import React, { type ReactNode, useState } from "react";
-import { centrosCosto, empleadosUsuarios, empresas } from "@/features/catalogos";
+import {
+  centrosCosto,
+  configuracionActividades,
+  empleadosUsuarios,
+  empresas,
+} from "@/features/catalogos";
 import { NuevoContactoEntidad, useFetchEntidades } from "@/features/entidades";
 import { usePermisosCategoria } from "@/features/shell";
 import { DataTable } from "@/shared/components/data-table/data-table";
@@ -32,7 +37,7 @@ import { Button } from "@/shared/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
 import { Loader } from "@/shared/components/ui/loader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
-import { formatearFechaHora } from "@/shared/lib/date";
+import { formatearFecha, formatearFechaHora } from "@/shared/lib/date";
 import { encodeId } from "@/shared/lib/sqids";
 import type { ColumnDef } from "@/shared/lib/tanstack-table";
 import { cn } from "@/shared/lib/utils";
@@ -49,6 +54,7 @@ import {
   useInsertarResultado,
   useResultadosActividad,
 } from "../../api/resultados";
+import { fechaLimiteCierre, plazoCierreVencido } from "../../lib/actividad-reglas";
 import {
   cotizacionAzureDeActividad,
   DialogoAgregarResultado,
@@ -282,6 +288,23 @@ function Resultados({
   const [resultadosLocal, setResultadosLocal] = useState(
     resultados.data || ([] as ResultadoActividad[]),
   );
+  // Días de cierre del tipo (CONFIGURACION_ACTIVIDAD): al vencer ya no se registran resultados.
+  const { data: configuraciones = [] } = configuracionActividades.useLista({
+    cod_cc: Number(actividad.cod_cc),
+    cod_estado: 1,
+  });
+  const diasCierre = Math.max(
+    0,
+    ...configuraciones
+      .filter(
+        (configuracion) =>
+          configuracion.cod_tipo_actividad === Number(actividad.cod_tipo) &&
+          configuracion.cod_cc === Number(actividad.cod_cc),
+      )
+      .map((configuracion) => configuracion.dias_cierre),
+  );
+  const limiteCierre = fechaLimiteCierre(actividad.fecha_programada, diasCierre);
+  const plazoVencido = !resultados.data?.length && plazoCierreVencido(limiteCierre);
 
   // La actividad se cierra solo si todos los resultados se guardaron (si uno falla, sale su toast de
   // error y la actividad sigue abierta para reintentar).
@@ -334,9 +357,19 @@ function Resultados({
     <>
       <VisitingReport clienteId={actividad.cod_cliente} />
       <div className="mt-4" />
-      <Alert variant="warning">
-        Los resultados ingresados no se guardaran hasta que se de click en "Guardar".
-      </Alert>
+      {plazoVencido && limiteCierre ? (
+        <Alert variant="destructive">
+          El plazo para cerrar esta actividad venció el {formatearFecha(limiteCierre)}. Ya no se
+          pueden registrar resultados.
+        </Alert>
+      ) : (
+        <Alert variant="warning">
+          Los resultados ingresados no se guardaran hasta que se de click en "Guardar".
+          {limiteCierre && !resultados.data?.length
+            ? ` Plazo para cerrar: hasta el ${formatearFecha(limiteCierre)}.`
+            : ""}
+        </Alert>
+      )}
       <div className="mt-4" />
       <DataTable
         columns={columns}
@@ -345,6 +378,7 @@ function Resultados({
         searchPlaceholder="Buscar resultado…"
         extraActions={
           resultados.data?.length === 0 &&
+          !plazoVencido &&
           !resultadosLocal.some(esResultadoCierreCotizacion) && (
             <Button size="sm" onClick={() => setModalAbierto(true)}>
               <Plus className="h-4 w-4" />
@@ -370,7 +404,7 @@ function Resultados({
         />
       )}
       <div className="mt-4 flex items-center justify-center">
-        {!resultados.data?.length && (
+        {!resultados.data?.length && !plazoVencido && (
           <Button
             className="mx-auto"
             variant={resultadosLocal.length ? "default" : "destructive"}
