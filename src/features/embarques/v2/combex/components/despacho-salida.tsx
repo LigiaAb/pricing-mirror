@@ -191,11 +191,14 @@ function FormularioSalida({
   const correo =
     actividadSalida === AVISO_SALIDA ? (
       <CorreoCliente
+        actividad={props.actividad.id}
+        destinatarios={valores[CAMPOS_SALIDA.destinatarios]}
         asunto={valores[CAMPOS_SALIDA.asunto] || asuntoSalida("Aviso de salida", codFile)}
         texto={textoAvisoSalida(datos, registrosTab)}
       />
     ) : actividadSalida === CAMBIO_VUELO ? (
       <CorreoCliente
+        actividad={props.actividad.id}
         asunto={asuntoSalida("Cambio de vuelo", codFile)}
         texto={textoCambioVuelo(datos, valores)}
       />

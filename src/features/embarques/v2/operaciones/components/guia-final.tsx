@@ -290,7 +290,12 @@ function FormularioGuiaFinal({
       antesDeCampos={
         <div className="space-y-3">
           {esAviso ? (
-            <CorreoCliente asunto={asunto} texto={textoAvisoGuia(datos, registrosTab)} />
+            <CorreoCliente
+              actividad={props.actividad.id}
+              destinatarios={valores[CAMPOS_GUIA_FINAL.destinatario]}
+              asunto={asunto}
+              texto={textoAvisoGuia(datos, registrosTab)}
+            />
           ) : (
             <Calculados valores={calculados} />
           )}

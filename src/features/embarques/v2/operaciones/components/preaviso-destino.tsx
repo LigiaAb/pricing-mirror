@@ -1,8 +1,7 @@
 "use client";
 
-import { Copy, FileText, Mail } from "lucide-react";
+import { FileText } from "lucide-react";
 import * as React from "react";
-import { toast } from "sonner";
 import {
   buscarEntidadesPorNombre,
   type EntidadEncontrada,
@@ -12,18 +11,19 @@ import {
 import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
 import { Button } from "@/shared/components/ui/button";
 import { Field, FieldLabel } from "@/shared/components/ui/field";
+import { CorreoActividad } from "../../shared/components/correo-actividad";
 import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
 import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
 import { Dato } from "../../shared/components/utils";
 import type { GestionActividad } from "../../shared/lib/gestion-actividades";
 import { usePreavisoEmbarque } from "../hooks/use-preaviso-embarque";
 import {
+  asuntoPreaviso,
   CAMPOS_CAPTURA_PREAVISO,
   CAMPOS_PREAVISO,
   DATOS_ENVIADOS,
   type DatosPreaviso,
   datosEnviados,
-  enlaceCorreoPreaviso,
   faltantesPreaviso,
   formatoDeServicio,
   textoPreaviso,
@@ -37,12 +37,12 @@ import { AvisoReserva, CamposReserva, gestionSinCampos, ResumenRegistro } from "
  * Conectado en parte (ver `lib/preaviso.ts`): datos reales del embarque,
  * agente en destino buscado en las entidades (proveedores), formato según el
  * servicio y registro en el histórico de la coordinación (queda «Hecha»).
- * Sin endpoint de correo: el texto se copia o se abre en el correo del usuario
- * con el draft de la guía (OPS 1.3) para adjuntarlo.
+ * El correo va con el panel común (`CorreoActividad`, tarea 2.2); el draft de
+ * la guía (OPS 1.3) se genera aparte para adjuntarlo a mano.
  * ========================================================================== */
 
 const PENDIENTE =
-  "Se registra en el histórico del embarque. El envío es desde el correo del usuario (el back no tiene envío de correo): adjuntar el draft de la guía.";
+  "Se registra en el histórico del embarque. El correo va con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario, con el draft de la guía).";
 
 /** Proveedores: los agentes en destino se registran como proveedor. */
 const TIPOS_AGENTE = [TIPO_ENTIDAD.PROVEEDOR, TIPO_ENTIDAD.PRE_PROVEEDOR] as const;
@@ -75,45 +75,37 @@ function DatosEnvio({ valores }: { valores: Record<string, string> }) {
   );
 }
 
-/** Copiar, abrir en el correo y ver el draft para adjuntarlo. */
+/** Correo del preaviso (panel común) con el botón para ver el draft y adjuntarlo. */
 function AccionesEnvio({
+  actividad,
   valores,
   verDraft,
   generandoDraft,
 }: {
+  actividad: string;
   valores: Record<string, string>;
   verDraft: () => void;
   generandoDraft: boolean;
 }) {
-  const copiar = () => {
-    void navigator.clipboard.writeText(textoPreaviso(valores)).then(
-      () => toast.success("Texto del preaviso copiado"),
-      () => toast.error("No se pudo copiar el texto."),
-    );
-  };
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button type="button" size="sm" variant="outline" onClick={copiar}>
-        <Copy className="size-4" aria-hidden="true" />
-        Copiar texto
-      </Button>
-      <Button size="sm" variant="outline" asChild>
-        <a href={enlaceCorreoPreaviso(valores)}>
-          <Mail className="size-4" aria-hidden="true" />
-          Abrir en el correo
-        </a>
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={generandoDraft}
-        onClick={verDraft}
-      >
-        <FileText className="size-4" aria-hidden="true" />
-        Ver draft para adjuntar
-      </Button>
-    </div>
+    <CorreoActividad
+      actividad={actividad}
+      destinatarios={valores[CAMPOS_PREAVISO.correo]}
+      asunto={asuntoPreaviso(valores)}
+      texto={textoPreaviso(valores)}
+      acciones={
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={generandoDraft}
+          onClick={verDraft}
+        >
+          <FileText className="size-4" aria-hidden="true" />
+          Ver draft para adjuntar
+        </Button>
+      }
+    />
   );
 }
 
@@ -202,6 +194,7 @@ function FormularioPreaviso({
               titulo={`Preaviso registrado (${registrado.formato || "sin formato"})`}
             />
             <AccionesEnvio
+              actividad={props.actividad.id}
               valores={registrado.valores}
               verDraft={verDraft}
               generandoDraft={generandoDraft}
@@ -260,7 +253,12 @@ function FormularioPreaviso({
             onCambio={cambiar}
           />
           {sinLlenar.length > 0 ? <AvisoReserva texto={`Falta: ${sinLlenar.join(", ")}.`} /> : null}
-          <AccionesEnvio valores={completos} verDraft={verDraft} generandoDraft={generandoDraft} />
+          <AccionesEnvio
+            actividad={props.actividad.id}
+            valores={completos}
+            verDraft={verDraft}
+            generandoDraft={generandoDraft}
+          />
           {registrado == null ? null : (
             <button
               type="button"

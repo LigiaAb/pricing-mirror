@@ -110,7 +110,7 @@ export const PENDIENTES_GUIA_FINAL: Partial<Record<ActividadGuiaFinal, string>> 
   "OPS 9.2":
     "El PDF es el de la guía aérea del módulo actual (MAWB y HAWB). El back no registra la emisión ni tiene el proceso de descartes (lógica por definir): se registra en el histórico del embarque.",
   [AVISO_CLIENTE_GUIA]:
-    "El back no tiene envío de correo: enviar el texto al cliente desde el correo del usuario (con la guía final y las facturas) y registrar el envío.",
+    "Enviar el correo al cliente con la guía final y las facturas (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
   "OPS 9.4":
     "El seguro se emite en la plataforma del proveedor; aquí se sube la Factura Cobertura Seguro (documento del embarque) y se registra.",
   "OPS 9.5":

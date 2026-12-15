@@ -55,14 +55,8 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     interaccion: "notificacion",
     accion: "Enviar solicitud",
     requiere: ["OPS 2.1"],
-    pendiente: "En pausa: el back no tiene envío de correo a la línea aérea.",
-    campos: [
-      { label: "Tarifa", tipo: "numero" },
-      { label: "PP / CC", tipo: "seleccion", requerido: true, opciones: ["PP", "CC"] },
-      { label: "EORI" },
-      { key: "cargas.partidaArancelaria", label: "Partida arancelaria" },
-      { key: "cargas.descripcion", label: "Descripción", tipo: "area" },
-    ],
+    // Conectado (`CorreoReserva`): el correo se arma con la solicitud registrada en OPS 2.1.
+    sinBase: true,
   },
   "OPS 2.3": {
     interaccion: "confirmacion",
@@ -80,7 +74,8 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
     interaccion: "notificacion",
     accion: "Enviar confirmación al cliente",
     requiere: ["OPS 2.3"],
-    pendiente: "En pausa: el back no tiene envío de correo al cliente.",
+    // Conectado (`CorreoReserva`): el correo se arma con la validación de OPS 2.3.
+    sinBase: true,
   },
 
   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */

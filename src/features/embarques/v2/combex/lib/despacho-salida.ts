@@ -80,9 +80,9 @@ export const PENDIENTES_SALIDA: Partial<Record<ActividadSalida, string>> = {
   "CBX 10.1":
     "La ATD no tiene tipo de fecha de movimiento en el back: se registra en el histórico del embarque.",
   [AVISO_SALIDA]:
-    "El back no tiene envío de correo: enviar el texto desde el correo del usuario con los documentos (directo → cliente; consolidado → cliente y destino, sin la master) y registrar el envío.",
+    "Enviar el correo con los documentos (directo → cliente; consolidado → cliente y destino, sin la master; mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
   [CAMBIO_VUELO]:
-    "El vuelo y la ETD se guardan en el tramo 1 y la ETA en el último. El back no tiene envío de correo: enviar el aviso al cliente desde el correo del usuario.",
+    "El vuelo y la ETD se guardan en el tramo 1 y la ETA en el último. Enviar el aviso al cliente con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario).",
   "OPS 10.4":
     "Se registra en el histórico del embarque; el vuelo y las fechas nuevas se guardan en el tramo con el cambio de vuelo (CBX 10.3).",
   "CBX 10.5":

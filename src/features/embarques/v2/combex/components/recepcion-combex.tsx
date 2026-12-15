@@ -201,7 +201,11 @@ function FormularioCombex({
         <div className="space-y-3">
           {avisoNoAplica}
           {esAviso ? (
-            <CorreoCliente asunto={asunto} texto={textoAvisoCombex(datos, registrosTab)} />
+            <CorreoCliente
+              actividad={props.actividad.id}
+              asunto={asunto}
+              texto={textoAvisoCombex(datos, registrosTab)}
+            />
           ) : (
             <Calculados valores={calculados} />
           )}

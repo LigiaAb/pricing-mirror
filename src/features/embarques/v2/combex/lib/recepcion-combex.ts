@@ -99,7 +99,7 @@ export const PENDIENTES_COMBEX: Partial<Record<ActividadCombex, string>> = {
   "CBX 7.7":
     "Las boletas del selectivo y de repeso aún no se suben: no tienen tipo de documento en el back.",
   [AVISO_CLIENTE_COMBEX]:
-    "El back no tiene envío de correo: enviar el texto al cliente desde el correo del usuario (con la boleta y las fotografías) y registrar el envío.",
+    "Enviar el correo al cliente con la boleta y las fotografías (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
 };
 
 /** Registros de la tab (el último de cada actividad). */

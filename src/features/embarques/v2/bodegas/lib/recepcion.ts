@@ -85,7 +85,7 @@ export const PENDIENTES_RECEPCION: Partial<Record<ActividadRecepcion, string>> =
   "OPS 5.1":
     "Se registra en el histórico del embarque; la Fecha de Recolección se guarda también en las fechas del embarque. El back no tiene envío de correo: avisar a Bodega (y a COMBEX si va directo) desde el correo del usuario.",
   [AVISO_CLIENTE]:
-    "El back no tiene envío de correo: enviar el texto al cliente desde el correo del usuario y registrar el envío.",
+    "Enviar el correo al cliente con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
   "Bodega 5.4":
     "El back no tiene envío de correo: el aviso al cliente se envía con OPS 5.3 (toma el cambio).",
   "Bodega 5.10":
@@ -278,11 +278,6 @@ export function textoConfirmacion(registros: RegistrosRecepcion, fechaRecoleccio
     "",
     "Saludos cordiales,",
   ].join("\n");
-}
-
-/** Enlace `mailto:` (sin destinatario: lo elige el usuario) con el asunto y el texto. */
-export function enlaceCorreo(asunto: string, texto: string): string {
-  return `mailto:?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`;
 }
 
 /** Mensajes automáticos al operador (Sistema 5.9): ingreso a bodega (5.5) y empaque (5.13). */
