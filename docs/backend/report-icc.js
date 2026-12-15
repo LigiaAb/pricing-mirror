@@ -39,9 +39,9 @@
  *
  * Fechas: ACTIVIDAD_FECHA y ACTIVIDAD_FECHA_PROGRAMACION son datetime. El rango se filtra igual
  * que report_kpi_cotizaciones (Hit Rate): desde CONVERT(date, fecha_inicio, 23) hasta antes del
- * día siguiente a fecha_fin. Las dos fechas se toman como hora de Guatemala (sin restar horas);
- * pendiente revisar en el CRM y en la API cómo se guarda cada una. "Hoy" (VENCIDA) sí se pasa a
- * hora de Guatemala: GETDATE() en Azure SQL da la hora UTC.
+ * día siguiente a fecha_fin. Las dos fechas se toman como hora de Guatemala (sin restar horas):
+ * así las guarda la API (#297; antes del 27/11/2026 los resultados quedaban con +6 h). "Hoy"
+ * (VENCIDA) sí se pasa a hora de Guatemala: GETDATE() en Azure SQL da la hora UTC.
  */
 
 // ── INICIO ───────────────────────────────────────────────────────────────────
