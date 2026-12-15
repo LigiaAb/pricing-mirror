@@ -19,12 +19,13 @@ export function esDelEmbarque(
 }
 
 /**
- * Fecha del campo (`yyyy-MM-ddTHH:mm:ss` o `yyyy-MM-dd`) a las 00:00, como el
- * módulo actual (`deInputDateTimeLocal(`${fecha}T00:00`)`). Vacía → "".
+ * Fecha del campo (`yyyy-MM-ddTHH:mm:ss` o `yyyy-MM-dd`) a las 00:00 en hora de Guatemala y sin
+ * zona, como crear actividad: `ACTIVIDAD_FECHA_PROGRAMACION` se guarda tal como llega (el módulo
+ * actual manda un ISO en UTC y quedaba a las 06:00). Vacía → "".
  */
 export function fechaSeguimiento(valor: string | undefined): string {
   const dia = (valor ?? "").slice(0, 10);
-  return dia === "" ? "" : `${dia}T00:00`;
+  return dia === "" ? "" : `${dia}T00:00:00`;
 }
 
 /** Nombres con que llega cada dato en la coordinación (los mismos que lee el módulo actual). */

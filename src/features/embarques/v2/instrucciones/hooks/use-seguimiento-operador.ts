@@ -5,7 +5,6 @@ import { useCallback, useMemo } from "react";
 import { actividades } from "@/features/actividades";
 import { SEGUIMIENTO_COD_TIPO_CTS, TIPO_ENTIDAD } from "@/features/embarques/lib/constantes";
 import { type EntidadContacto, useFetchEntidadContacto } from "@/features/entidades";
-import { deInputDateTimeLocal } from "@/shared/lib/date";
 import { encodeId } from "@/shared/lib/sqids";
 import { asText } from "@/shared/lib/text";
 import { useAuthStore } from "@/shared/stores/auth-store";
@@ -77,8 +76,8 @@ export function useSeguimientoOperador({
 
   const registrar = useCallback(
     async (valores: Readonly<Record<string, string>>) => {
-      const fechaProgramada = deInputDateTimeLocal(fechaSeguimiento(valores.fecha));
-      if (fechaProgramada == null || embarqueId == null) return false;
+      const fechaProgramada = fechaSeguimiento(valores.fecha);
+      if (fechaProgramada === "" || embarqueId == null) return false;
       const contacto = valores.contacto ?? "";
       try {
         await mutateAsync({
