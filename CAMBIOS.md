@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 15/12/2026
 
+- **Embarques / Instrucciones / Detalles** (`claude/15122026-work-embarques-general`) (#572, **bug**): el tipo de servicio seguía mostrando el código (10): la coordinación guarda el id de la relación (`TIPORELACION_ID`), no el `cod_tipo`; las opciones ahora usan ese id (también al crear la coordinación). Diff: `151226-1017-cl15122026-instrucciones-tipo-de-servicio-con-el-id-de-la-re.diff`.
 - **Pricing / Cotización / Listado** (`claude/15122026-work-pricing-cotizacion`) (#570, **mejora**): el filtro por usuario ahora lista todo el catálogo de usuarios y permite escribir para buscar (antes solo salían el usuario en sesión y los de las cotizaciones cargadas). Diff: `151226-0950-cl15122026-filtro-por-usuario-con-todo-el-catalogo-de-usuari.diff`.
 - **Pricing / Cotización / Listado** (`claude/15122026-work-pricing-cotizacion`) (#568, **mejora**): el filtro por usuario ahora aplica solo a la tabla; las tarjetas de resumen ya no cambian con él. Diff: `151226-0939-cl15122026-filtro-por-usuario-solo-en-la-tabla-de-cotizacion.diff`.
 - **Pricing / Cotización / Listado** (`claude/15122026-work-pricing-cotizacion`) (#566, **mejora**): filtro por usuario junto a "Filtrar" (por defecto el usuario en sesión; se puede cambiar o elegir "Todos los usuarios"); las cotizaciones sin usuario asignado aparecen siempre. Diff: `151226-0933-cl15122026-filtro-por-usuario-en-el-listado-de-cotizaciones.diff`.
