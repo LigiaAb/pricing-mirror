@@ -85,14 +85,7 @@ export function AreaRegistro({
   const completo = faltantes(campos, valores).length === 0;
   const singular = area.registro?.singular ?? "registro";
 
-  const registrar = async () => {
-    if (real) {
-      if (await real.registrar(valores)) {
-        onValores({});
-        setVaciados((n) => n + 1);
-      }
-      return;
-    }
+  const registrar = () => {
     onRegistros([
       ...registros,
       { estado: "Programada", fecha: valores.fecha || new Date().toISOString() },
@@ -104,43 +97,49 @@ export function AreaRegistro({
 
   return (
     <div className="flex flex-col gap-4 md:flex-row">
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <BannerInformativo
-          ocultar={lista.length > 0 || real?.cargando === true}
-          severidad={completo ? "info" : "warning"}
-          titulo={completo ? "Pendiente de guardar" : "Faltan completar campos"}
-          mensaje={
-            completo
-              ? `El ${singular} está completo, pero aún no se ha guardado.`
-              : `Complete todos los campos para registrar el ${singular}.`
-          }
-        />
-        <h3 className="text-sm font-semibold">{area.registro?.titulo}</h3>
-        <FormularioArea
-          // Al registrar se vacía el formulario: los campos se vuelven a montar.
-          key={vaciados}
-          area={area}
-          actor={actor}
-          valores={valores}
-          guardados={{}}
-          nuevos={[]}
-          onValores={onValores}
-          onNuevos={() => undefined}
-          conGuardar={false}
-          opciones={real?.opciones}
-          alBoton={real?.alBoton}
-        />
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            disabled={!completo || real?.registrando === true}
-            onClick={() => void registrar()}
-          >
-            <Save />
-            Guardar
-          </Button>
+      {real ? (
+        // #532: el seguimiento de CTS lo crea el back al confirmar la cotización (no se registra a
+        // mano); los siguientes se dan desde el calendario («Ver actividad»).
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <BannerInformativo
+            severidad="info"
+            titulo="Seguimiento automático"
+            mensaje="El seguimiento de la CTS se crea al confirmar la cotización. Los siguientes seguimientos se registran desde el calendario de actividades."
+          />
         </div>
-      </div>
+      ) : (
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <BannerInformativo
+            ocultar={lista.length > 0}
+            severidad={completo ? "info" : "warning"}
+            titulo={completo ? "Pendiente de guardar" : "Faltan completar campos"}
+            mensaje={
+              completo
+                ? `El ${singular} está completo, pero aún no se ha guardado.`
+                : `Complete todos los campos para registrar el ${singular}.`
+            }
+          />
+          <h3 className="text-sm font-semibold">{area.registro?.titulo}</h3>
+          <FormularioArea
+            // Al registrar se vacía el formulario: los campos se vuelven a montar.
+            key={vaciados}
+            area={area}
+            actor={actor}
+            valores={valores}
+            guardados={{}}
+            nuevos={[]}
+            onValores={onValores}
+            onNuevos={() => undefined}
+            conGuardar={false}
+          />
+          <div className="flex justify-end">
+            <Button type="button" disabled={!completo} onClick={registrar}>
+              <Save />
+              Guardar
+            </Button>
+          </div>
+        </div>
+      )}
 
       <section
         aria-label="Historial de actividades"

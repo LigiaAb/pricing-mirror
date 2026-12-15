@@ -1,0 +1,132 @@
+diff --git a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+index 89b10d6..a9d1f56 100644
+--- a/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/instrucciones/ARQUITECTURA.md
+@@ -27,7 +27,7 @@ Referencia del módulo actual (solo lectura): `components/cts-detalle/`.
+ | `PaginaInstruccionesOperador({ id })`: página `[id]` de la lista (decodifica con `decodeId`), «Volver a la lista» y la carta del embarque                                                                                                                                                                                                                                                               | `components/pagina-instrucciones-operador.tsx`                |
+ | «Link cliente» (#385): diálogo que genera el link de la vista del cliente de v2 (`/public/cts-instrucciones`), con la opción de enviarlo por correo y «Copiar»                                                                                                                                                                                                                                          | `components/dialogo-link-cliente.tsx`                         |
+ | `useLinkCliente`: mismo endpoint y payload que v1 (`genera-link-carta-instrucciones-v2`), con la ruta de v2; no guarda el link en la coordinación                                                                                                                                                                                                                                                       | `hooks/use-link-cliente.ts`                                   |
+-| `useSeguimientoOperador`: Seguimiento como `SeguimientoSection` del módulo actual: «Guardar» crea la actividad tipo 35 («Coordinación: [embarque]»), historial = actividades del usuario de ese tipo con el embarque en el asunto, contactos del cliente (3 o Pre-Cliente 5); lógica pura en `lib/seguimiento.ts`                                                                                       | `hooks/use-seguimiento-operador.ts`                           |
++| `useSeguimientoOperador`: Seguimiento como `SeguimientoSection` del módulo actual: la actividad tipo 35 («Coordinación: [embarque]») la crea el back al confirmar la cotización (#532; ya no hay «Guardar»), historial = actividades del usuario de ese tipo con el embarque en el asunto, contactos del cliente (3 o Pre-Cliente 5); lógica pura en `lib/seguimiento.ts`                               | `hooks/use-seguimiento-operador.ts`                           |
+ | «Crear coordinación» (`DialogoCrearCoordinacion`): como `CrearCoordinacionModal` del módulo actual (motor de commit de la carta, guía House si es Consolidado o estado 40, «sin seguimiento» = creada) y vuelve a la lista de v2; deshabilitado con áreas pendientes (tooltip con cuáles); Fechas y Seguimiento no bloquean (`AREAS_NO_BLOQUEAN_COORDINACION`)                                          | `components/dialogo-crear-coordinacion.tsx`                   |
+ | `useBitacoraOperador`: bitácora real en el histórico de la coordinación (`lista-historico-coordinacion` / `insertar-historico-coordinacion`, tipo `ACTUALIZACION`, `origen: "carta-instrucciones"`); se registra cada guardado de área (campos antes → después), cada seguimiento y cada documento subido. Aún no: lo que hace el cliente (guardar y «Completar»), porque no hay ruta pública del histórico | `hooks/use-bitacora-operador.ts`                              |
+ | «Nuevo» / «Editar» contacto del cliente en Seguimiento (`NuevoContactoEntidad`)                                                                                                                                                                                                                                                                                                                         | `components/dialogo-contacto-seguimiento.tsx`                 |
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/area-registro.tsx b/src/features/embarques/v2/shared/components/instrucciones/area-registro.tsx
+index ddb518e..8c71d3c 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/area-registro.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/area-registro.tsx
+@@ -85,14 +85,7 @@ export function AreaRegistro({
+   const completo = faltantes(campos, valores).length === 0;
+   const singular = area.registro?.singular ?? "registro";
+ 
+-  const registrar = async () => {
+-    if (real) {
+-      if (await real.registrar(valores)) {
+-        onValores({});
+-        setVaciados((n) => n + 1);
+-      }
+-      return;
+-    }
++  const registrar = () => {
+     onRegistros([
+       ...registros,
+       { estado: "Programada", fecha: valores.fecha || new Date().toISOString() },
+@@ -104,43 +97,49 @@ export function AreaRegistro({
+ 
+   return (
+     <div className="flex flex-col gap-4 md:flex-row">
+-      <div className="flex min-w-0 flex-1 flex-col gap-3">
+-        <BannerInformativo
+-          ocultar={lista.length > 0 || real?.cargando === true}
+-          severidad={completo ? "info" : "warning"}
+-          titulo={completo ? "Pendiente de guardar" : "Faltan completar campos"}
+-          mensaje={
+-            completo
+-              ? `El ${singular} está completo, pero aún no se ha guardado.`
+-              : `Complete todos los campos para registrar el ${singular}.`
+-          }
+-        />
+-        <h3 className="text-sm font-semibold">{area.registro?.titulo}</h3>
+-        <FormularioArea
+-          // Al registrar se vacía el formulario: los campos se vuelven a montar.
+-          key={vaciados}
+-          area={area}
+-          actor={actor}
+-          valores={valores}
+-          guardados={{}}
+-          nuevos={[]}
+-          onValores={onValores}
+-          onNuevos={() => undefined}
+-          conGuardar={false}
+-          opciones={real?.opciones}
+-          alBoton={real?.alBoton}
+-        />
+-        <div className="flex justify-end">
+-          <Button
+-            type="button"
+-            disabled={!completo || real?.registrando === true}
+-            onClick={() => void registrar()}
+-          >
+-            <Save />
+-            Guardar
+-          </Button>
++      {real ? (
++        // #532: el seguimiento de CTS lo crea el back al confirmar la cotización (no se registra a
++        // mano); los siguientes se dan desde el calendario («Ver actividad»).
++        <div className="flex min-w-0 flex-1 flex-col gap-3">
++          <BannerInformativo
++            severidad="info"
++            titulo="Seguimiento automático"
++            mensaje="El seguimiento de la CTS se crea al confirmar la cotización. Los siguientes seguimientos se registran desde el calendario de actividades."
++          />
+         </div>
+-      </div>
++      ) : (
++        <div className="flex min-w-0 flex-1 flex-col gap-3">
++          <BannerInformativo
++            ocultar={lista.length > 0}
++            severidad={completo ? "info" : "warning"}
++            titulo={completo ? "Pendiente de guardar" : "Faltan completar campos"}
++            mensaje={
++              completo
++                ? `El ${singular} está completo, pero aún no se ha guardado.`
++                : `Complete todos los campos para registrar el ${singular}.`
++            }
++          />
++          <h3 className="text-sm font-semibold">{area.registro?.titulo}</h3>
++          <FormularioArea
++            // Al registrar se vacía el formulario: los campos se vuelven a montar.
++            key={vaciados}
++            area={area}
++            actor={actor}
++            valores={valores}
++            guardados={{}}
++            nuevos={[]}
++            onValores={onValores}
++            onNuevos={() => undefined}
++            conGuardar={false}
++          />
++          <div className="flex justify-end">
++            <Button type="button" disabled={!completo} onClick={registrar}>
++              <Save />
++              Guardar
++            </Button>
++          </div>
++        </div>
++      )}
+ 
+       <section
+         aria-label="Historial de actividades"
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index be1753e..c41c040 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -31,7 +31,7 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Documentos de la carta (`DOCUMENTOS_CARTA`), qué ve cada actor (`documentosDe`), su marca (`estadoDocumentos`) y los del servidor (`subidosDesdeServidor`)                                                                                                                                                                | `shared/lib/instrucciones/documentos.ts`                       |
+ | Bitácora de cambios: entradas de ejemplo, solo el operador (`VE_BITACORA`, `bitacoraDe`)                                                                                                                                                                                                                                  | `shared/lib/instrucciones/bitacora.ts`                         |
+ | Bitácora: Sheet con filtro por área y, el operador, por quién; se abre desde el encabezado o desde cada área, solo el operador (`BitacoraSheet`)                                                                                                                                                                          | `shared/components/instrucciones/bitacora-sheet.tsx`           |
+-| Área de registro (Seguimiento): formulario «Registrar Seguimiento», avisos e historial (`AreaRegistro`)                                                                                                                                                                                                                   | `shared/components/instrucciones/area-registro.tsx`            |
++| Área de registro (Seguimiento): formulario (solo maqueta; en el operador, aviso de seguimiento automático, #532) e historial (`AreaRegistro`)                                                                                                                                                                             | `shared/components/instrucciones/area-registro.tsx`            |
+ | Área de Documentos: tarjetas del cliente o secciones Subidos / Obligatorios / CROPA del operador (`DocumentosArea`); con `acciones`, Guardar, Ver PDF, Editar y Recargar usan el servidor                                                                                                                                 | `shared/components/instrucciones/documentos-area.tsx`          |
+ | Guardar (subir → crear o actualizar el documento → releer) y Ver PDF; cada vista pasa sus endpoints privados o públicos (`useAccionesDocumentos`)                                                                                                                                                                         | `shared/hooks/instrucciones/use-acciones-documentos.ts`        |
+ | Área de filas (Producto): tabla con Editar/Eliminar (con confirmación) o Ver, marca por fila, CW total y diálogo de una fila (`TablaFilasArea`)                                                                                                                                                                           | `shared/components/instrucciones/tabla-filas-area.tsx`         |
