@@ -234,13 +234,15 @@ export function shipperPorDefecto(
  * Tipos de servicio del tipo de transporte del embarque, como Cotizaciones
  * (`tiposServicio` de `useCatalogosPricing` filtrado por `cod_tipo_padre` en
  * `use-formulario-cotizacion-reglas.ts`): relaciones activas `SERVICIO` con padre
- * `TRANSPORTE`. `value` es el `cod_tipo` (lo que guardan la cotización y la
- * coordinación) y `label` su descripción. Sin transporte, ninguno.
+ * `TRANSPORTE`. `value` es el `cod_relacion_tipo`: la coordinación guarda en
+ * `ID_SERVICIO` el `TIPORELACION_ID` que el back busca con el `cod_tipo` de la
+ * cotización y su transporte (`coordinacion_embarque.js`); `codTipo` es ese
+ * `cod_tipo` y `label` su descripción. Sin transporte, ninguno.
  */
 export function serviciosDeTransporte(
   relaciones: readonly unknown[] | undefined,
   codTransporte: unknown,
-): { value: string; label: string }[] {
+): { value: string; codTipo: string; label: string }[] {
   if (codTransporte == null || codTransporte === "") return [];
   return (relaciones ?? []).flatMap((item) => {
     const relacion = (item ?? {}) as JsonRecord;
@@ -249,9 +251,10 @@ export function serviciosDeTransporte(
       relacion.tipo_padre_tabla === "TRANSPORTE" &&
       Number(relacion.cod_estado) === 1 &&
       String(relacion.cod_tipo_padre) === String(codTransporte);
-    const value = texto(relacion.cod_tipo);
+    const value = texto(relacion.cod_relacion_tipo);
+    const codTipo = texto(relacion.cod_tipo);
     if (!delTransporte || value === "") return [];
-    return [{ value, label: texto(relacion.tipo_desc) || value }];
+    return [{ value, codTipo, label: texto(relacion.tipo_desc) || codTipo || value }];
   });
 }
 
@@ -282,11 +285,14 @@ export function detallesResueltos(
   for (const [clave, catalogo] of porEtiqueta) {
     const actual = valores[clave] ?? "";
     if (actual === "" || catalogo == null) continue;
-    // El servicio público (`relacionTipoPublico`) usa el id de la relación como
-    // `value`; lo guardado es el `cod_tipo` (el mismo de la cotización).
-    const opcion = (catalogo as JsonRecord[]).find((o) =>
-      [o.value, o.codTipo, o.cod_tipo].some((id) => id != null && String(id) === actual),
-    );
+    // Servicio: la coordinación guarda el id de la relación (`value`, como
+    // `relacionTipoPublico`); si no empata, el `cod_tipo` de la cotización.
+    const opciones = catalogo as JsonRecord[];
+    const opcion =
+      opciones.find((o) => o.value != null && String(o.value) === actual) ??
+      opciones.find((o) =>
+        [o.codTipo, o.cod_tipo].some((id) => id != null && String(id) === actual),
+      );
     const etiqueta = texto(opcion?.label);
     if (etiqueta !== "" && etiqueta !== actual) parche[clave] = etiqueta;
   }
