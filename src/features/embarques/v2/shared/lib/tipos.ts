@@ -73,8 +73,6 @@ export type EmbarqueMaqueta = CoordinacionTracking & {
   /** Guía house y master (vacías hasta que se asignan). */
   hawb?: string;
   mawb?: string;
-  /** Se cotizó el servicio de documentos de exportación (factura y packing list). */
-  documentosExportacion?: boolean;
   estado: string;
   /** Fecha Inicio de la coordinación (columna de la lista del módulo actual). */
   fechaInicio?: string | undefined;

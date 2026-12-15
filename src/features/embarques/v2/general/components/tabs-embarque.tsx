@@ -8,12 +8,7 @@ import { cn } from "@/shared/lib/utils";
 import { useOperacion } from "../../shared/components/operacion-context";
 import type { DefinicionOperacion, PasoEmbarque } from "../../shared/lib/operacion";
 import type { AccesoEmbarque, EmbarqueMaqueta } from "../../shared/lib/tipos";
-import {
-  actividadesDelAcceso,
-  pasoDeTab,
-  pasosDelAcceso,
-  puedeEditarInformacion,
-} from "../lib/pasos";
+import { actividadesDelAcceso, pasoDeTab, pasosDelAcceso } from "../lib/pasos";
 import { type EnfoqueActividad, PasoActividades } from "./pasos/paso-actividades";
 import { PasoArchivos } from "./pasos/paso-archivos";
 import { PasoBitacora } from "./pasos/paso-bitacora";
@@ -32,7 +27,7 @@ function contenidoPaso(
 ): React.ReactNode {
   switch (paso.value) {
     case "informacion":
-      return <PasoInformacion embarque={embarque} editable={puedeEditarInformacion(acceso)} />;
+      return <PasoInformacion embarque={embarque} />;
     case "archivos":
       return <PasoArchivos paso={paso} embarque={embarque} />;
     case "bitacora":

@@ -26,7 +26,6 @@ export const EMBARQUES_MAQUETA: EmbarqueMaqueta[] = [
     eta: "03-11-2026",
     hawb: "CRP-000101",
     mawb: "202-12345675",
-    documentosExportacion: true,
     estado: "EN PROCESO",
     pasoActual: 3,
   },

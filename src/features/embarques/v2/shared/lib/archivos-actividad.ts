@@ -58,6 +58,8 @@ export type ArchivoCoordinacion = {
   nombre: string;
   /** Tipo de documento («Otros», «DUA Definitiva»…). */
   tipo: string;
+  /** Id del tipo de documento (`DOCUMENTOS_CARTA`); 0 si no viene. */
+  tipoId: number;
   /** Actividad y campo en que se subió; null = documento de Instrucciones o de otra tarjeta. */
   actividad: string | null;
   campo: string | null;
@@ -94,11 +96,13 @@ export function archivosDesdeServidor(
       const descripcion = texto(doc.descripcion);
       const deActividad = leerDescripcion(descripcion);
       const id = Number(doc.documentoIdCoord);
+      const tipoId = Number(doc.tipoIdDocumento);
       return [
         {
           id: Number.isFinite(id) ? id : 0,
           nombre: deActividad?.nombre || nombreDeRuta(urlArchivo) || "Archivo",
           tipo: texto(doc.tipoDescripcion) || `Documento ${texto(doc.tipoIdDocumento)}`,
+          tipoId: Number.isFinite(tipoId) ? tipoId : 0,
           actividad: deActividad?.actividad ?? null,
           campo: deActividad?.campo ?? null,
           urlArchivo,

@@ -1,0 +1,335 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 6e5dafb..90c2836 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -49,7 +49,8 @@ Reglas de pantalla de la revisión (#334, `reservaConfirmada` en `lib/pasos.ts`)
+   la reserva.
+ - Información: Rutas y Fechas vacías hasta confirmar la reserva. En Detalles, Pago y Servicio vienen de la
+   cotización (solo lectura) y la fila «Carga» es tipo / clasificación («GENERAL/GENERAL»). La card
+-  «Documentos de exportación» (factura y packing list) sale solo si se cotizó ese servicio; los carga y revisa OPS.
++  «Documentos de exportación» muestra siempre la factura (254) y el packing list (217) reales de la coordinación,
++  solo para ver: los pide la CTS y se suben en OPS 4.2 o en Instrucciones.
+ - `actividadesDelPaso` cuenta solo las actividades de tabs del flujo: Cancelación no es de un paso.
+ 
+ - `VistaGeneral` obtiene la operación con `operacionDeEmbarque(seleccionado)` y la entrega con
+@@ -242,7 +243,7 @@ Inicio, Fecha de Recolección, ETD, ETA y Fecha de entrega COMBEX) y las que reg
+ (envío de solicitud de reserva, recepción en bodega, salida real, aviso de salida, nueva fecha de salida y llegada
+ real). Cada fecha anota su origen y, en `actividad`, la actividad del Excel que la registra. Los documentos CROPA la CTS los pide solo con el gasto 127, por
+ eso sin valor no se dibujan. Cod File no se repite (está en el
+-resumen). Botón Editar solo para Operaciones (deshabilitado en la maqueta). De la CTS se toman los **pasos** y los
++resumen). Información es solo consulta para todos (sin botón Editar): los datos se cambian en el formulario de cada paso. De la CTS se toman los **pasos** y los
+ **campos**: misma clave, nombre, obligatorio y opciones (`CAMPOS_SHIPPER`, `CAMPOS_CONSIGNATARIO`,
+ `CAMPOS_NOTIFICACION`, `CAMPOS_FACTURACION`, `CAMPOS_DETALLES`, `CAMPOS_PRODUCTO`, `CAMPOS_RUTA`,
+ `CAMPOS_FECHAS`, `CAMPO_COD_FILE`); no sus pestañas ni formularios. Los valores son reales (`useInformacionEmbarque`, por `key`), con las mismas fuentes
+@@ -258,7 +259,7 @@ que la carta de instrucciones del operador y la CTS del módulo actual:
+   recolección, si no se registró, la de la carta), ETD (salida del primer tramo) y ETA (llegada del último). Las
+   que solo registra el Excel quedan vacías.
+ - Rutas y Fechas siguen vacías hasta confirmar la reserva (`reservaConfirmada`, o la validación de OPS 2.3 registrada
+-  en el histórico: `useRegistrosReserva`). «Documentos de exportación» y «Editar» siguen en maqueta.
++  en el histórico: `useRegistrosReserva`). «Documentos de exportación»: archivos reales (`useArchivosEmbarque`, por `tipoId`).
+   `key` es el nombre del dato en el módulo actual, para conectar la API sin traducir; el origen de cada lista
+   está anotado en el archivo. Cómo se combina cada campo en su card lo decide `pasos/paso-informacion.tsx`. Las actividades que
+   piden un dato que ya existe usan el mismo nombre (p. ej. _Aerolínea_, _Nro. Vuelo_, _Cantidad (bultos)_).
+@@ -474,7 +475,7 @@ combex):
+ - `perfilesDeTab`: qué perfiles ven la tab (`paraTodos` = Información y Archivos: Operaciones y los perfiles de
+   las áreas de la operación; sin actividades y sin `paraTodos` = solo Operaciones).
+ - `pasosDelAcceso` / `actividadesDelAcceso` / `veResponsable`: tabs, actividades y áreas que ve el usuario.
+-- `puedeEditar` / `puedeEditarInformacion`: si edita la actividad / Información. Sin edición la tarjeta muestra
++- `puedeEditar`: si edita la actividad (Información nunca se edita). Sin edición la tarjeta muestra
+   "Solo consulta", los datos registrados y no tiene botón.
+ - El Sheet de actividades y el buscador de pasos también siguen el acceso.
+ 
+diff --git a/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx b/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
+index b1777fd..c9d91c0 100644
+--- a/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
++++ b/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
+@@ -5,19 +5,19 @@ import {
+   Building2,
+   CalendarDays,
+   ClipboardList,
++  Eye,
+   FileCheck2,
+   type LucideIcon,
+   Mail,
+   Package,
+-  Pencil,
+   Phone,
+   Receipt,
+   UserRound,
+ } from "lucide-react";
+ import type * as React from "react";
+ import { useCallback, useState } from "react";
+-import { Button } from "@/shared/components/ui/button";
+ import { Skeleton } from "@/shared/components/ui/skeleton";
++import { formatearFechaHora } from "@/shared/lib/date";
+ import { cn } from "@/shared/lib/utils";
+ import { useRegistrosReserva } from "../../../operaciones/hooks/use-reserva-embarque";
+ import { SEPARADOR_CASILLAS } from "../../../shared/components/campos";
+@@ -27,6 +27,8 @@ import {
+ } from "../../../shared/components/instrucciones/catalogos-carta";
+ import { useOperacion } from "../../../shared/components/operacion-context";
+ import { EncabezadoPaso, SoloConsulta } from "../../../shared/components/utils";
++import { useArchivosEmbarque } from "../../../shared/hooks/use-archivos-embarque";
++import type { ArchivoCoordinacion } from "../../../shared/lib/archivos-actividad";
+ import {
+   CAMPOS_DETALLES,
+   CAMPOS_NOTIFICACION,
+@@ -52,15 +54,10 @@ import { reservaConfirmada } from "../../lib/pasos";
+  * muestran los campos de la CTS (`shared/lib/campos-embarque.ts`, por `key`).
+  * Datos reales del embarque seleccionado (`useInformacionEmbarque`): la carta
+  * de instrucciones, los tramos y las fechas de la coordinación.
+- * La ven todos los perfiles; solo Operaciones la edita (`editable`).
++ * Solo consulta para todos los perfiles: los datos se cambian en el
++ * formulario de cada paso (actividades) o en Instrucciones, nunca aquí.
+  */
+-export function PasoInformacion({
+-  embarque,
+-  editable = false,
+-}: {
+-  embarque: EmbarqueMaqueta;
+-  editable?: boolean | undefined;
+-}) {
++export function PasoInformacion({ embarque }: { embarque: EmbarqueMaqueta }) {
+   const info = useInformacionEmbarque(embarque.id, embarque.fechaInicio ?? "");
+   // Confirmada por el paso del embarque o por la validación registrada (OPS 2.3).
+   const { validacion } = useRegistrosReserva(embarque.id);
+@@ -71,16 +68,7 @@ export function PasoInformacion({
+       <EncabezadoPaso
+         titulo="Información del embarque"
+         descripcion="Datos de la CTS: partes, notificación, detalles, ruta, fechas y carga."
+-        acciones={
+-          editable ? (
+-            <Button type="button" size="sm" variant="outline" disabled>
+-              <Pencil className="size-4" aria-hidden="true" />
+-              Editar
+-            </Button>
+-          ) : (
+-            <SoloConsulta />
+-          )
+-        }
++        acciones={<SoloConsulta />}
+       />
+ 
+       {info.cargando || info.carta == null ? (
+@@ -94,7 +82,8 @@ export function PasoInformacion({
+             rutas={conReserva ? info.rutas : []}
+             fechas={conReserva ? info.fechas : {}}
+             conReserva={conReserva}
+-            documentosExportacion={embarque.documentosExportacion === true}
++            embarqueId={embarque.id}
++            codFile={embarque.codFile || embarque.cod_file}
+           />
+         </ProveedorCatalogos>
+       )}
+@@ -190,13 +179,15 @@ function CardsInformacion({
+   rutas,
+   fechas,
+   conReserva,
+-  documentosExportacion,
++  embarqueId,
++  codFile,
+ }: {
+   carta: CartaReal;
+   rutas: readonly ValoresEmbarque[];
+   fechas: ValoresEmbarque;
+   conReserva: boolean;
+-  documentosExportacion: boolean;
++  embarqueId: number | null;
++  codFile: string;
+ }) {
+   // Lo que llenan los catálogos al cargar (solo en pantalla: aquí no se guarda).
+   const [rellenos, setRellenos] = useState<PorArea<ValoresArea>>({});
+@@ -230,7 +221,7 @@ function CardsInformacion({
+       ))}
+       <CardRutas rutas={rutas} conReserva={conReserva} />
+       <CardFechas valores={fechas} />
+-      {documentosExportacion ? <CardDocumentosExportacion /> : null}
++      <CardDocumentosExportacion embarqueId={embarqueId} codFile={codFile} />
+       <ConNombres id="producto" valores={{}} rellenar={rellenar}>
+         {(_, catalogos) => (
+           <CardProducto
+@@ -445,22 +436,82 @@ function CardFechas({ valores }: { valores: ValoresEmbarque }) {
+   );
+ }
+ 
++/** Documentos de exportación de la card: tipo de documento de la coordinación (`DOCUMENTOS_CARTA`). */
++const DOCUMENTOS_EXPORTACION = [
++  { label: "Factura", tipoId: 254 },
++  { label: "Packing list", tipoId: 217 },
++] as const;
++
+ /**
+- * Factura y packing list: solo si se cotizó el servicio de documentos de
+- * exportación; los carga y revisa Operaciones (aún sin archivos).
++ * Factura (Factura Electrónica) y packing list (Copia Lista de Empaque): los
++ * archivos reales de la coordinación, solo para ver. Los pide la CTS; en
++ * Embarques se suben en el campo de archivos de la actividad (OPS 4.2) o en
++ * los documentos de Instrucciones.
+  */
+-function CardDocumentosExportacion() {
++function CardDocumentosExportacion({
++  embarqueId,
++  codFile,
++}: {
++  embarqueId: number | null;
++  codFile: string;
++}) {
++  const archivos = useArchivosEmbarque(embarqueId, codFile);
++  const subidos = DOCUMENTOS_EXPORTACION.filter((doc) =>
++    archivos.archivos.some((archivo) => archivo.tipoId === doc.tipoId),
++  ).length;
+   return (
+-    <CardInfo titulo="Documentos de exportación" icono={FileCheck2}>
++    <CardInfo
++      titulo="Documentos de exportación"
++      icono={FileCheck2}
++      meta={archivos.cargando ? undefined : `${subidos} de ${DOCUMENTOS_EXPORTACION.length}`}
++    >
+       <Datos>
+-        <Fila label="Factura">Sin archivo</Fila>
+-        <Fila label="Packing list">Sin archivo</Fila>
++        {DOCUMENTOS_EXPORTACION.map((doc) => {
++          const lista = archivos.archivos.filter((archivo) => archivo.tipoId === doc.tipoId);
++          return (
++            <Fila key={doc.tipoId} label={doc.label}>
++              {lista.length ? (
++                <ul className="space-y-1">
++                  {lista.map((archivo) => (
++                    <ArchivoDocumento
++                      key={archivo.id}
++                      archivo={archivo}
++                      onVer={() => archivos.ver(archivo.urlArchivo)}
++                    />
++                  ))}
++                </ul>
++              ) : archivos.cargando ? (
++                <Skeleton className="h-4 w-24" />
++              ) : (
++                <span className="text-muted-foreground">Sin archivo</span>
++              )}
++            </Fila>
++          );
++        })}
+       </Datos>
+-      <Secundario texto="Se cotizó el servicio: los carga y revisa Operaciones." />
++      <Secundario texto="Los pide la CTS; se suben en la actividad OPS 4.2 o en Instrucciones." />
+     </CardInfo>
+   );
+ }
+ 
++/** Archivo de un documento: nombre (abre el archivo) y quién y cuándo lo subió. */
++function ArchivoDocumento({ archivo, onVer }: { archivo: ArchivoCoordinacion; onVer: () => void }) {
++  return (
++    <li className="min-w-0">
++      <button
++        type="button"
++        className="inline-flex max-w-full items-center gap-1 text-left text-primary hover:underline"
++        title={`Ver ${archivo.nombre}`}
++        onClick={onVer}
++      >
++        <Eye className="size-3.5 shrink-0" aria-hidden="true" />
++        <span className="truncate">{archivo.nombre}</span>
++      </button>
++      <Secundario texto={unir([archivo.usuario || undefined, formatearFechaHora(archivo.fecha)])} />
++    </li>
++  );
++}
++
+ /**
+  * Cada carga en una fila (descripción, bultos, peso, medidas, CW, embalaje,
+  * valor, país, partida y régimen) y totales; "CW total" como en la CTS.
+diff --git a/src/features/embarques/v2/general/components/tabs-embarque.tsx b/src/features/embarques/v2/general/components/tabs-embarque.tsx
+index c24686b..ed93dcc 100644
+--- a/src/features/embarques/v2/general/components/tabs-embarque.tsx
++++ b/src/features/embarques/v2/general/components/tabs-embarque.tsx
+@@ -8,12 +8,7 @@ import { cn } from "@/shared/lib/utils";
+ import { useOperacion } from "../../shared/components/operacion-context";
+ import type { DefinicionOperacion, PasoEmbarque } from "../../shared/lib/operacion";
+ import type { AccesoEmbarque, EmbarqueMaqueta } from "../../shared/lib/tipos";
+-import {
+-  actividadesDelAcceso,
+-  pasoDeTab,
+-  pasosDelAcceso,
+-  puedeEditarInformacion,
+-} from "../lib/pasos";
++import { actividadesDelAcceso, pasoDeTab, pasosDelAcceso } from "../lib/pasos";
+ import { type EnfoqueActividad, PasoActividades } from "./pasos/paso-actividades";
+ import { PasoArchivos } from "./pasos/paso-archivos";
+ import { PasoBitacora } from "./pasos/paso-bitacora";
+@@ -32,7 +27,7 @@ function contenidoPaso(
+ ): React.ReactNode {
+   switch (paso.value) {
+     case "informacion":
+-      return <PasoInformacion embarque={embarque} editable={puedeEditarInformacion(acceso)} />;
++      return <PasoInformacion embarque={embarque} />;
+     case "archivos":
+       return <PasoArchivos paso={paso} embarque={embarque} />;
+     case "bitacora":
+diff --git a/src/features/embarques/v2/general/lib/datos-maqueta.ts b/src/features/embarques/v2/general/lib/datos-maqueta.ts
+index 0092cca..7195dd8 100644
+--- a/src/features/embarques/v2/general/lib/datos-maqueta.ts
++++ b/src/features/embarques/v2/general/lib/datos-maqueta.ts
+@@ -26,7 +26,6 @@ export const EMBARQUES_MAQUETA: EmbarqueMaqueta[] = [
+     eta: "03-11-2026",
+     hawb: "CRP-000101",
+     mawb: "202-12345675",
+-    documentosExportacion: true,
+     estado: "EN PROCESO",
+     pasoActual: 3,
+   },
+diff --git a/src/features/embarques/v2/general/lib/pasos.ts b/src/features/embarques/v2/general/lib/pasos.ts
+index d976989..57b9462 100644
+--- a/src/features/embarques/v2/general/lib/pasos.ts
++++ b/src/features/embarques/v2/general/lib/pasos.ts
+@@ -114,11 +114,6 @@ export function puedeEditar(
+   return acceso.puedeEditar && perfil != null && acceso.perfiles.includes(perfil);
+ }
+ 
+-/** Información: la edita solo Operaciones (con la acción Editar). */
+-export function puedeEditarInformacion(acceso: AccesoEmbarque): boolean {
+-  return acceso.puedeEditar && acceso.perfiles.includes("operaciones");
+-}
+-
+ /**
+  * La reserva ya está confirmada (maqueta: la actividad que la confirma es de un
+  * paso anterior al actual). Antes, Ruta, Fechas, ETD y ETA se muestran vacías.
+diff --git a/src/features/embarques/v2/shared/lib/archivos-actividad.ts b/src/features/embarques/v2/shared/lib/archivos-actividad.ts
+index 2ad6f39..45f3c02 100644
+--- a/src/features/embarques/v2/shared/lib/archivos-actividad.ts
++++ b/src/features/embarques/v2/shared/lib/archivos-actividad.ts
+@@ -58,6 +58,8 @@ export type ArchivoCoordinacion = {
+   nombre: string;
+   /** Tipo de documento («Otros», «DUA Definitiva»…). */
+   tipo: string;
++  /** Id del tipo de documento (`DOCUMENTOS_CARTA`); 0 si no viene. */
++  tipoId: number;
+   /** Actividad y campo en que se subió; null = documento de Instrucciones o de otra tarjeta. */
+   actividad: string | null;
+   campo: string | null;
+@@ -94,11 +96,13 @@ export function archivosDesdeServidor(
+       const descripcion = texto(doc.descripcion);
+       const deActividad = leerDescripcion(descripcion);
+       const id = Number(doc.documentoIdCoord);
++      const tipoId = Number(doc.tipoIdDocumento);
+       return [
+         {
+           id: Number.isFinite(id) ? id : 0,
+           nombre: deActividad?.nombre || nombreDeRuta(urlArchivo) || "Archivo",
+           tipo: texto(doc.tipoDescripcion) || `Documento ${texto(doc.tipoIdDocumento)}`,
++          tipoId: Number.isFinite(tipoId) ? tipoId : 0,
+           actividad: deActividad?.actividad ?? null,
+           campo: deActividad?.campo ?? null,
+           urlArchivo,
+diff --git a/src/features/embarques/v2/shared/lib/tipos.ts b/src/features/embarques/v2/shared/lib/tipos.ts
+index fa34628..f27079b 100644
+--- a/src/features/embarques/v2/shared/lib/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/tipos.ts
+@@ -73,8 +73,6 @@ export type EmbarqueMaqueta = CoordinacionTracking & {
+   /** Guía house y master (vacías hasta que se asignan). */
+   hawb?: string;
+   mawb?: string;
+-  /** Se cotizó el servicio de documentos de exportación (factura y packing list). */
+-  documentosExportacion?: boolean;
+   estado: string;
+   /** Fecha Inicio de la coordinación (columna de la lista del módulo actual). */
+   fechaInicio?: string | undefined;
