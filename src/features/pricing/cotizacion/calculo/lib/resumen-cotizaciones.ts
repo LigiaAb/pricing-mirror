@@ -61,8 +61,30 @@ export function clasificarCotizacion(
 }
 
 /**
+ * Inicio (AAAA-MM-DD) del periodo de las cards: el mismo día del mes anterior a `hoy`.
+ * Si ese día no existe (ej. 31/03 → febrero), se usa el último día de ese mes.
+ */
+export function inicioUltimoMes(hoy: string): string {
+  const [anio = 0, mes = 1, dia = 1] = hoy.split("-").map(Number);
+  const anioInicio = mes === 1 ? anio - 1 : anio;
+  const mesInicio = mes === 1 ? 12 : mes - 1;
+  const ultimoDia = new Date(Date.UTC(anioInicio, mesInicio, 0)).getUTCDate();
+  const diaInicio = Math.min(dia, ultimoDia);
+  return `${anioInicio}-${String(mesInicio).padStart(2, "0")}-${String(diaInicio).padStart(2, "0")}`;
+}
+
+/** Día (AAAA-MM-DD) de creación de la cotización (`fecha_creacion`), en hora de Guatemala. */
+export function diaCreacion(cotizacion: CotizacionCabecera): string | null {
+  const fecha = cotizacion["fecha_creacion"];
+  if (fecha instanceof Date) return Number.isNaN(fecha.getTime()) ? null : hoyGuatemala(fecha);
+  if (typeof fecha !== "string" || fecha === "") return null;
+  return quitarZonaHoraria(fecha).slice(0, 10);
+}
+
+/**
  * Cuenta las cotizaciones para las cards. Recibe la lista con los filtros del usuario
- * (sin los de Confirmados / Vencidas de la tabla). Total = suma de las cuatro.
+ * (sin los de Confirmados / Vencidas de la tabla). Solo cuenta las creadas en el último mes
+ * (desde el mismo día del mes anterior hasta hoy), no el histórico. Total = suma de las cuatro.
  */
 export function resumirCotizaciones(
   cotizaciones: readonly CotizacionCabecera[],
@@ -74,10 +96,14 @@ export function resumirCotizaciones(
     sinSeguimiento: 0,
     confirmadas: 0,
     rechazadas: 0,
-    total: cotizaciones.length,
+    total: 0,
   };
+  const desde = inicioUltimoMes(hoy);
 
   for (const cotizacion of cotizaciones) {
+    const creada = diaCreacion(cotizacion);
+    if (creada == null || creada < desde) continue;
+    resumen.total += 1;
     const clase = clasificarCotizacion(cotizacion, estados, hoy);
     if (clase === "cts") resumen.confirmadas += 1;
     else if (clase === "rechazada") resumen.rechazadas += 1;
