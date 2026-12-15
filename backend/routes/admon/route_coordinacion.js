@@ -15,6 +15,7 @@ const { crea_link_carta_instrucciones, retorna_json_carta_instrucciones, actuali
 const { crea_tipo_fecha_coordinacion, lista_tipo_fecha_coordinacion, actualizar_tipo_fecha_coordinacion, eliminar_tipo_fecha_coordinacion } = require("../../app/controllers/admon/embarques/coordinacion_tipo_fechas");
 const { listar_embarques_kb, detalle_x_seguimiento_embarque_kb, inserta_proceso_x_emp, actualiza_proceso_x_emp, actualiza_orden_proceso_x_emp, actualiza_estado_cod_interno } = require("../../app/controllers/admon/embarques_kb/embarques_kb");
 const { pruebas_entidad } = require("../../app/controllers/admon/entidad/prueba_entidad");
+const { obtener_nivel_puesto } = require("../../app/controllers/admon/embarques/nivel_puesto");
 
 module.exports.route_coordinaciones = (app) => {
 
@@ -232,6 +233,13 @@ module.exports.route_coordinaciones = (app) => {
     });
 
     // ? ETD, ETA y aerolineas de los tramos por coordinacion (vista general v2)
+    //Nivel del puesto del usuario en sesion (Embarques v2 / General)
+    app.get("/obtener-nivel-puesto", (req, res) => {
+        obtener_nivel_puesto(req.query, req.user)
+        .then((i) => {res.apiResponse(i)})
+        .catch(e => res.apiResponse(undefined,e.message,404));
+    });
+
     app.get("/listar-coordinacion-legs-resumen", (req, res) => {
         listar_resumen_coordinacion_legs(req.query)
         .then((i) => {res.apiResponse(i)})

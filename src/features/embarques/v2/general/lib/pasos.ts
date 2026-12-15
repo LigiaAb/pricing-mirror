@@ -42,6 +42,9 @@ export function estadoPaso(idPaso: number, pasoActual: number): EstadoPaso {
  * - Archivos la ven todos (solo consulta y descarga).
  * - Cancelación: solo Operaciones.
  * - Sin la acción Editar, todo queda en solo consulta.
+ * - Nivel del puesto: las actividades del responsable Jefe solo las edita un
+ *   jefe o gerente (el operador las ve en solo consulta). El gerente ve todas
+ *   las tabs y actividades aunque no tenga los `permite-*`; edita como jefe.
  * ------------------------------------------------------------------------ */
 
 /** Perfiles que ven la tab. */
@@ -69,18 +72,19 @@ export function pasosDelAcceso(
   operacion: DefinicionOperacion,
   acceso: AccesoEmbarque,
 ): PasoEmbarque[] {
+  if (acceso.nivel === "gerente") return [...operacion.tabs];
   return operacion.tabs.filter((paso) =>
     perfilesDeTab(operacion, paso).some((perfil) => acceso.perfiles.includes(perfil)),
   );
 }
 
-/** El usuario ve el área: Operaciones ve todas; los demás, las de sus perfiles. */
+/** El usuario ve el área: Operaciones y el gerente ven todas; los demás, las de sus perfiles. */
 export function veResponsable(
   operacion: DefinicionOperacion,
   responsable: ResponsableTracking,
   acceso: AccesoEmbarque,
 ): boolean {
-  if (acceso.perfiles.includes("operaciones")) return true;
+  if (acceso.nivel === "gerente" || acceso.perfiles.includes("operaciones")) return true;
   const perfil = perfilDeResponsable(operacion, responsable);
   return perfil != null && acceso.perfiles.includes(perfil);
 }
@@ -96,12 +100,16 @@ export function actividadesDelAcceso(
   );
 }
 
-/** Edita solo las actividades de sus áreas, y solo con la acción Editar. */
+/**
+ * Edita solo las actividades de sus áreas, y solo con la acción Editar. Las del
+ * responsable Jefe, además, solo un jefe o gerente.
+ */
 export function puedeEditar(
   operacion: DefinicionOperacion,
   actividad: ActividadTracking,
   acceso: AccesoEmbarque,
 ): boolean {
+  if (actividad.responsable === "Jefe" && acceso.nivel === "operador") return false;
   const perfil = perfilDeResponsable(operacion, actividad.responsable);
   return acceso.puedeEditar && perfil != null && acceso.perfiles.includes(perfil);
 }
