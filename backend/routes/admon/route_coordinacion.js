@@ -45,7 +45,8 @@ module.exports.route_coordinaciones = (app) => {
     });
 
     app.post("/insertar-coordinacion2", (req, res) => {
-        crear_coordinacion_cotizacion(req.body)
+        // El usuario sale del token (como /confirmar-cotizacion-cabecera, #396): sin el, crear_coordinacion_cotizacion falla en usuario.USUARIO_ID (#531).
+        crear_coordinacion_cotizacion(req.body, req.user)
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });
