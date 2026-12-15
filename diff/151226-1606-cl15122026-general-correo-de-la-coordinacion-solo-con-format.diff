@@ -1,0 +1,116 @@
+diff --git a/src/features/embarques/v2/general/lib/bitacora.ts b/src/features/embarques/v2/general/lib/bitacora.ts
+index fcab4dd..ab5b8ae 100644
+--- a/src/features/embarques/v2/general/lib/bitacora.ts
++++ b/src/features/embarques/v2/general/lib/bitacora.ts
+@@ -7,7 +7,8 @@
+  *   - `carta-instrucciones` → cambios de la carta (área, acción y campos).
+  *   - actividades conectadas (reserva, preaviso, aduana…) → la actividad
+  *     (código y nombre) con lo capturado y su paso del tracking.
+- *   - `correo` (`enviar-correo-coordinacion`) → «Correo enviado» con la
++ *   - `correo` (`enviar-correo-coordinacion`) → «Correo enviado» (o «Correo
++ *     preparado (sin envío)» con `enviado: false`, notificaciones apagadas) con la
+  *     actividad que lo mandó (si la trae), destinatarios, asunto y adjuntos.
+  *   - sin `origen` (creación y cambios de la coordinación) → el tipo del
+  *     histórico (`TIPO_DESCRIPCION`) con un resumen del JSON.
+@@ -134,7 +135,14 @@ function entradasHistorico(
+       return [
+         {
+           ...base,
+-          accion: esCorreo ? [nombre, "Correo enviado"].filter(Boolean).join(" · ") : nombre,
++          accion: esCorreo
++            ? [
++                nombre,
++                registro.enviado === false ? "Correo preparado (sin envío)" : "Correo enviado",
++              ]
++                .filter(Boolean)
++                .join(" · ")
++            : nombre,
+           detalle: [formato && !esCorreo ? `Formato: ${formato}` : "", valores]
+             .filter(Boolean)
+             .join("; "),
+diff --git a/src/features/embarques/v2/shared/hooks/use-enviar-correo.ts b/src/features/embarques/v2/shared/hooks/use-enviar-correo.ts
+index 11ba240..4c581c6 100644
+--- a/src/features/embarques/v2/shared/hooks/use-enviar-correo.ts
++++ b/src/features/embarques/v2/shared/hooks/use-enviar-correo.ts
+@@ -3,7 +3,7 @@
+ import { useMutation, useQueryClient } from "@tanstack/react-query";
+ import { http } from "@/shared/api/client";
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+-import { cuerpoEnvioCorreo, type SolicitudCorreo } from "../lib/correo";
++import { cuerpoEnvioCorreo, respuestaCorreo, type SolicitudCorreo } from "../lib/correo";
+ 
+ const ENDPOINT = "/api/appweb/enviar-correo-coordinacion";
+ 
+@@ -12,6 +12,8 @@ const ENDPOINT = "/api/appweb/enviar-correo-coordinacion";
+  * los adjuntos de la coordinación y lo registra en el histórico; al terminar se
+  * relee el histórico (Bitácora y estado de la actividad). Un solo toast.
+  * La pantalla valida con `validarCorreo` antes de llamar a la mutación.
++ * Mientras las notificaciones estén apagadas el back solo arma el correo:
++ * el resultado (`RespuestaCorreo`) dice si salió (`enviado`) y trae su HTML.
+  */
+ export function useEnviarCorreo() {
+   const queryClient = useQueryClient();
+@@ -19,13 +21,13 @@ export function useEnviarCorreo() {
+     mutationFn: async (solicitud: SolicitudCorreo) => {
+       const respuesta = await http.post<unknown>(ENDPOINT, cuerpoEnvioCorreo(solicitud));
+       exigirExitoDeMutacion(respuesta, "Enviar el correo");
+-      return respuesta;
++      return respuestaCorreo(respuesta);
+     },
+     onSuccess: (_respuesta, solicitud) => {
+       void queryClient.invalidateQueries({
+         queryKey: ["historico-coordinacion", solicitud.embarqueId],
+       });
+     },
+-    meta: { successMessage: "Correo enviado" },
++    meta: { successMessage: "Correo registrado" },
+   });
+ }
+diff --git a/src/features/embarques/v2/shared/lib/correo.ts b/src/features/embarques/v2/shared/lib/correo.ts
+index 8f8b732..0129da8 100644
+--- a/src/features/embarques/v2/shared/lib/correo.ts
++++ b/src/features/embarques/v2/shared/lib/correo.ts
+@@ -9,6 +9,11 @@
+  * así la Bitácora lo muestra con la actividad y su paso, y la actividad puede
+  * leer su último envío con `registrosDeOrigen(filas, ORIGEN_CORREO, [...])`.
+  * El correo del usuario en sesión va en copia salvo `copiaRemitente: false`.
++ *
++ * Notificaciones aún no habilitadas: el back solo arma el correo (formato y
++ * validaciones) y lo registra con `enviado: false`; lo envía únicamente con
++ * `ENVIAR_CORREO_COORDINACION=1` (bandera verde). La respuesta trae `enviado`
++ * y el HTML (`respuestaCorreo`) para mostrarlo o copiarlo mientras tanto.
+  * ========================================================================== */
+ 
+ /** Marca de los correos en el histórico de la coordinación. */
+@@ -36,6 +41,31 @@ export type SolicitudCorreo = {
+   copiaRemitente?: boolean | undefined;
+ };
+ 
++/** Lo que devuelve el back: si salió el correo y su formato. */
++export type RespuestaCorreo = {
++  enviado: boolean;
++  asunto: string;
++  html: string;
++  destinatarios: string[];
++};
++
++/** Lee la respuesta (`{ data: {...} }` o el objeto directo). */
++export function respuestaCorreo(respuesta: unknown): RespuestaCorreo {
++  const externo = (respuesta as { data?: unknown } | null)?.data ?? respuesta;
++  const datos = (externo != null && typeof externo === "object" ? externo : {}) as Record<
++    string,
++    unknown
++  >;
++  return {
++    enviado: datos.enviado === true,
++    asunto: typeof datos.asunto === "string" ? datos.asunto : "",
++    html: typeof datos.html_doc === "string" ? datos.html_doc : "",
++    destinatarios: Array.isArray(datos.destinatarios)
++      ? datos.destinatarios.filter((correo): correo is string => typeof correo === "string")
++      : [],
++  };
++}
++
+ const PATRON_CORREO = /^[^\s@<>(),;:"[\]\\]+@[^\s@<>(),;:"[\]\\]+\.[A-Za-z]{2,}$/;
+ 
+ /** Correos de un texto separado por coma, punto y coma o saltos de línea (sin repetir). */

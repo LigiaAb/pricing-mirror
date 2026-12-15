@@ -7,7 +7,8 @@
  *   - `carta-instrucciones` → cambios de la carta (área, acción y campos).
  *   - actividades conectadas (reserva, preaviso, aduana…) → la actividad
  *     (código y nombre) con lo capturado y su paso del tracking.
- *   - `correo` (`enviar-correo-coordinacion`) → «Correo enviado» con la
+ *   - `correo` (`enviar-correo-coordinacion`) → «Correo enviado» (o «Correo
+ *     preparado (sin envío)» con `enviado: false`, notificaciones apagadas) con la
  *     actividad que lo mandó (si la trae), destinatarios, asunto y adjuntos.
  *   - sin `origen` (creación y cambios de la coordinación) → el tipo del
  *     histórico (`TIPO_DESCRIPCION`) con un resumen del JSON.
@@ -134,7 +135,14 @@ function entradasHistorico(
       return [
         {
           ...base,
-          accion: esCorreo ? [nombre, "Correo enviado"].filter(Boolean).join(" · ") : nombre,
+          accion: esCorreo
+            ? [
+                nombre,
+                registro.enviado === false ? "Correo preparado (sin envío)" : "Correo enviado",
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : nombre,
           detalle: [formato && !esCorreo ? `Formato: ${formato}` : "", valores]
             .filter(Boolean)
             .join("; "),
