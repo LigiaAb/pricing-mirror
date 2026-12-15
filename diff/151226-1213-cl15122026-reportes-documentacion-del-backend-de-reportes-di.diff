@@ -1,0 +1,26 @@
+diff --git a/src/features/reportes/ARQUITECTURA.md b/src/features/reportes/ARQUITECTURA.md
+index 50e831e..a781afe 100644
+--- a/src/features/reportes/ARQUITECTURA.md
++++ b/src/features/reportes/ARQUITECTURA.md
+@@ -96,7 +96,7 @@ configurado. Si está en el registro pero la API no lo devuelve, no se muestra (
+   **Reporte**: `lista-reportes-disponibles` con `cod_usuario`, `cod_modulo`, `cod_empresa` y
+   `cod_cc` (contexto operativo); sin módulo no se consulta. `VistaReportes` acepta `codModulo`
+   como módulo inicial.
+-  Backend: `docs/backend/reportes-disponibles.js` (el rol lo resuelve el backend).
++  Backend: `backend/app/controllers/reportes/reportes.js` (el rol lo resuelve el backend).
+ - **Filtros y configuración**: fechas (mes actual), "Personaliza tu reporte" (igual que pricing:
+   campo de columnas y niveles con `NivelesBuilder`) y "Filtros" con los botones al final:
+   **Consultar**, las descargas del reporte que tenga (**PDF**, **Excel**) y **Excel agrupado**.
+diff --git a/src/features/reportes/api/reportes-disponibles.ts b/src/features/reportes/api/reportes-disponibles.ts
+index 5b77c6c..a4accaf 100644
+--- a/src/features/reportes/api/reportes-disponibles.ts
++++ b/src/features/reportes/api/reportes-disponibles.ts
+@@ -6,7 +6,7 @@ import { zId } from "@/shared/lib/zod-scalars";
+  * Reportes que puede ver el usuario en un módulo según su rol y el contexto (empresa y CC).
+  * Sale de `REPORTE_X_CC_X_MDULO_X_ROL` + `TIPO` (`TIPO_TABLA = 'REPORTE'`). Sin módulo no se
+  * consulta.
+- * Backend: `docs/backend/reportes-disponibles.js`.
++ * Backend: `lista_reportes_disponibles` (`app/controllers/reportes/reportes.js` de `backend_cloud`).
+  */
+ const reporteDisponibleSchema = z.object({
+   cod_reporte: zId,

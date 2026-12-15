@@ -6,7 +6,7 @@ import { zId } from "@/shared/lib/zod-scalars";
  * Reportes que puede ver el usuario en un módulo según su rol y el contexto (empresa y CC).
  * Sale de `REPORTE_X_CC_X_MDULO_X_ROL` + `TIPO` (`TIPO_TABLA = 'REPORTE'`). Sin módulo no se
  * consulta.
- * Backend: `docs/backend/reportes-disponibles.js`.
+ * Backend: `lista_reportes_disponibles` (`app/controllers/reportes/reportes.js` de `backend_cloud`).
  */
 const reporteDisponibleSchema = z.object({
   cod_reporte: zId,
