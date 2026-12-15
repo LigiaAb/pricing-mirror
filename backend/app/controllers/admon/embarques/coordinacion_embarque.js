@@ -1712,7 +1712,7 @@ module.exports.crear_coordinacion_cotizacion = async (campos, usuario) => {
         // }
 
         //obtener asesor
-        let consulta_operador = obtener_mejor_asignacion_cts({
+        let consulta_operador = await obtener_mejor_asignacion_cts({
             entidad_id: cotizacion.ENTIDAD_ID,
             cod_tipo_embarque: cotizacion.COD_TIPO_TRANSPORTE,
             cod_cc: cotizacion.COD_CC,
