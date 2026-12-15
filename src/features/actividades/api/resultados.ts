@@ -67,3 +67,25 @@ export function useInsertarResultado() {
     },
   });
 }
+
+/**
+ * Cierra el seguimiento de cotización (tipo 65) según el resultado: 67 confirma la cotización,
+ * 68 la rechaza y 289 confirma la cotización de la referencia y rechaza la de la actividad.
+ * Igual que legacy (`VistaActividadCreada`): se llama después de guardar los resultados.
+ */
+export function useCerrarSeguimiento() {
+  const queryClient = useQueryClient();
+  return useMutation<Record<string, unknown>, Error, Record<string, unknown>>({
+    mutationFn: (payload) =>
+      http
+        .post<Record<string, unknown>>("/api/appweb/cerrar-seguimiento", payload)
+        .then((respuesta) => {
+          exigirExitoDeMutacion(respuesta, "No se pudo actualizar la cotización");
+          return respuesta;
+        }),
+    meta: { successMessage: "Cotización actualizada" },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: actividades.keys.all });
+    },
+  });
+}

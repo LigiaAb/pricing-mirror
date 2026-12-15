@@ -45,12 +45,18 @@ import {
 } from "../../api/contactos-actividad";
 import {
   type ResultadoActividad,
+  useCerrarSeguimiento,
   useInsertarResultado,
   useResultadosActividad,
 } from "../../api/resultados";
-import { DialogoAgregarResultado } from "./dialogo-agregar-resultado";
+import { DialogoAgregarResultado, RESULTADOS_CIERRE_COTIZACION } from "./dialogo-agregar-resultado";
 import { DialogoSeguimientos } from "./dialogo-seguimientos";
 import { VisitingReport } from "./visiting-report";
+
+/** 67, 68 y 289 cierran la cotización: solo se admite uno y después no se agregan más. */
+function esResultadoCierreCotizacion(resultado: ResultadoActividad): boolean {
+  return RESULTADOS_CIERRE_COTIZACION.has(Number(resultado.cod_tipo_resultado));
+}
 
 function CampoDetalle({
   etiqueta,
@@ -266,6 +272,7 @@ function Resultados({
   const [modalAbierto, setModalAbierto] = useState(false);
   const [modalSinResultado, setModalSinResultado] = useState(false);
   const insertar = useInsertarResultado();
+  const cerrarSeguimiento = useCerrarSeguimiento();
 
   const resultados = useResultadosActividad(Number(actividad.cod_actividad));
   const [resultadosLocal, setResultadosLocal] = useState(
@@ -282,10 +289,21 @@ function Resultados({
           cod_actividad: Number(actividad.cod_actividad),
         });
       }
+      await actualizarActividad.mutateAsync({ ...actividad, cod_estado: 24 });
     } catch {
       return;
     }
-    actualizarActividad.mutate({ ...actividad, cod_estado: 24 });
+    // Seguimiento de cotización: confirma / rechaza la cotización (como legacy, después de cerrar).
+    const resultadoCotizacion = resultadosLocal.findLast(esResultadoCierreCotizacion);
+    if (!resultadoCotizacion) return;
+    const cotizacionReferencia = Number(resultadoCotizacion.referencia);
+    cerrarSeguimiento.mutate({
+      ...aPayloadActividad(actividad),
+      cod_tipo: Number(resultadoCotizacion.cod_tipo_resultado),
+      ...(Number.isSafeInteger(cotizacionReferencia) && cotizacionReferencia > 0
+        ? { cod_cotizacion_cabecera: cotizacionReferencia }
+        : {}),
+    });
   };
 
   // Sin resultados: el resultado se guarda de una vez y la actividad queda finalizada.
@@ -322,7 +340,8 @@ function Resultados({
         searchKeys={["descripcion"]}
         searchPlaceholder="Buscar resultado…"
         extraActions={
-          resultados.data?.length === 0 && (
+          resultados.data?.length === 0 &&
+          !resultadosLocal.some(esResultadoCierreCotizacion) && (
             <Button size="sm" onClick={() => setModalAbierto(true)}>
               <Plus className="h-4 w-4" />
               Agregar
