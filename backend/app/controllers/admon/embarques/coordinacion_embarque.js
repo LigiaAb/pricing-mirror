@@ -1760,6 +1760,40 @@ module.exports.anular_coordinacion = async (
   }
 };
 
+// Seguimiento de CTS (CRM) que nace con la coordinacion creada desde la cotizacion (#532).
+// Tipo 35 = SEGUIMIENTO_COD_TIPO_CTS del front: la carta lo lista por el asunto «[embarque]».
+const TIPO_ACTIVIDAD_SEGUIMIENTO_CTS = 35;
+const crear_seguimiento_cts_coordinacion = async ({ embarque_id, cotizacion, asesor, usuario }) => {
+    try {
+        // require diferido: actividades no se carga al iniciar este controlador
+        const { insertar_actividad } = require("../../actividades/actividades");
+        const existente = await azureSqlClient("ACTIVIDAD")
+            .where("TIPO_ID", TIPO_ACTIVIDAD_SEGUIMIENTO_CTS)
+            .where("ACTIVIDAD_COD_DOCUMENTO", `${embarque_id}`)
+            .first("ACTIVIDAD_ID");
+        if (existente) return { success: true, cod_actividad: existente.ACTIVIDAD_ID };
+
+        const res = await insertar_actividad({
+            asunto: `Coordinación: [${embarque_id}]`,
+            descripcion: `SEGUIMIENTO CTS COTIZACIÓN #${cotizacion.COD_COTIZACION_CABECERA}`,
+            cod_tipo: TIPO_ACTIVIDAD_SEGUIMIENTO_CTS,
+            fecha_programada: await cropa_fecha_hora_actual(),
+            cod_cliente: cotizacion.ENTIDAD_ID,
+            contactos: cotizacion.ENTIDADCONTACTO_ID ? [cotizacion.ENTIDADCONTACTO_ID] : [],
+            cod_emp: cotizacion.COD_EMPRESA,
+            cod_cc: cotizacion.COD_CC,
+            cod_asesor: asesor || usuario?.USUARIO_ID,
+            cod_estado: 23,
+            cod_documento: `${embarque_id}`
+        });
+        if (!res?.success) console_log("No se creo el seguimiento de CTS del embarque", embarque_id, res);
+        return res;
+    } catch (e) {
+        console_log("Error al crear el seguimiento de CTS del embarque", embarque_id, e.toString());
+        return { success: false, error: e.toString() };
+    }
+};
+
 module.exports.crear_coordinacion_cotizacion = async (campos, usuario) => {
     if('cod_cotizacion_cabecera' in campos){
             
@@ -1976,6 +2010,16 @@ module.exports.crear_coordinacion_cotizacion = async (campos, usuario) => {
                   console_log(e);
                   console_log("No fue posible crear el resgistro en tracking coordinacion");
               });
+            // Seguimiento de CTS (CRM, #532): se crea solo al crear la coordinacion desde la cotizacion,
+            // ya no a mano desde la carta. Actividad tipo 35 del operador asignado, con el asunto que
+            // reconoce la carta («Coordinacion: [embarque]») y el embarque como documento. Si falla, la
+            // coordinacion queda creada igual.
+            await crear_seguimiento_cts_coordinacion({
+                embarque_id : id_coordinacion[0]["EMBARQUE_ID"].toString(),
+                cotizacion,
+                asesor,
+                usuario
+            });
             return {'success' : true,
                     "cod_mensaje" : 1041,
                     'mensaje' : 'Coordinacion creada correctamente' ,
