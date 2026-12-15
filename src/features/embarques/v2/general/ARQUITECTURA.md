@@ -132,6 +132,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 | Archivos del embarque (conectados)     | `shared/lib/archivos-actividad.ts`; `shared/hooks/use-archivos-embarque.ts` |
 | Archivos de una actividad (conectados) | `shared/components/archivos-actividad.tsx` (en `TarjetaActividad`)          |
 | Bitácora del embarque                  | `bitacoraEmbarque` en `general/lib/bitacora.ts` (histórico real)            |
+| Correo de una actividad (2.1)          | `useEnviarCorreo` + `shared/lib/correo.ts` → `enviar-correo-coordinacion`   |
 
 ## Tracking general (Exportación Aérea)
 

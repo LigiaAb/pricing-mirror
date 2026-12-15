@@ -7,6 +7,8 @@
  *   - `carta-instrucciones` → cambios de la carta (área, acción y campos).
  *   - actividades conectadas (reserva, preaviso, aduana…) → la actividad
  *     (código y nombre) con lo capturado y su paso del tracking.
+ *   - `correo` (`enviar-correo-coordinacion`) → «Correo enviado» con la
+ *     actividad que lo mandó (si la trae), destinatarios, asunto y adjuntos.
  *   - sin `origen` (creación y cambios de la coordinación) → el tipo del
  *     histórico (`TIPO_DESCRIPCION`) con un resumen del JSON.
  * Los documentos entran como «Subió archivo» (con su actividad si la tienen).
@@ -14,6 +16,7 @@
  * ========================================================================== */
 
 import type { ArchivoCoordinacion } from "../../shared/lib/archivos-actividad";
+import { ORIGEN_CORREO } from "../../shared/lib/correo";
 import { areasDe } from "../../shared/lib/instrucciones/areas";
 import { ACCIONES_BITACORA, entradasDesdeHistorico } from "../../shared/lib/instrucciones/bitacora";
 import type { DefinicionOperacion } from "../../shared/lib/operacion";
@@ -122,15 +125,19 @@ function entradasHistorico(
     };
 
     const codigo = texto(registro.actividad);
-    if (registro.origen != null && codigo !== "") {
+    const esCorreo = registro.origen === ORIGEN_CORREO;
+    if (registro.origen != null && (codigo !== "" || esCorreo)) {
       const actividad = operacion.actividades.find((item) => item.id === codigo);
       const formato = texto(registro.formato);
       const valores = resumen(json(registro.valores) ?? {});
+      const nombre = actividad ? `${actividad.id} · ${actividad.actividad}` : codigo;
       return [
         {
           ...base,
-          accion: actividad ? `${actividad.id} · ${actividad.actividad}` : codigo,
-          detalle: [formato ? `Formato: ${formato}` : "", valores].filter(Boolean).join("; "),
+          accion: esCorreo ? [nombre, "Correo enviado"].filter(Boolean).join(" · ") : nombre,
+          detalle: [formato && !esCorreo ? `Formato: ${formato}` : "", valores]
+            .filter(Boolean)
+            .join("; "),
           ...(actividad == null ? {} : { paso: actividad.paso }),
         },
       ];
