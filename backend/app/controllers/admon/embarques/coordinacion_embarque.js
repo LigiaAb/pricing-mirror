@@ -639,7 +639,7 @@ module.exports.actualizar_coordinacion = async (campos) => {
                             console_log("registar en historico la actualizacion");
                             await insertar_bitacora_coordinacion({
                                 embarque_id :  campos.embarque_id.toString(),
-                                cod_tipo : "ACTUALIZA",
+                                cod_tipo : "ACTUALIZACION",
                                 json_modificacion : campos,
                                 json_previo : fila_consulta_coor
                             });

@@ -73,7 +73,7 @@ function resumen(datos: Record<string, unknown>, maximo = Number.POSITIVE_INFINI
   return [...visibles, ...(resto > 0 ? [`(+${resto} más)`] : [])].join("; ");
 }
 
-/** «Actualiza» a partir de `ACTUALIZA` (tipos del histórico en mayúsculas). */
+/** «Actualizacion» a partir de `ACTUALIZACION` (tipos del histórico en mayúsculas). */
 function tipoTexto(tipo: string): string {
   const minusculas = tipo.toLowerCase().replace(/_/g, " ");
   return minusculas.charAt(0).toUpperCase() + minusculas.slice(1);
