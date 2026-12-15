@@ -1,7 +1,7 @@
 /* ==========================================================================
  * RESERVA AÉREA · OPS 2.1 (SOLICITUD) Y OPS 2.3 (VALIDACIÓN)
  *
- * El back no tiene tabla de reserva, endpoint de booking ni envío de correo.
+ * El back no tiene tabla de reserva ni endpoint de booking.
  * Conexión parcial (#456):
  *   OPS 2.1 → la solicitud (formato General o de la aerolínea) se prellena con
  *             los datos reales del embarque y se registra en el histórico de la
@@ -10,7 +10,7 @@
  *   OPS 2.3 → vuelo y fecha de salida se guardan en el tramo 1
  *             (`actualizar-coordinacion-legs`); booking y condiciones, en el
  *             histórico (mismo origen).
- *   OPS 2.2 y 2.4 (correos) siguen en pausa hasta que exista el endpoint.
+ *   OPS 2.2 y 2.4 (correos): `lib/correos-reserva.ts` (tarea 2.2).
  * La actividad queda «Hecha» con su último registro en el histórico.
  * ========================================================================== */
 

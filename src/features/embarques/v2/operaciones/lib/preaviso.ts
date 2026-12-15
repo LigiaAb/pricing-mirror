@@ -1,15 +1,15 @@
 /* ==========================================================================
  * PREAVISO AL DESTINO · OPS 3.1
  *
- * El back no tiene tabla de preaviso ni envío de correo. Conexión parcial:
+ * El back no tiene tabla de preaviso. Conexión parcial:
  *   - Datos reales del embarque (guías, vuelo del tramo 1, destino, piezas y
  *     peso), las mismas consultas que la reserva y el draft.
  *   - Agente en destino buscado en las entidades (`busqueda-entidad-x-criterio`,
  *     proveedores); el formato (Consolidado / Directo) sale del servicio.
  *   - «Registrar preaviso» lo guarda en el histórico de la coordinación
  *     (`insertar-historico-coordinacion`, `origen: "preaviso"`), con lo enviado.
- *   - El texto del preaviso se copia o se abre en el correo del usuario
- *     (`mailto:`), con el draft de la guía (OPS 1.3) para adjuntarlo.
+ *   - El correo (asunto y texto de aquí) va con el panel común `CorreoActividad`
+ *     (`enviar-correo-coordinacion`); el draft de la guía (OPS 1.3) se adjunta a mano.
  * La actividad queda «Hecha» con su último registro en el histórico.
  * ========================================================================== */
 
@@ -138,15 +138,4 @@ export function textoPreaviso(valores: Record<string, string>): string {
     "",
     "Best regards,",
   ].join("\n");
-}
-
-/** Enlace `mailto:` con el agente, el asunto y el texto del preaviso. */
-export function enlaceCorreoPreaviso(valores: Record<string, string>): string {
-  // La dirección va legible (`@` y `,` sin codificar), como la esperan los clientes de correo.
-  const para = encodeURIComponent((valores[CAMPOS_PREAVISO.correo] ?? "").replace(/\s+/g, ""))
-    .replace(/%40/g, "@")
-    .replace(/%2C/g, ",");
-  const asunto = encodeURIComponent(asuntoPreaviso(valores));
-  const cuerpo = encodeURIComponent(textoPreaviso(valores));
-  return `mailto:${para}?subject=${asunto}&body=${cuerpo}`;
 }

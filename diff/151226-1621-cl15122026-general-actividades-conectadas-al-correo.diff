@@ -1,0 +1,1416 @@
+diff --git a/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx b/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
+index 41c1e90..2611ba3 100644
+--- a/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
++++ b/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
+@@ -1,8 +1,6 @@
+ "use client";
+ 
+-import { Copy, Mail } from "lucide-react";
+ import * as React from "react";
+-import { toast } from "sonner";
+ import {
+   buscarEntidadesPorNombre,
+   type EntidadEncontrada,
+@@ -10,7 +8,6 @@ import {
+   TIPO_ENTIDAD,
+ } from "@/features/entidades";
+ import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
+-import { Button } from "@/shared/components/ui/button";
+ import { Field, FieldLabel } from "@/shared/components/ui/field";
+ import { formatearFechaHora, quitarZonaHoraria } from "@/shared/lib/date";
+ import {
+@@ -20,6 +17,10 @@ import {
+   ResumenRegistro,
+ } from "../../operaciones/components/campos-reserva";
+ import { faltantes, type RegistroHistorico } from "../../operaciones/lib/reserva";
++import {
++  CorreoActividad,
++  type PropsCorreoActividad,
++} from "../../shared/components/correo-actividad";
+ import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
+ import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
+ import { Dato } from "../../shared/components/utils";
+@@ -35,7 +36,6 @@ import {
+   camposRecepcion,
+   capturados,
+   comparacion,
+-  enlaceCorreo,
+   esActividadRecepcion,
+   type FilaComparacion,
+   idDeProveedor,
+@@ -219,34 +219,12 @@ export function Comparacion({
+   );
+ }
+ 
+-/** OPS 5.3: texto del correo al cliente (copiar o abrir en el correo). */
+-export function CorreoCliente({ asunto, texto }: { asunto: string; texto: string }) {
+-  const copiar = () => {
+-    void navigator.clipboard.writeText(texto).then(
+-      () => toast.success("Texto del correo copiado"),
+-      () => toast.error("No se pudo copiar el texto."),
+-    );
+-  };
+-  return (
+-    <section className="space-y-2">
+-      <p className="text-xs font-medium text-muted-foreground">{asunto}</p>
+-      <pre className="whitespace-pre-wrap rounded-md border bg-muted/30 p-3 font-sans text-xs">
+-        {texto}
+-      </pre>
+-      <div className="flex flex-wrap gap-2">
+-        <Button type="button" size="sm" variant="outline" onClick={copiar}>
+-          <Copy className="size-4" aria-hidden="true" />
+-          Copiar texto
+-        </Button>
+-        <Button size="sm" variant="outline" asChild>
+-          <a href={enlaceCorreo(asunto, texto)}>
+-            <Mail className="size-4" aria-hidden="true" />
+-            Abrir en el correo
+-          </a>
+-        </Button>
+-      </div>
+-    </section>
+-  );
++/**
++ * Correo al cliente de una actividad (OPS 5.3, CBX 7.8, OPS 9.3, CBX 10.2, 10.3,
++ * 11.2, 12.2…): panel común con «Enviar correo» (`CorreoActividad`).
++ */
++export function CorreoCliente(props: PropsCorreoActividad) {
++  return <CorreoActividad {...props} />;
+ }
+ 
+ /** Lo enviado al cliente en OPS 5.3 (se registra para consultarlo después). */
+@@ -406,7 +384,13 @@ function FormularioRecepcion({
+       procesando={recepcion.registrando}
+       antesDeCampos={
+         <div className="space-y-3">
+-          {correo == null ? null : <CorreoCliente asunto={correo.asunto} texto={correo.texto} />}
++          {correo == null ? null : (
++            <CorreoCliente
++              actividad={props.actividad.id}
++              asunto={correo.asunto}
++              texto={correo.texto}
++            />
++          )}
+           {selectorProveedor}
+           <CamposReserva prefijo={prefijo} campos={campos} valores={valores} onCambio={cambiar} />
+           <Comparacion filas={filas} referencia={referencia} />
+diff --git a/src/features/embarques/v2/bodegas/lib/recepcion.ts b/src/features/embarques/v2/bodegas/lib/recepcion.ts
+index b16cafd..1011a81 100644
+--- a/src/features/embarques/v2/bodegas/lib/recepcion.ts
++++ b/src/features/embarques/v2/bodegas/lib/recepcion.ts
+@@ -85,7 +85,7 @@ export const PENDIENTES_RECEPCION: Partial<Record<ActividadRecepcion, string>> =
+   "OPS 5.1":
+     "Se registra en el histórico del embarque; la Fecha de Recolección se guarda también en las fechas del embarque. El back no tiene envío de correo: avisar a Bodega (y a COMBEX si va directo) desde el correo del usuario.",
+   [AVISO_CLIENTE]:
+-    "El back no tiene envío de correo: enviar el texto al cliente desde el correo del usuario y registrar el envío.",
++    "Enviar el correo al cliente con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
+   "Bodega 5.4":
+     "El back no tiene envío de correo: el aviso al cliente se envía con OPS 5.3 (toma el cambio).",
+   "Bodega 5.10":
+@@ -280,11 +280,6 @@ export function textoConfirmacion(registros: RegistrosRecepcion, fechaRecoleccio
+   ].join("\n");
+ }
+ 
+-/** Enlace `mailto:` (sin destinatario: lo elige el usuario) con el asunto y el texto. */
+-export function enlaceCorreo(asunto: string, texto: string): string {
+-  return `mailto:?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`;
+-}
+-
+ /** Mensajes automáticos al operador (Sistema 5.9): ingreso a bodega (5.5) y empaque (5.13). */
+ export function avisosSistema(registros: RegistrosRecepcion): { titulo: string; fecha: string }[] {
+   const avisos: { titulo: string; fecha: string }[] = [];
+diff --git a/src/features/embarques/v2/combex/components/complementaria.tsx b/src/features/embarques/v2/combex/components/complementaria.tsx
+index 161ab3b..41d9ddb 100644
+--- a/src/features/embarques/v2/combex/components/complementaria.tsx
++++ b/src/features/embarques/v2/combex/components/complementaria.tsx
+@@ -176,6 +176,7 @@ function FormularioComplementaria({
+   const correo =
+     tituloCorreo == null ? null : (
+       <CorreoCliente
++        actividad={props.actividad.id}
+         asunto={asuntoComplementaria(tituloCorreo, codFile)}
+         texto={textoComplementaria(actividadComplementaria, datos, registrosTab, valores)}
+       />
+diff --git a/src/features/embarques/v2/combex/components/despacho-salida.tsx b/src/features/embarques/v2/combex/components/despacho-salida.tsx
+index 3dac981..07b2ab4 100644
+--- a/src/features/embarques/v2/combex/components/despacho-salida.tsx
++++ b/src/features/embarques/v2/combex/components/despacho-salida.tsx
+@@ -191,11 +191,14 @@ function FormularioSalida({
+   const correo =
+     actividadSalida === AVISO_SALIDA ? (
+       <CorreoCliente
++        actividad={props.actividad.id}
++        destinatarios={valores[CAMPOS_SALIDA.destinatarios]}
+         asunto={valores[CAMPOS_SALIDA.asunto] || asuntoSalida("Aviso de salida", codFile)}
+         texto={textoAvisoSalida(datos, registrosTab)}
+       />
+     ) : actividadSalida === CAMBIO_VUELO ? (
+       <CorreoCliente
++        actividad={props.actividad.id}
+         asunto={asuntoSalida("Cambio de vuelo", codFile)}
+         texto={textoCambioVuelo(datos, valores)}
+       />
+diff --git a/src/features/embarques/v2/combex/components/recepcion-combex.tsx b/src/features/embarques/v2/combex/components/recepcion-combex.tsx
+index 99c8084..f45b3e6 100644
+--- a/src/features/embarques/v2/combex/components/recepcion-combex.tsx
++++ b/src/features/embarques/v2/combex/components/recepcion-combex.tsx
+@@ -201,7 +201,11 @@ function FormularioCombex({
+         <div className="space-y-3">
+           {avisoNoAplica}
+           {esAviso ? (
+-            <CorreoCliente asunto={asunto} texto={textoAvisoCombex(datos, registrosTab)} />
++            <CorreoCliente
++              actividad={props.actividad.id}
++              asunto={asunto}
++              texto={textoAvisoCombex(datos, registrosTab)}
++            />
+           ) : (
+             <Calculados valores={calculados} />
+           )}
+diff --git a/src/features/embarques/v2/combex/lib/complementaria.ts b/src/features/embarques/v2/combex/lib/complementaria.ts
+index f9c1f26..dec7e0a 100644
+--- a/src/features/embarques/v2/combex/lib/complementaria.ts
++++ b/src/features/embarques/v2/combex/lib/complementaria.ts
+@@ -80,12 +80,12 @@ export const PENDIENTES_COMPLEMENTARIA: Partial<Record<ActividadComplementaria,
+   "CBX 11.1":
+     "Mismo proceso que el saldo de la simplificada (CBX 4.5): se registra en el histórico del embarque.",
+   [SOLICITUD]:
+-    "El back no tiene envío de correo: enviar la solicitud a la agencia desde el correo del usuario; la DUCA complementaria escaneada se guarda como documento DUA Complementaria.",
++    "Enviar la solicitud a la agencia con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario); la DUCA complementaria escaneada se guarda como documento DUA Complementaria.",
+   [OC_ADUANA]:
+     "El back no genera la OC: generarla en el módulo actual, enviarla a la agencia desde el correo del usuario y registrarla en el histórico del embarque.",
+   [SEGUIMIENTO]: `A los ${DIAS_AVISO} días de la solicitud, avisar al operador con el estatus de la DUCA complementaria (desde el correo del usuario).`,
+   [CIERRE]:
+-    "El back no tiene envío de correo: enviar el aviso de cierre con la copia de la DUCA complementaria desde el correo del usuario.",
++    "Enviar el aviso de cierre con la copia de la DUCA complementaria con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario).",
+ };
+ 
+ /** Registros de la tab (el último de cada actividad). */
+diff --git a/src/features/embarques/v2/combex/lib/despacho-salida.ts b/src/features/embarques/v2/combex/lib/despacho-salida.ts
+index 6045d96..e8808dd 100644
+--- a/src/features/embarques/v2/combex/lib/despacho-salida.ts
++++ b/src/features/embarques/v2/combex/lib/despacho-salida.ts
+@@ -80,9 +80,9 @@ export const PENDIENTES_SALIDA: Partial<Record<ActividadSalida, string>> = {
+   "CBX 10.1":
+     "La ATD no tiene tipo de fecha de movimiento en el back: se registra en el histórico del embarque.",
+   [AVISO_SALIDA]:
+-    "El back no tiene envío de correo: enviar el texto desde el correo del usuario con los documentos (directo → cliente; consolidado → cliente y destino, sin la master) y registrar el envío.",
++    "Enviar el correo con los documentos (directo → cliente; consolidado → cliente y destino, sin la master; mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
+   [CAMBIO_VUELO]:
+-    "El vuelo y la ETD se guardan en el tramo 1 y la ETA en el último. El back no tiene envío de correo: enviar el aviso al cliente desde el correo del usuario.",
++    "El vuelo y la ETD se guardan en el tramo 1 y la ETA en el último. Enviar el aviso al cliente con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario).",
+   "OPS 10.4":
+     "Se registra en el histórico del embarque; el vuelo y las fechas nuevas se guardan en el tramo con el cambio de vuelo (CBX 10.3).",
+   "CBX 10.5":
+diff --git a/src/features/embarques/v2/combex/lib/recepcion-combex.ts b/src/features/embarques/v2/combex/lib/recepcion-combex.ts
+index 7378afd..242beec 100644
+--- a/src/features/embarques/v2/combex/lib/recepcion-combex.ts
++++ b/src/features/embarques/v2/combex/lib/recepcion-combex.ts
+@@ -99,7 +99,7 @@ export const PENDIENTES_COMBEX: Partial<Record<ActividadCombex, string>> = {
+   "CBX 7.7":
+     "Las boletas del selectivo y de repeso aún no se suben: no tienen tipo de documento en el back.",
+   [AVISO_CLIENTE_COMBEX]:
+-    "El back no tiene envío de correo: enviar el texto al cliente desde el correo del usuario (con la boleta y las fotografías) y registrar el envío.",
++    "Enviar el correo al cliente con la boleta y las fotografías (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
+ };
+ 
+ /** Registros de la tab (el último de cada actividad). */
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index a6b589e..c57e3cd 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -133,6 +133,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+ | Archivos de una actividad (conectados) | `shared/components/archivos-actividad.tsx` (en `TarjetaActividad`)          |
+ | Bitácora del embarque                  | `bitacoraEmbarque` en `general/lib/bitacora.ts` (histórico real)            |
+ | Correo de una actividad (2.1)          | `useEnviarCorreo` + `shared/lib/correo.ts` → `enviar-correo-coordinacion`   |
++| Panel de correo (2.2, 10 actividades)  | `shared/components/correo-actividad.tsx` (`CorreoCliente` lo usa)           |
+ 
+ ## Tracking general (Exportación Aérea)
+ 
+@@ -326,9 +327,9 @@ con coordinación, cargas, tramos, guías, gastos y entidades reales. Antes del
+ (Shipper, Consignatario, bultos, peso, destino, HAWB y MAWB) de las mismas consultas. El back no registra que el
+ draft se generó: el estado de la tarjeta sigue el del paso.
+ 
+-### Reserva (OPS 2.1 y 2.3 conectadas en parte; 2.2 y 2.4 en pausa)
++### Reserva (OPS 2.1 y 2.3 conectadas en parte; 2.2 y 2.4 con el correo)
+ 
+-El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `operaciones/lib/reserva.ts` +
++El back no tiene tabla de reserva ni endpoint de booking. `operaciones/lib/reserva.ts` +
+ `operaciones/hooks/use-reserva-embarque.ts`:
+ 
+ - OPS 2.1 (`components/solicitud-reserva.tsx`): formato General (`CAMPOS_RESERVA_GENERAL`, Excel «Solicitud de
+@@ -342,7 +343,9 @@ El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `ope
+   (`actualizar-coordinacion-legs` con `payloadRuta`); booking y condiciones al histórico. Compara con la fecha de la
+   solicitud.
+ - Con su último registro en el histórico, la tarjeta queda Hecha (solo consulta, «Editar» registra uno nuevo).
+-- OPS 2.2 y 2.4 (correos): maqueta con aviso de pendiente hasta que exista el endpoint de correo.
++- OPS 2.2 y 2.4 (correos, `operaciones/components/correo-reserva.tsx` + `lib/correos-reserva.ts`): el correo se arma
++  con la solicitud (2.1) o la validación (2.3) en el panel común de correo (`CorreoActividad`); «Registrar envío» (histórico, `origen: "reserva"`)
++  deja constancia del envío desde el correo del usuario. Hecha con un correo enviado o el envío registrado.
+ 
+ ### Preaviso al destino (OPS 3.1, conectado en parte)
+ 
+@@ -350,8 +353,8 @@ El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `ope
+ (#479): datos reales del envío (los de la reserva y el vuelo del tramo 1), agente en destino con `AsyncComboboxInput`
+ (`buscarEntidadesPorNombre`, PROVEEDOR / PRE-PROVEEDOR), formato según el servicio, correo y observaciones.
+ «Registrar preaviso» lo guarda en el histórico (`origen: "preaviso"`, helpers genéricos `registroHistorico` /
+-`registrosDeOrigen` de `lib/reserva.ts`); con registro queda Hecha. Sin endpoint de correo: «Copiar texto», «Abrir en
+-el correo» (`mailto:`) y «Ver draft para adjuntar» (`useDraftGuia`).
++`registrosDeOrigen` de `lib/reserva.ts`); con registro queda Hecha. Correo con el panel común de correo (`CorreoActividad`) y «Ver draft para
++adjuntar» (`useDraftGuia`).
+ 
+ ### Gestión aduanera (OPS 4.1–4.4 y CBX 4.5, conectada en parte)
+ 
+@@ -371,7 +374,7 @@ capturado va al histórico (`origen: "recepcion-bodega"`); con registro queda He
+ OPS 5.1 se prellena con la dirección y la fecha de recolección de la carta y guarda la fecha como fecha de movimiento
+ 266 (la de Información). Proveedores (5.2, 5.11, 5.16) con `AsyncComboboxInput`; moneda del catálogo. 5.5, 5.6 y 5.14
+ comparan con la carga declarada (5.14, con el repeso de 5.6). OPS 5.3 arma el correo al cliente con el transporte
+-vigente (5.4 si es posterior a 5.2): copiar o abrir en el correo, y se registra. Sistema 5.9 queda Hecha con 5.5 y
++vigente (5.4 si es posterior a 5.2): panel común de correo (`CorreoActividad`), y se registra. Sistema 5.9 queda Hecha con 5.5 y
+ muestra sus avisos (ingreso y empaque). Sin conectar: archivos (fotografías, NRM y boletas no tienen tipo de documento),
+ Bodega 5.7, 5.8 y 5.15 (en pausa).
+ 
+@@ -393,8 +396,8 @@ que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y n
+ calculado van al histórico (`origen: "recepcion-combex"`). 7.1 y 7.5 muestran guías, piezas y peso de bodega; 7.2
+ compara el peso oficial con el de bodega y 7.6 las medidas, y 7.6 exige la DUCA escaneada (DUA Simplificada o
+ Definitiva). 7.5 y 7.6 avisan «No aplica» si la carga pasó por bodega (OPS 5.1). Requisitos: 7.2 y 7.5 ← 7.1; 7.3 y
+-7.7 ← 7.2; 7.8 ← 7.2, 7.3 y 7.7. 7.8 arma el correo al cliente (repeso, boleta, selectivo): copiar o abrir en el
+-correo, y se registra. Sin conectar: archivos (comprobante, fotografías, NRM, cierre, boletas) y CBX 7.4.
++7.7 ← 7.2; 7.8 ← 7.2, 7.3 y 7.7. 7.8 arma el correo al cliente (repeso, boleta, selectivo): panel común de correo (`CorreoActividad`), y se
++registra. Sin conectar: archivos (comprobante, fotografías, NRM, cierre, boletas) y CBX 7.4.
+ 
+ ### Tarifas y cargos (OPS 8.1, conectada)
+ 
+@@ -428,7 +431,7 @@ fecha reales con la reserva (OPS 2.3). 10.2 (requiere 10.1) arma el aviso de sal
+ cliente y destino, sin la master (también sin el botón del PDF de la MAWB, `PdfGuiaFinal`). 10.3 (requiere OPS 2.3 y
+ tramos) guarda el vuelo y la ETD en el tramo 1 y la ETA en el último (`actualizar-coordinacion-legs`, como OPS 2.3) y
+ arma el aviso al cliente. OPS 10.4 requiere la no salida (CBX 10.5) y toma su nueva fecha y motivo. CBX 10.7 requiere
+-el CCA de OPS 9.5 y lo muestra. Sin conectar: la ATD como fecha de movimiento (sin tipo en el back) y el envío de correo.
++el CCA de OPS 9.5 y lo muestra. Sin conectar: la ATD como fecha de movimiento (sin tipo en el back) (el correo de 10.2 y 10.3 va con el panel común de correo (`CorreoActividad`)).
+ 
+ ### Complementaria (CBX 11.1 a CBX 11.5, conectada en parte)
+ 
+@@ -438,7 +441,7 @@ mismo formulario que el despacho y salida (campos de la gestión); lo capturado
+ solicitud a la agencia (OPS 4.2) con la DUCA simplificada (OPS 4.4) y sube la DUA Complementaria (documento de la
+ coordinación, `dua_complementaria`). OPS 11.3 (requiere 11.2) arma la OC a la agencia. 11.4 (requiere 11.2) cuenta los
+ días desde la solicitud (aviso al operador a los 3 días). 11.5 (requiere 11.4 y la DUA Complementaria subida) arma el
+-aviso de cierre. Sin conectar: generación de la OC y envío de correo.
++aviso de cierre. Sin conectar: generación de la OC (los correos van con el panel común de correo (`CorreoActividad`)).
+ 
+ ### Arribo y cierre (CBX 12.1 a OPS 12.7, conectada en parte)
+ 
+@@ -449,7 +452,7 @@ llegada al cliente (consolidado sin la master). OPS 12.3 y 12.4 (requieren OPS 8
+ excluyentes (NO CASS → OC; CASS → reporte), porque el back no tiene la bandera CASS. OPS 12.5 requiere el pago a la
+ línea aérea (12.3 o 12.4) y «¿Cargos pendientes?» = No. OPS 12.6 resume las fechas reales (ATD, ATA, aviso,
+ facturación) y OPS 12.7 las OC registradas (Bodega 5.11, 5.16, OPS 11.3 y 12.3). Sin conectar: generación de OC,
+-reporte CASS, envío a facturación y correo.
++reporte CASS y envío a facturación (el aviso de llegada va con el panel común de correo (`CorreoActividad`)).
+ 
+ ## Perfiles: Operaciones, Bodegas, Combex
+ 
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index 0b65ee1..e047cca 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -48,6 +48,7 @@ import { RecepcionCombex } from "../../../combex/components/recepcion-combex";
+ import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
+ import { ArriboCierre } from "../../../operaciones/components/arribo-cierre";
+ import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
++import { CorreoReserva } from "../../../operaciones/components/correo-reserva";
+ import { DraftGuia } from "../../../operaciones/components/draft-guia";
+ import { GestionAduanera } from "../../../operaciones/components/gestion-aduanera";
+ import { GuiaFinal } from "../../../operaciones/components/guia-final";
+@@ -369,10 +370,12 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "OPS 1.2": AsignacionGuias,
+     // Draft de la guía con el generador de la guía aérea del módulo actual.
+     "OPS 1.3": DraftGuia,
+-    // Reserva (#456): solicitud y validación con datos reales; los correos (2.2, 2.4), en pausa.
++    // Reserva (#456): solicitud y validación con datos reales; correos (2.2, 2.4) con el panel común.
+     "OPS 2.1": SolicitudReserva,
++    "OPS 2.2": CorreoReserva,
+     "OPS 2.3": ValidacionReserva,
+-    // Preaviso al destino: agente, formato y registro en el histórico; el correo, desde el usuario.
++    "OPS 2.4": CorreoReserva,
++    // Preaviso al destino: agente, formato, registro en el histórico y correo (panel común).
+     "OPS 3.1": PreavisoDestino,
+     // Gestión aduanera: histórico de la coordinación y documentos (DEPREX, factura, packing list, DUCA).
+     "OPS 4.1": GestionAduanera,
+@@ -463,7 +466,9 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "OPS 1.2",
+     "OPS 1.3",
+     "OPS 2.1",
++    "OPS 2.2",
+     "OPS 2.3",
++    "OPS 2.4",
+     "OPS 3.1",
+     "OPS 4.1",
+     "OPS 4.2",
+diff --git a/src/features/embarques/v2/operaciones/components/arribo-cierre.tsx b/src/features/embarques/v2/operaciones/components/arribo-cierre.tsx
+index 1e7142f..4f45736 100644
+--- a/src/features/embarques/v2/operaciones/components/arribo-cierre.tsx
++++ b/src/features/embarques/v2/operaciones/components/arribo-cierre.tsx
+@@ -179,6 +179,7 @@ function FormularioCierre({
+           ) : null}
+           {actividadCierre === AVISO_LLEGADA ? (
+             <CorreoCliente
++              actividad={props.actividad.id}
+               asunto={asuntoCierre("Aviso de llegada", codFile)}
+               texto={textoAvisoLlegada(datos, registrosTab)}
+             />
+diff --git a/src/features/embarques/v2/operaciones/components/correo-reserva.tsx b/src/features/embarques/v2/operaciones/components/correo-reserva.tsx
+new file mode 100644
+index 0000000..9a5cf34
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/components/correo-reserva.tsx
+@@ -0,0 +1,128 @@
++"use client";
++
++import { formatearFechaHora, quitarZonaHoraria } from "@/shared/lib/date";
++import { CorreoActividad } from "../../shared/components/correo-actividad";
++import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
++import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
++import type { GestionActividad } from "../../shared/lib/gestion-actividades";
++import { useCorreosReserva } from "../hooks/use-correos-reserva";
++import { useReservaEmbarque } from "../hooks/use-reserva-embarque";
++import {
++  type ActividadCorreoReserva,
++  asuntoCorreoReserva,
++  esActividadCorreoReserva,
++  PENDIENTE_CORREO_RESERVA,
++  REQUISITO_CORREO_RESERVA,
++  textoConfirmacionReserva,
++  textoSolicitudReserva,
++} from "../lib/correos-reserva";
++import { AvisoReserva, gestionSinCampos } from "./campos-reserva";
++
++/* ==========================================================================
++ * CORREOS DE LA RESERVA · OPS 2.2 Y OPS 2.4 (ver `lib/correos-reserva.ts`)
++ *
++ * OPS 2.2 manda la solicitud (OPS 2.1) a la línea aérea o proveedor y OPS 2.4
++ * la confirmación (OPS 2.3) al cliente con el panel común de correo. El botón
++ * de la tarjeta registra el envío hecho desde el correo del usuario.
++ * ========================================================================== */
++
++const fechaLegible = (valor: string): string =>
++  valor === "" ? "" : formatearFechaHora(quitarZonaHoraria(valor)) || valor;
++
++export function CorreoReserva({
++  gestion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad }) {
++  const embarque = useEmbarqueSeleccionado();
++  const id = props.actividad.id;
++  // Sin embarque (fuera de la vista general): maqueta.
++  if (embarque == null || !esActividadCorreoReserva(id)) {
++    return <TarjetaActividad {...props} gestion={gestion} />;
++  }
++  return (
++    <TarjetaCorreoReserva
++      {...props}
++      gestion={gestion}
++      actividadCorreo={id}
++      embarqueId={embarque.id}
++      codFile={embarque.codFile}
++    />
++  );
++}
++
++function TarjetaCorreoReserva({
++  gestion,
++  actividadCorreo,
++  embarqueId,
++  codFile,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  actividadCorreo: ActividadCorreoReserva;
++  embarqueId: number;
++  codFile: string;
++}) {
++  const reserva = useReservaEmbarque(embarqueId, props.servicio);
++  const correos = useCorreosReserva(embarqueId, actividadCorreo);
++  const base = actividadCorreo === "OPS 2.2" ? reserva.solicitud : reserva.validacion;
++  const hecha = correos.enviado != null || correos.registrado != null;
++  const accion = hecha ? "Registrar envío de nuevo" : "Registrar envío";
++
++  if (reserva.cargando || correos.cargando) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, accion)}
++        accionDeshabilitada
++        antesDeCampos={<AvisoReserva texto="Consultando la reserva…" />}
++      />
++    );
++  }
++
++  if (base == null) {
++    return (
++      <TarjetaActividad
++        {...props}
++        gestion={gestionSinCampos(gestion, accion)}
++        accionDeshabilitada
++        antesDeCampos={
++          <AvisoReserva texto={`Falta registrar ${REQUISITO_CORREO_RESERVA[actividadCorreo]}.`} />
++        }
++      />
++    );
++  }
++
++  const asunto = asuntoCorreoReserva(actividadCorreo, reserva.datos, codFile);
++  const texto =
++    actividadCorreo === "OPS 2.2"
++      ? textoSolicitudReserva(base)
++      : textoConfirmacionReserva(base, reserva.datos);
++  const constancia =
++    correos.enviado != null
++      ? `Correo enviado el ${fechaLegible(correos.enviado.fecha) || "—"}${
++          correos.enviado.usuario ? ` por ${correos.enviado.usuario}` : ""
++        }.`
++      : correos.registrado != null
++        ? `Envío registrado (desde el correo del usuario) el ${
++            fechaLegible(correos.registrado.fecha) || "—"
++          }${correos.registrado.usuario ? ` por ${correos.registrado.usuario}` : ""}.`
++        : null;
++
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestionSinCampos(gestion, accion, PENDIENTE_CORREO_RESERVA)}
++      {...(hecha ? { estado: "hecha" as const } : {})}
++      onAccion={() =>
++        correos.registrarEnvio({ "Enviado desde": "Correo del usuario", Asunto: asunto })
++      }
++      procesando={correos.registrando}
++      antesDeCampos={
++        <div className="space-y-3">
++          {constancia == null ? null : <AvisoReserva texto={constancia} />}
++          <CorreoActividad actividad={actividadCorreo} asunto={asunto} texto={texto} />
++        </div>
++      }
++    />
++  );
++}
+diff --git a/src/features/embarques/v2/operaciones/components/guia-final.tsx b/src/features/embarques/v2/operaciones/components/guia-final.tsx
+index 40ec533..6d8b8c8 100644
+--- a/src/features/embarques/v2/operaciones/components/guia-final.tsx
++++ b/src/features/embarques/v2/operaciones/components/guia-final.tsx
+@@ -290,7 +290,12 @@ function FormularioGuiaFinal({
+       antesDeCampos={
+         <div className="space-y-3">
+           {esAviso ? (
+-            <CorreoCliente asunto={asunto} texto={textoAvisoGuia(datos, registrosTab)} />
++            <CorreoCliente
++              actividad={props.actividad.id}
++              destinatarios={valores[CAMPOS_GUIA_FINAL.destinatario]}
++              asunto={asunto}
++              texto={textoAvisoGuia(datos, registrosTab)}
++            />
+           ) : (
+             <Calculados valores={calculados} />
+           )}
+diff --git a/src/features/embarques/v2/operaciones/components/preaviso-destino.tsx b/src/features/embarques/v2/operaciones/components/preaviso-destino.tsx
+index 6a63cf7..a63865a 100644
+--- a/src/features/embarques/v2/operaciones/components/preaviso-destino.tsx
++++ b/src/features/embarques/v2/operaciones/components/preaviso-destino.tsx
+@@ -1,8 +1,7 @@
+ "use client";
+ 
+-import { Copy, FileText, Mail } from "lucide-react";
++import { FileText } from "lucide-react";
+ import * as React from "react";
+-import { toast } from "sonner";
+ import {
+   buscarEntidadesPorNombre,
+   type EntidadEncontrada,
+@@ -12,18 +11,19 @@ import {
+ import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
+ import { Button } from "@/shared/components/ui/button";
+ import { Field, FieldLabel } from "@/shared/components/ui/field";
++import { CorreoActividad } from "../../shared/components/correo-actividad";
+ import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
+ import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
+ import { Dato } from "../../shared/components/utils";
+ import type { GestionActividad } from "../../shared/lib/gestion-actividades";
+ import { usePreavisoEmbarque } from "../hooks/use-preaviso-embarque";
+ import {
++  asuntoPreaviso,
+   CAMPOS_CAPTURA_PREAVISO,
+   CAMPOS_PREAVISO,
+   DATOS_ENVIADOS,
+   type DatosPreaviso,
+   datosEnviados,
+-  enlaceCorreoPreaviso,
+   faltantesPreaviso,
+   formatoDeServicio,
+   textoPreaviso,
+@@ -37,12 +37,12 @@ import { AvisoReserva, CamposReserva, gestionSinCampos, ResumenRegistro } from "
+  * Conectado en parte (ver `lib/preaviso.ts`): datos reales del embarque,
+  * agente en destino buscado en las entidades (proveedores), formato según el
+  * servicio y registro en el histórico de la coordinación (queda «Hecha»).
+- * Sin endpoint de correo: el texto se copia o se abre en el correo del usuario
+- * con el draft de la guía (OPS 1.3) para adjuntarlo.
++ * El correo va con el panel común (`CorreoActividad`, tarea 2.2); el draft de
++ * la guía (OPS 1.3) se genera aparte para adjuntarlo a mano.
+  * ========================================================================== */
+ 
+ const PENDIENTE =
+-  "Se registra en el histórico del embarque. El envío es desde el correo del usuario (el back no tiene envío de correo): adjuntar el draft de la guía.";
++  "Se registra en el histórico del embarque. El correo va con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario, con el draft de la guía).";
+ 
+ /** Proveedores: los agentes en destino se registran como proveedor. */
+ const TIPOS_AGENTE = [TIPO_ENTIDAD.PROVEEDOR, TIPO_ENTIDAD.PRE_PROVEEDOR] as const;
+@@ -75,45 +75,37 @@ function DatosEnvio({ valores }: { valores: Record<string, string> }) {
+   );
+ }
+ 
+-/** Copiar, abrir en el correo y ver el draft para adjuntarlo. */
++/** Correo del preaviso (panel común) con el botón para ver el draft y adjuntarlo. */
+ function AccionesEnvio({
++  actividad,
+   valores,
+   verDraft,
+   generandoDraft,
+ }: {
++  actividad: string;
+   valores: Record<string, string>;
+   verDraft: () => void;
+   generandoDraft: boolean;
+ }) {
+-  const copiar = () => {
+-    void navigator.clipboard.writeText(textoPreaviso(valores)).then(
+-      () => toast.success("Texto del preaviso copiado"),
+-      () => toast.error("No se pudo copiar el texto."),
+-    );
+-  };
+   return (
+-    <div className="flex flex-wrap gap-2">
+-      <Button type="button" size="sm" variant="outline" onClick={copiar}>
+-        <Copy className="size-4" aria-hidden="true" />
+-        Copiar texto
+-      </Button>
+-      <Button size="sm" variant="outline" asChild>
+-        <a href={enlaceCorreoPreaviso(valores)}>
+-          <Mail className="size-4" aria-hidden="true" />
+-          Abrir en el correo
+-        </a>
+-      </Button>
+-      <Button
+-        type="button"
+-        size="sm"
+-        variant="outline"
+-        disabled={generandoDraft}
+-        onClick={verDraft}
+-      >
+-        <FileText className="size-4" aria-hidden="true" />
+-        Ver draft para adjuntar
+-      </Button>
+-    </div>
++    <CorreoActividad
++      actividad={actividad}
++      destinatarios={valores[CAMPOS_PREAVISO.correo]}
++      asunto={asuntoPreaviso(valores)}
++      texto={textoPreaviso(valores)}
++      acciones={
++        <Button
++          type="button"
++          size="sm"
++          variant="outline"
++          disabled={generandoDraft}
++          onClick={verDraft}
++        >
++          <FileText className="size-4" aria-hidden="true" />
++          Ver draft para adjuntar
++        </Button>
++      }
++    />
+   );
+ }
+ 
+@@ -202,6 +194,7 @@ function FormularioPreaviso({
+               titulo={`Preaviso registrado (${registrado.formato || "sin formato"})`}
+             />
+             <AccionesEnvio
++              actividad={props.actividad.id}
+               valores={registrado.valores}
+               verDraft={verDraft}
+               generandoDraft={generandoDraft}
+@@ -260,7 +253,12 @@ function FormularioPreaviso({
+             onCambio={cambiar}
+           />
+           {sinLlenar.length > 0 ? <AvisoReserva texto={`Falta: ${sinLlenar.join(", ")}.`} /> : null}
+-          <AccionesEnvio valores={completos} verDraft={verDraft} generandoDraft={generandoDraft} />
++          <AccionesEnvio
++            actividad={props.actividad.id}
++            valores={completos}
++            verDraft={verDraft}
++            generandoDraft={generandoDraft}
++          />
+           {registrado == null ? null : (
+             <button
+               type="button"
+diff --git a/src/features/embarques/v2/operaciones/hooks/use-correos-reserva.ts b/src/features/embarques/v2/operaciones/hooks/use-correos-reserva.ts
+new file mode 100644
+index 0000000..f5683ed
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/hooks/use-correos-reserva.ts
+@@ -0,0 +1,55 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { useMemo } from "react";
++import { correosDeActividad } from "../../shared/lib/correo";
++import { ACTIVIDADES_CORREO_RESERVA, type ActividadCorreoReserva } from "../lib/correos-reserva";
++import {
++  ORIGEN_RESERVA,
++  registroHistorico,
++  registrosDeOrigen,
++  ultimoRegistro,
++} from "../lib/reserva";
++import { insertarHistorico, useHistoricoCoordinacion } from "./use-reserva-embarque";
++
++/**
++ * Correos de la reserva (OPS 2.2 y 2.4, ver `lib/correos-reserva.ts`):
++ * - `enviado`: hay un correo que el sistema sí envió (`origen: "correo"`).
++ * - `registrado`: envío registrado a mano (`origen: "reserva"`).
++ * - `registrarEnvio`: deja constancia de que salió desde el correo del usuario.
++ */
++export function useCorreosReserva(embarqueId: number | null, actividad: ActividadCorreoReserva) {
++  const historico = useHistoricoCoordinacion(embarqueId);
++  const { filas, recargar } = historico;
++  const enviado = useMemo(
++    () => correosDeActividad(filas, actividad).find((correo) => correo.enviado) ?? null,
++    [filas, actividad],
++  );
++  const registrado = useMemo(
++    () =>
++      ultimoRegistro(
++        registrosDeOrigen(filas, ORIGEN_RESERVA, ACTIVIDADES_CORREO_RESERVA),
++        actividad,
++      ),
++    [filas, actividad],
++  );
++
++  const registro = useMutation({
++    mutationFn: async (valores: Record<string, string>) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      await insertarHistorico(
++        registroHistorico(embarqueId, ORIGEN_RESERVA, { actividad, valores }),
++      );
++      await recargar();
++    },
++    meta: { successMessage: "Envío registrado" },
++  });
++
++  return {
++    enviado,
++    registrado,
++    cargando: historico.cargando,
++    registrarEnvio: registro.mutate,
++    registrando: registro.isPending,
++  };
++}
+diff --git a/src/features/embarques/v2/operaciones/lib/arribo-cierre.ts b/src/features/embarques/v2/operaciones/lib/arribo-cierre.ts
+index f848d5f..4f39619 100644
+--- a/src/features/embarques/v2/operaciones/lib/arribo-cierre.ts
++++ b/src/features/embarques/v2/operaciones/lib/arribo-cierre.ts
+@@ -79,7 +79,7 @@ export const PENDIENTES_CIERRE: Partial<Record<ActividadCierre, string>> = {
+   [ARRIBO]:
+     "La ATA no tiene tipo de fecha de movimiento en el back: se registra en el histórico del embarque.",
+   [AVISO_LLEGADA]:
+-    "El back no tiene envío de correo: enviar el aviso al cliente desde el correo del usuario y registrar el envío.",
++    "Enviar el aviso al cliente con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
+   [OC_PAGO_AEREO]:
+     "Solo proveedores NO CASS (el back no tiene la bandera en el proveedor). El back no genera la OC: generarla en el módulo actual y registrarla en el histórico del embarque.",
+   [REPORTE_CASS]:
+diff --git a/src/features/embarques/v2/operaciones/lib/correos-reserva.ts b/src/features/embarques/v2/operaciones/lib/correos-reserva.ts
+new file mode 100644
+index 0000000..f545327
+--- /dev/null
++++ b/src/features/embarques/v2/operaciones/lib/correos-reserva.ts
+@@ -0,0 +1,106 @@
++/* ==========================================================================
++ * CORREOS DE LA RESERVA · OPS 2.2 (SOLICITUD) Y OPS 2.4 (CONFIRMACIÓN)
++ *
++ * Tarea 2.2: el correo se arma con lo registrado en OPS 2.1 (solicitud, a la
++ * línea aérea o proveedor) y en OPS 2.3 (validación, al cliente) y se manda
++ * con el panel común (`CorreoActividad` → `enviar-correo-coordinacion`).
++ * «Registrar envío» deja constancia en el histórico (`origen: "reserva"`)
++ * cuando el correo sale desde el correo del usuario (mientras las
++ * notificaciones no estén habilitadas). La actividad queda «Hecha» con un
++ * correo enviado por el sistema o con el envío registrado.
++ * ========================================================================== */
++
++import { formatearFecha, quitarZonaHoraria } from "@/shared/lib/date";
++import { CAMPOS_VALIDACION, type DatosReserva, type RegistroHistorico } from "./reserva";
++
++export type ActividadCorreoReserva = "OPS 2.2" | "OPS 2.4";
++
++export const ACTIVIDADES_CORREO_RESERVA: readonly ActividadCorreoReserva[] = ["OPS 2.2", "OPS 2.4"];
++
++export function esActividadCorreoReserva(id: string): id is ActividadCorreoReserva {
++  return ACTIVIDADES_CORREO_RESERVA.some((actividad) => actividad === id);
++}
++
++/** Qué hacer mientras las notificaciones no estén habilitadas (aviso de la tarjeta). */
++export const PENDIENTE_CORREO_RESERVA =
++  "Enviar con «Enviar correo». Mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario y dar clic en «Registrar envío».";
++
++/** Registro que la habilita (OPS 2.1 para la solicitud, OPS 2.3 para la confirmación). */
++export const REQUISITO_CORREO_RESERVA: Record<ActividadCorreoReserva, string> = {
++  "OPS 2.2": "la solicitud de reserva (OPS 2.1)",
++  "OPS 2.4": "la validación de la reserva (OPS 2.3)",
++};
++
++const PATRON_FECHA_ISO = /^\d{4}-\d{2}-\d{2}/;
++
++/** Valor para el texto: fechas ISO legibles y «—» si está vacío. */
++function legible(valor: string | undefined): string {
++  const limpio = (valor ?? "").trim();
++  if (limpio === "") return "—";
++  return PATRON_FECHA_ISO.test(limpio)
++    ? formatearFecha(quitarZonaHoraria(limpio)) || limpio
++    : limpio;
++}
++
++/** Guías y ruta para el asunto («HAWB … / MAWB … · GUA - MIA»). */
++function referencia(datos: DatosReserva, codFile: string): string {
++  const guias = [
++    datos.hawb ? `HAWB ${datos.hawb}` : "",
++    datos.mawb ? `MAWB ${datos.mawb}` : "",
++  ].filter(Boolean);
++  const ruta = [datos.origen, datos.destino].filter(Boolean).join(" - ");
++  return [guias.length > 0 ? guias.join(" / ") : codFile, ruta].filter(Boolean).join(" · ");
++}
++
++export function asuntoCorreoReserva(
++  actividad: ActividadCorreoReserva,
++  datos: DatosReserva,
++  codFile: string,
++): string {
++  const titulo = actividad === "OPS 2.2" ? "Solicitud de reserva" : "Confirmación de reserva";
++  return [titulo, referencia(datos, codFile)].filter(Boolean).join(" · ");
++}
++
++/** OPS 2.2: solicitud a la línea aérea o proveedor con lo registrado en OPS 2.1. */
++export function textoSolicitudReserva(solicitud: RegistroHistorico): string {
++  const lineas = Object.entries(solicitud.valores)
++    .filter(([, valor]) => valor.trim() !== "")
++    .map(([etiqueta, valor]) => `${etiqueta}: ${legible(valor)}`);
++  return [
++    "Buen día,",
++    "",
++    `Solicitamos su apoyo con la siguiente reserva${solicitud.formato ? ` (formato ${solicitud.formato})` : ""}:`,
++    "",
++    ...lineas,
++    "",
++    "Quedamos atentos a su confirmación.",
++    "",
++    "Saludos cordiales,",
++  ].join("\n");
++}
++
++/** OPS 2.4: confirmación al cliente con lo validado en OPS 2.3. */
++export function textoConfirmacionReserva(
++  validacion: RegistroHistorico,
++  datos: DatosReserva,
++): string {
++  const valor = (etiqueta: string) => legible(validacion.valores[etiqueta]);
++  const condiciones = (validacion.valores[CAMPOS_VALIDACION.condiciones] ?? "").trim();
++  return [
++    "Estimado cliente,",
++    "",
++    "Le confirmamos la reserva de su carga con los siguientes datos:",
++    "",
++    `Origen: ${legible(datos.origen)}`,
++    `Destino: ${legible(datos.destino)}`,
++    `Aerolínea: ${legible(datos.aerolinea)}`,
++    `Vuelo: ${valor(CAMPOS_VALIDACION.vuelo)}`,
++    `Fecha de vuelo: ${valor(CAMPOS_VALIDACION.fecha)}`,
++    `No. de booking: ${valor(CAMPOS_VALIDACION.booking)}`,
++    `Piezas: ${datos.piezas > 0 ? String(datos.piezas) : "—"}`,
++    `Peso (kg): ${datos.peso > 0 ? String(datos.peso) : "—"}`,
++    ...(condiciones ? ["", `Condiciones: ${condiciones}`] : []),
++    "",
++    "Saludos cordiales,",
++  ].join("\n");
++}
+diff --git a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+index 037e24b..62e3a62 100644
+--- a/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/operaciones/lib/gestion-actividades.ts
+@@ -55,14 +55,8 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+     interaccion: "notificacion",
+     accion: "Enviar solicitud",
+     requiere: ["OPS 2.1"],
+-    pendiente: "En pausa: el back no tiene envío de correo a la línea aérea.",
+-    campos: [
+-      { label: "Tarifa", tipo: "numero" },
+-      { label: "PP / CC", tipo: "seleccion", requerido: true, opciones: ["PP", "CC"] },
+-      { label: "EORI" },
+-      { key: "cargas.partidaArancelaria", label: "Partida arancelaria" },
+-      { key: "cargas.descripcion", label: "Descripción", tipo: "area" },
+-    ],
++    // Conectado (`CorreoReserva`): el correo se arma con la solicitud registrada en OPS 2.1.
++    sinBase: true,
+   },
+   "OPS 2.3": {
+     interaccion: "confirmacion",
+@@ -80,7 +74,8 @@ export const GESTION_OPERACIONES: DefinicionesGestion = {
+     interaccion: "notificacion",
+     accion: "Enviar confirmación al cliente",
+     requiere: ["OPS 2.3"],
+-    pendiente: "En pausa: el back no tiene envío de correo al cliente.",
++    // Conectado (`CorreoReserva`): el correo se arma con la validación de OPS 2.3.
++    sinBase: true,
+   },
+ 
+   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
+diff --git a/src/features/embarques/v2/operaciones/lib/guia-final.ts b/src/features/embarques/v2/operaciones/lib/guia-final.ts
+index db972ca..16a8979 100644
+--- a/src/features/embarques/v2/operaciones/lib/guia-final.ts
++++ b/src/features/embarques/v2/operaciones/lib/guia-final.ts
+@@ -110,7 +110,7 @@ export const PENDIENTES_GUIA_FINAL: Partial<Record<ActividadGuiaFinal, string>>
+   "OPS 9.2":
+     "El PDF es el de la guía aérea del módulo actual (MAWB y HAWB). El back no registra la emisión ni tiene el proceso de descartes (lógica por definir): se registra en el histórico del embarque.",
+   [AVISO_CLIENTE_GUIA]:
+-    "El back no tiene envío de correo: enviar el texto al cliente desde el correo del usuario (con la guía final y las facturas) y registrar el envío.",
++    "Enviar el correo al cliente con la guía final y las facturas (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
+   "OPS 9.4":
+     "El seguro se emite en la plataforma del proveedor; aquí se sube la Factura Cobertura Seguro (documento del embarque) y se registra.",
+   "OPS 9.5":
+diff --git a/src/features/embarques/v2/operaciones/lib/preaviso.ts b/src/features/embarques/v2/operaciones/lib/preaviso.ts
+index ccd8ef5..40ed049 100644
+--- a/src/features/embarques/v2/operaciones/lib/preaviso.ts
++++ b/src/features/embarques/v2/operaciones/lib/preaviso.ts
+@@ -1,15 +1,15 @@
+ /* ==========================================================================
+  * PREAVISO AL DESTINO · OPS 3.1
+  *
+- * El back no tiene tabla de preaviso ni envío de correo. Conexión parcial:
++ * El back no tiene tabla de preaviso. Conexión parcial:
+  *   - Datos reales del embarque (guías, vuelo del tramo 1, destino, piezas y
+  *     peso), las mismas consultas que la reserva y el draft.
+  *   - Agente en destino buscado en las entidades (`busqueda-entidad-x-criterio`,
+  *     proveedores); el formato (Consolidado / Directo) sale del servicio.
+  *   - «Registrar preaviso» lo guarda en el histórico de la coordinación
+  *     (`insertar-historico-coordinacion`, `origen: "preaviso"`), con lo enviado.
+- *   - El texto del preaviso se copia o se abre en el correo del usuario
+- *     (`mailto:`), con el draft de la guía (OPS 1.3) para adjuntarlo.
++ *   - El correo (asunto y texto de aquí) va con el panel común `CorreoActividad`
++ *     (`enviar-correo-coordinacion`); el draft de la guía (OPS 1.3) se adjunta a mano.
+  * La actividad queda «Hecha» con su último registro en el histórico.
+  * ========================================================================== */
+ 
+@@ -139,14 +139,3 @@ export function textoPreaviso(valores: Record<string, string>): string {
+     "Best regards,",
+   ].join("\n");
+ }
+-
+-/** Enlace `mailto:` con el agente, el asunto y el texto del preaviso. */
+-export function enlaceCorreoPreaviso(valores: Record<string, string>): string {
+-  // La dirección va legible (`@` y `,` sin codificar), como la esperan los clientes de correo.
+-  const para = encodeURIComponent((valores[CAMPOS_PREAVISO.correo] ?? "").replace(/\s+/g, ""))
+-    .replace(/%40/g, "@")
+-    .replace(/%2C/g, ",");
+-  const asunto = encodeURIComponent(asuntoPreaviso(valores));
+-  const cuerpo = encodeURIComponent(textoPreaviso(valores));
+-  return `mailto:${para}?subject=${asunto}&body=${cuerpo}`;
+-}
+diff --git a/src/features/embarques/v2/operaciones/lib/reserva.ts b/src/features/embarques/v2/operaciones/lib/reserva.ts
+index e8f3b9c..bb32226 100644
+--- a/src/features/embarques/v2/operaciones/lib/reserva.ts
++++ b/src/features/embarques/v2/operaciones/lib/reserva.ts
+@@ -1,7 +1,7 @@
+ /* ==========================================================================
+  * RESERVA AÉREA · OPS 2.1 (SOLICITUD) Y OPS 2.3 (VALIDACIÓN)
+  *
+- * El back no tiene tabla de reserva, endpoint de booking ni envío de correo.
++ * El back no tiene tabla de reserva ni endpoint de booking.
+  * Conexión parcial (#456):
+  *   OPS 2.1 → la solicitud (formato General o de la aerolínea) se prellena con
+  *             los datos reales del embarque y se registra en el histórico de la
+@@ -10,7 +10,7 @@
+  *   OPS 2.3 → vuelo y fecha de salida se guardan en el tramo 1
+  *             (`actualizar-coordinacion-legs`); booking y condiciones, en el
+  *             histórico (mismo origen).
+- *   OPS 2.2 y 2.4 (correos) siguen en pausa hasta que exista el endpoint.
++ *   OPS 2.2 y 2.4 (correos): `lib/correos-reserva.ts` (tarea 2.2).
+  * La actividad queda «Hecha» con su último registro en el histórico.
+  * ========================================================================== */
+ 
+diff --git a/src/features/embarques/v2/shared/components/correo-actividad.tsx b/src/features/embarques/v2/shared/components/correo-actividad.tsx
+new file mode 100644
+index 0000000..f43994d
+--- /dev/null
++++ b/src/features/embarques/v2/shared/components/correo-actividad.tsx
+@@ -0,0 +1,323 @@
++"use client";
++
++import { Copy, Info, Mail, RotateCcw, Send } from "lucide-react";
++import * as React from "react";
++import { toast } from "sonner";
++import { Button } from "@/shared/components/ui/button";
++import { Checkbox } from "@/shared/components/ui/checkbox";
++import { Field, FieldLabel } from "@/shared/components/ui/field";
++import { Input } from "@/shared/components/ui/input";
++import { Textarea } from "@/shared/components/ui/textarea";
++import { formatearFechaHora, quitarZonaHoraria } from "@/shared/lib/date";
++import { useHistoricoCoordinacion } from "../../operaciones/hooks/use-reserva-embarque";
++import { useArchivosEmbarque } from "../hooks/use-archivos-embarque";
++import { useContactosCoordinacion } from "../hooks/use-contactos-coordinacion";
++import { useEnviarCorreo } from "../hooks/use-enviar-correo";
++import {
++  correosDeActividad,
++  enlaceMailto,
++  esCorreo,
++  LIMITES_CORREO,
++  listaCorreos,
++  type RegistroCorreo,
++  type SolicitudCorreo,
++  validarCorreo,
++} from "../lib/correo";
++import { useEmbarqueSeleccionado } from "./embarque-context";
++
++/* ==========================================================================
++ * CORREO DE UNA ACTIVIDAD (tarea 2.2)
++ *
++ * Panel común de las actividades que avisan por correo (OPS 2.2, 2.4, 3.1,
++ * 5.3 · CBX 7.8 · OPS 9.3 · CBX 10.2, 10.3, 11.2, 12.2). Parte del asunto y el
++ * texto que arma la actividad; se pueden editar, elegir destinatarios (o
++ * tomarlos de los contactos de la coordinación) y adjuntar documentos de la
++ * coordinación. «Enviar correo» usa `enviar-correo-coordinacion`
++ * (`useEnviarCorreo`), que lo registra en el histórico (`origen: "correo"`).
++ * Mientras las notificaciones no estén habilitadas el back solo lo prepara
++ * (`enviado: false`): el panel lo avisa y se sigue enviando desde el correo
++ * del usuario («Copiar texto» / «Abrir en el correo»).
++ * Sin embarque seleccionado (fuera de la vista general): solo copiar o abrir.
++ * ========================================================================== */
++
++export type PropsCorreoActividad = {
++  /** Código de la actividad que envía (ej. «OPS 5.3»). */
++  actividad: string;
++  asunto: string;
++  texto: string;
++  /** Destinatarios sugeridos (separados por coma; lo que no sea correo se ignora). */
++  destinatarios?: string | undefined;
++  /** Acciones extra junto a copiar / abrir (ej. ver el draft). */
++  acciones?: React.ReactNode | undefined;
++};
++
++const AVISO_SIN_NOTIFICACIONES =
++  "Las notificaciones aún no están habilitadas: el correo se preparó y quedó registrado, pero no salió. Envíelo desde su correo con «Abrir en el correo» (los adjuntos, a mano).";
++
++const fechaLegible = (valor: string): string =>
++  valor === "" ? "" : formatearFechaHora(quitarZonaHoraria(valor)) || valor;
++
++function Aviso({ texto }: { texto: string }) {
++  return (
++    <p className="flex items-start gap-2 rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
++      <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
++      {texto}
++    </p>
++  );
++}
++
++/** Copiar el texto y abrir el correo del usuario (lo que había antes del endpoint). */
++function AccionesManuales({
++  para,
++  asunto,
++  texto,
++  acciones,
++}: {
++  para: readonly string[];
++  asunto: string;
++  texto: string;
++  acciones?: React.ReactNode | undefined;
++}) {
++  const copiar = () => {
++    void navigator.clipboard.writeText(texto).then(
++      () => toast.success("Texto del correo copiado"),
++      () => toast.error("No se pudo copiar el texto."),
++    );
++  };
++  return (
++    <>
++      <Button type="button" size="sm" variant="outline" onClick={copiar}>
++        <Copy className="size-4" aria-hidden="true" />
++        Copiar texto
++      </Button>
++      <Button size="sm" variant="outline" asChild>
++        <a href={enlaceMailto(para, asunto, texto)}>
++          <Mail className="size-4" aria-hidden="true" />
++          Abrir en el correo
++        </a>
++      </Button>
++      {acciones}
++    </>
++  );
++}
++
++function UltimoCorreo({ registro, total }: { registro: RegistroCorreo; total: number }) {
++  return (
++    <div className="rounded-md border p-3 text-xs">
++      <p className="font-medium">
++        {registro.enviado ? "Correo enviado" : "Correo preparado (sin envío)"} ·{" "}
++        {fechaLegible(registro.fecha) || "—"}
++        {registro.usuario ? ` · ${registro.usuario}` : ""}
++        {total > 1 ? ` (${total} registros)` : ""}
++      </p>
++      <p className="text-muted-foreground">Para: {registro.destinatarios || "—"}</p>
++      <p className="text-muted-foreground">Asunto: {registro.asunto || "—"}</p>
++      {registro.adjuntos ? (
++        <p className="text-muted-foreground">Adjuntos: {registro.adjuntos}</p>
++      ) : null}
++    </div>
++  );
++}
++
++export function CorreoActividad(props: PropsCorreoActividad) {
++  const embarque = useEmbarqueSeleccionado();
++  if (embarque == null) {
++    return (
++      <section className="space-y-2">
++        <p className="text-xs font-medium text-muted-foreground">{props.asunto}</p>
++        <pre className="whitespace-pre-wrap rounded-md border bg-muted/30 p-3 font-sans text-xs">
++          {props.texto}
++        </pre>
++        <div className="flex flex-wrap gap-2">
++          <AccionesManuales
++            para={listaCorreos(props.destinatarios ?? "")}
++            asunto={props.asunto}
++            texto={props.texto}
++            acciones={props.acciones}
++          />
++        </div>
++      </section>
++    );
++  }
++  return <FormularioCorreo {...props} embarqueId={embarque.id} codFile={embarque.codFile} />;
++}
++
++function FormularioCorreo({
++  actividad,
++  asunto: asuntoBase,
++  texto: textoBase,
++  destinatarios: destinatariosBase,
++  acciones,
++  embarqueId,
++  codFile,
++}: PropsCorreoActividad & { embarqueId: number; codFile: string }) {
++  const idBase = React.useId();
++  // `null` = sin editar: se usa lo que arma la actividad (se actualiza con sus datos).
++  const [para, setPara] = React.useState<string | null>(null);
++  const [asunto, setAsunto] = React.useState<string | null>(null);
++  const [cuerpo, setCuerpo] = React.useState<string | null>(null);
++  const [adjuntos, setAdjuntos] = React.useState<ReadonlySet<number>>(() => new Set());
++
++  const { archivos } = useArchivosEmbarque(embarqueId, codFile);
++  const { contactos } = useContactosCoordinacion(embarqueId);
++  const historico = useHistoricoCoordinacion(embarqueId);
++  const registros = React.useMemo(
++    () => correosDeActividad(historico.filas, actividad),
++    [historico.filas, actividad],
++  );
++  const envio = useEnviarCorreo();
++
++  // Lo sugerido por la actividad solo si son correos (algunos campos traen nombres).
++  const sugeridos = listaCorreos(destinatariosBase ?? "")
++    .filter(esCorreo)
++    .join(", ");
++  const paraTexto = para ?? sugeridos;
++  const asuntoTexto = asunto ?? asuntoBase;
++  const cuerpoTexto = cuerpo ?? textoBase;
++  const destinatarios = listaCorreos(paraTexto);
++  const disponibles = archivos.filter((archivo) => archivo.urlArchivo !== "");
++  const documentos = disponibles
++    .filter((archivo) => adjuntos.has(archivo.id))
++    .map((archivo) => archivo.id);
++  const solicitud: SolicitudCorreo = {
++    embarqueId,
++    actividad,
++    destinatarios,
++    asunto: asuntoTexto,
++    cuerpo: cuerpoTexto,
++    documentos,
++  };
++  const problema = validarCorreo(solicitud);
++  const ultimo = registros[0];
++  const sinNotificaciones =
++    envio.data?.enviado === false || (envio.data == null && ultimo?.enviado === false);
++  const editado = para != null || asunto != null || cuerpo != null;
++
++  const agregarContacto = (correo: string) => {
++    if (destinatarios.includes(correo)) return;
++    setPara([...destinatarios, correo].join(", "));
++  };
++  const cambiarAdjunto = (id: number, marcado: boolean) =>
++    setAdjuntos((previos) => {
++      const siguiente = new Set(previos);
++      if (marcado) siguiente.add(id);
++      else siguiente.delete(id);
++      return siguiente;
++    });
++  const restablecer = () => {
++    setPara(null);
++    setAsunto(null);
++    setCuerpo(null);
++  };
++
++  return (
++    <section className="space-y-3 rounded-md border p-3">
++      <p className="text-sm font-medium">Correo</p>
++      {ultimo == null ? null : <UltimoCorreo registro={ultimo} total={registros.length} />}
++      <Field>
++        <FieldLabel htmlFor={`${idBase}-para`}>
++          Para <span className="text-destructive">*</span>
++        </FieldLabel>
++        <Input
++          id={`${idBase}-para`}
++          value={paraTexto}
++          placeholder="correo@cliente.com, otro@cliente.com"
++          onChange={(evento) => setPara(evento.target.value)}
++        />
++        {contactos.length > 0 ? (
++          <div className="flex flex-wrap gap-1">
++            {contactos.map((contacto) => (
++              <Button
++                key={contacto.id}
++                type="button"
++                size="sm"
++                variant="secondary"
++                className="h-7 text-xs"
++                disabled={destinatarios.includes(contacto.correo)}
++                onClick={() => agregarContacto(contacto.correo)}
++              >
++                + {contacto.nombre ? `${contacto.nombre} <${contacto.correo}>` : contacto.correo}
++              </Button>
++            ))}
++          </div>
++        ) : null}
++      </Field>
++      <Field>
++        <FieldLabel htmlFor={`${idBase}-asunto`}>
++          Asunto <span className="text-destructive">*</span>
++        </FieldLabel>
++        <Input
++          id={`${idBase}-asunto`}
++          value={asuntoTexto}
++          maxLength={LIMITES_CORREO.asunto}
++          onChange={(evento) => setAsunto(evento.target.value)}
++        />
++      </Field>
++      <Field>
++        <FieldLabel htmlFor={`${idBase}-cuerpo`}>
++          Texto <span className="text-destructive">*</span>
++        </FieldLabel>
++        <Textarea
++          id={`${idBase}-cuerpo`}
++          value={cuerpoTexto}
++          rows={8}
++          maxLength={LIMITES_CORREO.cuerpo}
++          className="text-xs"
++          onChange={(evento) => setCuerpo(evento.target.value)}
++        />
++      </Field>
++      <fieldset className="space-y-1">
++        <legend className="text-xs font-medium">Adjuntos (documentos de la coordinación)</legend>
++        {disponibles.length === 0 ? (
++          <p className="text-xs text-muted-foreground">El embarque no tiene documentos.</p>
++        ) : (
++          <ul className="max-h-40 space-y-1 overflow-y-auto">
++            {disponibles.map((archivo) => {
++              const idCampo = `${idBase}-adjunto-${archivo.id}`;
++              return (
++                <li key={archivo.id} className="flex items-center gap-2 text-xs">
++                  <Checkbox
++                    id={idCampo}
++                    checked={adjuntos.has(archivo.id)}
++                    onCheckedChange={(marcado) => cambiarAdjunto(archivo.id, marcado === true)}
++                  />
++                  <label htmlFor={idCampo} className="cursor-pointer">
++                    <span className="font-medium">{archivo.tipo}</span>: {archivo.nombre}
++                    {archivo.actividad ? (
++                      <span className="text-muted-foreground"> ({archivo.actividad})</span>
++                    ) : null}
++                  </label>
++                </li>
++              );
++            })}
++          </ul>
++        )}
++      </fieldset>
++      {problema == null ? null : <p className="text-xs text-destructive">{problema}</p>}
++      {sinNotificaciones ? <Aviso texto={AVISO_SIN_NOTIFICACIONES} /> : null}
++      <div className="flex flex-wrap gap-2">
++        <Button
++          type="button"
++          size="sm"
++          disabled={problema != null || envio.isPending}
++          onClick={() => envio.mutate(solicitud)}
++        >
++          <Send className="size-4" aria-hidden="true" />
++          {envio.isPending ? "Enviando…" : "Enviar correo"}
++        </Button>
++        <AccionesManuales
++          para={destinatarios}
++          asunto={asuntoTexto}
++          texto={cuerpoTexto}
++          acciones={acciones}
++        />
++        {editado ? (
++          <Button type="button" size="sm" variant="ghost" onClick={restablecer}>
++            <RotateCcw className="size-4" aria-hidden="true" />
++            Restablecer
++          </Button>
++        ) : null}
++      </div>
++    </section>
++  );
++}
+diff --git a/src/features/embarques/v2/shared/hooks/use-contactos-coordinacion.ts b/src/features/embarques/v2/shared/hooks/use-contactos-coordinacion.ts
+new file mode 100644
+index 0000000..80940e0
+--- /dev/null
++++ b/src/features/embarques/v2/shared/hooks/use-contactos-coordinacion.ts
+@@ -0,0 +1,31 @@
++"use client";
++
++import { useQuery } from "@tanstack/react-query";
++import { useMemo } from "react";
++import { http } from "@/shared/api/client";
++import { type ContactoCorreo, contactosDesdeServidor } from "../lib/correo";
++
++const ENDPOINT = "/api/appweb/listar-coordinacion-contacto";
++
++/** Filas de la respuesta (`{ data: { data: [...] } }` o `{ data: [...] }`). */
++function filasDe(respuesta: unknown): unknown[] {
++  const externo = (respuesta as { data?: unknown } | null)?.data;
++  const interno = (externo as { data?: unknown } | null)?.data;
++  if (Array.isArray(interno)) return interno;
++  return Array.isArray(externo) ? externo : [];
++}
++
++/** Contactos de la coordinación con correo (para elegir destinatarios). */
++export function useContactosCoordinacion(embarqueId: number | null): {
++  contactos: ContactoCorreo[];
++  cargando: boolean;
++} {
++  const consulta = useQuery({
++    queryKey: ["contactos-coordinacion", embarqueId],
++    queryFn: () => http.get<unknown>(ENDPOINT, { params: { embarque_id: embarqueId } }),
++    enabled: embarqueId != null,
++    staleTime: 60 * 1000,
++  });
++  const contactos = useMemo(() => contactosDesdeServidor(filasDe(consulta.data)), [consulta.data]);
++  return { contactos, cargando: embarqueId != null && consulta.isLoading };
++}
+diff --git a/src/features/embarques/v2/shared/lib/correo.ts b/src/features/embarques/v2/shared/lib/correo.ts
+index 0129da8..9bc88ff 100644
+--- a/src/features/embarques/v2/shared/lib/correo.ts
++++ b/src/features/embarques/v2/shared/lib/correo.ts
+@@ -68,6 +68,11 @@ export function respuestaCorreo(respuesta: unknown): RespuestaCorreo {
+ 
+ const PATRON_CORREO = /^[^\s@<>(),;:"[\]\\]+@[^\s@<>(),;:"[\]\\]+\.[A-Za-z]{2,}$/;
+ 
++/** Dirección de correo válida (misma regla que el back). */
++export function esCorreo(valor: string): boolean {
++  return PATRON_CORREO.test(valor);
++}
++
+ /** Correos de un texto separado por coma, punto y coma o saltos de línea (sin repetir). */
+ export function listaCorreos(valor: string): string[] {
+   const correos = valor
+@@ -113,3 +118,92 @@ export function cuerpoEnvioCorreo(solicitud: SolicitudCorreo): Record<string, un
+     copia_remitente: solicitud.copiaRemitente ?? true,
+   };
+ }
++
++/* ---------- Registros del histórico y contactos ---------- */
++
++/** Correo registrado en el histórico (`origen: "correo"`). */
++export type RegistroCorreo = {
++  id: string;
++  /** Hora de Guatemala, sin zona. */
++  fecha: string;
++  usuario: string;
++  actividad: string;
++  /** `false` = notificaciones apagadas: se preparó pero no salió. */
++  enviado: boolean;
++  destinatarios: string;
++  asunto: string;
++  adjuntos: string;
++};
++
++/** Contacto de la coordinación (`listar-coordinacion-contacto`) con correo. */
++export type ContactoCorreo = { id: string; nombre: string; correo: string };
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor).trim();
++
++/** JSON del histórico: llega como texto o ya como objeto. */
++function objeto(valor: unknown): Record<string, unknown> | null {
++  if (valor != null && typeof valor === "object") return valor as Record<string, unknown>;
++  if (typeof valor !== "string" || valor === "") return null;
++  try {
++    const leido: unknown = JSON.parse(valor);
++    return leido != null && typeof leido === "object" ? (leido as Record<string, unknown>) : null;
++  } catch {
++    return null;
++  }
++}
++
++/** Correos de una actividad, del más reciente al más antiguo. */
++export function correosDeActividad(filas: readonly unknown[], actividad: string): RegistroCorreo[] {
++  return filas
++    .flatMap((fila): RegistroCorreo[] => {
++      if (fila == null || typeof fila !== "object") return [];
++      const datos = fila as Record<string, unknown>;
++      const registro = objeto(datos.JSON_MODIFICACIONES ?? datos.json_modificaciones);
++      if (registro?.origen !== ORIGEN_CORREO || texto(registro.actividad) !== actividad) return [];
++      const valores = objeto(registro.valores) ?? {};
++      return [
++        {
++          id: texto(datos.HISTORICO_EMB_ID ?? datos.historico_emb_id),
++          fecha: texto(datos.FECHA_EVENTO ?? datos.fecha_evento).replace(
++            /(Z|[+-]\d{2}:\d{2})$/,
++            "",
++          ),
++          usuario: texto(datos.USUARIO_EVENTO ?? datos.usuario_evento),
++          actividad,
++          enviado: registro.enviado !== false,
++          destinatarios: texto(valores.Destinatarios),
++          asunto: texto(valores.Asunto),
++          adjuntos: texto(valores.Adjuntos),
++        },
++      ];
++    })
++    .sort((a, b) => b.fecha.localeCompare(a.fecha) || Number(b.id) - Number(a.id));
++}
++
++/** Contactos con correo válido, sin repetir el correo. */
++export function contactosDesdeServidor(filas: readonly unknown[]): ContactoCorreo[] {
++  const vistos = new Set<string>();
++  return filas.flatMap((fila): ContactoCorreo[] => {
++    if (fila == null || typeof fila !== "object") return [];
++    const datos = fila as Record<string, unknown>;
++    const correo = texto(
++      datos.ENTIDAD_CONTACTO_EMAIL ?? datos.entidad_contacto_email,
++    ).toLowerCase();
++    if (!PATRON_CORREO.test(correo) || vistos.has(correo)) return [];
++    vistos.add(correo);
++    return [
++      {
++        id: texto(datos.ID_CONTACTO_COORDINACION ?? datos.id_contacto_coordinacion) || correo,
++        nombre: texto(datos.ENTIDAD_CONTACTO_NOMBRE ?? datos.entidad_contacto_nombre),
++        correo,
++      },
++    ];
++  });
++}
++
++/** Enlace `mailto:` (la dirección legible, como la esperan los clientes de correo). */
++export function enlaceMailto(para: readonly string[], asunto: string, cuerpo: string): string {
++  const direcciones = encodeURIComponent(para.join(",")).replace(/%40/g, "@").replace(/%2C/g, ",");
++  return `mailto:${direcciones}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
++}

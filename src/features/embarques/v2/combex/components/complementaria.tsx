@@ -176,6 +176,7 @@ function FormularioComplementaria({
   const correo =
     tituloCorreo == null ? null : (
       <CorreoCliente
+        actividad={props.actividad.id}
         asunto={asuntoComplementaria(tituloCorreo, codFile)}
         texto={textoComplementaria(actividadComplementaria, datos, registrosTab, valores)}
       />

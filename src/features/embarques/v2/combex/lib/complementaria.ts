@@ -80,12 +80,12 @@ export const PENDIENTES_COMPLEMENTARIA: Partial<Record<ActividadComplementaria, 
   "CBX 11.1":
     "Mismo proceso que el saldo de la simplificada (CBX 4.5): se registra en el histórico del embarque.",
   [SOLICITUD]:
-    "El back no tiene envío de correo: enviar la solicitud a la agencia desde el correo del usuario; la DUCA complementaria escaneada se guarda como documento DUA Complementaria.",
+    "Enviar la solicitud a la agencia con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario); la DUCA complementaria escaneada se guarda como documento DUA Complementaria.",
   [OC_ADUANA]:
     "El back no genera la OC: generarla en el módulo actual, enviarla a la agencia desde el correo del usuario y registrarla en el histórico del embarque.",
   [SEGUIMIENTO]: `A los ${DIAS_AVISO} días de la solicitud, avisar al operador con el estatus de la DUCA complementaria (desde el correo del usuario).`,
   [CIERRE]:
-    "El back no tiene envío de correo: enviar el aviso de cierre con la copia de la DUCA complementaria desde el correo del usuario.",
+    "Enviar el aviso de cierre con la copia de la DUCA complementaria con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario).",
 };
 
 /** Registros de la tab (el último de cada actividad). */

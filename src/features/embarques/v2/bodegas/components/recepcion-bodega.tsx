@@ -1,8 +1,6 @@
 "use client";
 
-import { Copy, Mail } from "lucide-react";
 import * as React from "react";
-import { toast } from "sonner";
 import {
   buscarEntidadesPorNombre,
   type EntidadEncontrada,
@@ -10,7 +8,6 @@ import {
   TIPO_ENTIDAD,
 } from "@/features/entidades";
 import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
-import { Button } from "@/shared/components/ui/button";
 import { Field, FieldLabel } from "@/shared/components/ui/field";
 import { formatearFechaHora, quitarZonaHoraria } from "@/shared/lib/date";
 import {
@@ -20,6 +17,10 @@ import {
   ResumenRegistro,
 } from "../../operaciones/components/campos-reserva";
 import { faltantes, type RegistroHistorico } from "../../operaciones/lib/reserva";
+import {
+  CorreoActividad,
+  type PropsCorreoActividad,
+} from "../../shared/components/correo-actividad";
 import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
 import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
 import { Dato } from "../../shared/components/utils";
@@ -35,7 +36,6 @@ import {
   camposRecepcion,
   capturados,
   comparacion,
-  enlaceCorreo,
   esActividadRecepcion,
   type FilaComparacion,
   idDeProveedor,
@@ -219,34 +219,12 @@ export function Comparacion({
   );
 }
 
-/** OPS 5.3: texto del correo al cliente (copiar o abrir en el correo). */
-export function CorreoCliente({ asunto, texto }: { asunto: string; texto: string }) {
-  const copiar = () => {
-    void navigator.clipboard.writeText(texto).then(
-      () => toast.success("Texto del correo copiado"),
-      () => toast.error("No se pudo copiar el texto."),
-    );
-  };
-  return (
-    <section className="space-y-2">
-      <p className="text-xs font-medium text-muted-foreground">{asunto}</p>
-      <pre className="whitespace-pre-wrap rounded-md border bg-muted/30 p-3 font-sans text-xs">
-        {texto}
-      </pre>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="outline" onClick={copiar}>
-          <Copy className="size-4" aria-hidden="true" />
-          Copiar texto
-        </Button>
-        <Button size="sm" variant="outline" asChild>
-          <a href={enlaceCorreo(asunto, texto)}>
-            <Mail className="size-4" aria-hidden="true" />
-            Abrir en el correo
-          </a>
-        </Button>
-      </div>
-    </section>
-  );
+/**
+ * Correo al cliente de una actividad (OPS 5.3, CBX 7.8, OPS 9.3, CBX 10.2, 10.3,
+ * 11.2, 12.2…): panel común con «Enviar correo» (`CorreoActividad`).
+ */
+export function CorreoCliente(props: PropsCorreoActividad) {
+  return <CorreoActividad {...props} />;
 }
 
 /** Lo enviado al cliente en OPS 5.3 (se registra para consultarlo después). */
@@ -406,7 +384,13 @@ function FormularioRecepcion({
       procesando={recepcion.registrando}
       antesDeCampos={
         <div className="space-y-3">
-          {correo == null ? null : <CorreoCliente asunto={correo.asunto} texto={correo.texto} />}
+          {correo == null ? null : (
+            <CorreoCliente
+              actividad={props.actividad.id}
+              asunto={correo.asunto}
+              texto={correo.texto}
+            />
+          )}
           {selectorProveedor}
           <CamposReserva prefijo={prefijo} campos={campos} valores={valores} onCambio={cambiar} />
           <Comparacion filas={filas} referencia={referencia} />

@@ -48,6 +48,7 @@ import { RecepcionCombex } from "../../../combex/components/recepcion-combex";
 import { GESTION_COMBEX } from "../../../combex/lib/gestion-actividades";
 import { ArriboCierre } from "../../../operaciones/components/arribo-cierre";
 import { AsignacionGuias } from "../../../operaciones/components/asignacion-guias";
+import { CorreoReserva } from "../../../operaciones/components/correo-reserva";
 import { DraftGuia } from "../../../operaciones/components/draft-guia";
 import { GestionAduanera } from "../../../operaciones/components/gestion-aduanera";
 import { GuiaFinal } from "../../../operaciones/components/guia-final";
@@ -369,10 +370,12 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "OPS 1.2": AsignacionGuias,
     // Draft de la guía con el generador de la guía aérea del módulo actual.
     "OPS 1.3": DraftGuia,
-    // Reserva (#456): solicitud y validación con datos reales; los correos (2.2, 2.4), en pausa.
+    // Reserva (#456): solicitud y validación con datos reales; correos (2.2, 2.4) con el panel común.
     "OPS 2.1": SolicitudReserva,
+    "OPS 2.2": CorreoReserva,
     "OPS 2.3": ValidacionReserva,
-    // Preaviso al destino: agente, formato y registro en el histórico; el correo, desde el usuario.
+    "OPS 2.4": CorreoReserva,
+    // Preaviso al destino: agente, formato, registro en el histórico y correo (panel común).
     "OPS 3.1": PreavisoDestino,
     // Gestión aduanera: histórico de la coordinación y documentos (DEPREX, factura, packing list, DUCA).
     "OPS 4.1": GestionAduanera,
@@ -463,7 +466,9 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "OPS 1.2",
     "OPS 1.3",
     "OPS 2.1",
+    "OPS 2.2",
     "OPS 2.3",
+    "OPS 2.4",
     "OPS 3.1",
     "OPS 4.1",
     "OPS 4.2",

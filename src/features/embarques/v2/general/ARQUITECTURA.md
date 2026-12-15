@@ -133,6 +133,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 | Archivos de una actividad (conectados) | `shared/components/archivos-actividad.tsx` (en `TarjetaActividad`)          |
 | Bitácora del embarque                  | `bitacoraEmbarque` en `general/lib/bitacora.ts` (histórico real)            |
 | Correo de una actividad (2.1)          | `useEnviarCorreo` + `shared/lib/correo.ts` → `enviar-correo-coordinacion`   |
+| Panel de correo (2.2, 10 actividades)  | `shared/components/correo-actividad.tsx` (`CorreoCliente` lo usa)           |
 
 ## Tracking general (Exportación Aérea)
 
@@ -326,9 +327,9 @@ con coordinación, cargas, tramos, guías, gastos y entidades reales. Antes del 
 (Shipper, Consignatario, bultos, peso, destino, HAWB y MAWB) de las mismas consultas. El back no registra que el
 draft se generó: el estado de la tarjeta sigue el del paso.
 
-### Reserva (OPS 2.1 y 2.3 conectadas en parte; 2.2 y 2.4 en pausa)
+### Reserva (OPS 2.1 y 2.3 conectadas en parte; 2.2 y 2.4 con el correo)
 
-El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `operaciones/lib/reserva.ts` +
+El back no tiene tabla de reserva ni endpoint de booking. `operaciones/lib/reserva.ts` +
 `operaciones/hooks/use-reserva-embarque.ts`:
 
 - OPS 2.1 (`components/solicitud-reserva.tsx`): formato General (`CAMPOS_RESERVA_GENERAL`, Excel «Solicitud de
@@ -342,7 +343,9 @@ El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `ope
   (`actualizar-coordinacion-legs` con `payloadRuta`); booking y condiciones al histórico. Compara con la fecha de la
   solicitud.
 - Con su último registro en el histórico, la tarjeta queda Hecha (solo consulta, «Editar» registra uno nuevo).
-- OPS 2.2 y 2.4 (correos): maqueta con aviso de pendiente hasta que exista el endpoint de correo.
+- OPS 2.2 y 2.4 (correos, `operaciones/components/correo-reserva.tsx` + `lib/correos-reserva.ts`): el correo se arma
+  con la solicitud (2.1) o la validación (2.3) en el panel común de correo (`CorreoActividad`); «Registrar envío» (histórico, `origen: "reserva"`)
+  deja constancia del envío desde el correo del usuario. Hecha con un correo enviado o el envío registrado.
 
 ### Preaviso al destino (OPS 3.1, conectado en parte)
 
@@ -350,8 +353,8 @@ El back no tiene tabla de reserva, endpoint de booking ni envío de correo. `ope
 (#479): datos reales del envío (los de la reserva y el vuelo del tramo 1), agente en destino con `AsyncComboboxInput`
 (`buscarEntidadesPorNombre`, PROVEEDOR / PRE-PROVEEDOR), formato según el servicio, correo y observaciones.
 «Registrar preaviso» lo guarda en el histórico (`origen: "preaviso"`, helpers genéricos `registroHistorico` /
-`registrosDeOrigen` de `lib/reserva.ts`); con registro queda Hecha. Sin endpoint de correo: «Copiar texto», «Abrir en
-el correo» (`mailto:`) y «Ver draft para adjuntar» (`useDraftGuia`).
+`registrosDeOrigen` de `lib/reserva.ts`); con registro queda Hecha. Correo con el panel común de correo (`CorreoActividad`) y «Ver draft para
+adjuntar» (`useDraftGuia`).
 
 ### Gestión aduanera (OPS 4.1–4.4 y CBX 4.5, conectada en parte)
 
@@ -371,7 +374,7 @@ capturado va al histórico (`origen: "recepcion-bodega"`); con registro queda He
 OPS 5.1 se prellena con la dirección y la fecha de recolección de la carta y guarda la fecha como fecha de movimiento
 266 (la de Información). Proveedores (5.2, 5.11, 5.16) con `AsyncComboboxInput`; moneda del catálogo. 5.5, 5.6 y 5.14
 comparan con la carga declarada (5.14, con el repeso de 5.6). OPS 5.3 arma el correo al cliente con el transporte
-vigente (5.4 si es posterior a 5.2): copiar o abrir en el correo, y se registra. Sistema 5.9 queda Hecha con 5.5 y
+vigente (5.4 si es posterior a 5.2): panel común de correo (`CorreoActividad`), y se registra. Sistema 5.9 queda Hecha con 5.5 y
 muestra sus avisos (ingreso y empaque). Sin conectar: archivos (fotografías, NRM y boletas no tienen tipo de documento),
 Bodega 5.7, 5.8 y 5.15 (en pausa).
 
@@ -393,8 +396,8 @@ que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y n
 calculado van al histórico (`origen: "recepcion-combex"`). 7.1 y 7.5 muestran guías, piezas y peso de bodega; 7.2
 compara el peso oficial con el de bodega y 7.6 las medidas, y 7.6 exige la DUCA escaneada (DUA Simplificada o
 Definitiva). 7.5 y 7.6 avisan «No aplica» si la carga pasó por bodega (OPS 5.1). Requisitos: 7.2 y 7.5 ← 7.1; 7.3 y
-7.7 ← 7.2; 7.8 ← 7.2, 7.3 y 7.7. 7.8 arma el correo al cliente (repeso, boleta, selectivo): copiar o abrir en el
-correo, y se registra. Sin conectar: archivos (comprobante, fotografías, NRM, cierre, boletas) y CBX 7.4.
+7.7 ← 7.2; 7.8 ← 7.2, 7.3 y 7.7. 7.8 arma el correo al cliente (repeso, boleta, selectivo): panel común de correo (`CorreoActividad`), y se
+registra. Sin conectar: archivos (comprobante, fotografías, NRM, cierre, boletas) y CBX 7.4.
 
 ### Tarifas y cargos (OPS 8.1, conectada)
 
@@ -428,7 +431,7 @@ fecha reales con la reserva (OPS 2.3). 10.2 (requiere 10.1) arma el aviso de sal
 cliente y destino, sin la master (también sin el botón del PDF de la MAWB, `PdfGuiaFinal`). 10.3 (requiere OPS 2.3 y
 tramos) guarda el vuelo y la ETD en el tramo 1 y la ETA en el último (`actualizar-coordinacion-legs`, como OPS 2.3) y
 arma el aviso al cliente. OPS 10.4 requiere la no salida (CBX 10.5) y toma su nueva fecha y motivo. CBX 10.7 requiere
-el CCA de OPS 9.5 y lo muestra. Sin conectar: la ATD como fecha de movimiento (sin tipo en el back) y el envío de correo.
+el CCA de OPS 9.5 y lo muestra. Sin conectar: la ATD como fecha de movimiento (sin tipo en el back) (el correo de 10.2 y 10.3 va con el panel común de correo (`CorreoActividad`)).
 
 ### Complementaria (CBX 11.1 a CBX 11.5, conectada en parte)
 
@@ -438,7 +441,7 @@ mismo formulario que el despacho y salida (campos de la gestión); lo capturado 
 solicitud a la agencia (OPS 4.2) con la DUCA simplificada (OPS 4.4) y sube la DUA Complementaria (documento de la
 coordinación, `dua_complementaria`). OPS 11.3 (requiere 11.2) arma la OC a la agencia. 11.4 (requiere 11.2) cuenta los
 días desde la solicitud (aviso al operador a los 3 días). 11.5 (requiere 11.4 y la DUA Complementaria subida) arma el
-aviso de cierre. Sin conectar: generación de la OC y envío de correo.
+aviso de cierre. Sin conectar: generación de la OC (los correos van con el panel común de correo (`CorreoActividad`)).
 
 ### Arribo y cierre (CBX 12.1 a OPS 12.7, conectada en parte)
 
@@ -449,7 +452,7 @@ llegada al cliente (consolidado sin la master). OPS 12.3 y 12.4 (requieren OPS 8
 excluyentes (NO CASS → OC; CASS → reporte), porque el back no tiene la bandera CASS. OPS 12.5 requiere el pago a la
 línea aérea (12.3 o 12.4) y «¿Cargos pendientes?» = No. OPS 12.6 resume las fechas reales (ATD, ATA, aviso,
 facturación) y OPS 12.7 las OC registradas (Bodega 5.11, 5.16, OPS 11.3 y 12.3). Sin conectar: generación de OC,
-reporte CASS, envío a facturación y correo.
+reporte CASS y envío a facturación (el aviso de llegada va con el panel común de correo (`CorreoActividad`)).
 
 ## Perfiles: Operaciones, Bodegas, Combex
 

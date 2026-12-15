@@ -79,7 +79,7 @@ export const PENDIENTES_CIERRE: Partial<Record<ActividadCierre, string>> = {
   [ARRIBO]:
     "La ATA no tiene tipo de fecha de movimiento en el back: se registra en el histórico del embarque.",
   [AVISO_LLEGADA]:
-    "El back no tiene envío de correo: enviar el aviso al cliente desde el correo del usuario y registrar el envío.",
+    "Enviar el aviso al cliente con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
   [OC_PAGO_AEREO]:
     "Solo proveedores NO CASS (el back no tiene la bandera en el proveedor). El back no genera la OC: generarla en el módulo actual y registrarla en el histórico del embarque.",
   [REPORTE_CASS]:

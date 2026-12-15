@@ -179,6 +179,7 @@ function FormularioCierre({
           ) : null}
           {actividadCierre === AVISO_LLEGADA ? (
             <CorreoCliente
+              actividad={props.actividad.id}
               asunto={asuntoCierre("Aviso de llegada", codFile)}
               texto={textoAvisoLlegada(datos, registrosTab)}
             />
