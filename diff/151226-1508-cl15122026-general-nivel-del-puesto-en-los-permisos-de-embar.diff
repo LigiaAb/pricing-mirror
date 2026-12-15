@@ -1,0 +1,197 @@
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 944f7a7..386dc9f 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -454,7 +454,10 @@ Los perfiles salen de los **permisos reales** (`hooks/use-acceso-embarque.ts`, #
+ de la pantalla. Un usuario puede tener varias: ve la **unión**. Encima, las acciones normales de esa opción: sin Ver
+ → mensaje "sin permisos"; sin Editar → todo en solo consulta. Las funciones de `lib/pasos.ts` reciben un
+ `AccesoEmbarque` (`perfiles` + `puedeEditar`). El prop `perfil` de `VistaGeneral` se ignora (deprecado).
+-Pendiente: segundo nivel por puesto (operador / jefe / gerente).
++Segundo nivel, el **puesto** (`hooks/use-nivel-puesto.ts`, back `obtener-nivel-puesto`): `PUESTO.TIPO_PUESTO_ID`
++más alto de los puestos activos del usuario en la empresa y CC actuales (`USUARIO_EMPLEADO_PUESTO → PUESTO`; 419
++operador, 420 jefe, 421 gerente; sin puesto = operador). Las actividades del responsable Jefe solo las edita un jefe
++o gerente; el gerente ve todas las tabs y actividades aunque no tenga `permite-*` y edita como jefe.
+ 
+ Reglas en `lib/pasos.ts` (sección _Permisos por perfil_), según el responsable de cada actividad y el `perfil` que
+ la operación le da (`responsables`; en Expo Aérea: OPS, Jefe y Sistema → operaciones, Bodega → bodegas, CBX →
+diff --git a/src/features/embarques/v2/general/hooks/use-acceso-embarque.ts b/src/features/embarques/v2/general/hooks/use-acceso-embarque.ts
+index fbe5911..0bd85bb 100644
+--- a/src/features/embarques/v2/general/hooks/use-acceso-embarque.ts
++++ b/src/features/embarques/v2/general/hooks/use-acceso-embarque.ts
+@@ -6,6 +6,7 @@ import {
+   usePermisosCategoria,
+ } from "@/features/shell";
+ import type { AccesoEmbarque, PerfilEmbarque } from "../../shared/lib/tipos";
++import { useNivelPuesto } from "./use-nivel-puesto";
+ 
+ /* ==========================================================================
+  * ACCESO A LA VISTA GENERAL (PERMISOS REALES)
+@@ -15,6 +16,8 @@ import type { AccesoEmbarque, PerfilEmbarque } from "../../shared/lib/tipos";
+  *   `permite-combex`. Un usuario puede tener varias: ve la unión.
+  * - Acciones normales (Ver, Editar, …) de la misma opción encima del perfil:
+  *   sin Ver no se muestra nada; sin Editar todo queda en solo consulta.
++ * - Nivel del puesto (`useNivelPuesto`): el gerente entra aunque no tenga
++ *   ningún `permite-*` (ve todo); las reglas, en `lib/pasos.ts`.
+  *
+  * Solo es control de interfaz: el backend sigue validando cada request.
+  * ========================================================================== */
+@@ -41,8 +44,9 @@ export function useAccesoEmbarque(): EstadoAccesoEmbarque {
+   const opciones = useObtenerNombresOpcionesCategoriaActual();
+   const acciones = useObtenerAccionesPorNombreOpcionActual(OPCION_PERMISOS_EMBARQUE);
+   const permisos = usePermisosCategoria(OPCION_PERMISOS_EMBARQUE);
++  const nivel = useNivelPuesto();
+ 
+-  if (opciones == null) return { estado: "cargando" };
++  if (opciones == null || nivel == null) return { estado: "cargando" };
+ 
+   const nombres = new Set(
+     acciones.map((accion: AccionMenu) => accion.nom_accion.trim().toLowerCase()),
+@@ -50,7 +54,9 @@ export function useAccesoEmbarque(): EstadoAccesoEmbarque {
+   const perfiles = PERFIL_POR_ACCION.filter(([accion]) => nombres.has(accion)).map(
+     ([, perfil]) => perfil,
+   );
+-  if (!permisos.puedeVer || perfiles.length === 0) return { estado: "sin-permiso" };
++  if (!permisos.puedeVer || (perfiles.length === 0 && nivel !== "gerente")) {
++    return { estado: "sin-permiso" };
++  }
+ 
+-  return { estado: "listo", acceso: { perfiles, puedeEditar: permisos.puedeEditar } };
++  return { estado: "listo", acceso: { perfiles, puedeEditar: permisos.puedeEditar, nivel } };
+ }
+diff --git a/src/features/embarques/v2/general/hooks/use-nivel-puesto.ts b/src/features/embarques/v2/general/hooks/use-nivel-puesto.ts
+new file mode 100644
+index 0000000..832f9ad
+--- /dev/null
++++ b/src/features/embarques/v2/general/hooks/use-nivel-puesto.ts
+@@ -0,0 +1,53 @@
++"use client";
++
++import { useQuery } from "@tanstack/react-query";
++import { COD_CC_EMBARQUES, COD_EMPRESA_EMBARQUES } from "@/features/embarques/lib/constantes";
++import { useContextoOperativoStore } from "@/features/shell";
++import { http } from "@/shared/api/client";
++import type { NivelPuesto } from "../../shared/lib/tipos";
++
++/* ==========================================================================
++ * NIVEL DEL PUESTO (SEGUNDO NIVEL DE PERMISOS)
++ *
++ * `obtener-nivel-puesto` devuelve el TIPO_PUESTO_ID más alto de los puestos
++ * activos del usuario en sesión para la empresa y el centro de costo actuales
++ * (USUARIO_EMPLEADO_PUESTO → PUESTO). Sin puesto = operador.
++ * ========================================================================== */
++
++const ENDPOINT = "/api/appweb/obtener-nivel-puesto";
++
++/** TIPO_PUESTO_ID (tabla TIPO, TIPO_TABLA = 'PUESTO') → nivel. */
++const NIVEL_POR_TIPO_PUESTO: Readonly<Record<number, NivelPuesto>> = {
++  419: "operador",
++  420: "jefe",
++  421: "gerente",
++};
++
++/** Primera fila de la respuesta (`{ data: { data: [...] } }` o `{ data: [...] }`). */
++function primeraFila(respuesta: unknown): Record<string, unknown> | undefined {
++  const externo = (respuesta as { data?: unknown } | null)?.data;
++  const interno = (externo as { data?: unknown } | null)?.data;
++  const filas: unknown = Array.isArray(interno) ? interno : externo;
++  if (!Array.isArray(filas)) return undefined;
++  const fila: unknown = filas[0];
++  return typeof fila === "object" && fila !== null ? (fila as Record<string, unknown>) : undefined;
++}
++
++/** Nivel del usuario (`null` mientras carga). Si falla la consulta, operador. */
++export function useNivelPuesto(): NivelPuesto | null {
++  const empresa = useContextoOperativoStore((state) => state.currentEmpresa);
++  const centroCosto = useContextoOperativoStore((state) => state.currentCentroCosto);
++  const codEmpresa = empresa?.cod_empresa ?? COD_EMPRESA_EMBARQUES;
++  const codCc = centroCosto?.cod_cc ?? COD_CC_EMBARQUES;
++
++  const query = useQuery({
++    queryKey: ["nivel-puesto", codEmpresa, codCc],
++    queryFn: () =>
++      http.get<unknown>(ENDPOINT, { params: { cod_empresa: codEmpresa, cod_cc: codCc } }),
++    staleTime: 5 * 60 * 1000,
++  });
++
++  if (query.isPending) return null;
++  const codTipo = Number(primeraFila(query.data)?.COD_TIPO_PUESTO);
++  return NIVEL_POR_TIPO_PUESTO[codTipo] ?? "operador";
++}
+diff --git a/src/features/embarques/v2/general/lib/pasos.ts b/src/features/embarques/v2/general/lib/pasos.ts
+index f3b2b17..d976989 100644
+--- a/src/features/embarques/v2/general/lib/pasos.ts
++++ b/src/features/embarques/v2/general/lib/pasos.ts
+@@ -42,6 +42,9 @@ export function estadoPaso(idPaso: number, pasoActual: number): EstadoPaso {
+  * - Archivos la ven todos (solo consulta y descarga).
+  * - Cancelación: solo Operaciones.
+  * - Sin la acción Editar, todo queda en solo consulta.
++ * - Nivel del puesto: las actividades del responsable Jefe solo las edita un
++ *   jefe o gerente (el operador las ve en solo consulta). El gerente ve todas
++ *   las tabs y actividades aunque no tenga los `permite-*`; edita como jefe.
+  * ------------------------------------------------------------------------ */
+ 
+ /** Perfiles que ven la tab. */
+@@ -69,18 +72,19 @@ export function pasosDelAcceso(
+   operacion: DefinicionOperacion,
+   acceso: AccesoEmbarque,
+ ): PasoEmbarque[] {
++  if (acceso.nivel === "gerente") return [...operacion.tabs];
+   return operacion.tabs.filter((paso) =>
+     perfilesDeTab(operacion, paso).some((perfil) => acceso.perfiles.includes(perfil)),
+   );
+ }
+ 
+-/** El usuario ve el área: Operaciones ve todas; los demás, las de sus perfiles. */
++/** El usuario ve el área: Operaciones y el gerente ven todas; los demás, las de sus perfiles. */
+ export function veResponsable(
+   operacion: DefinicionOperacion,
+   responsable: ResponsableTracking,
+   acceso: AccesoEmbarque,
+ ): boolean {
+-  if (acceso.perfiles.includes("operaciones")) return true;
++  if (acceso.nivel === "gerente" || acceso.perfiles.includes("operaciones")) return true;
+   const perfil = perfilDeResponsable(operacion, responsable);
+   return perfil != null && acceso.perfiles.includes(perfil);
+ }
+@@ -96,12 +100,16 @@ export function actividadesDelAcceso(
+   );
+ }
+ 
+-/** Edita solo las actividades de sus áreas, y solo con la acción Editar. */
++/**
++ * Edita solo las actividades de sus áreas, y solo con la acción Editar. Las del
++ * responsable Jefe, además, solo un jefe o gerente.
++ */
+ export function puedeEditar(
+   operacion: DefinicionOperacion,
+   actividad: ActividadTracking,
+   acceso: AccesoEmbarque,
+ ): boolean {
++  if (actividad.responsable === "Jefe" && acceso.nivel === "operador") return false;
+   const perfil = perfilDeResponsable(operacion, actividad.responsable);
+   return acceso.puedeEditar && perfil != null && acceso.perfiles.includes(perfil);
+ }
+diff --git a/src/features/embarques/v2/shared/lib/tipos.ts b/src/features/embarques/v2/shared/lib/tipos.ts
+index aa6eed7..8880259 100644
+--- a/src/features/embarques/v2/shared/lib/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/tipos.ts
+@@ -9,13 +9,18 @@
+ /** Pantallas que van a compartir esta vista (cada una ve sus pasos). */
+ export type PerfilEmbarque = "operaciones" | "bodegas" | "combex";
+ 
++/** Nivel del puesto del usuario (PUESTO.TIPO_PUESTO_ID: 419, 420, 421). */
++export type NivelPuesto = "operador" | "jefe" | "gerente";
++
+ /**
+  * Lo que el usuario puede hacer en la vista general: sus perfiles (acciones
+- * `permite-*` del menú; varios = ve la unión) y si tiene la acción Editar.
++ * `permite-*` del menú; varios = ve la unión), si tiene la acción Editar y el
++ * nivel de su puesto.
+  */
+ export type AccesoEmbarque = {
+   perfiles: readonly PerfilEmbarque[];
+   puedeEditar: boolean;
++  nivel: NivelPuesto;
+ };
+ 
+ /** Estado visual de un paso del tracking. */

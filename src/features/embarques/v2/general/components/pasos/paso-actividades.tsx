@@ -16,8 +16,8 @@ import {
   type PasoEmbarque,
   pasoTrackingDe,
 } from "../../../shared/lib/operacion";
-import type { PerfilEmbarque } from "../../../shared/lib/tipos";
-import { actividadesDelPerfil, pasoDeTab, puedeEditar } from "../../lib/pasos";
+import type { AccesoEmbarque } from "../../../shared/lib/tipos";
+import { actividadesDelAcceso, pasoDeTab, puedeEditar } from "../../lib/pasos";
 
 /* ==========================================================================
  * TAB GENÉRICA DE ACTIVIDADES (SOLO MAQUETA)
@@ -30,8 +30,9 @@ import { actividadesDelPerfil, pasoDeTab, puedeEditar } from "../../lib/pasos";
  *      no tienen actividades.
  *      Dentro, agrupadas por proceso, en el orden de la tab.
  *
- * Según el perfil: Operaciones ve todas las actividades (edita solo las de
- * OPS); Bodegas y Combex ven solo las de su área.
+ * Según los perfiles del usuario (unión si tiene varios): Operaciones ve todas
+ * las actividades (edita solo las de OPS); Bodegas y Combex ven solo las de su
+ * área. Sin la acción Editar, todo en solo consulta.
  *
  * Los formularios no viven aquí: cada actividad usa la tarjeta común con la
  * gestión de su responsable en la operación, o su formulario propio
@@ -72,17 +73,17 @@ export function PasoActividades({
   paso,
   pasoActual,
   servicio,
-  perfil,
+  acceso,
   enfoque,
 }: {
   paso: PasoEmbarque;
   pasoActual: number;
   servicio: string;
-  perfil: PerfilEmbarque;
+  acceso: AccesoEmbarque;
   enfoque?: EnfoqueActividad | null | undefined;
 }) {
   const operacion = useOperacion();
-  const actividades = actividadesDelPerfil(operacion, paso, perfil);
+  const actividades = actividadesDelAcceso(operacion, paso, acceso);
   const porTipo = ORDEN_TIPOS.map((tipo) => ({
     tipo,
     actividades: actividades.filter((actividad) => actividad.tipo === tipo),
@@ -135,7 +136,7 @@ export function PasoActividades({
 
       {tipoInicial ? (
         <Tabs
-          key={perfil}
+          key={acceso.perfiles.join("-")}
           value={tipo ?? tipoInicial}
           onValueChange={(valor) =>
             setTipoElegido(ORDEN_TIPOS.find((item) => item === valor) ?? null)
@@ -185,7 +186,7 @@ export function PasoActividades({
                         actividad={actividad}
                         pasoActual={pasoActual}
                         servicio={servicio}
-                        editable={puedeEditar(operacion, actividad, perfil)}
+                        editable={puedeEditar(operacion, actividad, acceso)}
                       />
                     </div>
                   ))}

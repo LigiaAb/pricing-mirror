@@ -9,6 +9,20 @@
 /** Pantallas que van a compartir esta vista (cada una ve sus pasos). */
 export type PerfilEmbarque = "operaciones" | "bodegas" | "combex";
 
+/** Nivel del puesto del usuario (PUESTO.TIPO_PUESTO_ID: 419, 420, 421). */
+export type NivelPuesto = "operador" | "jefe" | "gerente";
+
+/**
+ * Lo que el usuario puede hacer en la vista general: sus perfiles (acciones
+ * `permite-*` del menú; varios = ve la unión), si tiene la acción Editar y el
+ * nivel de su puesto.
+ */
+export type AccesoEmbarque = {
+  perfiles: readonly PerfilEmbarque[];
+  puedeEditar: boolean;
+  nivel: NivelPuesto;
+};
+
 /** Estado visual de un paso del tracking. */
 export type EstadoPaso = "completado" | "actual" | "pendiente";
 

@@ -449,9 +449,19 @@ reporte CASS, envío a facturación y correo.
 
 ## Perfiles: Operaciones, Bodegas, Combex
 
-`VistaGeneral` recibe `perfil` (por defecto `"operaciones"`). Reglas en `lib/pasos.ts` (sección _Permisos por
-perfil_), según el responsable de cada actividad y el `perfil` que la operación le da (`responsables`; en Expo
-Aérea: OPS, Jefe y Sistema → operaciones, Bodega → bodegas, CBX → combex):
+Los perfiles salen de los **permisos reales** (`hooks/use-acceso-embarque.ts`, #550): acciones
+`permite-operaciones`, `permite-bodega` y `permite-combex` de la opción `OPCION_PERMISOS_EMBARQUE` de la categoría
+de la pantalla. Un usuario puede tener varias: ve la **unión**. Encima, las acciones normales de esa opción: sin Ver
+→ mensaje "sin permisos"; sin Editar → todo en solo consulta. Las funciones de `lib/pasos.ts` reciben un
+`AccesoEmbarque` (`perfiles` + `puedeEditar`). El prop `perfil` de `VistaGeneral` se ignora (deprecado).
+Segundo nivel, el **puesto** (`hooks/use-nivel-puesto.ts`, back `obtener-nivel-puesto`): `PUESTO.TIPO_PUESTO_ID`
+más alto de los puestos activos del usuario en la empresa y CC actuales (`USUARIO_EMPLEADO_PUESTO → PUESTO`; 419
+operador, 420 jefe, 421 gerente; sin puesto = operador). Las actividades del responsable Jefe solo las edita un jefe
+o gerente; el gerente ve todas las tabs y actividades aunque no tenga `permite-*` y edita como jefe.
+
+Reglas en `lib/pasos.ts` (sección _Permisos por perfil_), según el responsable de cada actividad y el `perfil` que
+la operación le da (`responsables`; en Expo Aérea: OPS, Jefe y Sistema → operaciones, Bodega → bodegas, CBX →
+combex):
 
 | Perfil      | Tabs                                       | Actividades                                                                                 | Información   |
 | ----------- | ------------------------------------------ | ------------------------------------------------------------------------------------------- | ------------- |
@@ -461,12 +471,10 @@ Aérea: OPS, Jefe y Sistema → operaciones, Bodega → bodegas, CBX → combex)
 
 - `perfilesDeTab`: qué perfiles ven la tab (`paraTodos` = Información y Archivos: Operaciones y los perfiles de
   las áreas de la operación; sin actividades y sin `paraTodos` = solo Operaciones).
-- `actividadesDelPerfil`: actividades de la tab que ve el perfil.
+- `pasosDelAcceso` / `actividadesDelAcceso` / `veResponsable`: tabs, actividades y áreas que ve el usuario.
 - `puedeEditar` / `puedeEditarInformacion`: si edita la actividad / Información. Sin edición la tarjeta muestra
   "Solo consulta", los datos registrados y no tiene botón.
-- El Sheet de actividades también sigue el perfil.
-
-Las pantallas de cada actor montan `VistaGeneral` con su perfil.
+- El Sheet de actividades y el buscador de pasos también siguen el acceso.
 
 ## Archivos del embarque
 

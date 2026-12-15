@@ -1,14 +1,14 @@
 "use client";
 
-import { MousePointerClick, TriangleAlert } from "lucide-react";
+import { Lock, MousePointerClick, TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
 import { decodeId, encodeId } from "@/shared/lib/sqids";
-import { useAuthStore } from "@/shared/stores/auth-store";
 import { EmbarqueContext } from "../../shared/components/embarque-context";
 import { OperacionContext } from "../../shared/components/operacion-context";
 import { AbrirTrackingContext } from "../../shared/components/tarjeta-actividad";
 import type { EmbarqueMaqueta, PerfilEmbarque } from "../../shared/lib/tipos";
+import { useAccesoEmbarque } from "../hooks/use-acceso-embarque";
 import { useEmbarquesTracking } from "../hooks/use-embarques-tracking";
 import { operacionDeEmbarque } from "../lib/registro-operaciones";
 import { DetalleActividadesSheet } from "./detalle-actividades-sheet";
@@ -22,13 +22,14 @@ import { type ActualizarEstadoTracking, TrackingSheet } from "./tracking-sheet";
  *
  * 1. Tabla de embarques.
  * 2. Resumen del seleccionado + tracking general (solo visual).
- * 3. Tabs con los pasos de gestión (según el perfil de la pantalla).
+ * 3. Tabs con los pasos de gestión (según los permisos del usuario).
  * 4. Sheet lateral con el tracking interactivo existente (`TrackingDetalle`).
  * 5. Sheet lateral con el detalle de actividades del Excel (aparte).
  *
  * Pasos, tabs y actividades salen de la operación del embarque seleccionado
  * (`lib/registro-operaciones.ts`), que se entrega con `OperacionContext`.
- * `perfil` permite reutilizar la vista en Operaciones, Bodegas y Combex.
+ * Los perfiles (Operaciones, Bodegas, Combex; varios = unión) y Ver/Editar
+ * salen de los permisos del menú (`useAccesoEmbarque`).
  * Tabla y tracking interactivo con coordinaciones reales (`useEmbarquesTracking`);
  * lo demás (resumen, tabs, Información) sigue con datos de `lib/datos-maqueta.ts`.
  * El seleccionado va en la URL (`?embarque=<sqid de la coordinación>`) para compartirlo
@@ -40,7 +41,11 @@ import { type ActualizarEstadoTracking, TrackingSheet } from "./tracking-sheet";
 const PARAM_EMBARQUE = "embarque";
 
 type VistaGeneralProps = {
-  perfil?: PerfilEmbarque;
+  /**
+   * @deprecated Se ignora: el perfil sale de los permisos del usuario
+   * (`useAccesoEmbarque`). Se puede quitar de la página.
+   */
+  perfil?: PerfilEmbarque | undefined;
   /** Tipo de tracking para `TrackingDetalle`. Sin valor: el del transporte del embarque. */
   codTipoTracking?: number | undefined;
   /**
@@ -58,11 +63,11 @@ export const VistaGeneral = (props: VistaGeneralProps) => (
 );
 
 const VistaGeneralContenido = ({
-  perfil = "operaciones",
   codTipoTracking,
   onActualizarEstadoTracking,
 }: VistaGeneralProps) => {
-  const authRaw = useAuthStore((state) => state.user);
+  const accesoEmbarque = useAccesoEmbarque();
+  const acceso = accesoEmbarque.estado === "listo" ? accesoEmbarque.acceso : null;
   const tracking = useEmbarquesTracking();
   const { embarques } = tracking;
   // Por id (desde la URL): tras reconsultar, el seleccionado se toma de la lista nueva.
@@ -75,16 +80,6 @@ const VistaGeneralContenido = ({
   const [tab, setTab] = React.useState("informacion");
   const [trackingOpen, setTrackingOpen] = React.useState(false);
   const [actividadesOpen, setActividadesOpen] = React.useState(false);
-
-  // Asignacion de permisos quemados para pruebas configuradas segun peticion de usuarios
-  const perfilQuemadoDePruebas: PerfilEmbarque =
-    authRaw?.email === "mario.hernandez@cropa.com.gt"
-      ? "operaciones"
-      : authRaw?.email === "alejandro.calito@cropa.com.gt"
-        ? "bodegas"
-        : authRaw?.email === "estuardo.xocop@cropa.com.gt"
-          ? "combex"
-          : perfil;
 
   const abrirTracking = React.useCallback(() => setTrackingOpen(true), []);
   const operacion = seleccionado ? operacionDeEmbarque(seleccionado) : null;
@@ -104,6 +99,16 @@ const VistaGeneralContenido = ({
     if (idEnLista == null) return;
     seccionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [idEnLista]);
+
+  if (accesoEmbarque.estado === "sin-permiso") {
+    return (
+      <div className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-muted bg-card p-6 text-center text-sm text-muted-foreground">
+        <Lock className="size-5" aria-hidden="true" />
+        No tiene permisos para Embarques (Operaciones, Bodega o Combex). Solicítelos a su
+        administrador.
+      </div>
+    );
+  }
 
   return (
     <OperacionContext value={operacion}>
@@ -125,7 +130,7 @@ const VistaGeneralContenido = ({
         {/* ================================================================
           EMBARQUE SELECCIONADO
       ================================================================= */}
-        {seleccionado && operacion ? (
+        {seleccionado && operacion && acceso ? (
           <div ref={seccionRef} className="space-y-4">
             <ResumenEmbarque
               embarque={seleccionado}
@@ -140,7 +145,7 @@ const VistaGeneralContenido = ({
                   <TabsEmbarque
                     key={seleccionado.id}
                     embarque={seleccionado}
-                    perfil={perfilQuemadoDePruebas}
+                    acceso={acceso}
                     value={tab}
                     onValueChange={setTab}
                   />
@@ -148,7 +153,7 @@ const VistaGeneralContenido = ({
               </EmbarqueContext>
             </section>
           </div>
-        ) : seleccionado ? (
+        ) : seleccionado && acceso == null ? null : seleccionado ? (
           <div
             ref={seccionRef}
             className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-muted bg-card p-6 text-center text-sm text-muted-foreground"
@@ -172,12 +177,14 @@ const VistaGeneralContenido = ({
           onActualizarEstado={onActualizarEstadoTracking ?? tracking.actualizar}
         />
 
-        <DetalleActividadesSheet
-          open={actividadesOpen}
-          onOpenChange={setActividadesOpen}
-          embarque={seleccionado}
-          perfil={perfilQuemadoDePruebas}
-        />
+        {acceso ? (
+          <DetalleActividadesSheet
+            open={actividadesOpen}
+            onOpenChange={setActividadesOpen}
+            embarque={seleccionado}
+            acceso={acceso}
+          />
+        ) : null}
       </div>
     </OperacionContext>
   );

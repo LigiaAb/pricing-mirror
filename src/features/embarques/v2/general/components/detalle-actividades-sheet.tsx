@@ -15,28 +15,27 @@ import { OperacionContext } from "../../shared/components/operacion-context";
 import {
   actividadesDelPaso,
   type DefinicionOperacion,
-  perfilDeResponsable,
   responsablesDe,
 } from "../../shared/lib/operacion";
-import type { EmbarqueMaqueta, PerfilEmbarque } from "../../shared/lib/tipos";
-import { estadoPaso } from "../lib/pasos";
+import type { AccesoEmbarque, EmbarqueMaqueta } from "../../shared/lib/tipos";
+import { estadoPaso, veResponsable } from "../lib/pasos";
 
 /**
  * Sheet lateral con el detalle de actividades del Excel por paso y área.
  * Es independiente del Sheet de tracking interactivo (`tracking-sheet.tsx`),
  * que queda reservado para el componente existente.
- * Operaciones ve todas las áreas; Bodegas y Combex solo la suya.
+ * Operaciones ve todas las áreas; Bodegas y Combex solo la suya (unión si tiene varios).
  */
 export function DetalleActividadesSheet({
   open,
   onOpenChange,
   embarque,
-  perfil,
+  acceso,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   embarque: EmbarqueMaqueta | null;
-  perfil: PerfilEmbarque;
+  acceso: AccesoEmbarque;
 }) {
   const operacion = use(OperacionContext);
 
@@ -65,7 +64,7 @@ export function DetalleActividadesSheet({
             <ActividadesPorPaso
               operacion={operacion}
               pasoActual={embarque.pasoActual}
-              perfil={perfil}
+              acceso={acceso}
             />
           ) : null}
         </div>
@@ -78,15 +77,13 @@ export function DetalleActividadesSheet({
 function ActividadesPorPaso({
   operacion,
   pasoActual,
-  perfil,
+  acceso,
 }: {
   operacion: DefinicionOperacion;
   pasoActual: number;
-  perfil: PerfilEmbarque;
+  acceso: AccesoEmbarque;
 }) {
-  const areas = responsablesDe(operacion).filter(
-    (area) => perfil === "operaciones" || perfilDeResponsable(operacion, area) === perfil,
-  );
+  const areas = responsablesDe(operacion).filter((area) => veResponsable(operacion, area, acceso));
 
   return (
     <div className="space-y-3">
