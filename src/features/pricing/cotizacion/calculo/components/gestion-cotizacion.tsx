@@ -358,7 +358,7 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
     ];
   }, [codUsuario, cotizaciones, nombresUsuarios]);
 
-  // Cards de resumen arriba del listado (#538).
+  // Cards de resumen arriba del listado (#538): solo cotizaciones creadas en el último mes.
   const resumen = React.useMemo(
     () => resumirCotizaciones(cotizacionesFiltradas, estadosGestion),
     [cotizacionesFiltradas, estadosGestion],
@@ -683,7 +683,10 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
         {/* ================================================================
           INFORMACION
         ================================================================= */}
-        <dl className="grid gap-1.5 p-4 sm:grid-cols-2 xl:grid-cols-4 xl:p-5">
+        <p className="px-4 pt-2 text-xs text-muted-foreground xl:px-5">
+          Resumen del último mes (cotizaciones creadas desde el mismo día del mes anterior)
+        </p>
+        <dl className="grid gap-1.5 p-4 pt-2 sm:grid-cols-2 xl:grid-cols-4 xl:px-5 xl:pb-5">
           <CampoDetalle
             className={cn("bg-success/30 hover:bg-success/10")}
             iconContainerClassName={cn("bg-success/20")}
