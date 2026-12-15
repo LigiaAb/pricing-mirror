@@ -67,6 +67,9 @@ type Props = {
    * conserva el punto de integración.
    */
   onLimpiarPlantillas?: () => void;
+
+  /** Usuario en sesión: valor inicial del filtro por usuario. */
+  codUsuarioActual?: Id | null | undefined;
 };
 
 function tieneValorLegado(value: unknown) {
@@ -171,6 +174,7 @@ export function useGestionCotizaciones({
   filtrosIniciales = {},
   estados,
   onLimpiarPlantillas,
+  codUsuarioActual = null,
 }: Props) {
   /* ==========================================================================
    * FILTROS / LISTADO
@@ -193,6 +197,13 @@ export function useGestionCotizaciones({
     setFiltros(filtrosIniciales);
     setFiltrosBorrador(filtrosABorrador(filtrosIniciales));
   }
+
+  /*
+   * Filtro por usuario. `undefined` = aún no se tocó: sigue al usuario en sesión (que
+   * puede llegar después del primer render, al hidratar el store). `null` = todos.
+   */
+  const [usuarioElegido, setUsuarioElegido] = React.useState<Id | null | undefined>(undefined);
+  const usuarioFiltro = usuarioElegido === undefined ? codUsuarioActual : usuarioElegido;
 
   const [mostrarConfirmados, setMostrarConfirmados] = React.useState(false);
   const [mostrarVencidas, setMostrarVencidas] = React.useState(false);
@@ -223,8 +234,15 @@ export function useGestionCotizaciones({
       ([, value]) => value != null && value !== "",
     );
 
+    // Filtro por usuario: las cotizaciones sin usuario asignado se muestran siempre.
     return (cotizacionesQuery.data ?? [])
       .filter((cotizacion) => !mismoId(cotizacion.cod_estado, COD_ESTADO_OCULTO_LEGADO))
+      .filter(
+        (cotizacion) =>
+          usuarioFiltro == null ||
+          cotizacion.cod_usuario == null ||
+          mismoId(cotizacion.cod_usuario, usuarioFiltro),
+      )
       .filter((cotizacion) => {
         const valoresCotizacion = extraerFiltros(cotizacion);
 
@@ -232,7 +250,7 @@ export function useGestionCotizaciones({
           mismoId(valoresCotizacion[campo as keyof FiltrosCotizacionesCabecera], valor),
         );
       });
-  }, [cotizacionesQuery.data, filtrosConsulta]);
+  }, [cotizacionesQuery.data, filtrosConsulta, usuarioFiltro]);
 
   const cotizacionesVisibles = React.useMemo(() => {
     return cotizacionesFiltradas
@@ -595,6 +613,8 @@ export function useGestionCotizaciones({
     filtrosConsulta,
     setFiltros,
     aplicarFiltrosFormulario,
+    usuarioFiltro,
+    setUsuarioFiltro: setUsuarioElegido,
 
     cotizaciones: cotizacionesQuery.data ?? [],
     cotizacionesVisibles,

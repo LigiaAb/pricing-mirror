@@ -6,6 +6,7 @@ import * as React from "react";
 import { OPCION_PERMISOS, usePermisosPricing } from "@/features/pricing/shared";
 import { useContextoOperativoStore } from "@/features/shell";
 import { Button } from "@/shared/components/ui/button";
+import { Combobox, type ComboboxOption } from "@/shared/components/ui/combobox";
 import {
   Sheet,
   SheetContent,
@@ -66,6 +67,9 @@ const SIN_CAMPOS: readonly string[] = [];
 
 /** Campos del filtro que pide el permiso "Filtrar Empresa Centro Costo". */
 const CAMPOS_EMPRESA_CC = ["empresa", "centroCosto"] as const;
+
+/** Valor de la opción "Todos los usuarios" del filtro por usuario. */
+const OPCION_TODOS_USUARIOS = "todos";
 
 const CAMPOS_EDICION_NORMAL = ["cliente", "empresa", "contacto"] as const;
 
@@ -246,7 +250,7 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
    * CATÁLOGOS (centralizados en hooks/use-catalogos-cotizacion.tsx)
    * ========================================================================== */
 
-  const { isLoading: isLoadingCatalogos } = useCatalogosCotizacion();
+  const { isLoading: isLoadingCatalogos, nombresUsuarios } = useCatalogosCotizacion();
 
   // Mismo catálogo de estados que usa el cálculo (una sola consulta).
   const { catalogo: catalogoEstados } = useEstadosCotizacion();
@@ -286,6 +290,9 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
 
   const {
     aplicarFiltrosFormulario,
+    usuarioFiltro,
+    setUsuarioFiltro,
+    cotizaciones,
     cotizacionesVisibles,
     cotizacionesFiltradas,
     mostrarConfirmados,
@@ -321,7 +328,32 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
   } = useGestionCotizaciones({
     filtrosIniciales,
     estados: estadosGestion,
+    codUsuarioActual: codUsuario,
   });
+
+  /*
+   * Filtro por usuario: el usuario en sesión y los que tienen cotizaciones en el listado.
+   * Sin selección = todos. Las cotizaciones sin usuario asignado se muestran siempre.
+   */
+  const opcionesUsuario = React.useMemo<ComboboxOption[]>(() => {
+    const opciones = new Map<string, string>();
+    const agregar = (codigo: Id | null | undefined, nombre?: string | null) => {
+      if (codigo == null || codigo === "") return;
+      const clave = String(codigo);
+      if (opciones.has(clave)) return;
+      opciones.set(clave, nombresUsuarios.get(clave) ?? nombre ?? clave);
+    };
+
+    agregar(codUsuario);
+    for (const cotizacion of cotizaciones) agregar(cotizacion.cod_usuario, cotizacion.usuario);
+
+    return [
+      { value: OPCION_TODOS_USUARIOS, label: "Todos los usuarios" },
+      ...[...opciones]
+        .map(([value, label]) => ({ value, label }))
+        .sort((a, b) => a.label.localeCompare(b.label, "es")),
+    ];
+  }, [codUsuario, cotizaciones, nombresUsuarios]);
 
   // Cards de resumen arriba del listado (#538).
   const resumen = React.useMemo(
@@ -697,14 +729,29 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
         <CotizacionesTable
           {...cotizacionesTableProps}
           filtro={
-            <Button
-              size="sm"
-              variant="outline"
-              className="border-teal-600 "
-              onClick={() => setAbrirFiltro(true)}
-            >
-              Filtrar
-            </Button>
+            <>
+              <Combobox
+                value={usuarioFiltro == null ? OPCION_TODOS_USUARIOS : String(usuarioFiltro)}
+                onChange={(value) =>
+                  setUsuarioFiltro(value === "" || value === OPCION_TODOS_USUARIOS ? null : value)
+                }
+                options={opcionesUsuario}
+                ariaLabel="Filtrar por usuario"
+                placeholder="Todos los usuarios"
+                searchPlaceholder="Buscar usuario..."
+                emptyMessage="Sin usuarios"
+                className="h-8 w-56"
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="border-teal-600 "
+                onClick={() => setAbrirFiltro(true)}
+              >
+                Filtrar
+              </Button>
+            </>
           }
         />
       </section>

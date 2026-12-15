@@ -176,6 +176,20 @@ function useConstruirCatalogosCotizacion() {
   const codigosFletes = React.useMemo(() => obtenerCodigosFletes(base.rubros), [base.rubros]);
   const codRubroIVA = React.useMemo(() => obtenerCodRubroIVA(base.rubros), [base.rubros]);
 
+  // Nombre visible de cada usuario por código (filtro por usuario del listado).
+  const nombresUsuarios = React.useMemo(() => {
+    const mapa = new Map<string, string>();
+
+    for (const usuario of base.usuarios) {
+      const codigo = usuario.codUsuario ?? usuario.value;
+      const nombre = usuario.usuario ?? usuario.label;
+
+      if (codigo != null && nombre != null) mapa.set(String(codigo), String(nombre));
+    }
+
+    return mapa;
+  }, [base.usuarios]);
+
   // Commodities activos (mismo catálogo que la pestaña Commodities de Tarifas).
   const commoditiesFetch = catalogoCommodities.useLista({ cod_estado: COD_ESTADO_ACTIVO });
   const criterios = React.useMemo<Record<string, OpcionCriterio[]>>(
@@ -208,8 +222,11 @@ function useConstruirCatalogosCotizacion() {
 
       /** cod_rubro del IVA (buscado por nombre). */
       codRubroIVA,
+
+      /** Nombre de cada usuario por código (como texto). */
+      nombresUsuarios,
     }),
-    [isLoading, calculo, formulario, criterios, codigosFletes, codRubroIVA],
+    [isLoading, calculo, formulario, criterios, codigosFletes, codRubroIVA, nombresUsuarios],
   );
 }
 
