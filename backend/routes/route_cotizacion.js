@@ -1,5 +1,5 @@
 const { listar_bitacora_cotizacion } = require("../app/controllers/cotizaciones/cotizacion_bitacora");
-const { getlista_cotizacion_cabecera, insertar_cotizacion_cabecera, actualizar_cotizacion_cabecera, eliminar_cotizacion_cabecera, getdetalles_cotizacion, getrubros_opcionales, cambio_estado_cotizacion, seguimiento_cts_cotizacion, listar_seguimiento_cts_cotizacion, confirmar_cotizacion_cabecera, rechazar_cotizacion_cabecera, validar_elegibilidad_cotizacion, cambio_de_estado_de_cotizacion_a_vencida, cambio_de_estado_de_versiones_vencidas } = require("../app/controllers/cotizaciones/cotizacion_cabecera");
+const { getlista_cotizacion_cabecera, insertar_cotizacion_cabecera, actualizar_cotizacion_cabecera, eliminar_cotizacion_cabecera, getdetalles_cotizacion, getrubros_opcionales, cambio_estado_cotizacion, seguimiento_cts_cotizacion, listar_seguimiento_cts_cotizacion, confirmar_cotizacion_cabecera, rechazar_cotizacion_cabecera, validar_elegibilidad_cotizacion, cambio_de_estado_de_cotizacion_a_vencida, cambio_de_estado_de_versiones_vencidas, listar_actividades_finales_cotizacion } = require("../app/controllers/cotizaciones/cotizacion_cabecera");
 const { getlista_cotizacion_detalle, insertar_cotizacion_detalle, actualizar_cotizacion_detalle, eliminar_cotizacion_detalle, agregar_actividad_cotizacion, activar_cotizacion_detalle } = require("../app/controllers/cotizaciones/cotizacion_detalle");
 const { getlista_cotizacion_detalle_criterio, insertar_cotizacion_detalle_criterio, actualizar_cotizacion_detalle_criterio, eliminar_cotizacion_detalle_criterio } = require("../app/controllers/cotizaciones/cotizacion_detalle_criterio");
 const { getlista_cotizacion_detalle_dimension, insertar_cotizacion_detalle_dimension, actualizar_cotizacion_detalle_dimension, eliminar_cotizacion_detalle_dimension } = require("../app/controllers/cotizaciones/cotizacion_detalle_dimension");
@@ -33,6 +33,12 @@ module.exports.AppCloudRoutesCotizacion = (app) => {
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });  
+
+    app.get("/lista-actividades-finales-cotizacion", (req, res) => {
+        listar_actividades_finales_cotizacion(req.query)
+        .then((i) => {res.apiResponse(i)})
+        .catch(e => res.apiResponse(undefined,e.message,404));
+    });
 
     app.post("/confirmar-cotizacion-cabecera", (req, res) => {
         confirmar_cotizacion_cabecera(req.body, req.user)

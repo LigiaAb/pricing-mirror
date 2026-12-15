@@ -106,6 +106,8 @@ interface DataTableProps<TData extends RowData> {
   meta?: Record<string, unknown>;
   /** Habilita una columna de selección; también puede decidirlo por fila. */
   enableRowSelection?: boolean | ((row: Row<TData>) => boolean);
+  /** Id estable de cada fila (p. ej. para conservar la selección al recargar). */
+  getRowId?: ((row: TData) => string) | undefined;
   /** Recibe los registros seleccionados cada vez que cambia la selección. */
   onSelectionChange?: (selectedRows: TData[]) => void;
   /** Muestra el checkbox de "seleccionar todas" en el encabezado. */

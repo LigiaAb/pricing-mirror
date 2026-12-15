@@ -49,7 +49,11 @@ import {
   useInsertarResultado,
   useResultadosActividad,
 } from "../../api/resultados";
-import { DialogoAgregarResultado, RESULTADOS_CIERRE_COTIZACION } from "./dialogo-agregar-resultado";
+import {
+  cotizacionAzureDeActividad,
+  DialogoAgregarResultado,
+  RESULTADOS_CIERRE_COTIZACION,
+} from "./dialogo-agregar-resultado";
 import { DialogoSeguimientos } from "./dialogo-seguimientos";
 import { VisitingReport } from "./visiting-report";
 
@@ -489,7 +493,10 @@ export function ActividadDetalle({
     Number(actividad.cod_estado) === 23 &&
     Number(actividad.cod_asesor) === Number(usuario?.cod_usuario);
   const documentoAsociadoId = Number(actividad.cod_documento);
-  const esSeguimientoCotizacion = actividad.nom_tipo === "SEGUIMIENTO COTIZACION";
+  // También los seguimientos (de cualquier tipo) que heredaron la cotización de Azure.
+  const esSeguimientoCotizacion =
+    actividad.nom_tipo === "SEGUIMIENTO COTIZACION" ||
+    cotizacionAzureDeActividad(actividad) != null;
   const puedeVerDocumentoAsociado =
     (Number(actividad.cod_tipo) === 35 || esSeguimientoCotizacion) &&
     Number.isSafeInteger(documentoAsociadoId) &&

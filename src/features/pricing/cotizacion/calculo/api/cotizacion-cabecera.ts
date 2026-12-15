@@ -280,11 +280,46 @@ export function useValidarElegibilidadCotizacion() {
  * CONFIRMAR
  * ========================================================================== */
 
+/** Actividad final (sin seguimiento) del árbol de actividades de la cotización. */
+const actividadFinalCotizacionSchema = z.looseObject({
+  cod_actividad: zId,
+  asunto: z.string().nullish().catch(null),
+  nom_tipo: z.string().nullish().catch(null),
+  fecha_programada: z.string().nullish().catch(null),
+  estado_desc: z.string().nullish().catch(null),
+});
+
+export type ActividadFinalCotizacion = z.infer<typeof actividadFinalCotizacionSchema>;
+
+/** Actividades finales del árbol de la cotización, la más reciente primero (sin caché: se pide al confirmar). */
+export async function fetchActividadesFinalesCotizacion(
+  codCotizacionCabecera: Id,
+): Promise<ActividadFinalCotizacion[]> {
+  const response = await http.get<unknown>("/api/appweb/lista-actividades-finales-cotizacion", {
+    params: { cod_cotizacion_cabecera: codCotizacionCabecera },
+  });
+  return parseEnvelope(
+    response,
+    actividadFinalCotizacionSchema,
+    "lista-actividades-finales-cotizacion",
+  );
+}
+
+export type ConfirmarCotizacionVariables = {
+  codCotizacionCabecera: Id;
+  /** Actividad del árbol que recibe el resultado COTIZACION CONFIRMADA (sin ella: la más reciente). */
+  codActividadFinal?: Id | undefined;
+};
+
 export const confirmarCotizacionCabeceraOptions = () =>
   mutationOptions({
-    mutationFn: async (codCotizacionCabecera: Id) => {
+    mutationFn: async ({
+      codCotizacionCabecera,
+      codActividadFinal,
+    }: ConfirmarCotizacionVariables) => {
       const response = await http.post<unknown>("/api/appweb/confirmar-cotizacion-cabecera", {
         cod_cotizacion_cabecera: codCotizacionCabecera,
+        ...(codActividadFinal == null ? {} : { cod_actividad_final: codActividadFinal }),
       });
 
       exigirExitoDeMutacion(response, "Confirmar cotización");

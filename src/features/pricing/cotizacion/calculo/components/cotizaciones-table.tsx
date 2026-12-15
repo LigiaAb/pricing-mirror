@@ -7,7 +7,11 @@ import { DataTable, DataTableColumnHeader } from "@/shared/components/data-table
 import { Button } from "@/shared/components/ui/button";
 import type { ColumnDef } from "@/shared/lib/tanstack-table";
 import { cn } from "@/shared/lib/utils";
-import type { CotizacionCabecera } from "../api/cotizacion-cabecera";
+import {
+  type ActividadFinalCotizacion,
+  type CotizacionCabecera,
+  fetchActividadesFinalesCotizacion,
+} from "../api/cotizacion-cabecera";
 import { useCatalogosCotizacion } from "../hooks/use-catalogos-cotizacion";
 import {
   clasificarCotizacion,
@@ -17,6 +21,7 @@ import {
 } from "../lib/resumen-cotizaciones";
 import type { Id } from "../lib/tipos";
 import { mismoId } from "../lib/utils";
+import { ActividadFinalDialog } from "./actividad-final-dialog";
 import { shortCell } from "./utils";
 
 export type OpcionCatalogoCotizacion = {
@@ -59,7 +64,11 @@ export type CotizacionesTableProps = {
   puedeAutorizar?: boolean | undefined;
   limpiarCotizacion: () => void;
   rechazarCotizacion: (codCotizacionCabecera: Id) => Promise<boolean>;
-  confirmarCotizacion: (codCotizacionCabecera: Id) => Promise<boolean>;
+  /** `codActividadFinal`: actividad que recibe COTIZACION CONFIRMADA (si el árbol tiene varias finales). */
+  confirmarCotizacion: (
+    codCotizacionCabecera: Id,
+    codActividadFinal?: Id | undefined,
+  ) => Promise<boolean>;
   puedeConfirmarCotizacion: (cotizacion: CotizacionCabecera) => boolean;
   refetchCotizaciones: () => unknown;
   isLoading: boolean;
@@ -323,11 +332,33 @@ export function CotizacionesTable({
     ],
   );
 
-  const accionesDeshabilitadas = isRejecting || isValidatingEligibility || isConfirming;
+  // Árbol de actividades con varias finales: se elige cuál recibe COTIZACION CONFIRMADA.
+  const [eleccionFinal, setEleccionFinal] = React.useState<{
+    codCotizacionCabecera: Id;
+    actividades: ActividadFinalCotizacion[];
+  } | null>(null);
+  const [buscandoFinales, setBuscandoFinales] = React.useState(false);
+
+  const accionesDeshabilitadas =
+    isRejecting || isValidatingEligibility || isConfirming || buscandoFinales;
 
   const handleConfirmar = React.useCallback(
-    (cotizacion: CotizacionCabecera) => {
-      void confirmarCotizacion(cotizacion.cod_cotizacion_cabecera);
+    async (cotizacion: CotizacionCabecera) => {
+      const codCotizacionCabecera = cotizacion.cod_cotizacion_cabecera;
+      let actividades: ActividadFinalCotizacion[] = [];
+      setBuscandoFinales(true);
+      try {
+        actividades = await fetchActividadesFinalesCotizacion(codCotizacionCabecera);
+      } catch {
+        // Sin la lista se confirma igual: el back usa la actividad final más reciente.
+      } finally {
+        setBuscandoFinales(false);
+      }
+      if (actividades.length > 1) {
+        setEleccionFinal({ codCotizacionCabecera, actividades });
+        return;
+      }
+      void confirmarCotizacion(codCotizacionCabecera, actividades[0]?.cod_actividad);
     },
     [confirmarCotizacion],
   );
@@ -360,77 +391,89 @@ export function CotizacionesTable({
   );
 
   return (
-    <DataTable
-      title="Cotizaciones"
-      columns={columns}
-      data={data}
-      searchKeys={columns.flatMap((column) =>
-        "accessorKey" in column && typeof column.accessorKey === "string"
-          ? [column.accessorKey]
-          : [],
-      )}
-      searchPlaceholder="Buscar cotización…"
-      onRefresh={() => {
-        void refetchCotizaciones();
-      }}
-      isRefreshing={isFetching}
-      isLoading={isLoading}
-      hasError={error != null}
-      errorMessage={
-        error instanceof Error ? error.message : "No fue posible cargar las cotizaciones."
-      }
-      onRetry={() => {
-        void refetchCotizaciones();
-      }}
-      emptyTitle="No hay cotizaciones"
-      emptyMessage={
-        mostrarConfirmados
-          ? "No se encontraron cotizaciones confirmadas."
-          : "No se encontraron cotizaciones pendientes."
-      }
-      extraActions={
-        <>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="border-destructive hover:text-destructive"
-            onClick={limpiarCotizacion}
-          >
-            <Trash className="size-4" aria-hidden="true" />
-            Limpiar Selección
-          </Button>
-
-          {!mostrarConfirmados && (
-            <Button type="button" size="sm" variant="outline" onClick={alternarVencidas}>
-              {mostrarVencidas ? "Ocultar Vencidas" : "Mostrar Vencidas"}
+    <>
+      <DataTable
+        title="Cotizaciones"
+        columns={columns}
+        data={data}
+        searchKeys={columns.flatMap((column) =>
+          "accessorKey" in column && typeof column.accessorKey === "string"
+            ? [column.accessorKey]
+            : [],
+        )}
+        searchPlaceholder="Buscar cotización…"
+        onRefresh={() => {
+          void refetchCotizaciones();
+        }}
+        isRefreshing={isFetching}
+        isLoading={isLoading}
+        hasError={error != null}
+        errorMessage={
+          error instanceof Error ? error.message : "No fue posible cargar las cotizaciones."
+        }
+        onRetry={() => {
+          void refetchCotizaciones();
+        }}
+        emptyTitle="No hay cotizaciones"
+        emptyMessage={
+          mostrarConfirmados
+            ? "No se encontraron cotizaciones confirmadas."
+            : "No se encontraron cotizaciones pendientes."
+        }
+        extraActions={
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="border-destructive hover:text-destructive"
+              onClick={limpiarCotizacion}
+            >
+              <Trash className="size-4" aria-hidden="true" />
+              Limpiar Selección
             </Button>
-          )}
 
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              if (mostrarVencidas) {
-                alternarVencidas();
-              }
-              alternarConfirmados();
-            }}
-          >
-            {mostrarConfirmados ? "Ocultar confirmados" : "Mostrar confirmados"}
-          </Button>
+            {!mostrarConfirmados && (
+              <Button type="button" size="sm" variant="outline" onClick={alternarVencidas}>
+                {mostrarVencidas ? "Ocultar Vencidas" : "Mostrar Vencidas"}
+              </Button>
+            )}
 
-          {filtro}
-
-          {puedeAgregar ? (
-            <Button type="button" size="sm" onClick={nuevaCotizacion}>
-              <Plus className="size-4" aria-hidden="true" />
-              Nuevo
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                if (mostrarVencidas) {
+                  alternarVencidas();
+                }
+                alternarConfirmados();
+              }}
+            >
+              {mostrarConfirmados ? "Ocultar confirmados" : "Mostrar confirmados"}
             </Button>
-          ) : null}
-        </>
-      }
-    />
+
+            {filtro}
+
+            {puedeAgregar ? (
+              <Button type="button" size="sm" onClick={nuevaCotizacion}>
+                <Plus className="size-4" aria-hidden="true" />
+                Nuevo
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+      <ActividadFinalDialog
+        codCotizacionCabecera={eleccionFinal?.codCotizacionCabecera ?? null}
+        actividades={eleccionFinal?.actividades ?? []}
+        onCancelar={() => setEleccionFinal(null)}
+        onConfirmar={(codActividadFinal) => {
+          if (!eleccionFinal) return;
+          setEleccionFinal(null);
+          void confirmarCotizacion(eleccionFinal.codCotizacionCabecera, codActividadFinal);
+        }}
+      />
+    </>
   );
 }
