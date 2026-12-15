@@ -1,0 +1,15 @@
+diff --git a/app/controllers/tarifas/tarifa.js b/app/controllers/tarifas/tarifa.js
+index 8916006..255d14c 100644
+--- a/app/controllers/tarifas/tarifa.js
++++ b/app/controllers/tarifas/tarifa.js
+@@ -709,7 +709,9 @@ module.exports.calcular_tarifa_servicios = async (campos) => {
+                     })
+                     if(!ruta) continue 
+ 
+-                    if(servicio.COD_TIPO_CALCULO == 340){
++                    // ABIERTO sin tarifa: el usuario escribe la venta. El 504 (costo por porcentaje)
++                    // sigue abajo para devolver PORCENTAJE_VENTA, ES_PORCENTAJE y MINIMO_VENTA.
++                    if(servicio.COD_TIPO_CALCULO == 340 && metodo.COD_TIPO_METODO != 504){
+                         const detalles = await azureSqlClient({TD: "TARIFA_DETALLE"})
+                         .where('TD.METODO_ID',`${metodo.COD_METODO}`)
+                         .where('TD.ESTADO_ID', 1)
