@@ -2,7 +2,7 @@
 
 import { History } from "lucide-react";
 import type * as React from "react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BannerInformativo } from "@/shared/components/banner-informativo";
 import { Button } from "@/shared/components/ui/button";
 import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
@@ -59,7 +59,8 @@ import { TablaFilasArea } from "./tabla-filas-area";
  * = la carta real (`datos`, #385: `carta-real.ts`) en las áreas que ya se
  * guardan, y datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`) en las demás
  * o sin `datos` (vista del cliente). Con `onGuardar`, el «Guardar» de cada área
- * y cada cambio de filas de Producto guardan en la carta. Documentos lo dibuja
+ * guarda en la carta; en Producto, las filas que se agregan, editan o eliminan
+ * quedan en una lista temporal hasta el «Guardar» de su tabla. Documentos lo dibuja
  * `DocumentosArea` (los de CROPA, según lo marcado en Detalles; con `documentos`,
  * los del servidor, y entonces cuentan para «Completar»); Seguimiento,
  * `AreaRegistro` (formulario e historial: con `registro`, los del servidor; sin él,
@@ -219,6 +220,27 @@ export function VistaInstrucciones({
     ...FILAS_MAQUETA,
     ...datos?.filas,
   }));
+  /**
+   * Áreas de filas recién guardadas: al llegar la carta releída, sus filas pasan
+   * a ser las guardadas (con la posición de su carga), así dejan de ser «Sin
+   * guardar». Un cambio en la tabla antes de releer cancela la sincronización.
+   */
+  const porSincronizar = useRef(new Set<IdAreaInstruccion>());
+  // Por contenido: `datos` puede llegar como objeto nuevo sin que la carta cambie.
+  const filasReleidas = useRef(datos?.filas);
+  filasReleidas.current = datos?.filas;
+  const firmaReleidas = JSON.stringify(datos?.filas ?? {});
+  // biome-ignore lint/correctness/useExhaustiveDependencies: se sincroniza solo cuando cambia la carta releída.
+  useEffect(() => {
+    const releidas = filasReleidas.current;
+    if (releidas == null || porSincronizar.current.size === 0) return;
+    const ids = [...porSincronizar.current];
+    porSincronizar.current.clear();
+    setFilas((previas) => ({
+      ...previas,
+      ...Object.fromEntries(ids.map((id) => [id, releidas[id] ?? []])),
+    }));
+  }, [firmaReleidas]);
   const [registros, setRegistros] = useState<PorArea<readonly RegistroHistorial[]>>(() => ({
     ...REGISTROS_MAQUETA,
   }));
@@ -380,11 +402,25 @@ export function VistaInstrucciones({
                         area={area}
                         actor={actor}
                         filas={filas[area.id] ?? []}
+                        // Lista temporal: solo cambia la pantalla; la carta se guarda con «Guardar».
                         onFilas={(f) => {
+                          porSincronizar.current.delete(area.id);
                           setFilas((previas) => ({ ...previas, [area.id]: f }));
-                          // Cada fila guardada o eliminada se guarda en la carta.
-                          void guardarDe(area)?.({ area, valores: {}, guardados: {}, filas: f });
                         }}
+                        filasGuardadas={filasGuardadas[area.id]}
+                        onGuardar={
+                          guardarDe(area) &&
+                          (() => {
+                            porSincronizar.current.add(area.id);
+                            void guardarDe(area)?.({
+                              area,
+                              valores: {},
+                              guardados: {},
+                              filas: filas[area.id] ?? [],
+                            });
+                          })
+                        }
+                        guardando={guardando}
                         cartaCompletada={carta.estado === "completada"}
                         catalogos={catalogos}
                       />

@@ -1,0 +1,248 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+index 0166747..8b65727 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+@@ -1,7 +1,18 @@
+ "use client";
+ 
+-import { AlertTriangle, CheckCircle2, Eye, Pencil, Plus, Save, Trash2 } from "lucide-react";
++import {
++  AlertTriangle,
++  CheckCircle2,
++  Eye,
++  Loader2,
++  Pencil,
++  Plus,
++  Save,
++  Trash2,
++  Undo2,
++} from "lucide-react";
+ import { useState } from "react";
++import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import {
+   AlertDialog,
+   AlertDialogAction,
+@@ -12,6 +23,7 @@ import {
+   AlertDialogHeader,
+   AlertDialogTitle,
+ } from "@/shared/components/ui/alert-dialog";
++import { Badge } from "@/shared/components/ui/badge";
+ import { Button } from "@/shared/components/ui/button";
+ import {
+   Dialog,
+@@ -49,8 +61,10 @@ import { FormularioArea } from "./formulario-area";
+  *   - marca por fila: ✓ verde completa o ⚠ ámbar con el tooltip de lo que falta;
+  *   - columnas `area.filas.columnas` más el CW calculado, y «CW total»;
+  *   - diálogo «Agregar / Editar / Ver producto» con los campos del área
+- *     (`FormularioArea`, sin su «Guardar») y el CW. En la maqueta, el «Guardar»
+- *     del diálogo solo actualiza la tabla en pantalla.
++ *     (`FormularioArea`, sin su «Guardar») y el CW;
++ *   - lista temporal: agregar, editar o eliminar solo cambia la tabla en pantalla
++ *     (filas «Sin guardar»); la carta se guarda con el «Guardar» de la tabla
++ *     (`onGuardar`) y «Descartar cambios» vuelve a lo guardado (`filasGuardadas`).
+  * ========================================================================== */
+ 
+ const numero = new Intl.NumberFormat("es-GT", { maximumFractionDigits: 2 });
+@@ -60,6 +74,9 @@ export function TablaFilasArea({
+   actor,
+   filas,
+   onFilas,
++  filasGuardadas = [],
++  onGuardar,
++  guardando = false,
+   cartaCompletada = false,
+   catalogos,
+ }: {
+@@ -67,6 +84,11 @@ export function TablaFilasArea({
+   actor: ActorInstrucciones;
+   filas: readonly ValoresArea[];
+   onFilas: (filas: readonly ValoresArea[]) => void;
++  /** Filas guardadas en la carta: las demás son temporales («Sin guardar»). */
++  filasGuardadas?: readonly ValoresArea[] | undefined;
++  /** Guarda la lista temporal en la carta. Sin él, «Guardar» deshabilitado (maqueta). */
++  onGuardar?: (() => void) | undefined;
++  guardando?: boolean | undefined;
+   /** Carta Completada: lo que solo se edita hasta completar queda en solo consulta. */
+   cartaCompletada?: boolean | undefined;
+   /** Opciones de los campos de la fila y CW con su unidad de medida (#385). Sin ellos, CW en cm. */
+@@ -87,6 +109,12 @@ export function TablaFilasArea({
+   const singular = area.filas?.singular ?? "fila";
+   const edita = campos.some((campo) => editaCampo(campo, actor, cartaCompletada));
+   const cwTotal = filas.reduce((suma, fila) => suma + cwDe(fila), 0);
++  const guardadas = new Set(filasGuardadas.map((fila) => JSON.stringify(fila)));
++  const esTemporal = (fila: ValoresArea) => !guardadas.has(JSON.stringify(fila));
++  const sinGuardar = JSON.stringify(filas) !== JSON.stringify(filasGuardadas);
++  const eliminadas = filasGuardadas.filter(
++    (guardada) => !filas.some((fila) => JSON.stringify(fila) === JSON.stringify(guardada)),
++  ).length;
+ 
+   const abrir = (fila: number | "nueva") => {
+     setBorrador(fila === "nueva" ? {} : (filas[fila] ?? {}));
+@@ -119,6 +147,17 @@ export function TablaFilasArea({
+         </span>
+       </div>
+ 
++      <BannerInformativo
++        ocultar={!edita || !sinGuardar}
++        severidad="info"
++        titulo="Pendiente de guardar"
++        mensaje={`La lista tiene cambios${
++          eliminadas > 0
++            ? ` (${eliminadas} ${singular}${eliminadas === 1 ? "" : "s"} por eliminar)`
++            : ""
++        } que aún no se guardan en la carta: dé clic en «Guardar».`}
++      />
++
+       <div className="overflow-x-auto rounded-md border">
+         <Table>
+           <TableHeader>
+@@ -213,12 +252,21 @@ export function TablaFilasArea({
+                         </TooltipContent>
+                       </Tooltip>
+                     </TableCell>
+-                    {columnas.map((campo) => (
++                    {columnas.map((campo, columna) => (
+                       <TableCell
+                         key={campo.key}
+                         className={campo.tipo === "numero" ? "text-right tabular-nums" : undefined}
+                       >
+                         {fila[campo.key] || "—"}
++                        {columna === 0 && esTemporal(fila) ? (
++                          <Badge
++                            variant="outline"
++                            className="ml-2 border-amber-500 text-amber-600"
++                            title="Se guarda en la carta al dar clic en «Guardar»"
++                          >
++                            Sin guardar
++                          </Badge>
++                        ) : null}
+                       </TableCell>
+                     ))}
+                     <TableCell className="text-right tabular-nums">
+@@ -233,9 +281,24 @@ export function TablaFilasArea({
+       </div>
+ 
+       {edita ? (
+-        <div className="flex justify-end">
+-          <Button type="button" disabled>
+-            <Save />
++        <div className="flex flex-wrap items-center justify-end gap-2">
++          {sinGuardar ? (
++            <Button
++              type="button"
++              variant="outline"
++              disabled={guardando}
++              onClick={() => onFilas(filasGuardadas)}
++            >
++              <Undo2 />
++              Descartar cambios
++            </Button>
++          ) : null}
++          <Button
++            type="button"
++            disabled={onGuardar == null || !sinGuardar || guardando}
++            onClick={onGuardar}
++          >
++            {guardando ? <Loader2 className="animate-spin" /> : <Save />}
+             Guardar
+           </Button>
+         </div>
+@@ -249,7 +312,7 @@ export function TablaFilasArea({
+           <AlertDialogHeader>
+             <AlertDialogTitle>¿Eliminar {singular}?</AlertDialogTitle>
+             <AlertDialogDescription>
+-              Esta acción no se puede deshacer. El {singular} se eliminará de la lista.
++              El {singular} se quitará de la lista; se elimina de la carta al dar clic en «Guardar».
+             </AlertDialogDescription>
+           </AlertDialogHeader>
+           <AlertDialogFooter>
+@@ -293,8 +356,8 @@ export function TablaFilasArea({
+             </Button>
+             {edita ? (
+               <Button type="button" onClick={guardar}>
+-                <Save />
+-                Guardar
++                <Plus />
++                {abierta === "nueva" ? "Agregar a la lista" : "Aplicar en la lista"}
+               </Button>
+             ) : null}
+           </DialogFooter>
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index b3dec7f..cb21de6 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -2,7 +2,7 @@
+ 
+ import { History } from "lucide-react";
+ import type * as React from "react";
+-import { useCallback, useState } from "react";
++import { useCallback, useEffect, useRef, useState } from "react";
+ import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Button } from "@/shared/components/ui/button";
+ import { Tabs, TabsContent } from "@/shared/components/ui/tabs";
+@@ -59,7 +59,8 @@ import { TablaFilasArea } from "./tabla-filas-area";
+  * = la carta real (`datos`, #385: `carta-real.ts`) en las áreas que ya se
+  * guardan, y datos de ejemplo (`VALORES_MAQUETA`, `FILAS_MAQUETA`) en las demás
+  * o sin `datos` (vista del cliente). Con `onGuardar`, el «Guardar» de cada área
+- * y cada cambio de filas de Producto guardan en la carta. Documentos lo dibuja
++ * guarda en la carta; en Producto, las filas que se agregan, editan o eliminan
++ * quedan en una lista temporal hasta el «Guardar» de su tabla. Documentos lo dibuja
+  * `DocumentosArea` (los de CROPA, según lo marcado en Detalles; con `documentos`,
+  * los del servidor, y entonces cuentan para «Completar»); Seguimiento,
+  * `AreaRegistro` (formulario e historial: con `registro`, los del servidor; sin él,
+@@ -219,6 +220,27 @@ export function VistaInstrucciones({
+     ...FILAS_MAQUETA,
+     ...datos?.filas,
+   }));
++  /**
++   * Áreas de filas recién guardadas: al llegar la carta releída, sus filas pasan
++   * a ser las guardadas (con la posición de su carga), así dejan de ser «Sin
++   * guardar». Un cambio en la tabla antes de releer cancela la sincronización.
++   */
++  const porSincronizar = useRef(new Set<IdAreaInstruccion>());
++  // Por contenido: `datos` puede llegar como objeto nuevo sin que la carta cambie.
++  const filasReleidas = useRef(datos?.filas);
++  filasReleidas.current = datos?.filas;
++  const firmaReleidas = JSON.stringify(datos?.filas ?? {});
++  // biome-ignore lint/correctness/useExhaustiveDependencies: se sincroniza solo cuando cambia la carta releída.
++  useEffect(() => {
++    const releidas = filasReleidas.current;
++    if (releidas == null || porSincronizar.current.size === 0) return;
++    const ids = [...porSincronizar.current];
++    porSincronizar.current.clear();
++    setFilas((previas) => ({
++      ...previas,
++      ...Object.fromEntries(ids.map((id) => [id, releidas[id] ?? []])),
++    }));
++  }, [firmaReleidas]);
+   const [registros, setRegistros] = useState<PorArea<readonly RegistroHistorial[]>>(() => ({
+     ...REGISTROS_MAQUETA,
+   }));
+@@ -380,11 +402,25 @@ export function VistaInstrucciones({
+                         area={area}
+                         actor={actor}
+                         filas={filas[area.id] ?? []}
++                        // Lista temporal: solo cambia la pantalla; la carta se guarda con «Guardar».
+                         onFilas={(f) => {
++                          porSincronizar.current.delete(area.id);
+                           setFilas((previas) => ({ ...previas, [area.id]: f }));
+-                          // Cada fila guardada o eliminada se guarda en la carta.
+-                          void guardarDe(area)?.({ area, valores: {}, guardados: {}, filas: f });
+                         }}
++                        filasGuardadas={filasGuardadas[area.id]}
++                        onGuardar={
++                          guardarDe(area) &&
++                          (() => {
++                            porSincronizar.current.add(area.id);
++                            void guardarDe(area)?.({
++                              area,
++                              valores: {},
++                              guardados: {},
++                              filas: filas[area.id] ?? [],
++                            });
++                          })
++                        }
++                        guardando={guardando}
+                         cartaCompletada={carta.estado === "completada"}
+                         catalogos={catalogos}
+                       />

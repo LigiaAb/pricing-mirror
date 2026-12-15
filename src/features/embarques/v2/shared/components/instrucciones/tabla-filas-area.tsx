@@ -1,7 +1,18 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Eye, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Eye,
+  Loader2,
+  Pencil,
+  Plus,
+  Save,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import { useState } from "react";
+import { BannerInformativo } from "@/shared/components/banner-informativo";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,6 +23,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/shared/components/ui/alert-dialog";
+import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -49,8 +61,10 @@ import { FormularioArea } from "./formulario-area";
  *   - marca por fila: ✓ verde completa o ⚠ ámbar con el tooltip de lo que falta;
  *   - columnas `area.filas.columnas` más el CW calculado, y «CW total»;
  *   - diálogo «Agregar / Editar / Ver producto» con los campos del área
- *     (`FormularioArea`, sin su «Guardar») y el CW. En la maqueta, el «Guardar»
- *     del diálogo solo actualiza la tabla en pantalla.
+ *     (`FormularioArea`, sin su «Guardar») y el CW;
+ *   - lista temporal: agregar, editar o eliminar solo cambia la tabla en pantalla
+ *     (filas «Sin guardar»); la carta se guarda con el «Guardar» de la tabla
+ *     (`onGuardar`) y «Descartar cambios» vuelve a lo guardado (`filasGuardadas`).
  * ========================================================================== */
 
 const numero = new Intl.NumberFormat("es-GT", { maximumFractionDigits: 2 });
@@ -60,6 +74,9 @@ export function TablaFilasArea({
   actor,
   filas,
   onFilas,
+  filasGuardadas = [],
+  onGuardar,
+  guardando = false,
   cartaCompletada = false,
   catalogos,
 }: {
@@ -67,6 +84,11 @@ export function TablaFilasArea({
   actor: ActorInstrucciones;
   filas: readonly ValoresArea[];
   onFilas: (filas: readonly ValoresArea[]) => void;
+  /** Filas guardadas en la carta: las demás son temporales («Sin guardar»). */
+  filasGuardadas?: readonly ValoresArea[] | undefined;
+  /** Guarda la lista temporal en la carta. Sin él, «Guardar» deshabilitado (maqueta). */
+  onGuardar?: (() => void) | undefined;
+  guardando?: boolean | undefined;
   /** Carta Completada: lo que solo se edita hasta completar queda en solo consulta. */
   cartaCompletada?: boolean | undefined;
   /** Opciones de los campos de la fila y CW con su unidad de medida (#385). Sin ellos, CW en cm. */
@@ -87,6 +109,12 @@ export function TablaFilasArea({
   const singular = area.filas?.singular ?? "fila";
   const edita = campos.some((campo) => editaCampo(campo, actor, cartaCompletada));
   const cwTotal = filas.reduce((suma, fila) => suma + cwDe(fila), 0);
+  const guardadas = new Set(filasGuardadas.map((fila) => JSON.stringify(fila)));
+  const esTemporal = (fila: ValoresArea) => !guardadas.has(JSON.stringify(fila));
+  const sinGuardar = JSON.stringify(filas) !== JSON.stringify(filasGuardadas);
+  const eliminadas = filasGuardadas.filter(
+    (guardada) => !filas.some((fila) => JSON.stringify(fila) === JSON.stringify(guardada)),
+  ).length;
 
   const abrir = (fila: number | "nueva") => {
     setBorrador(fila === "nueva" ? {} : (filas[fila] ?? {}));
@@ -118,6 +146,17 @@ export function TablaFilasArea({
           CW total: <strong className="text-foreground">{numero.format(cwTotal)} kg</strong>
         </span>
       </div>
+
+      <BannerInformativo
+        ocultar={!edita || !sinGuardar}
+        severidad="info"
+        titulo="Pendiente de guardar"
+        mensaje={`La lista tiene cambios${
+          eliminadas > 0
+            ? ` (${eliminadas} ${singular}${eliminadas === 1 ? "" : "s"} por eliminar)`
+            : ""
+        } que aún no se guardan en la carta: dé clic en «Guardar».`}
+      />
 
       <div className="overflow-x-auto rounded-md border">
         <Table>
@@ -213,12 +252,21 @@ export function TablaFilasArea({
                         </TooltipContent>
                       </Tooltip>
                     </TableCell>
-                    {columnas.map((campo) => (
+                    {columnas.map((campo, columna) => (
                       <TableCell
                         key={campo.key}
                         className={campo.tipo === "numero" ? "text-right tabular-nums" : undefined}
                       >
                         {fila[campo.key] || "—"}
+                        {columna === 0 && esTemporal(fila) ? (
+                          <Badge
+                            variant="outline"
+                            className="ml-2 border-amber-500 text-amber-600"
+                            title="Se guarda en la carta al dar clic en «Guardar»"
+                          >
+                            Sin guardar
+                          </Badge>
+                        ) : null}
                       </TableCell>
                     ))}
                     <TableCell className="text-right tabular-nums">
@@ -233,9 +281,24 @@ export function TablaFilasArea({
       </div>
 
       {edita ? (
-        <div className="flex justify-end">
-          <Button type="button" disabled>
-            <Save />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {sinGuardar ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={guardando}
+              onClick={() => onFilas(filasGuardadas)}
+            >
+              <Undo2 />
+              Descartar cambios
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            disabled={onGuardar == null || !sinGuardar || guardando}
+            onClick={onGuardar}
+          >
+            {guardando ? <Loader2 className="animate-spin" /> : <Save />}
             Guardar
           </Button>
         </div>
@@ -249,7 +312,7 @@ export function TablaFilasArea({
           <AlertDialogHeader>
             <AlertDialogTitle>¿Eliminar {singular}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta acción no se puede deshacer. El {singular} se eliminará de la lista.
+              El {singular} se quitará de la lista; se elimina de la carta al dar clic en «Guardar».
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -293,8 +356,8 @@ export function TablaFilasArea({
             </Button>
             {edita ? (
               <Button type="button" onClick={guardar}>
-                <Save />
-                Guardar
+                <Plus />
+                {abierta === "nueva" ? "Agregar a la lista" : "Aplicar en la lista"}
               </Button>
             ) : null}
           </DialogFooter>
