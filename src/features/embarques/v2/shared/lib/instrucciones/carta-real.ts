@@ -32,12 +32,7 @@ import {
   resolveEntidadId,
 } from "@/features/carta-instrucciones/lib/carta-model";
 import { buildEntidadRelacionadaSlim } from "@/features/carta-instrucciones/lib/entidad-relacionada";
-import {
-  type CargaData,
-  normalizeCargaRows,
-} from "@/features/embarques/components/public/secciones/cargas-publicas-model";
 import { buildDetalleFromData } from "@/features/embarques/components/public/secciones/detalles-publica-model";
-import type { UnidadMedidaCatalogo } from "@/features/embarques/lib/cargas-calculos";
 import {
   CLASIFICACION_CARGA_PELIGROSA,
   CROPA_DOCS,
@@ -83,8 +78,6 @@ export type FuenteCarta = {
   notificacionesPublica: JsonRecord;
   detallesData: JsonRecord;
   cargasCarta: JsonRecord[];
-  /** Unidades de medida de la carga (volumen y CW de las cargas de BD sin ellos). */
-  unidadesMedida?: UnidadMedidaCatalogo[] | undefined;
   showCropaDocs: boolean;
   /** Algún gasto es de recolección (rubro 12): se muestra Fechas. */
   showFechas: boolean;
@@ -211,29 +204,6 @@ function valoresDetalles(fuente: FuenteCarta): ValoresArea {
   };
 }
 
-/**
- * Cargas de la carta o, si no hay, las de la coordinación (`listar-coordinacion-carga`,
- * en MAYÚSCULAS: `BULTOS`, `PESO`, `DESCRIPCION_CARGA`…) con las claves de la carta
- * (`cantidad`, `pesoTotal`, `descripcion`, `embCargaId`…), como `cargas.tsx` del
- * módulo actual (`normalizeCargaRows`). Sin esto, Producto salía vacío con las
- * cargas de BD y «Crear coordinación» no reconocía su `embCargaId`.
- */
-function cargasDe(fuente: FuenteCarta): JsonRecord[] {
-  const normalizadas = normalizeCargaRows(
-    fuente.cargasCarta as CargaData[],
-    fuente.unidadesMedida ?? [],
-  );
-  return fuente.cargasCarta.map((original, indice) => {
-    const normalizada = normalizadas[indice];
-    if (normalizada == null) return original;
-    const { _gridId, ...carga } = normalizada;
-    // Se conservan las claves extra de la carta; las crudas de BD (MAYÚSCULAS) no:
-    // con ellas, un campo vaciado volvería a leerse con el valor de BD.
-    const extra = Object.entries(original).filter(([clave]) => !/^[A-Z0-9_]+$/.test(clave));
-    return { ...Object.fromEntries(extra), ...carga };
-  });
-}
-
 /** Fila de Producto: posición de su carga guardada (no es un campo; al eliminar filas se corren). */
 const INDICE_CARGA = "_indiceCarga";
 
@@ -321,7 +291,9 @@ export function cartaDesdeFuente(
       fechas: { fecha_recoleccion: texto(exportador.fechaRecoleccion) },
     },
     filas: {
-      producto: cargasDe(fuente).map((carga, indice) => valoresCarga(carga, indice, areaProducto)),
+      producto: fuente.cargasCarta.map((carga, indice) =>
+        valoresCarga(carga, indice, areaProducto),
+      ),
     },
   };
 }
@@ -628,7 +600,7 @@ export function payloadDeArea(
         originals,
         secciones: {
           // Mismas cargas que se leyeron (las de la carta o, si no hay, las del embarque).
-          cargas: cargasDesdeFilas(actuales, cargasDe(fuente), area),
+          cargas: cargasDesdeFilas(actuales, fuente.cargasCarta, area),
           cargasChanged: true,
         },
       });

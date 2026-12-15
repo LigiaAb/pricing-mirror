@@ -43,17 +43,7 @@ const AREA_PRODUCTO = areasDe("operador").find((area) => area.id === "producto")
  * coordinación» (el mismo contexto del motor de commit que el módulo actual).
  */
 export function useCartaInstrucciones(embarqueId: number | null) {
-  const datosPrivados = useDatosCartaPrivada({ embarqueId });
-  // Unidades de medida de la carga: mismo catálogo que `useDatosCartaPrivada` (no lo
-  // expone); normalizan volumen y CW de las cargas de la coordinación (`cargasDe`).
-  const { data: unidadesMedida } = relacionTipo.useLista({
-    tipo_tabla: "coordinacion_carga",
-    cod_tipo_padre: 296,
-  });
-  const fuente = useMemo(
-    () => ({ ...datosPrivados, unidadesMedida: unidadesMedida ?? [] }),
-    [datosPrivados, unidadesMedida],
-  );
+  const fuente = useDatosCartaPrivada({ embarqueId });
   const { mutateAsync, isPending } = useActualizarJsonCartaInstruccionesPrivado({
     // El backend responde HTTP 200 con `success: false` si no guardó.
     mutationFn: async (payload) => {
