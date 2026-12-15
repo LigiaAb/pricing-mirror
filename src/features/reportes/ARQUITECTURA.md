@@ -96,7 +96,7 @@ configurado. Si está en el registro pero la API no lo devuelve, no se muestra (
   **Reporte**: `lista-reportes-disponibles` con `cod_usuario`, `cod_modulo`, `cod_empresa` y
   `cod_cc` (contexto operativo); sin módulo no se consulta. `VistaReportes` acepta `codModulo`
   como módulo inicial.
-  Backend: `docs/backend/reportes-disponibles.js` (el rol lo resuelve el backend).
+  Backend: `backend/app/controllers/reportes/reportes.js` (el rol lo resuelve el backend).
 - **Filtros y configuración**: fechas (mes actual), "Personaliza tu reporte" (igual que pricing:
   campo de columnas y niveles con `NivelesBuilder`) y "Filtros" con los botones al final:
   **Consultar**, las descargas del reporte que tenga (**PDF**, **Excel**) y **Excel agrupado**.

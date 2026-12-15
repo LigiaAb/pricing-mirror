@@ -1,0 +1,35 @@
+diff --git a/app/controllers/reportes/reportes.js b/app/controllers/reportes/reportes.js
+index 8d20afd..a894765 100644
+--- a/app/controllers/reportes/reportes.js
++++ b/app/controllers/reportes/reportes.js
+@@ -13,17 +13,15 @@
+  * Respuesta (una fila por reporte, sin repetidos):
+  *   COD_REPORTE  = TIPO.TIPO_ID
+  *   NOM_REPORTE  = TIPO.TIPO_DESCRIPCION   (título en pantalla)
+- *   NOMENCLATURA = TIPO.TIPO_NOMENCLATURA  (une con la definición del front)
++ *   NOMENCLATURA = TIPO.NOMENCLATURA       (une con la definición del front)
+  *
+- * CONFIRMAR con la base real:
+- *  - Columna de la nomenclatura en TIPO (aquí TIPO_NOMENCLATURA), TIPO_TABLA y ESTADO_ID activo.
+- *  - Cómo se obtienen los roles del usuario (aquí: USUARIO_EMPLEADO_PUESTO → ROL_X_PUESTO).
+- *    Si el backend ya tiene el rol en la sesión (como getPermisosxRol), usar ese.
++ * Roles del usuario: USUARIO_EMPLEADO_PUESTO.PUESTO_ID → ROL_PUESTO (PUESTO_ID, ROL_ID).
++ * Activos: TIPO.ESTADO_ID y REPORTE_X_CC_X_MDULO_X_ROL.ESTADO_ID = 1 (TIPO.TIPO_TABLA = 'REPORTE').
+  */
+ 
+ // ── INICIO ───────────────────────────────────────────────────────────────────
+ 
+-/** ESTADO_ID activo de TIPO (CONFIRMAR). */
++/** ESTADO_ID activo de TIPO y de REPORTE_X_CC_X_MDULO_X_ROL. */
+ const ESTADO_TIPO_ACTIVO = 1;
+ 
+ module.exports.lista_reportes_disponibles = async (campos) => {
+@@ -31,7 +29,7 @@ module.exports.lista_reportes_disponibles = async (campos) => {
+     return { success: false, cod_mensaje: 1043, mensaje: "faltan parametros requeridos, verifique" };
+ 
+   try {
+-    // Roles del usuario (CONFIRMAR tablas).
++    // Roles del usuario por su puesto.
+     const rolesUsuario = azureSqlClient({ UEP: "USUARIO_EMPLEADO_PUESTO" })
+       .join({ RP: "ROL_PUESTO" }, "RP.PUESTO_ID", "UEP.PUESTO_ID")
+       .where("UEP.USUARIO_ID", `${campos.cod_usuario}`)
