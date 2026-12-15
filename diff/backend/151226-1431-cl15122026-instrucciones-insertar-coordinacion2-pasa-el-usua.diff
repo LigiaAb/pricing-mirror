@@ -1,0 +1,14 @@
+diff --git a/routes/admon/route_coordinacion.js b/routes/admon/route_coordinacion.js
+index 796f651..c0ba047 100644
+--- a/routes/admon/route_coordinacion.js
++++ b/routes/admon/route_coordinacion.js
+@@ -45,7 +45,8 @@ module.exports.route_coordinaciones = (app) => {
+     });
+ 
+     app.post("/insertar-coordinacion2", (req, res) => {
+-        crear_coordinacion_cotizacion(req.body)
++        // El usuario sale del token (como /confirmar-cotizacion-cabecera, #396): sin el, crear_coordinacion_cotizacion falla en usuario.USUARIO_ID (#531).
++        crear_coordinacion_cotizacion(req.body, req.user)
+         .then((i) => {res.apiResponse(i)})
+         .catch(e => res.apiResponse(undefined,e.message,404));
+     });
