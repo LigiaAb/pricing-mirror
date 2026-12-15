@@ -1,9 +1,12 @@
-const { getdatos_actividades_finalizadas, getdatos_actividad_2, getdatos_actividad, getdatos_actividad_sin_asignar, getdatos_actividades_en_curso, getdatos_actividades_vencidas, insertar_actividad, lista_contactos_actividad, agregar_contactos_actividad, actualizar_actividad, cambiar_estado_actividad, getdatos_resultados, eliminar_actividad, insertar_resultado, cerrar_actividades_vencidas, gethistorial_cliente, generar_seguimientos, conteo_actividades, listaactividades_historico, getdatos_actividad_filtrable } = require("../../app/controllers/actividades/actividades");
+const { getdatos_actividades_finalizadas, getdatos_actividad_2, getdatos_actividad, getdatos_actividad_sin_asignar, getdatos_actividades_en_curso, getdatos_actividades_vencidas, insertar_actividad, lista_contactos_actividad, agregar_contactos_actividad, actualizar_actividad, cambiar_estado_actividad, getdatos_resultados, eliminar_actividad, insertar_resultado, cerrar_actividades_vencidas, validar_plazo_creacion, validar_plazo_cierre, programar_vencimiento_actividades, gethistorial_cliente, generar_seguimientos, conteo_actividades, listaactividades_historico, getdatos_actividad_filtrable } = require("../../app/controllers/actividades/actividades");
 const { report_icc } = require("../../app/controllers/actividades/actividades_reportes");
 const { getdatos_configuracion_actividad, insertar_configuracion_actividad, actualizar_configuracion_actividad } = require("../../app/controllers/admon/catalogos/configuracion_actividad");
 const { cerrar_seguimiento, cerrar_seguimientos_auto } = require("../../app/controllers/cotizaciones/cotizacion_cabecera");
 
 module.exports.AppCloudRoutesActividades = (app) => {
+      // Vencimiento automático por días de cierre (#402)
+      programar_vencimiento_actividades();
+
      // Apis para actividades
       app.get("/lista-actividades", (req, res) => {
         getdatos_actividad(req.query)
@@ -41,8 +44,10 @@ module.exports.AppCloudRoutesActividades = (app) => {
           .catch(e => res.apiResponse(undefined,e.message,404));
         });
   
+      // Los plazos se validan solo en las rutas: los procesos internos (cotizaciones) no se bloquean
       app.post("/insertar-actividad", (req, res) => {
-        insertar_actividad(req.body)
+        validar_plazo_creacion(req.body)
+        .then((error) => error ?? insertar_actividad(req.body))
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
       });
@@ -90,7 +95,8 @@ module.exports.AppCloudRoutesActividades = (app) => {
       });
   
       app.post("/insertar-resultado", (req, res) => {
-        insertar_resultado(req.body)
+        validar_plazo_cierre(req.body.actividad_padre)
+        .then((error) => error ?? insertar_resultado(req.body))
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
       });

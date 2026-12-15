@@ -7,6 +7,108 @@ const  axios = require("axios");
 const { ahoraGuatemala, fechaHoraValida, FORMATO_SQL } = require("../../utils/rangoFechaGuatemala");
 const dayjs = require("dayjs");
 
+// ── Plazos de CONFIGURACION_ACTIVIDAD (#402) ─────────────────────────────────
+// Por tipo de actividad (TIPO_ACTIVIDAD_ID = ACTIVIDAD.TIPO_ID) y centro de costo, configuración
+// activa (ESTADO_ID = 1). Si el tipo tiene varias filas (una por tipo de resultado) se toma el
+// plazo mayor. Sin configuración (o con días de cierre en 0) no hay plazo.
+//  - DIASCREACION: días hacia atrás que puede estar la fecha programada al crear la actividad.
+//  - DIASCIERRE:   días después del día programado para registrar el resultado; al pasar el
+//                  último día la actividad abierta pasa a VENCIDA (35) y ya no acepta resultados.
+
+/** Estados de actividad abierta que pueden vencer (los mismos que cerraba cerrar_actividades_vencidas). */
+const ESTADOS_ACTIVIDAD_ABIERTA = [23, 25, 36];
+const ESTADO_ACTIVIDAD_VENCIDA = 35;
+
+/** Máximo de una columna de la configuración activa del tipo y centro de costo de `tabla`. */
+const diasConfiguracion = (columna, tabla) => `(SELECT MAX(CONF.${columna}) FROM CONFIGURACION_ACTIVIDAD CONF
+    WHERE CONF.TIPO_ACTIVIDAD_ID = ${tabla}.TIPO_ID AND CONF.CENCOS_ID = ${tabla}.CENCOS_ID AND CONF.ESTADO_ID = 1)`;
+
+/** Último día (date) para cerrar la actividad de `tabla`; NULL si no tiene plazo. */
+const fechaLimiteCierre = (tabla) =>
+    `DATEADD(DAY, NULLIF(${diasConfiguracion("CONFIGURACION_ACTIVIDAD_DIASCIERRE", tabla)}, 0), CONVERT(date, ${tabla}.ACTIVIDAD_FECHA_PROGRAMACION))`;
+
+const hoyGuatemala = () => ahoraGuatemala().format("YYYY-MM-DD");
+const fechaLatina = (iso) => iso.slice(0, 10).split("-").reverse().join("/");
+
+/**
+ * Valida que la fecha programada no sea anterior a los días de creación del tipo.
+ * Retorna la respuesta de error o null si se puede crear.
+ */
+module.exports.validar_plazo_creacion = async (campos) => {
+    const fecha = fechaHoraValida(campos.fecha_programada);
+    if (!fecha || campos.cod_tipo == null || campos.cod_cc == null) return null;
+    const configuracion = await azureSqlClient("CONFIGURACION_ACTIVIDAD")
+        .where("TIPO_ACTIVIDAD_ID", campos.cod_tipo)
+        .where("CENCOS_ID", campos.cod_cc)
+        .where("ESTADO_ID", 1)
+        .select(azureSqlClient.raw("MAX(CONFIGURACION_ACTIVIDAD_DIASCREACION) AS DIAS"))
+        .first();
+    const dias = configuracion?.DIAS;
+    if (dias == null) return null;
+    const limite = ahoraGuatemala().subtract(Number(dias), "day").format("YYYY-MM-DD");
+    const dia = dayjs(fecha).format("YYYY-MM-DD");
+    if (dia >= limite) return null;
+    return {'success' : false, "cod_mensaje" : 1043, 'mensaje' : `La fecha programada excede el límite de ${dias} día(s) hacia atrás para este tipo de actividad (desde el ${fechaLatina(limite)}), verifique`};
+}
+
+/**
+ * Valida que la actividad siga dentro de sus días de cierre para registrar resultados.
+ * Retorna la respuesta de error o null si se puede cerrar.
+ */
+module.exports.validar_plazo_cierre = async (cod_actividad) => {
+    if (cod_actividad == null) return null;
+    const actividad = await azureSqlClient("ACTIVIDAD")
+        .where("ACTIVIDAD_ID", cod_actividad)
+        .select(azureSqlClient.raw(`CONVERT(varchar(10), ${fechaLimiteCierre("ACTIVIDAD")}, 23) AS FECHA_LIMITE`))
+        .first();
+    const limite = actividad?.FECHA_LIMITE;
+    if (!limite || hoyGuatemala() <= limite) return null;
+    return {'success' : false, "cod_mensaje" : 1043, 'mensaje' : `El plazo para cerrar esta actividad venció el ${fechaLatina(limite)}; ya no se pueden registrar resultados`};
+}
+
+/** Pasa a VENCIDA las actividades abiertas cuyo último día de cierre ya pasó. Retorna cuántas. */
+const vencer_actividades = async () => {
+    const vencidas = await azureSqlClient("ACTIVIDAD")
+        .whereIn("ESTADO_ID", ESTADOS_ACTIVIDAD_ABIERTA)
+        .whereRaw(`${fechaLimiteCierre("ACTIVIDAD")} < ?`, [hoyGuatemala()])
+        .update({ "ESTADO_ID": ESTADO_ACTIVIDAD_VENCIDA });
+    return Number(vencidas) || 0;
+};
+module.exports.vencer_actividades = vencer_actividades;
+
+/** Hora de Guatemala (HH:mm) en que corre el vencimiento diario. */
+const HORA_VENCIMIENTO = { hora: 0, minuto: 10 };
+let vencimientoProgramado = false;
+
+/**
+ * Vencimiento automático: corre al iniciar la API y después todos los días a las 00:10 de
+ * Guatemala. Es idempotente (solo cambia actividades abiertas), así que no importa si hay
+ * varias instancias.
+ */
+module.exports.programar_vencimiento_actividades = () => {
+    if (vencimientoProgramado) return;
+    vencimientoProgramado = true;
+    const correr = async () => {
+        try {
+            const vencidas = await vencer_actividades();
+            console_log(`Vencimiento de actividades: ${vencidas} actividad(es) vencidas`);
+        } catch (e) {
+            console_error(`Vencimiento de actividades: ${e.message}`);
+        }
+    };
+    const programarSiguiente = () => {
+        const ahora = ahoraGuatemala();
+        let siguiente = ahora.hour(HORA_VENCIMIENTO.hora).minute(HORA_VENCIMIENTO.minuto).second(0).millisecond(0);
+        if (!siguiente.isAfter(ahora)) siguiente = siguiente.add(1, "day");
+        setTimeout(async () => {
+            await correr();
+            programarSiguiente();
+        }, siguiente.diff(ahora));
+    };
+    correr();
+    programarSiguiente();
+};
+
 /**
  * Filtro por usuario. `cod_usuario` se aplica al asignado (`USUARIO_ID`) o al creador
  * (`USUARIO_CREADOR_ID`) según `tipo_usuario` ("asignado" por defecto). `cod_asesor` y
@@ -575,20 +677,16 @@ module.exports.cambiar_estado_actividad = async (campos) => {
     }
 }
 
+// Vence según los días de cierre de CONFIGURACION_ACTIVIDAD (#402); antes vencía todo lo
+// programado hasta hoy. Lo mismo corre solo cada día (programar_vencimiento_actividades).
 module.exports.cerrar_actividades_vencidas = async (campos) => {
 
-    const endOfDay = ahoraGuatemala().endOf("day").format(FORMATO_SQL);
-
-    const estructuraConsulta =  azureSqlClient("ACTIVIDAD")   
-    estructuraConsulta.whereIn('ESTADO_ID', [23, 25, 36])
-    estructuraConsulta.where('ACTIVIDAD_FECHA_PROGRAMACION', '<', endOfDay)
-    await estructuraConsulta.update({
-        "ESTADO_ID": 35
-    });
+    const vencidas = await vencer_actividades();
 
     return {'success' : true, 
         "cod_mensaje" : 1031,
-        'mensaje' : 'Se han cerrado las actidades'};
+        'mensaje' : 'Se han cerrado las actidades',
+        'vencidas' : vencidas};
 }
 
 module.exports.eliminar_actividad = async (campos) => {
