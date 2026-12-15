@@ -549,11 +549,11 @@ export function useGestionCotizaciones({
   );
 
   const confirmarCotizacion = React.useCallback(
-    async (codCotizacionCabecera: Id) => {
+    async (codCotizacionCabecera: Id, codActividadFinal?: Id | undefined) => {
       try {
         // Ambas lanzan error si el backend responde `success: false`.
         await validarElegibilidadMutateAsync(codCotizacionCabecera);
-        await confirmarMutateAsync(codCotizacionCabecera);
+        await confirmarMutateAsync({ codCotizacionCabecera, codActividadFinal });
       } catch {
         // El error ya se notificó con el toast de la mutación.
         return false;

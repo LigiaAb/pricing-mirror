@@ -1,0 +1,517 @@
+diff --git a/src/features/actividades/components/detalle/actividad-detalle.tsx b/src/features/actividades/components/detalle/actividad-detalle.tsx
+index 27dd097..85a9131 100644
+--- a/src/features/actividades/components/detalle/actividad-detalle.tsx
++++ b/src/features/actividades/components/detalle/actividad-detalle.tsx
+@@ -49,7 +49,11 @@ import {
+   useInsertarResultado,
+   useResultadosActividad,
+ } from "../../api/resultados";
+-import { DialogoAgregarResultado, RESULTADOS_CIERRE_COTIZACION } from "./dialogo-agregar-resultado";
++import {
++  cotizacionAzureDeActividad,
++  DialogoAgregarResultado,
++  RESULTADOS_CIERRE_COTIZACION,
++} from "./dialogo-agregar-resultado";
+ import { DialogoSeguimientos } from "./dialogo-seguimientos";
+ import { VisitingReport } from "./visiting-report";
+ 
+@@ -489,7 +493,10 @@ export function ActividadDetalle({
+     Number(actividad.cod_estado) === 23 &&
+     Number(actividad.cod_asesor) === Number(usuario?.cod_usuario);
+   const documentoAsociadoId = Number(actividad.cod_documento);
+-  const esSeguimientoCotizacion = actividad.nom_tipo === "SEGUIMIENTO COTIZACION";
++  // También los seguimientos (de cualquier tipo) que heredaron la cotización de Azure.
++  const esSeguimientoCotizacion =
++    actividad.nom_tipo === "SEGUIMIENTO COTIZACION" ||
++    cotizacionAzureDeActividad(actividad) != null;
+   const puedeVerDocumentoAsociado =
+     (Number(actividad.cod_tipo) === 35 || esSeguimientoCotizacion) &&
+     Number.isSafeInteger(documentoAsociadoId) &&
+diff --git a/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx b/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
+index 56ffb3d..eb11018 100644
+--- a/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
++++ b/src/features/actividades/components/detalle/dialogo-agregar-resultado.tsx
+@@ -46,6 +46,21 @@ const MAX_REFERENCIA = 100;
+ /** Resultados del seguimiento que confirman / rechazan la cotización (`/cerrar-seguimiento`). */
+ export const RESULTADOS_CIERRE_COTIZACION: ReadonlySet<number> = new Set([67, 68, 289]);
+ 
++/** Tipo de actividad del seguimiento de embarque (CTS): su `cod_documento` es el embarque. */
++const TIPO_SEGUIMIENTO_EMBARQUE = 35;
++
++/**
++ * Id de la cotización de Azure a la que pertenece la actividad (`cod_documento`, salvo en los
++ * seguimientos de embarque), o `null`. Los seguimientos que nacen de sus resultados lo heredan.
++ */
++export function cotizacionAzureDeActividad(
++  actividad: Pick<Actividad, "cod_tipo" | "cod_documento">,
++): number | null {
++  if (Number(actividad.cod_tipo) === TIPO_SEGUIMIENTO_EMBARQUE) return null;
++  const codDocumento = Number(actividad.cod_documento);
++  return Number.isSafeInteger(codDocumento) && codDocumento > 0 ? codDocumento : null;
++}
++
+ const RESULTADOS_SEGUIMIENTO_COTIZACION = [
+   {
+     value: 65,
+@@ -132,11 +147,9 @@ export function DialogoAgregarResultado({
+     const configurados = [
+       ...new Map(configuraciones.map((tipo) => [tipo.cod_tipo_actividad, tipo])).values(),
+     ].filter((tipo) => tipo.cod_tipo_actividad !== Number(actividad.cod_tipo));
+-    if (Number(actividad.cod_tipo) !== 65) return configurados;
+-    const codDocumento = Number(actividad.cod_documento);
+-    if (!Number.isSafeInteger(codDocumento) || codDocumento <= 0) {
+-      return RESULTADOS_SEGUIMIENTO_COTIZACION;
+-    }
++    const esDeCotizacionAzure = cotizacionAzureDeActividad(actividad) != null;
++    if (Number(actividad.cod_tipo) !== 65 && !esDeCotizacionAzure) return configurados;
++    if (!esDeCotizacionAzure) return RESULTADOS_SEGUIMIENTO_COTIZACION;
+     const especiales = new Set(
+       RESULTADOS_SEGUIMIENTO_COTIZACION.map((tipo) => tipo.cod_tipo_actividad),
+     );
+@@ -144,7 +157,7 @@ export function DialogoAgregarResultado({
+       ...configurados.filter((tipo) => !especiales.has(tipo.cod_tipo_actividad)),
+       ...RESULTADOS_SEGUIMIENTO_COTIZACION,
+     ];
+-  }, [actividad.cod_tipo, actividad.cod_documento, configuraciones]);
++  }, [actividad, configuraciones]);
+   const sinResultadoConsulta = useTipoSinResultado(Number(centroCostoId), sinResultado);
+   const tipoSinResultado = sinResultadoConsulta.data
+     ? { ...sinResultadoConsulta.data, solo_resultado: true }
+@@ -186,8 +199,10 @@ export function DialogoAgregarResultado({
+       contactos: [],
+       cod_estado: sinResultado || tipo.solo_resultado ? 24 : 23,
+       cod_campana: actividad.cod_campana,
+-      // El nuevo seguimiento de cotización hereda la cotización (como legacy).
+-      ...(tipo.cod_tipo_actividad === 65 && actividad.cod_documento
++      // El nuevo seguimiento hereda la cotización: el de tipo 65 (como legacy, también Oracle) y
++      // cualquier otro si la actividad es de una cotización de Azure (queda en el árbol).
++      ...((tipo.cod_tipo_actividad === 65 || cotizacionAzureDeActividad(actividad) != null) &&
++      actividad.cod_documento
+         ? { cod_documento: actividad.cod_documento }
+         : {}),
+       crear_seguimiento: !sinResultado && !tipo.solo_resultado,
+diff --git a/src/features/pricing/cotizacion/calculo/api/cotizacion-cabecera.ts b/src/features/pricing/cotizacion/calculo/api/cotizacion-cabecera.ts
+index 3344929..e85cbee 100644
+--- a/src/features/pricing/cotizacion/calculo/api/cotizacion-cabecera.ts
++++ b/src/features/pricing/cotizacion/calculo/api/cotizacion-cabecera.ts
+@@ -280,11 +280,46 @@ export function useValidarElegibilidadCotizacion() {
+  * CONFIRMAR
+  * ========================================================================== */
+ 
++/** Actividad final (sin seguimiento) del árbol de actividades de la cotización. */
++const actividadFinalCotizacionSchema = z.looseObject({
++  cod_actividad: zId,
++  asunto: z.string().nullish().catch(null),
++  nom_tipo: z.string().nullish().catch(null),
++  fecha_programada: z.string().nullish().catch(null),
++  estado_desc: z.string().nullish().catch(null),
++});
++
++export type ActividadFinalCotizacion = z.infer<typeof actividadFinalCotizacionSchema>;
++
++/** Actividades finales del árbol de la cotización, la más reciente primero (sin caché: se pide al confirmar). */
++export async function fetchActividadesFinalesCotizacion(
++  codCotizacionCabecera: Id,
++): Promise<ActividadFinalCotizacion[]> {
++  const response = await http.get<unknown>("/api/appweb/lista-actividades-finales-cotizacion", {
++    params: { cod_cotizacion_cabecera: codCotizacionCabecera },
++  });
++  return parseEnvelope(
++    response,
++    actividadFinalCotizacionSchema,
++    "lista-actividades-finales-cotizacion",
++  );
++}
++
++export type ConfirmarCotizacionVariables = {
++  codCotizacionCabecera: Id;
++  /** Actividad del árbol que recibe el resultado COTIZACION CONFIRMADA (sin ella: la más reciente). */
++  codActividadFinal?: Id | undefined;
++};
++
+ export const confirmarCotizacionCabeceraOptions = () =>
+   mutationOptions({
+-    mutationFn: async (codCotizacionCabecera: Id) => {
++    mutationFn: async ({
++      codCotizacionCabecera,
++      codActividadFinal,
++    }: ConfirmarCotizacionVariables) => {
+       const response = await http.post<unknown>("/api/appweb/confirmar-cotizacion-cabecera", {
+         cod_cotizacion_cabecera: codCotizacionCabecera,
++        ...(codActividadFinal == null ? {} : { cod_actividad_final: codActividadFinal }),
+       });
+ 
+       exigirExitoDeMutacion(response, "Confirmar cotización");
+diff --git a/src/features/pricing/cotizacion/calculo/components/actividad-final-dialog.tsx b/src/features/pricing/cotizacion/calculo/components/actividad-final-dialog.tsx
+new file mode 100644
+index 0000000..714c208
+--- /dev/null
++++ b/src/features/pricing/cotizacion/calculo/components/actividad-final-dialog.tsx
+@@ -0,0 +1,116 @@
++"use client";
++
++import * as React from "react";
++import { Button } from "@/shared/components/ui/button";
++import {
++  Dialog,
++  DialogContent,
++  DialogDescription,
++  DialogFooter,
++  DialogHeader,
++  DialogTitle,
++} from "@/shared/components/ui/dialog";
++import { Label } from "@/shared/components/ui/label";
++import { RadioGroup, RadioGroupItem } from "@/shared/components/ui/radio-group";
++import type { ActividadFinalCotizacion } from "../api/cotizacion-cabecera";
++import type { Id } from "../lib/tipos";
++
++/** Fecha `yyyy-MM-ddTHH:mm…` del back como `dd/MM/yyyy HH:mm` (sin zona: es hora de Guatemala). */
++function formatearFecha(fecha: string | null | undefined) {
++  const partes = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(fecha ?? "");
++  if (!partes) return "";
++  const [, anio, mes, dia, hora, minuto] = partes;
++  return `${dia}/${mes}/${anio} ${hora}:${minuto}`;
++}
++
++/**
++ * Al confirmar una cotización cuyo árbol de actividades tiene varias actividades finales: se elige
++ * en cuál queda el resultado COTIZACION CONFIRMADA (por defecto la más reciente, la primera).
++ */
++export function ActividadFinalDialog({
++  codCotizacionCabecera,
++  actividades,
++  onConfirmar,
++  onCancelar,
++}: Readonly<{
++  codCotizacionCabecera: Id | null;
++  actividades: ActividadFinalCotizacion[];
++  onConfirmar: (codActividadFinal: Id) => void;
++  onCancelar: () => void;
++}>) {
++  const [seleccion, setSeleccion] = React.useState("");
++  const primera = actividades[0];
++  const valor = seleccion || (primera ? String(primera.cod_actividad) : "");
++  const elegida = actividades.find((actividad) => String(actividad.cod_actividad) === valor);
++
++  return (
++    <Dialog
++      open={codCotizacionCabecera != null}
++      onOpenChange={(abierto) => {
++        if (!abierto) {
++          setSeleccion("");
++          onCancelar();
++        }
++      }}
++    >
++      <DialogContent className="max-h-[85vh] overflow-y-auto">
++        <DialogHeader>
++          <DialogTitle>Confirmar cotización #{codCotizacionCabecera}</DialogTitle>
++          <DialogDescription>
++            La cotización tiene varias actividades finales. Elige en cuál queda el resultado
++            «Cotización confirmada».
++          </DialogDescription>
++        </DialogHeader>
++        <RadioGroup value={valor} onValueChange={setSeleccion} className="gap-3">
++          {actividades.map((actividad) => {
++            const id = `actividad-final-${actividad.cod_actividad}`;
++            return (
++              <div
++                key={String(actividad.cod_actividad)}
++                className="flex items-start gap-3 rounded-md border p-3"
++              >
++                <RadioGroupItem id={id} value={String(actividad.cod_actividad)} className="mt-1" />
++                <Label htmlFor={id} className="grid cursor-pointer gap-1 font-normal">
++                  <span className="font-medium">
++                    #{actividad.cod_actividad} · {actividad.nom_tipo || "Actividad"}
++                  </span>
++                  {actividad.asunto ? (
++                    <span className="text-sm text-muted-foreground">{actividad.asunto}</span>
++                  ) : null}
++                  <span className="text-xs text-muted-foreground">
++                    {[formatearFecha(actividad.fecha_programada), actividad.estado_desc]
++                      .filter(Boolean)
++                      .join(" · ")}
++                  </span>
++                </Label>
++              </div>
++            );
++          })}
++        </RadioGroup>
++        <DialogFooter>
++          <Button
++            type="button"
++            variant="outline"
++            onClick={() => {
++              setSeleccion("");
++              onCancelar();
++            }}
++          >
++            Cancelar
++          </Button>
++          <Button
++            type="button"
++            disabled={!elegida}
++            onClick={() => {
++              if (!elegida) return;
++              setSeleccion("");
++              onConfirmar(elegida.cod_actividad);
++            }}
++          >
++            Confirmar cotización
++          </Button>
++        </DialogFooter>
++      </DialogContent>
++    </Dialog>
++  );
++}
+diff --git a/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx b/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx
+index 2c835ee..54a27d4 100644
+--- a/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx
+@@ -7,7 +7,11 @@ import { DataTable, DataTableColumnHeader } from "@/shared/components/data-table
+ import { Button } from "@/shared/components/ui/button";
+ import type { ColumnDef } from "@/shared/lib/tanstack-table";
+ import { cn } from "@/shared/lib/utils";
+-import type { CotizacionCabecera } from "../api/cotizacion-cabecera";
++import {
++  type ActividadFinalCotizacion,
++  type CotizacionCabecera,
++  fetchActividadesFinalesCotizacion,
++} from "../api/cotizacion-cabecera";
+ import { useCatalogosCotizacion } from "../hooks/use-catalogos-cotizacion";
+ import {
+   clasificarCotizacion,
+@@ -17,6 +21,7 @@ import {
+ } from "../lib/resumen-cotizaciones";
+ import type { Id } from "../lib/tipos";
+ import { mismoId } from "../lib/utils";
++import { ActividadFinalDialog } from "./actividad-final-dialog";
+ import { shortCell } from "./utils";
+ 
+ export type OpcionCatalogoCotizacion = {
+@@ -59,7 +64,11 @@ export type CotizacionesTableProps = {
+   puedeAutorizar?: boolean | undefined;
+   limpiarCotizacion: () => void;
+   rechazarCotizacion: (codCotizacionCabecera: Id) => Promise<boolean>;
+-  confirmarCotizacion: (codCotizacionCabecera: Id) => Promise<boolean>;
++  /** `codActividadFinal`: actividad que recibe COTIZACION CONFIRMADA (si el árbol tiene varias finales). */
++  confirmarCotizacion: (
++    codCotizacionCabecera: Id,
++    codActividadFinal?: Id | undefined,
++  ) => Promise<boolean>;
+   puedeConfirmarCotizacion: (cotizacion: CotizacionCabecera) => boolean;
+   refetchCotizaciones: () => unknown;
+   isLoading: boolean;
+@@ -323,11 +332,33 @@ export function CotizacionesTable({
+     ],
+   );
+ 
+-  const accionesDeshabilitadas = isRejecting || isValidatingEligibility || isConfirming;
++  // Árbol de actividades con varias finales: se elige cuál recibe COTIZACION CONFIRMADA.
++  const [eleccionFinal, setEleccionFinal] = React.useState<{
++    codCotizacionCabecera: Id;
++    actividades: ActividadFinalCotizacion[];
++  } | null>(null);
++  const [buscandoFinales, setBuscandoFinales] = React.useState(false);
++
++  const accionesDeshabilitadas =
++    isRejecting || isValidatingEligibility || isConfirming || buscandoFinales;
+ 
+   const handleConfirmar = React.useCallback(
+-    (cotizacion: CotizacionCabecera) => {
+-      void confirmarCotizacion(cotizacion.cod_cotizacion_cabecera);
++    async (cotizacion: CotizacionCabecera) => {
++      const codCotizacionCabecera = cotizacion.cod_cotizacion_cabecera;
++      let actividades: ActividadFinalCotizacion[] = [];
++      setBuscandoFinales(true);
++      try {
++        actividades = await fetchActividadesFinalesCotizacion(codCotizacionCabecera);
++      } catch {
++        // Sin la lista se confirma igual: el back usa la actividad final más reciente.
++      } finally {
++        setBuscandoFinales(false);
++      }
++      if (actividades.length > 1) {
++        setEleccionFinal({ codCotizacionCabecera, actividades });
++        return;
++      }
++      void confirmarCotizacion(codCotizacionCabecera, actividades[0]?.cod_actividad);
+     },
+     [confirmarCotizacion],
+   );
+@@ -360,77 +391,89 @@ export function CotizacionesTable({
+   );
+ 
+   return (
+-    <DataTable
+-      title="Cotizaciones"
+-      columns={columns}
+-      data={data}
+-      searchKeys={columns.flatMap((column) =>
+-        "accessorKey" in column && typeof column.accessorKey === "string"
+-          ? [column.accessorKey]
+-          : [],
+-      )}
+-      searchPlaceholder="Buscar cotización…"
+-      onRefresh={() => {
+-        void refetchCotizaciones();
+-      }}
+-      isRefreshing={isFetching}
+-      isLoading={isLoading}
+-      hasError={error != null}
+-      errorMessage={
+-        error instanceof Error ? error.message : "No fue posible cargar las cotizaciones."
+-      }
+-      onRetry={() => {
+-        void refetchCotizaciones();
+-      }}
+-      emptyTitle="No hay cotizaciones"
+-      emptyMessage={
+-        mostrarConfirmados
+-          ? "No se encontraron cotizaciones confirmadas."
+-          : "No se encontraron cotizaciones pendientes."
+-      }
+-      extraActions={
+-        <>
+-          <Button
+-            type="button"
+-            size="sm"
+-            variant="outline"
+-            className="border-destructive hover:text-destructive"
+-            onClick={limpiarCotizacion}
+-          >
+-            <Trash className="size-4" aria-hidden="true" />
+-            Limpiar Selección
+-          </Button>
+-
+-          {!mostrarConfirmados && (
+-            <Button type="button" size="sm" variant="outline" onClick={alternarVencidas}>
+-              {mostrarVencidas ? "Ocultar Vencidas" : "Mostrar Vencidas"}
++    <>
++      <DataTable
++        title="Cotizaciones"
++        columns={columns}
++        data={data}
++        searchKeys={columns.flatMap((column) =>
++          "accessorKey" in column && typeof column.accessorKey === "string"
++            ? [column.accessorKey]
++            : [],
++        )}
++        searchPlaceholder="Buscar cotización…"
++        onRefresh={() => {
++          void refetchCotizaciones();
++        }}
++        isRefreshing={isFetching}
++        isLoading={isLoading}
++        hasError={error != null}
++        errorMessage={
++          error instanceof Error ? error.message : "No fue posible cargar las cotizaciones."
++        }
++        onRetry={() => {
++          void refetchCotizaciones();
++        }}
++        emptyTitle="No hay cotizaciones"
++        emptyMessage={
++          mostrarConfirmados
++            ? "No se encontraron cotizaciones confirmadas."
++            : "No se encontraron cotizaciones pendientes."
++        }
++        extraActions={
++          <>
++            <Button
++              type="button"
++              size="sm"
++              variant="outline"
++              className="border-destructive hover:text-destructive"
++              onClick={limpiarCotizacion}
++            >
++              <Trash className="size-4" aria-hidden="true" />
++              Limpiar Selección
+             </Button>
+-          )}
+-
+-          <Button
+-            type="button"
+-            size="sm"
+-            variant="outline"
+-            onClick={() => {
+-              if (mostrarVencidas) {
+-                alternarVencidas();
+-              }
+-              alternarConfirmados();
+-            }}
+-          >
+-            {mostrarConfirmados ? "Ocultar confirmados" : "Mostrar confirmados"}
+-          </Button>
+ 
+-          {filtro}
++            {!mostrarConfirmados && (
++              <Button type="button" size="sm" variant="outline" onClick={alternarVencidas}>
++                {mostrarVencidas ? "Ocultar Vencidas" : "Mostrar Vencidas"}
++              </Button>
++            )}
+ 
+-          {puedeAgregar ? (
+-            <Button type="button" size="sm" onClick={nuevaCotizacion}>
+-              <Plus className="size-4" aria-hidden="true" />
+-              Nuevo
++            <Button
++              type="button"
++              size="sm"
++              variant="outline"
++              onClick={() => {
++                if (mostrarVencidas) {
++                  alternarVencidas();
++                }
++                alternarConfirmados();
++              }}
++            >
++              {mostrarConfirmados ? "Ocultar confirmados" : "Mostrar confirmados"}
+             </Button>
+-          ) : null}
+-        </>
+-      }
+-    />
++
++            {filtro}
++
++            {puedeAgregar ? (
++              <Button type="button" size="sm" onClick={nuevaCotizacion}>
++                <Plus className="size-4" aria-hidden="true" />
++                Nuevo
++              </Button>
++            ) : null}
++          </>
++        }
++      />
++      <ActividadFinalDialog
++        codCotizacionCabecera={eleccionFinal?.codCotizacionCabecera ?? null}
++        actividades={eleccionFinal?.actividades ?? []}
++        onCancelar={() => setEleccionFinal(null)}
++        onConfirmar={(codActividadFinal) => {
++          if (!eleccionFinal) return;
++          setEleccionFinal(null);
++          void confirmarCotizacion(eleccionFinal.codCotizacionCabecera, codActividadFinal);
++        }}
++      />
++    </>
+   );
+ }
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts b/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
+index f68f0d0..a84e4ac 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
+@@ -549,11 +549,11 @@ export function useGestionCotizaciones({
+   );
+ 
+   const confirmarCotizacion = React.useCallback(
+-    async (codCotizacionCabecera: Id) => {
++    async (codCotizacionCabecera: Id, codActividadFinal?: Id | undefined) => {
+       try {
+         // Ambas lanzan error si el backend responde `success: false`.
+         await validarElegibilidadMutateAsync(codCotizacionCabecera);
+-        await confirmarMutateAsync(codCotizacionCabecera);
++        await confirmarMutateAsync({ codCotizacionCabecera, codActividadFinal });
+       } catch {
+         // El error ya se notificó con el toast de la mutación.
+         return false;

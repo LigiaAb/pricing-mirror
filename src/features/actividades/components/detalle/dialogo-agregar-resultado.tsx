@@ -46,6 +46,21 @@ const MAX_REFERENCIA = 100;
 /** Resultados del seguimiento que confirman / rechazan la cotización (`/cerrar-seguimiento`). */
 export const RESULTADOS_CIERRE_COTIZACION: ReadonlySet<number> = new Set([67, 68, 289]);
 
+/** Tipo de actividad del seguimiento de embarque (CTS): su `cod_documento` es el embarque. */
+const TIPO_SEGUIMIENTO_EMBARQUE = 35;
+
+/**
+ * Id de la cotización de Azure a la que pertenece la actividad (`cod_documento`, salvo en los
+ * seguimientos de embarque), o `null`. Los seguimientos que nacen de sus resultados lo heredan.
+ */
+export function cotizacionAzureDeActividad(
+  actividad: Pick<Actividad, "cod_tipo" | "cod_documento">,
+): number | null {
+  if (Number(actividad.cod_tipo) === TIPO_SEGUIMIENTO_EMBARQUE) return null;
+  const codDocumento = Number(actividad.cod_documento);
+  return Number.isSafeInteger(codDocumento) && codDocumento > 0 ? codDocumento : null;
+}
+
 const RESULTADOS_SEGUIMIENTO_COTIZACION = [
   {
     value: 65,
@@ -132,11 +147,9 @@ export function DialogoAgregarResultado({
     const configurados = [
       ...new Map(configuraciones.map((tipo) => [tipo.cod_tipo_actividad, tipo])).values(),
     ].filter((tipo) => tipo.cod_tipo_actividad !== Number(actividad.cod_tipo));
-    if (Number(actividad.cod_tipo) !== 65) return configurados;
-    const codDocumento = Number(actividad.cod_documento);
-    if (!Number.isSafeInteger(codDocumento) || codDocumento <= 0) {
-      return RESULTADOS_SEGUIMIENTO_COTIZACION;
-    }
+    const esDeCotizacionAzure = cotizacionAzureDeActividad(actividad) != null;
+    if (Number(actividad.cod_tipo) !== 65 && !esDeCotizacionAzure) return configurados;
+    if (!esDeCotizacionAzure) return RESULTADOS_SEGUIMIENTO_COTIZACION;
     const especiales = new Set(
       RESULTADOS_SEGUIMIENTO_COTIZACION.map((tipo) => tipo.cod_tipo_actividad),
     );
@@ -144,7 +157,7 @@ export function DialogoAgregarResultado({
       ...configurados.filter((tipo) => !especiales.has(tipo.cod_tipo_actividad)),
       ...RESULTADOS_SEGUIMIENTO_COTIZACION,
     ];
-  }, [actividad.cod_tipo, actividad.cod_documento, configuraciones]);
+  }, [actividad, configuraciones]);
   const sinResultadoConsulta = useTipoSinResultado(Number(centroCostoId), sinResultado);
   const tipoSinResultado = sinResultadoConsulta.data
     ? { ...sinResultadoConsulta.data, solo_resultado: true }
@@ -186,8 +199,10 @@ export function DialogoAgregarResultado({
       contactos: [],
       cod_estado: sinResultado || tipo.solo_resultado ? 24 : 23,
       cod_campana: actividad.cod_campana,
-      // El nuevo seguimiento de cotización hereda la cotización (como legacy).
-      ...(tipo.cod_tipo_actividad === 65 && actividad.cod_documento
+      // El nuevo seguimiento hereda la cotización: el de tipo 65 (como legacy, también Oracle) y
+      // cualquier otro si la actividad es de una cotización de Azure (queda en el árbol).
+      ...((tipo.cod_tipo_actividad === 65 || cotizacionAzureDeActividad(actividad) != null) &&
+      actividad.cod_documento
         ? { cod_documento: actividad.cod_documento }
         : {}),
       crear_seguimiento: !sinResultado && !tipo.solo_resultado,
