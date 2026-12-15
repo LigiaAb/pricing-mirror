@@ -783,6 +783,12 @@ module.exports.enviar_cotizacion = async (campos, usuario = global.usuario) => {
             embarque_id: campos.embarque_id,
         })
 
+        // CTS en pruebas (#592): el correo al cliente queda apagado salvo ENVIAR_CORREO_COTIZACION_APROBADA=1.
+        // El PDF y el link de la carta ya se crearon arriba (CTS los usa).
+        if (process.env.ENVIAR_CORREO_COTIZACION_APROBADA !== "1") {
+            return { success: true, cod_mensaje: 1041, mensaje: 'Cotizacion enviada (correo al cliente desactivado)' };
+        }
+
         const notificacion = await insertar_notificacion_correo_transaccion({
             "autor": "CROPA",
             "asunto": `COTIZACION #${data_cotizacion.COD_COTIZACION_CABECERA} APROBADA - CROPA DSV`,
