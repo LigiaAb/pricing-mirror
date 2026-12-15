@@ -332,7 +332,8 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
   });
 
   /*
-   * Filtro por usuario: el usuario en sesión y los que tienen cotizaciones en el listado.
+   * Filtro por usuario: todo el catálogo de usuarios (buscable), más el usuario en sesión y
+   * los que tienen cotizaciones aunque no estén en el catálogo.
    * Sin selección = todos. Las cotizaciones sin usuario asignado se muestran siempre.
    * Solo filtra la tabla; las cards de resumen no cambian.
    */
@@ -346,6 +347,7 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
     };
 
     agregar(codUsuario);
+    for (const [codigo, nombre] of nombresUsuarios) agregar(codigo, nombre);
     for (const cotizacion of cotizaciones) agregar(cotizacion.cod_usuario, cotizacion.usuario);
 
     return [
@@ -738,6 +740,7 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
                 }
                 options={opcionesUsuario}
                 ariaLabel="Filtrar por usuario"
+                isLoading={isLoadingCatalogos}
                 placeholder="Todos los usuarios"
                 searchPlaceholder="Buscar usuario..."
                 emptyMessage="Sin usuarios"
