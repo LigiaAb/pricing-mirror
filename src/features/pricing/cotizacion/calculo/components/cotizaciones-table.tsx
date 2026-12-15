@@ -21,7 +21,7 @@ import {
 } from "../lib/resumen-cotizaciones";
 import type { Id } from "../lib/tipos";
 import { mismoId } from "../lib/utils";
-import { ActividadFinalDialog } from "./actividad-final-dialog";
+import { type AccionActividadFinal, ActividadFinalDialog } from "./actividad-final-dialog";
 import { shortCell } from "./utils";
 
 export type OpcionCatalogoCotizacion = {
@@ -63,7 +63,11 @@ export type CotizacionesTableProps = {
   /** Permiso de Autorizar: sin él no se muestran Confirmar ni Rechazar. Por defecto `true`. */
   puedeAutorizar?: boolean | undefined;
   limpiarCotizacion: () => void;
-  rechazarCotizacion: (codCotizacionCabecera: Id) => Promise<boolean>;
+  /** `codActividadFinal`: actividad que recibe COTIZACION RECHAZADA (si el árbol tiene varias finales). */
+  rechazarCotizacion: (
+    codCotizacionCabecera: Id,
+    codActividadFinal?: Id | undefined,
+  ) => Promise<boolean>;
   /** `codActividadFinal`: actividad que recibe COTIZACION CONFIRMADA (si el árbol tiene varias finales). */
   confirmarCotizacion: (
     codCotizacionCabecera: Id,
@@ -332,8 +336,9 @@ export function CotizacionesTable({
     ],
   );
 
-  // Árbol de actividades con varias finales: se elige cuál recibe COTIZACION CONFIRMADA.
+  // Árbol de actividades con varias finales: se elige cuál recibe COTIZACION CONFIRMADA / RECHAZADA.
   const [eleccionFinal, setEleccionFinal] = React.useState<{
+    accion: AccionActividadFinal;
     codCotizacionCabecera: Id;
     actividades: ActividadFinalCotizacion[];
   } | null>(null);
@@ -342,32 +347,47 @@ export function CotizacionesTable({
   const accionesDeshabilitadas =
     isRejecting || isValidatingEligibility || isConfirming || buscandoFinales;
 
-  const handleConfirmar = React.useCallback(
-    async (cotizacion: CotizacionCabecera) => {
+  const ejecutarAccion = React.useCallback(
+    (
+      accion: AccionActividadFinal,
+      codCotizacionCabecera: Id,
+      codActividadFinal?: Id | undefined,
+    ) => {
+      const ejecutar = accion === "confirmar" ? confirmarCotizacion : rechazarCotizacion;
+      void ejecutar(codCotizacionCabecera, codActividadFinal);
+    },
+    [confirmarCotizacion, rechazarCotizacion],
+  );
+
+  const elegirActividadFinal = React.useCallback(
+    async (accion: AccionActividadFinal, cotizacion: CotizacionCabecera) => {
       const codCotizacionCabecera = cotizacion.cod_cotizacion_cabecera;
       let actividades: ActividadFinalCotizacion[] = [];
       setBuscandoFinales(true);
       try {
         actividades = await fetchActividadesFinalesCotizacion(codCotizacionCabecera);
       } catch {
-        // Sin la lista se confirma igual: el back usa la actividad final más reciente.
+        // Sin la lista se sigue igual: el back usa la actividad final más reciente.
       } finally {
         setBuscandoFinales(false);
       }
       if (actividades.length > 1) {
-        setEleccionFinal({ codCotizacionCabecera, actividades });
+        setEleccionFinal({ accion, codCotizacionCabecera, actividades });
         return;
       }
-      void confirmarCotizacion(codCotizacionCabecera, actividades[0]?.cod_actividad);
+      ejecutarAccion(accion, codCotizacionCabecera, actividades[0]?.cod_actividad);
     },
-    [confirmarCotizacion],
+    [ejecutarAccion],
+  );
+
+  const handleConfirmar = React.useCallback(
+    (cotizacion: CotizacionCabecera) => elegirActividadFinal("confirmar", cotizacion),
+    [elegirActividadFinal],
   );
 
   const handleRechazar = React.useCallback(
-    (cotizacion: CotizacionCabecera) => {
-      void rechazarCotizacion(cotizacion.cod_cotizacion_cabecera);
-    },
-    [rechazarCotizacion],
+    (cotizacion: CotizacionCabecera) => elegirActividadFinal("rechazar", cotizacion),
+    [elegirActividadFinal],
   );
 
   const columns = React.useMemo(
@@ -465,13 +485,18 @@ export function CotizacionesTable({
         }
       />
       <ActividadFinalDialog
+        accion={eleccionFinal?.accion ?? "confirmar"}
         codCotizacionCabecera={eleccionFinal?.codCotizacionCabecera ?? null}
         actividades={eleccionFinal?.actividades ?? []}
         onCancelar={() => setEleccionFinal(null)}
         onConfirmar={(codActividadFinal) => {
           if (!eleccionFinal) return;
           setEleccionFinal(null);
-          void confirmarCotizacion(eleccionFinal.codCotizacionCabecera, codActividadFinal);
+          ejecutarAccion(
+            eleccionFinal.accion,
+            eleccionFinal.codCotizacionCabecera,
+            codActividadFinal,
+          );
         }}
       />
     </>

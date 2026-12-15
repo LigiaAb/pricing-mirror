@@ -1,0 +1,236 @@
+diff --git a/src/features/pricing/cotizacion/calculo/api/cotizacion-cabecera.ts b/src/features/pricing/cotizacion/calculo/api/cotizacion-cabecera.ts
+index e85cbee..6e32c0f 100644
+--- a/src/features/pricing/cotizacion/calculo/api/cotizacion-cabecera.ts
++++ b/src/features/pricing/cotizacion/calculo/api/cotizacion-cabecera.ts
+@@ -214,11 +214,21 @@ export function useActualizarCotizacionCabecera({
+  * RECHAZAR
+  * ========================================================================== */
+ 
++export type RechazarCotizacionVariables = {
++  codCotizacionCabecera: Id;
++  /** Actividad del árbol que recibe el resultado COTIZACION RECHAZADA (sin ella: la más reciente). */
++  codActividadFinal?: Id | undefined;
++};
++
+ export const rechazarCotizacionCabeceraOptions = () =>
+   mutationOptions({
+-    mutationFn: async (codCotizacionCabecera: Id) => {
++    mutationFn: async ({
++      codCotizacionCabecera,
++      codActividadFinal,
++    }: RechazarCotizacionVariables) => {
+       const response = await http.post<unknown>("/api/appweb/rechazar-cotizacion-cabecera", {
+         cod_cotizacion_cabecera: codCotizacionCabecera,
++        ...(codActividadFinal == null ? {} : { cod_actividad_final: codActividadFinal }),
+       });
+ 
+       /*
+@@ -291,7 +301,7 @@ const actividadFinalCotizacionSchema = z.looseObject({
+ 
+ export type ActividadFinalCotizacion = z.infer<typeof actividadFinalCotizacionSchema>;
+ 
+-/** Actividades finales del árbol de la cotización, la más reciente primero (sin caché: se pide al confirmar). */
++/** Actividades finales del árbol de la cotización (confirmar / rechazar), la más reciente primero (sin caché: se pide al confirmar). */
+ export async function fetchActividadesFinalesCotizacion(
+   codCotizacionCabecera: Id,
+ ): Promise<ActividadFinalCotizacion[]> {
+diff --git a/src/features/pricing/cotizacion/calculo/components/actividad-final-dialog.tsx b/src/features/pricing/cotizacion/calculo/components/actividad-final-dialog.tsx
+index 714c208..803f1e0 100644
+--- a/src/features/pricing/cotizacion/calculo/components/actividad-final-dialog.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/actividad-final-dialog.tsx
+@@ -23,16 +23,29 @@ function formatearFecha(fecha: string | null | undefined) {
+   return `${dia}/${mes}/${anio} ${hora}:${minuto}`;
+ }
+ 
++export type AccionActividadFinal = "confirmar" | "rechazar";
++
++const TEXTOS: Record<AccionActividadFinal, { titulo: string; resultado: string; boton: string }> = {
++  confirmar: {
++    titulo: "Confirmar",
++    resultado: "Cotización confirmada",
++    boton: "Confirmar cotización",
++  },
++  rechazar: { titulo: "Rechazar", resultado: "Cotización rechazada", boton: "Rechazar cotización" },
++};
++
+ /**
+- * Al confirmar una cotización cuyo árbol de actividades tiene varias actividades finales: se elige
+- * en cuál queda el resultado COTIZACION CONFIRMADA (por defecto la más reciente, la primera).
++ * Al confirmar o rechazar una cotización cuyo árbol de actividades tiene varias actividades finales:
++ * se elige en cuál queda el resultado (por defecto la más reciente, la primera).
+  */
+ export function ActividadFinalDialog({
++  accion,
+   codCotizacionCabecera,
+   actividades,
+   onConfirmar,
+   onCancelar,
+ }: Readonly<{
++  accion: AccionActividadFinal;
+   codCotizacionCabecera: Id | null;
+   actividades: ActividadFinalCotizacion[];
+   onConfirmar: (codActividadFinal: Id) => void;
+@@ -42,6 +55,7 @@ export function ActividadFinalDialog({
+   const primera = actividades[0];
+   const valor = seleccion || (primera ? String(primera.cod_actividad) : "");
+   const elegida = actividades.find((actividad) => String(actividad.cod_actividad) === valor);
++  const textos = TEXTOS[accion];
+ 
+   return (
+     <Dialog
+@@ -55,10 +69,12 @@ export function ActividadFinalDialog({
+     >
+       <DialogContent className="max-h-[85vh] overflow-y-auto">
+         <DialogHeader>
+-          <DialogTitle>Confirmar cotización #{codCotizacionCabecera}</DialogTitle>
++          <DialogTitle>
++            {textos.titulo} cotización #{codCotizacionCabecera}
++          </DialogTitle>
+           <DialogDescription>
+-            La cotización tiene varias actividades finales. Elige en cuál queda el resultado
+-            «Cotización confirmada».
++            La cotización tiene varias actividades finales. Elige en cuál queda el resultado «
++            {textos.resultado}».
+           </DialogDescription>
+         </DialogHeader>
+         <RadioGroup value={valor} onValueChange={setSeleccion} className="gap-3">
+@@ -107,7 +123,7 @@ export function ActividadFinalDialog({
+               onConfirmar(elegida.cod_actividad);
+             }}
+           >
+-            Confirmar cotización
++            {textos.boton}
+           </Button>
+         </DialogFooter>
+       </DialogContent>
+diff --git a/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx b/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx
+index 54a27d4..477af3c 100644
+--- a/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx
+@@ -21,7 +21,7 @@ import {
+ } from "../lib/resumen-cotizaciones";
+ import type { Id } from "../lib/tipos";
+ import { mismoId } from "../lib/utils";
+-import { ActividadFinalDialog } from "./actividad-final-dialog";
++import { type AccionActividadFinal, ActividadFinalDialog } from "./actividad-final-dialog";
+ import { shortCell } from "./utils";
+ 
+ export type OpcionCatalogoCotizacion = {
+@@ -63,7 +63,11 @@ export type CotizacionesTableProps = {
+   /** Permiso de Autorizar: sin él no se muestran Confirmar ni Rechazar. Por defecto `true`. */
+   puedeAutorizar?: boolean | undefined;
+   limpiarCotizacion: () => void;
+-  rechazarCotizacion: (codCotizacionCabecera: Id) => Promise<boolean>;
++  /** `codActividadFinal`: actividad que recibe COTIZACION RECHAZADA (si el árbol tiene varias finales). */
++  rechazarCotizacion: (
++    codCotizacionCabecera: Id,
++    codActividadFinal?: Id | undefined,
++  ) => Promise<boolean>;
+   /** `codActividadFinal`: actividad que recibe COTIZACION CONFIRMADA (si el árbol tiene varias finales). */
+   confirmarCotizacion: (
+     codCotizacionCabecera: Id,
+@@ -332,8 +336,9 @@ export function CotizacionesTable({
+     ],
+   );
+ 
+-  // Árbol de actividades con varias finales: se elige cuál recibe COTIZACION CONFIRMADA.
++  // Árbol de actividades con varias finales: se elige cuál recibe COTIZACION CONFIRMADA / RECHAZADA.
+   const [eleccionFinal, setEleccionFinal] = React.useState<{
++    accion: AccionActividadFinal;
+     codCotizacionCabecera: Id;
+     actividades: ActividadFinalCotizacion[];
+   } | null>(null);
+@@ -342,32 +347,47 @@ export function CotizacionesTable({
+   const accionesDeshabilitadas =
+     isRejecting || isValidatingEligibility || isConfirming || buscandoFinales;
+ 
+-  const handleConfirmar = React.useCallback(
+-    async (cotizacion: CotizacionCabecera) => {
++  const ejecutarAccion = React.useCallback(
++    (
++      accion: AccionActividadFinal,
++      codCotizacionCabecera: Id,
++      codActividadFinal?: Id | undefined,
++    ) => {
++      const ejecutar = accion === "confirmar" ? confirmarCotizacion : rechazarCotizacion;
++      void ejecutar(codCotizacionCabecera, codActividadFinal);
++    },
++    [confirmarCotizacion, rechazarCotizacion],
++  );
++
++  const elegirActividadFinal = React.useCallback(
++    async (accion: AccionActividadFinal, cotizacion: CotizacionCabecera) => {
+       const codCotizacionCabecera = cotizacion.cod_cotizacion_cabecera;
+       let actividades: ActividadFinalCotizacion[] = [];
+       setBuscandoFinales(true);
+       try {
+         actividades = await fetchActividadesFinalesCotizacion(codCotizacionCabecera);
+       } catch {
+-        // Sin la lista se confirma igual: el back usa la actividad final más reciente.
++        // Sin la lista se sigue igual: el back usa la actividad final más reciente.
+       } finally {
+         setBuscandoFinales(false);
+       }
+       if (actividades.length > 1) {
+-        setEleccionFinal({ codCotizacionCabecera, actividades });
++        setEleccionFinal({ accion, codCotizacionCabecera, actividades });
+         return;
+       }
+-      void confirmarCotizacion(codCotizacionCabecera, actividades[0]?.cod_actividad);
++      ejecutarAccion(accion, codCotizacionCabecera, actividades[0]?.cod_actividad);
+     },
+-    [confirmarCotizacion],
++    [ejecutarAccion],
++  );
++
++  const handleConfirmar = React.useCallback(
++    (cotizacion: CotizacionCabecera) => elegirActividadFinal("confirmar", cotizacion),
++    [elegirActividadFinal],
+   );
+ 
+   const handleRechazar = React.useCallback(
+-    (cotizacion: CotizacionCabecera) => {
+-      void rechazarCotizacion(cotizacion.cod_cotizacion_cabecera);
+-    },
+-    [rechazarCotizacion],
++    (cotizacion: CotizacionCabecera) => elegirActividadFinal("rechazar", cotizacion),
++    [elegirActividadFinal],
+   );
+ 
+   const columns = React.useMemo(
+@@ -465,13 +485,18 @@ export function CotizacionesTable({
+         }
+       />
+       <ActividadFinalDialog
++        accion={eleccionFinal?.accion ?? "confirmar"}
+         codCotizacionCabecera={eleccionFinal?.codCotizacionCabecera ?? null}
+         actividades={eleccionFinal?.actividades ?? []}
+         onCancelar={() => setEleccionFinal(null)}
+         onConfirmar={(codActividadFinal) => {
+           if (!eleccionFinal) return;
+           setEleccionFinal(null);
+-          void confirmarCotizacion(eleccionFinal.codCotizacionCabecera, codActividadFinal);
++          ejecutarAccion(
++            eleccionFinal.accion,
++            eleccionFinal.codCotizacionCabecera,
++            codActividadFinal,
++          );
+         }}
+       />
+     </>
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts b/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
+index a84e4ac..a045173 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-gestion-cotizaciones.ts
+@@ -535,9 +535,9 @@ export function useGestionCotizaciones({
+   );
+ 
+   const rechazarCotizacion = React.useCallback(
+-    async (codCotizacionCabecera: Id) => {
++    async (codCotizacionCabecera: Id, codActividadFinal?: Id | undefined) => {
+       try {
+-        await rechazarMutateAsync(codCotizacionCabecera);
++        await rechazarMutateAsync({ codCotizacionCabecera, codActividadFinal });
+ 
+         return true;
+       } catch {
