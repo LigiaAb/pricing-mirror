@@ -26,7 +26,7 @@ const { getlista_criterios, insertar_criterio, actualizar_criterio, eliminar_cri
 const { getdato_incoterm, insert_incoterm, actualiza_incoterm, eliminar_incoterm } = require("../../app/controllers/admon/catalogos/incoterms");
 const { getlista_equipo, insertar_equipo, actualizar_equipo, eliminar_equipo } = require("../../app/controllers/admon/catalogos/equipos");
 const { getlista_banco, insertar_banco, actualizar_banco, eliminar_banco } = require("../../app/controllers/admon/catalogos/bancos");
-const { obtener_nivel_puesto } = require("../../app/controllers/admon/catalogos/puesto");
+const { obtener_nivel_puesto } = require("../../app/controllers/admon/usuario/usuario_empleado_puesto");
 
 module.exports.route_catalogos = (app) => {
     //Apis para crus de impuesto    
