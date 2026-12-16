@@ -436,7 +436,7 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
     resultado: "Material solicitado",
     tipo: "Opcional",
     control: "—",
-    reglas: "En pausa: espera SAP. Se deja el espacio.",
+    reglas: "Se registra la solicitud en el histórico; la salida en SAP queda fuera.",
   },
   {
     id: "Bodega 5.16",

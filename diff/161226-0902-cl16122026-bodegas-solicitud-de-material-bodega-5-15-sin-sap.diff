@@ -1,0 +1,90 @@
+diff --git a/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts b/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
+index c8dc5aa..48155f6 100644
+--- a/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
+@@ -110,7 +110,12 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
+   "Bodega 5.15": {
+     interaccion: "formulario",
+     accion: "Solicitar material",
+-    pendiente: "En pausa: espera SAP. Se deja el espacio.",
++    requiere: ["OPS 5.12"],
++    campos: [
++      { label: "Material", requerido: true },
++      { label: "Cantidad", tipo: "numero", requerido: true },
++      { label: "Unidad de medida" },
++    ],
+   },
+   "Bodega 5.16": {
+     interaccion: "orden-compra",
+diff --git a/src/features/embarques/v2/bodegas/lib/recepcion.ts b/src/features/embarques/v2/bodegas/lib/recepcion.ts
+index 1011a81..d019097 100644
+--- a/src/features/embarques/v2/bodegas/lib/recepcion.ts
++++ b/src/features/embarques/v2/bodegas/lib/recepcion.ts
+@@ -17,9 +17,10 @@
+  *   - OPS 5.3 y Sistema 5.9 son avisos: el texto sale de lo registrado; sin
+  *     endpoint de correo, OPS 5.3 lo copia o lo abre en el correo del usuario.
+  *
++ *   - Bodega 5.15 registra la solicitud de material; la salida en SAP queda fuera.
++ *
+  * Sin conectar: los archivos (fotografías, NRM y boletas de peso no tienen tipo
+- * de documento en el back), Bodega 5.7 y 5.8 (solo archivos) y Bodega 5.15 (en
+- * pausa, espera SAP).
++ * de documento en el back) y Bodega 5.7 y 5.8 (solo archivos).
+  * ========================================================================== */
+ 
+ import { camposDe, type GestionActividad } from "../../shared/lib/gestion-actividades";
+@@ -28,7 +29,7 @@ import type { CampoGestion } from "../../shared/lib/interacciones";
+ /** Marca de los registros de la recepción en el histórico de la coordinación. */
+ export const ORIGEN_RECEPCION = "recepcion-bodega";
+ 
+-/** Actividades de la tab conectadas (sin 5.7 y 5.8, solo archivos, ni 5.15, en pausa). */
++/** Actividades de la tab conectadas (sin 5.7 y 5.8, solo archivos). */
+ export const ACTIVIDADES_RECEPCION = [
+   "OPS 5.1",
+   "Bodega 5.2",
+@@ -42,6 +43,7 @@ export const ACTIVIDADES_RECEPCION = [
+   "OPS 5.12",
+   "Bodega 5.13",
+   "Bodega 5.14",
++  "Bodega 5.15",
+   "Bodega 5.16",
+   "Bodega 5.17",
+   "Bodega 5.18",
+@@ -91,6 +93,8 @@ export const PENDIENTES_RECEPCION: Partial<Record<ActividadRecepcion, string>> =
+   "Bodega 5.10":
+     "Las fotografías (5.7), el NRM y las boletas de peso (5.8) aún no se suben: no tienen tipo de documento en el back.",
+   "Bodega 5.11": "El back no tiene órdenes de compra: se registra en el histórico del embarque.",
++  "Bodega 5.15":
++    "Se registra en el histórico del embarque; la salida del material en SAP aún no está conectada.",
+   "Bodega 5.16": "El back no tiene órdenes de compra: se registra en el histórico del embarque.",
+   "Bodega 5.18":
+     "Las fotografías del daño aún no se suben: no tienen tipo de documento en el back.",
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index dc6d288..0083f7b 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -376,8 +376,9 @@ OPS 5.1 se prellena con la dirección y la fecha de recolección de la carta y g
+ 266 (la de Información). Proveedores (5.2, 5.11, 5.16) con `AsyncComboboxInput`; moneda del catálogo. 5.5, 5.6 y 5.14
+ comparan con la carga declarada (5.14, con el repeso de 5.6). OPS 5.3 arma el correo al cliente con el transporte
+ vigente (5.4 si es posterior a 5.2): panel común de correo (`CorreoActividad`), y se registra. Sistema 5.9 queda Hecha con 5.5 y
+-muestra sus avisos (ingreso y empaque). Sin conectar: archivos (fotografías, NRM y boletas no tienen tipo de documento),
+-Bodega 5.7, 5.8 y 5.15 (en pausa).
++muestra sus avisos (ingreso y empaque). Bodega 5.15 registra la solicitud de material (material, cantidad, unidad); la
++salida en SAP queda fuera (#610). Sin conectar: archivos (fotografías, NRM y boletas no tienen tipo de documento),
++Bodega 5.7 y 5.8.
+ 
+ ### Liberación y despacho (OPS 6.1 y Bodega 6.2 a 6.7, conectada en parte)
+ 
+diff --git a/src/features/embarques/v2/shared/lib/actividades-tracking.ts b/src/features/embarques/v2/shared/lib/actividades-tracking.ts
+index 5f6c03d..0559f8a 100644
+--- a/src/features/embarques/v2/shared/lib/actividades-tracking.ts
++++ b/src/features/embarques/v2/shared/lib/actividades-tracking.ts
+@@ -436,7 +436,7 @@ export const ACTIVIDADES_TRACKING: readonly ActividadTracking[] = [
+     resultado: "Material solicitado",
+     tipo: "Opcional",
+     control: "—",
+-    reglas: "En pausa: espera SAP. Se deja el espacio.",
++    reglas: "Se registra la solicitud en el histórico; la salida en SAP queda fuera.",
+   },
+   {
+     id: "Bodega 5.16",
