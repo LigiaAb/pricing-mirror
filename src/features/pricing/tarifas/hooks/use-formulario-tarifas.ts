@@ -5,6 +5,8 @@ import * as React from "react";
 import { NOMBRE_TRANSPORTE } from "@/features/pricing/shared";
 import { useContextoOperativoStore } from "@/features/shell";
 import { useAuthStore } from "@/shared/stores/auth-store";
+import { useRubrosXCc } from "../api/rubros-x-cc";
+import { agruparRelacionesRubroCc, rubroPermitidoEnCc } from "../lib/rubros-x-cc";
 import { fieldRules } from "../lib//tarifa-field-rules";
 import {
   aplicaATodosLosClientes,
@@ -165,6 +167,13 @@ export function useFormulario({
   const ctx = React.useMemo(
     () => ({ empresaId: empresaActual, centroCostoId: centroCostoActual }),
     [empresaActual, centroCostoActual],
+  );
+
+  // Relación rubro ↔ centro de costo (RUBRO_X_CC) para filtrar el select de rubros.
+  const rubrosXCcQuery = useRubrosXCc();
+  const relacionesRubroCc = React.useMemo(
+    () => agruparRelacionesRubroCc(rubrosXCcQuery.data ?? []),
+    [rubrosXCcQuery.data],
   );
 
   // ─── Valores iniciales ────────────────────────────────────────────────────────
@@ -335,6 +344,19 @@ export function useFormulario({
         );
       }
 
+      if (id === "rubro") {
+        const codEmpresa = getPlainValue(values_inter.empresa);
+        const codCc = getPlainValue(values_inter.centroCosto);
+        const rubroActual = getPlainValue(values_inter.rubro);
+
+        // El rubro ya elegido (ej. tarifa guardada antes de la relación) se sigue mostrando.
+        return ((catalogosProcesados?.[catalogoId] ?? []) as readonly TipoOption[]).filter(
+          (rubro) =>
+            (rubroActual !== null && String(rubro.value) === String(rubroActual)) ||
+            rubroPermitidoEnCc(rubro.value, relacionesRubroCc, codEmpresa, codCc),
+        );
+      }
+
       if (id === "tipoServicio") {
         const tipoTransporteSeleccionado = values_inter.tipoTransporte as TipoOption | null;
 
@@ -437,7 +459,7 @@ export function useFormulario({
 
       return catalogosProcesados?.[catalogoId] ?? [];
     },
-    [catalogosProcesados, values, esScale],
+    [catalogosProcesados, values, esScale, relacionesRubroCc],
   );
 
   // ── Inicialización (solo una vez, cuando catalogos cargan) ─────────────────
