@@ -1,5 +1,6 @@
 const { insertar_notificacion_correo_transaccion } = require("../notificaciones/notificacion_correo");
 const { insertar_bitacora_coordinacion } = require("./bitacora_coordinacion");
+const { notificaciones_embarques_habilitadas } = require("./notificaciones_embarques");
 
 /**
  * enviar_correo_coordinacion: envío de un correo desde una actividad de Embarques v2 con
@@ -19,8 +20,8 @@ const { insertar_bitacora_coordinacion } = require("./bitacora_coordinacion");
  *     a la lista de distribución, como evidencia del envío.
  *
  * Notificaciones aún no habilitadas (#601): el correo solo se arma (formato, destinatarios y
- * adjuntos validados) y se devuelve; se envía únicamente con ENVIAR_CORREO_COORDINACION=1 en
- * el back (bandera verde cuando se habiliten). Al enviar se encola con
+ * adjuntos validados) y se devuelve; se envía únicamente con ENVIAR_NOTIFICACIONES_EMBARQUES=1
+ * en el back (`notificaciones_embarques.js`) (bandera verde cuando se habiliten). Al enviar se encola con
  * insertar_notificacion_correo_transaccion (mismo servicio que la cotización aprobada; los
  * adjuntos van como rutas del SFTP separadas por coma).
  * Histórico: COORDINACION_HISTORICO tipo ACTUALIZACION con
@@ -34,9 +35,6 @@ const { insertar_bitacora_coordinacion } = require("./bitacora_coordinacion");
 const TIPO_HISTORICO = "ACTUALIZACION";
 /** Marca de los registros del correo en JSON_MODIFICACIONES. */
 const ORIGEN_HISTORICO = "correo";
-
-/** Notificaciones habilitadas: solo con la bandera del entorno se envía el correo. */
-const notificacionesHabilitadas = () => process.env.ENVIAR_CORREO_COORDINACION === "1";
 
 const MAXIMO_DESTINATARIOS = 50;
 const MAXIMO_ADJUNTOS = 20;
@@ -158,7 +156,7 @@ module.exports.enviar_correo_coordinacion = async (campos, usuario) => {
     ];
     const rutas = con_archivo.map((documento) => texto(documento.URL_ARCHIVO));
     const html_doc = cuerpoHtml(cuerpo, [remitente, correo_usuario].filter(Boolean).join("\n"));
-    const enviado = notificacionesHabilitadas();
+    const enviado = notificaciones_embarques_habilitadas();
 
     // ? Notificaciones apagadas: solo se arma el formato (no se llama al servicio de correo).
     let cod_notificacion_correo = null;
