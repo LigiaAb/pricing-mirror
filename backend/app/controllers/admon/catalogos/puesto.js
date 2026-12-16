@@ -1,8 +1,9 @@
 /**
  * obtener_nivel_puesto: nivel del puesto del usuario en sesión (operador, jefe o gerente)
- * para la empresa y el centro de costo actuales. Lo usa Embarques v2 / General
- * (`v2/general/hooks/use-nivel-puesto.ts`) como segundo nivel de permisos, encima de las
- * acciones permite-operaciones / permite-bodega / permite-combex.
+ * para la empresa y el centro de costo actuales. Consulta genérica de catálogos (ruta en
+ * `route_catalogos.js`); la usa Embarques v2 / General (`v2/general/hooks/use-nivel-puesto.ts`)
+ * como segundo nivel de permisos, encima de las acciones permite-operaciones / permite-bodega /
+ * permite-combex.
  *
  * Relación: USUARIO_EMPLEADO_PUESTO (USUARIO_ID, PUESTO_ID) → PUESTO (EMPRESA_ID, CENCOS_ID,
  * ESTADO_ID, TIPO_PUESTO_ID). TIPO_PUESTO_ID (tabla TIPO, TIPO_TABLA = 'PUESTO'):

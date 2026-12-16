@@ -1,0 +1,154 @@
+diff --git a/app/controllers/admon/catalogos/puesto.js b/app/controllers/admon/catalogos/puesto.js
+new file mode 100644
+index 0000000..aede712
+--- /dev/null
++++ b/app/controllers/admon/catalogos/puesto.js
+@@ -0,0 +1,46 @@
++/**
++ * obtener_nivel_puesto: nivel del puesto del usuario en sesión (operador, jefe o gerente)
++ * para la empresa y el centro de costo actuales. Consulta genérica de catálogos (ruta en
++ * `route_catalogos.js`); la usa Embarques v2 / General (`v2/general/hooks/use-nivel-puesto.ts`)
++ * como segundo nivel de permisos, encima de las acciones permite-operaciones / permite-bodega /
++ * permite-combex.
++ *
++ * Relación: USUARIO_EMPLEADO_PUESTO (USUARIO_ID, PUESTO_ID) → PUESTO (EMPRESA_ID, CENCOS_ID,
++ * ESTADO_ID, TIPO_PUESTO_ID). TIPO_PUESTO_ID (tabla TIPO, TIPO_TABLA = 'PUESTO'):
++ * 419 OPERADOR, 420 JEFE, 421 GERENTE.
++ *
++ * Parámetros: cod_empresa y cod_cc (requeridos); el usuario sale del token (req.user).
++ * Respuesta: una fila { COD_TIPO_PUESTO } con el nivel más alto de sus puestos activos de esa
++ * empresa y centro de costo, o COD_TIPO_PUESTO null si no tiene ninguno.
++ */
++
++/** TIPO_PUESTO_ID de menor a mayor nivel. */
++const TIPOS_PUESTO_POR_NIVEL = [419, 420, 421];
++
++/** ESTADO_ID activo de PUESTO. */
++const ESTADO_PUESTO_ACTIVO = 1;
++
++module.exports.obtener_nivel_puesto = async (campos, usuario) => {
++  if (!usuario?.USUARIO_ID || !campos?.cod_empresa || !campos?.cod_cc)
++    return { success: false, cod_mensaje: 1043, mensaje: "faltan parametros requeridos, verifique" };
++
++  try {
++    const puestos = await azureSqlClient({ UEP: "USUARIO_EMPLEADO_PUESTO" })
++      .join({ P: "PUESTO" }, "P.PUESTO_ID", "UEP.PUESTO_ID")
++      .where("UEP.USUARIO_ID", `${usuario.USUARIO_ID}`)
++      .where("P.EMPRESA_ID", `${campos.cod_empresa}`)
++      .where("P.CENCOS_ID", `${campos.cod_cc}`)
++      .where("P.ESTADO_ID", ESTADO_PUESTO_ACTIVO)
++      .whereIn("P.TIPO_PUESTO_ID", TIPOS_PUESTO_POR_NIVEL)
++      .distinct("P.TIPO_PUESTO_ID");
++
++    const nivel = Math.max(
++      -1,
++      ...puestos.map((puesto) => TIPOS_PUESTO_POR_NIVEL.indexOf(Number(puesto.TIPO_PUESTO_ID))),
++    );
++
++    return [{ COD_TIPO_PUESTO: nivel < 0 ? null : TIPOS_PUESTO_POR_NIVEL[nivel] }];
++  } catch (error) {
++    return { success: false, error: error.toString() };
++  }
++};
+diff --git a/app/controllers/admon/embarques/nivel_puesto.js b/app/controllers/admon/embarques/nivel_puesto.js
+deleted file mode 100644
+index 56016f4..0000000
+--- a/app/controllers/admon/embarques/nivel_puesto.js
++++ /dev/null
+@@ -1,45 +0,0 @@
+-/**
+- * obtener_nivel_puesto: nivel del puesto del usuario en sesión (operador, jefe o gerente)
+- * para la empresa y el centro de costo actuales. Lo usa Embarques v2 / General
+- * (`v2/general/hooks/use-nivel-puesto.ts`) como segundo nivel de permisos, encima de las
+- * acciones permite-operaciones / permite-bodega / permite-combex.
+- *
+- * Relación: USUARIO_EMPLEADO_PUESTO (USUARIO_ID, PUESTO_ID) → PUESTO (EMPRESA_ID, CENCOS_ID,
+- * ESTADO_ID, TIPO_PUESTO_ID). TIPO_PUESTO_ID (tabla TIPO, TIPO_TABLA = 'PUESTO'):
+- * 419 OPERADOR, 420 JEFE, 421 GERENTE.
+- *
+- * Parámetros: cod_empresa y cod_cc (requeridos); el usuario sale del token (req.user).
+- * Respuesta: una fila { COD_TIPO_PUESTO } con el nivel más alto de sus puestos activos de esa
+- * empresa y centro de costo, o COD_TIPO_PUESTO null si no tiene ninguno.
+- */
+-
+-/** TIPO_PUESTO_ID de menor a mayor nivel. */
+-const TIPOS_PUESTO_POR_NIVEL = [419, 420, 421];
+-
+-/** ESTADO_ID activo de PUESTO. */
+-const ESTADO_PUESTO_ACTIVO = 1;
+-
+-module.exports.obtener_nivel_puesto = async (campos, usuario) => {
+-  if (!usuario?.USUARIO_ID || !campos?.cod_empresa || !campos?.cod_cc)
+-    return { success: false, cod_mensaje: 1043, mensaje: "faltan parametros requeridos, verifique" };
+-
+-  try {
+-    const puestos = await azureSqlClient({ UEP: "USUARIO_EMPLEADO_PUESTO" })
+-      .join({ P: "PUESTO" }, "P.PUESTO_ID", "UEP.PUESTO_ID")
+-      .where("UEP.USUARIO_ID", `${usuario.USUARIO_ID}`)
+-      .where("P.EMPRESA_ID", `${campos.cod_empresa}`)
+-      .where("P.CENCOS_ID", `${campos.cod_cc}`)
+-      .where("P.ESTADO_ID", ESTADO_PUESTO_ACTIVO)
+-      .whereIn("P.TIPO_PUESTO_ID", TIPOS_PUESTO_POR_NIVEL)
+-      .distinct("P.TIPO_PUESTO_ID");
+-
+-    const nivel = Math.max(
+-      -1,
+-      ...puestos.map((puesto) => TIPOS_PUESTO_POR_NIVEL.indexOf(Number(puesto.TIPO_PUESTO_ID))),
+-    );
+-
+-    return [{ COD_TIPO_PUESTO: nivel < 0 ? null : TIPOS_PUESTO_POR_NIVEL[nivel] }];
+-  } catch (error) {
+-    return { success: false, error: error.toString() };
+-  }
+-};
+diff --git a/routes/admon/route_catalogos.js b/routes/admon/route_catalogos.js
+index 0a6965a..fb4a4f7 100644
+--- a/routes/admon/route_catalogos.js
++++ b/routes/admon/route_catalogos.js
+@@ -26,6 +26,7 @@ const { getlista_criterios, insertar_criterio, actualizar_criterio, eliminar_cri
+ const { getdato_incoterm, insert_incoterm, actualiza_incoterm, eliminar_incoterm } = require("../../app/controllers/admon/catalogos/incoterms");
+ const { getlista_equipo, insertar_equipo, actualizar_equipo, eliminar_equipo } = require("../../app/controllers/admon/catalogos/equipos");
+ const { getlista_banco, insertar_banco, actualizar_banco, eliminar_banco } = require("../../app/controllers/admon/catalogos/bancos");
++const { obtener_nivel_puesto } = require("../../app/controllers/admon/catalogos/puesto");
+ 
+ module.exports.route_catalogos = (app) => {
+     //Apis para crus de impuesto    
+@@ -770,5 +771,12 @@ module.exports.route_catalogos = (app) => {
+       .then((i) => {res.apiResponse(i)})
+       .catch(e => res.apiResponse(undefined,e.message,404));
+     });
++
++    //Nivel del puesto del usuario en sesion (operador, jefe o gerente) por empresa y CC
++    app.get("/obtener-nivel-puesto", (req, res) => {
++      obtener_nivel_puesto(req.query, req.user)
++      .then((i) => {res.apiResponse(i)})
++      .catch(e => res.apiResponse(undefined,e.message,404));
++    });
+ }
+ 
+diff --git a/routes/admon/route_coordinacion.js b/routes/admon/route_coordinacion.js
+index ce95d65..b57d9e9 100644
+--- a/routes/admon/route_coordinacion.js
++++ b/routes/admon/route_coordinacion.js
+@@ -15,7 +15,6 @@ const { crea_link_carta_instrucciones, retorna_json_carta_instrucciones, actuali
+ const { crea_tipo_fecha_coordinacion, lista_tipo_fecha_coordinacion, actualizar_tipo_fecha_coordinacion, eliminar_tipo_fecha_coordinacion } = require("../../app/controllers/admon/embarques/coordinacion_tipo_fechas");
+ const { listar_embarques_kb, detalle_x_seguimiento_embarque_kb, inserta_proceso_x_emp, actualiza_proceso_x_emp, actualiza_orden_proceso_x_emp, actualiza_estado_cod_interno } = require("../../app/controllers/admon/embarques_kb/embarques_kb");
+ const { pruebas_entidad } = require("../../app/controllers/admon/entidad/prueba_entidad");
+-const { obtener_nivel_puesto } = require("../../app/controllers/admon/embarques/nivel_puesto");
+ const { enviar_correo_coordinacion } = require("../../app/controllers/admon/embarques/coordinacion_correo");
+ 
+ module.exports.route_coordinaciones = (app) => {
+@@ -234,13 +233,6 @@ module.exports.route_coordinaciones = (app) => {
+     });
+ 
+     // ? ETD, ETA y aerolineas de los tramos por coordinacion (vista general v2)
+-    //Nivel del puesto del usuario en sesion (Embarques v2 / General)
+-    app.get("/obtener-nivel-puesto", (req, res) => {
+-        obtener_nivel_puesto(req.query, req.user)
+-        .then((i) => {res.apiResponse(i)})
+-        .catch(e => res.apiResponse(undefined,e.message,404));
+-    });
+-
+     // Embarques v2: correo de una actividad con adjuntos de la coordinacion y registro en el historico
+     app.post("/enviar-correo-coordinacion", (req, res) => {
+         enviar_correo_coordinacion(req.body, req.user)
