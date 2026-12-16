@@ -330,7 +330,9 @@ module.exports.getlista_cotizacion_cabecera = async (campos) => {
 
         'VERSION_ACTIVA.COTIZACIONDETALLE_FECHA_VENCIMIENTO AS FECHA_VENCIMIENTO',
         
-        'VERSION_ACTIVA.COTIZACIONDETALLE_ID AS COD_VERSION_ACTIVA'
+        'VERSION_ACTIVA.COTIZACIONDETALLE_ID AS COD_VERSION_ACTIVA',
+
+        'VERSION_ACTIVA.USUARIO_ID AS COD_USUARIO'
     );
 
     await agregar_fecha_seguimiento(data);
