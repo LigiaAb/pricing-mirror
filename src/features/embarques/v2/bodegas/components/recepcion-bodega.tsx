@@ -24,6 +24,7 @@ import {
 import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
 import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
 import { Dato } from "../../shared/components/utils";
+import { useArchivosEmbarque } from "../../shared/hooks/use-archivos-embarque";
 import type { GestionActividad } from "../../shared/lib/gestion-actividades";
 import { useCartaRecoleccion, useRecepcionBodega } from "../hooks/use-recepcion-bodega";
 import {
@@ -36,6 +37,9 @@ import {
   camposRecepcion,
   capturados,
   comparacion,
+  DOCUMENTOS_RECEPCION,
+  documentosCierre,
+  documentosFaltantes,
   esActividadRecepcion,
   type FilaComparacion,
   idDeProveedor,
@@ -53,7 +57,9 @@ import {
  * histórico de la coordinación (queda «Hecha»). OPS 5.1 se prellena con la
  * carta y guarda la fecha de recolección; los proveedores se buscan en las
  * entidades; recepción y repeso se comparan con lo declarado; OPS 5.3 arma el
- * correo al cliente y Sistema 5.9 muestra sus avisos automáticos.
+ * correo al cliente y Sistema 5.9 muestra sus avisos automáticos. Bodega 5.8
+ * solo sube archivos (queda «Hecha» con el NRM y las boletas de peso) y 5.10
+ * los exige para cerrar.
  * ========================================================================== */
 
 /** Transporte, empaque y OC: proveedores (o pre-proveedores). */
@@ -73,6 +79,16 @@ export function RecepcionBodega({
   const embarque = useEmbarqueSeleccionado();
   const id = props.actividad.id;
 
+  if (embarque != null && id === DOCUMENTOS_RECEPCION) {
+    return (
+      <DocumentosRecepcion
+        {...props}
+        gestion={gestion}
+        embarqueId={embarque.id}
+        codFile={embarque.codFile || embarque.cod_file}
+      />
+    );
+  }
   // Sin embarque (fuera de la vista general) o actividad no conectada: maqueta.
   if (embarque == null || !esActividadRecepcion(id)) {
     return <TarjetaActividad {...props} gestion={gestion} />;
@@ -116,6 +132,11 @@ function ConEmbarque({ actividadRecepcion, embarqueId, codFile, ...props }: Prop
   if (actividadRecepcion === "OPS 5.1") {
     return <OrdenTrabajo {...props} embarqueId={embarqueId} recepcion={recepcion} />;
   }
+  if (actividadRecepcion === "Bodega 5.10") {
+    return (
+      <CierreRecepcion {...props} embarqueId={embarqueId} codFile={codFile} recepcion={recepcion} />
+    );
+  }
   return (
     <FormularioRecepcion
       // Se reinicia al cambiar de embarque o al registrar uno nuevo.
@@ -126,6 +147,64 @@ function ConEmbarque({ actividadRecepcion, embarqueId, codFile, ...props }: Prop
       registrado={recepcion.registro}
       recepcion={recepcion}
       iniciales={{}}
+    />
+  );
+}
+
+/**
+ * Bodega 5.8: el NRM y las boletas de peso se guardan al elegirlos (`ArchivosActividad`
+ * en la tarjeta); queda «Hecha» cuando todos los requeridos tienen archivos.
+ */
+function DocumentosRecepcion({
+  embarqueId,
+  codFile,
+  gestion,
+  ...props
+}: PropsActividad & { gestion: GestionActividad; embarqueId: number; codFile: string }) {
+  const archivos = useArchivosEmbarque(embarqueId, codFile);
+  const faltan = documentosFaltantes(gestion, props.actividad.id, archivos.archivos);
+  const consultando = archivos.cargando && archivos.archivos.length === 0;
+  return (
+    <TarjetaActividad
+      {...props}
+      gestion={gestion}
+      {...(!consultando && faltan.length === 0 ? { estado: "hecha" as const } : {})}
+      antesDeCampos={
+        consultando || faltan.length === 0 ? null : (
+          <AvisoReserva texto={`Falta: ${faltan.join(", ")}.`} />
+        )
+      }
+    />
+  );
+}
+
+/** Bodega 5.10: además del repeso (5.6), exige el NRM y las boletas de peso (5.8). */
+function CierreRecepcion({
+  embarqueId,
+  codFile,
+  recepcion,
+  ...props
+}: PropsActividad & {
+  gestion: GestionActividad;
+  embarqueId: number;
+  codFile: string;
+  recepcion: Recepcion;
+}) {
+  const archivos = useArchivosEmbarque(embarqueId, codFile);
+  const requisitos =
+    archivos.cargando && archivos.archivos.length === 0
+      ? [`documentos de ${DOCUMENTOS_RECEPCION} (consultando…)`]
+      : documentosCierre(archivos.archivos);
+  return (
+    <FormularioRecepcion
+      key={`${embarqueId}-${recepcion.registro?.id ?? "nuevo"}`}
+      {...props}
+      actividadRecepcion="Bodega 5.10"
+      codFile={codFile}
+      registrado={recepcion.registro}
+      recepcion={recepcion}
+      iniciales={{}}
+      requisitos={requisitos}
     />
   );
 }
@@ -260,6 +339,7 @@ function FormularioRecepcion({
   registrado,
   recepcion,
   iniciales,
+  requisitos = [],
   ...props
 }: PropsActividad & {
   gestion: GestionActividad;
@@ -269,6 +349,8 @@ function FormularioRecepcion({
   recepcion: Recepcion;
   /** Valores con que se prellena un registro nuevo (OPS 5.1). */
   iniciales: Record<string, string>;
+  /** Requisitos que vienen de fuera del histórico (documentos de 5.8 para 5.10). */
+  requisitos?: readonly string[] | undefined;
 }) {
   const definicion = camposRecepcion(gestion, recepcion.opcionesMoneda);
   const { campos, proveedor } = definicion;
@@ -328,6 +410,7 @@ function FormularioRecepcion({
     ...(proveedor?.requerido && !valores[idDeProveedor(proveedor.label)] ? [proveedor.label] : []),
     ...faltantes(campos, valores),
     ...requisitosPendientes(actividadRecepcion, recepcion),
+    ...requisitos,
   ];
   const cambiar = (etiqueta: string, valor: string) =>
     setValores((previos) => ({ ...previos, [etiqueta]: valor }));
