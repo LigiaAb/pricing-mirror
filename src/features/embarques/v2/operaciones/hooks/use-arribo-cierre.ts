@@ -8,8 +8,15 @@ import { useDespachoSalida } from "../../combex/hooks/use-despacho-salida";
 import { ORIGEN_COMPLEMENTARIA } from "../../combex/lib/complementaria";
 import { CAMPOS_SALIDA } from "../../combex/lib/despacho-salida";
 import {
+  TIPO_FECHA_ATA,
+  TIPO_FECHA_ATD,
+  useFechasMovimiento,
+} from "../../shared/hooks/use-fechas-movimiento";
+import {
   ACTIVIDADES_CIERRE,
   type ActividadCierre,
+  ARRIBO,
+  CAMPOS_CIERRE,
   type DatosCierre,
   ORIGEN_CIERRE,
 } from "../lib/arribo-cierre";
@@ -27,8 +34,10 @@ import {
  *   de la tab en el histórico (`origen: "arribo-cierre"`).
  * - `datos`: guías, carga, vuelo y ETA del despacho y salida (con la salida
  *   confirmada, CBX 10.1), línea aérea de la reserva, tarifas y cargos
- *   (OPS 8.1) y las OC registradas en otras tabs.
- * - `registrar`: guarda lo capturado en el histórico (un solo toast).
+ *   (OPS 8.1), las OC registradas en otras tabs y la ATD y la ATA de las
+ *   fechas de movimiento (158 y 160).
+ * - `registrar`: guarda lo capturado en el histórico; antes, en CBX 12.1, la
+ *   ATA como fecha de movimiento (160). Un solo toast.
  * Usa las consultas del despacho y salida y de la reserva (React Query las comparte).
  */
 export function useArriboCierre(
@@ -40,6 +49,8 @@ export function useArriboCierre(
   const reserva = useReservaEmbarque(embarqueId, servicio);
   const historico = useHistoricoCoordinacion(embarqueId);
   const { filas, recargar } = historico;
+  const fechasMov = useFechasMovimiento(embarqueId);
+  const { fechaDe, guardar: guardarFechaMov } = fechasMov;
 
   const todos = useMemo(() => registrosDeOrigen(filas, ORIGEN_CIERRE, ACTIVIDADES_CIERRE), [filas]);
   const registro = todos.find((r) => r.actividad === actividad) ?? null;
@@ -74,6 +85,8 @@ export function useArriboCierre(
     vuelo: confirmada?.[CAMPOS_SALIDA.vueloReal] || s.vuelo,
     eta: s.eta,
     salida: confirmada,
+    atd: fechaDe(TIPO_FECHA_ATD),
+    ata: fechaDe(TIPO_FECHA_ATA),
     tarifas: otros.tarifas,
     ocs: otros.ocs,
   };
@@ -81,6 +94,13 @@ export function useArriboCierre(
   const mutacion = useMutation({
     mutationFn: async (valores: Record<string, string>) => {
       if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
+      if (actividad === ARRIBO) {
+        await guardarFechaMov(
+          TIPO_FECHA_ATA,
+          valores[CAMPOS_CIERRE.llegada] ?? "",
+          "Arribo confirmado (CBX 12.1)",
+        );
+      }
       await insertarHistorico(registroHistorico(embarqueId, ORIGEN_CIERRE, { actividad, valores }));
       await recargar();
     },
@@ -105,7 +125,7 @@ export function useArriboCierre(
     registro,
     registrosTab,
     datos,
-    cargando: salida.cargando || reserva.cargando || historico.cargando,
+    cargando: salida.cargando || reserva.cargando || historico.cargando || fechasMov.cargando,
     registrar,
     registrando: mutacion.isPending,
   };

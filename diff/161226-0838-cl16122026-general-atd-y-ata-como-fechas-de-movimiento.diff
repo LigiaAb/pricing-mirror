@@ -1,0 +1,420 @@
+diff --git a/src/features/embarques/v2/combex/hooks/use-despacho-salida.ts b/src/features/embarques/v2/combex/hooks/use-despacho-salida.ts
+index 85f5712..046313b 100644
+--- a/src/features/embarques/v2/combex/hooks/use-despacho-salida.ts
++++ b/src/features/embarques/v2/combex/hooks/use-despacho-salida.ts
+@@ -17,6 +17,7 @@ import {
+ } from "../../operaciones/hooks/use-reserva-embarque";
+ import { CAMPOS_GUIA_FINAL, ORIGEN_GUIA_FINAL } from "../../operaciones/lib/guia-final";
+ import { registroHistorico, registrosDeOrigen } from "../../operaciones/lib/reserva";
++import { TIPO_FECHA_ATD, useFechasMovimiento } from "../../shared/hooks/use-fechas-movimiento";
+ import {
+   ACTIVIDADES_SALIDA,
+   type ActividadSalida,
+@@ -51,8 +52,9 @@ const numeroTexto = (valor: number): string => (valor > 0 ? String(valor) : "");
+  * - `datos`: guías, carga, tramos (vuelo, ETD y ETA), reserva confirmada
+  *   (OPS 2.3), peso oficial (OPS 9.1) y CCA (OPS 9.5), con las consultas de la
+  *   reserva (React Query las comparte).
+- * - `registrar`: guarda lo capturado en el histórico; en CBX 10.3, antes, el
+- *   vuelo y la ETD en el tramo 1 y la ETA en el último. Un solo toast.
++ * - `registrar`: guarda lo capturado en el histórico; antes, en CBX 10.1 la
++ *   ATD como fecha de movimiento (158) y en CBX 10.3 el vuelo y la ETD en el
++ *   tramo 1 y la ETA en el último. Un solo toast.
+  */
+ export function useDespachoSalida(
+   embarqueId: number | null,
+@@ -62,6 +64,8 @@ export function useDespachoSalida(
+   const reserva = useReservaEmbarque(embarqueId, servicio);
+   const historico = useHistoricoCoordinacion(embarqueId);
+   const { filas, recargar } = historico;
++  const fechasMov = useFechasMovimiento(embarqueId);
++  const { guardar: guardarFechaMov } = fechasMov;
+ 
+   // Mismas consultas que la reserva: para guardar el cambio de vuelo en los tramos.
+   const { data: coordinacion } = useCoordinacion(embarqueId ?? undefined);
+@@ -147,6 +151,13 @@ export function useDespachoSalida(
+   const mutacion = useMutation({
+     mutationFn: async (valores: Record<string, string>) => {
+       if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      if (actividad === "CBX 10.1") {
++        await guardarFechaMov(
++          TIPO_FECHA_ATD,
++          valores[CAMPOS_SALIDA.salidaReal] ?? "",
++          "Salida confirmada (CBX 10.1)",
++        );
++      }
+       if (actividad === CAMBIO_VUELO) await guardarCambioVuelo(valores);
+       await insertarHistorico(registroHistorico(embarqueId, ORIGEN_SALIDA, { actividad, valores }));
+       await recargar();
+@@ -173,7 +184,7 @@ export function useDespachoSalida(
+     registrosTab,
+     datos,
+     conTramos: primerTramo != null,
+-    cargando: reserva.cargando || historico.cargando,
++    cargando: reserva.cargando || historico.cargando || fechasMov.cargando,
+     registrar,
+     registrando: mutacion.isPending,
+   };
+diff --git a/src/features/embarques/v2/combex/lib/despacho-salida.ts b/src/features/embarques/v2/combex/lib/despacho-salida.ts
+index e8808dd..b9f5034 100644
+--- a/src/features/embarques/v2/combex/lib/despacho-salida.ts
++++ b/src/features/embarques/v2/combex/lib/despacho-salida.ts
+@@ -8,8 +8,8 @@
+  *     último registro la actividad queda «Hecha».
+  *   - Los campos son los de la gestión de cada actividad (sin archivos).
+  *   - CBX 10.1 se prellena con el vuelo del tramo 1 y se compara con la reserva
+- *     confirmada (OPS 2.3). La ATD no tiene tipo de fecha de movimiento en el
+- *     back: queda en el histórico.
++ *     confirmada (OPS 2.3). La ATD se guarda como fecha de movimiento (158)
++ *     y en el histórico.
+  *   - CBX 10.2 arma el aviso de salida (directo → cliente; consolidado →
+  *     cliente y destino, sin la master) con el PDF de la guía final.
+  *   - CBX 10.3 guarda el vuelo y la ETD en el tramo 1 y la ETA en el último
+@@ -78,7 +78,7 @@ const NOMBRES: Record<ActividadSalida, string> = {
+ /** Avisos de lo que aún no hace el back, por actividad. */
+ export const PENDIENTES_SALIDA: Partial<Record<ActividadSalida, string>> = {
+   "CBX 10.1":
+-    "La ATD no tiene tipo de fecha de movimiento en el back: se registra en el histórico del embarque.",
++    "La ATD se guarda como fecha de movimiento del embarque (tipo 158) y en el histórico.",
+   [AVISO_SALIDA]:
+     "Enviar el correo con los documentos (directo → cliente; consolidado → cliente y destino, sin la master; mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
+   [CAMBIO_VUELO]:
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index f52c6a5..dc6d288 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -130,6 +130,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
+ | Tab genérica (todas las del flujo)     | `components/pasos/paso-actividades.tsx`                                     |
+ | Tabs con contenido propio              | `pasos/paso-informacion.tsx`, `pasos/paso-archivos.tsx`                     |
+ | Archivos del embarque (conectados)     | `shared/lib/archivos-actividad.ts`; `shared/hooks/use-archivos-embarque.ts` |
++| Fechas de movimiento (ATD 158, ATA 160) | `shared/hooks/use-fechas-movimiento.ts`                                    |
+ | Archivos de una actividad (conectados) | `shared/components/archivos-actividad.tsx` (en `TarjetaActividad`)          |
+ | Bitácora del embarque                  | `bitacoraEmbarque` en `general/lib/bitacora.ts` (histórico real)            |
+ | Correo de una actividad (2.1)          | `useEnviarCorreo` + `shared/lib/correo.ts` → `enviar-correo-coordinacion`   |
+@@ -431,7 +432,8 @@ fecha reales con la reserva (OPS 2.3). 10.2 (requiere 10.1) arma el aviso de sal
+ cliente y destino, sin la master (también sin el botón del PDF de la MAWB, `PdfGuiaFinal`). 10.3 (requiere OPS 2.3 y
+ tramos) guarda el vuelo y la ETD en el tramo 1 y la ETA en el último (`actualizar-coordinacion-legs`, como OPS 2.3) y
+ arma el aviso al cliente. OPS 10.4 requiere la no salida (CBX 10.5) y toma su nueva fecha y motivo. CBX 10.7 requiere
+-el CCA de OPS 9.5 y lo muestra. Sin conectar: la ATD como fecha de movimiento (sin tipo en el back) (el correo de 10.2 y 10.3 va con el panel común de correo (`CorreoActividad`)).
++el CCA de OPS 9.5 y lo muestra. 10.1 guarda la ATD como fecha de movimiento tipo 158 (`shared/hooks/use-fechas-movimiento.ts`,
++#607). El correo de 10.2 y 10.3 va con el panel común de correo (`CorreoActividad`).
+ 
+ ### Complementaria (CBX 11.1 a CBX 11.5, conectada en parte)
+ 
+@@ -447,11 +449,11 @@ aviso de cierre. Sin conectar: generación de la OC (los correos van con el pane
+ 
+ `operaciones/components/arribo-cierre.tsx` + `operaciones/hooks/use-arribo-cierre.ts` + `operaciones/lib/arribo-cierre.ts`
+ (#505): mismo formulario que la complementaria; lo capturado y lo calculado van al histórico (`origen: "arribo-cierre"`).
+-CBX 12.1 (requiere CBX 10.1) compara la ATA con la ETA del último tramo. CBX 12.2 (requiere 12.1) arma el aviso de
++CBX 12.1 (requiere CBX 10.1) compara la ATA con la ETA del último tramo y la guarda como fecha de movimiento tipo 160. CBX 12.2 (requiere 12.1) arma el aviso de
+ llegada al cliente (consolidado sin la master). OPS 12.3 y 12.4 (requieren OPS 8.1) muestran la tarifa confirmada y son
+ excluyentes (NO CASS → OC; CASS → reporte), porque el back no tiene la bandera CASS. OPS 12.5 requiere el pago a la
+-línea aérea (12.3 o 12.4) y «¿Cargos pendientes?» = No. OPS 12.6 resume las fechas reales (ATD, ATA, aviso,
+-facturación) y OPS 12.7 las OC registradas (Bodega 5.11, 5.16, OPS 11.3 y 12.3). Sin conectar: generación de OC,
++línea aérea (12.3 o 12.4) y «¿Cargos pendientes?» = No. OPS 12.6 resume las fechas reales (ATD y ATA de las fechas de
++movimiento 158 y 160, o del histórico si no están; aviso, facturación) y OPS 12.7 las OC registradas (Bodega 5.11, 5.16, OPS 11.3 y 12.3). Sin conectar: generación de OC,
+ reporte CASS y envío a facturación (el aviso de llegada va con el panel común de correo (`CorreoActividad`)).
+ 
+ ## Perfiles: Operaciones, Bodegas, Combex
+diff --git a/src/features/embarques/v2/general/hooks/use-informacion-embarque.ts b/src/features/embarques/v2/general/hooks/use-informacion-embarque.ts
+index 7e4a571..436782c 100644
+--- a/src/features/embarques/v2/general/hooks/use-informacion-embarque.ts
++++ b/src/features/embarques/v2/general/hooks/use-informacion-embarque.ts
+@@ -10,6 +10,7 @@ import {
+ import { formatearFecha, formatearFechaHora, quitarZonaHoraria } from "@/shared/lib/date";
+ import { filasRutas } from "../../instrucciones/lib/rutas";
+ import type { FuenteCatalogos } from "../../shared/components/instrucciones/catalogos-carta";
++import { TIPO_FECHA_ATA, TIPO_FECHA_ATD } from "../../shared/hooks/use-fechas-movimiento";
+ import { areasDe } from "../../shared/lib/instrucciones/areas";
+ import { type CartaReal, cartaDesdeFuente } from "../../shared/lib/instrucciones/carta-real";
+ import type { ValoresEmbarque } from "../../shared/lib/tipos";
+@@ -57,8 +58,9 @@ const ordenados = (legs: readonly JsonRecord[]): JsonRecord[] =>
+  *   `RutasSection`) con los nombres que trae cada registro.
+  * - `fechas`: Fecha Inicio (lista de coordinaciones), recolección y entrega
+  *   COMBEX (fechas de movimiento 266 y 324; la recolección, si aún no se
+- *   registró, la de la carta), ETD (salida del primer tramo) y ETA (llegada del
+- *   último). Las que solo registra el Excel de procesos quedan vacías.
++ *   registró, la de la carta), ETD (salida del primer tramo), ETA (llegada del
++ *   último), ATD y ATA (fechas de movimiento 158 y 160, CBX 10.1 y CBX 12.1).
++ *   Las que solo registra el Excel de procesos quedan vacías.
+  */
+ export function useInformacionEmbarque(embarqueId: number | null, fechaInicio: string) {
+   const fuente = useDatosCartaPrivada({ embarqueId });
+@@ -101,7 +103,9 @@ export function useInformacionEmbarque(embarqueId: number | null, fechaInicio: s
+       ),
+       fecha_entrega_combex: fecha(fechaMov(fechasMov, TIPO_FECHA_ENTREGA_COMBEX)),
+       fecha_salida: fecha(primero(tramos[0]?.fechaSalida, tramos[0]?.fecha_salida)),
++      fecha_salida_real: fechaHora(fechaMov(fechasMov, TIPO_FECHA_ATD)),
+       fecha_llegada: fecha(primero(tramos.at(-1)?.fechaLlegada, tramos.at(-1)?.fecha_llegada)),
++      fecha_llegada_real: fechaHora(fechaMov(fechasMov, TIPO_FECHA_ATA)),
+     };
+   }, [legs, fechasMovData, fechaInicio, carta]);
+ 
+diff --git a/src/features/embarques/v2/operaciones/hooks/use-arribo-cierre.ts b/src/features/embarques/v2/operaciones/hooks/use-arribo-cierre.ts
+index ea6cc42..19e2dd0 100644
+--- a/src/features/embarques/v2/operaciones/hooks/use-arribo-cierre.ts
++++ b/src/features/embarques/v2/operaciones/hooks/use-arribo-cierre.ts
+@@ -7,9 +7,16 @@ import { ORIGEN_RECEPCION } from "../../bodegas/lib/recepcion";
+ import { useDespachoSalida } from "../../combex/hooks/use-despacho-salida";
+ import { ORIGEN_COMPLEMENTARIA } from "../../combex/lib/complementaria";
+ import { CAMPOS_SALIDA } from "../../combex/lib/despacho-salida";
++import {
++  TIPO_FECHA_ATA,
++  TIPO_FECHA_ATD,
++  useFechasMovimiento,
++} from "../../shared/hooks/use-fechas-movimiento";
+ import {
+   ACTIVIDADES_CIERRE,
+   type ActividadCierre,
++  ARRIBO,
++  CAMPOS_CIERRE,
+   type DatosCierre,
+   ORIGEN_CIERRE,
+ } from "../lib/arribo-cierre";
+@@ -27,8 +34,10 @@ import {
+  *   de la tab en el histórico (`origen: "arribo-cierre"`).
+  * - `datos`: guías, carga, vuelo y ETA del despacho y salida (con la salida
+  *   confirmada, CBX 10.1), línea aérea de la reserva, tarifas y cargos
+- *   (OPS 8.1) y las OC registradas en otras tabs.
+- * - `registrar`: guarda lo capturado en el histórico (un solo toast).
++ *   (OPS 8.1), las OC registradas en otras tabs y la ATD y la ATA de las
++ *   fechas de movimiento (158 y 160).
++ * - `registrar`: guarda lo capturado en el histórico; antes, en CBX 12.1, la
++ *   ATA como fecha de movimiento (160). Un solo toast.
+  * Usa las consultas del despacho y salida y de la reserva (React Query las comparte).
+  */
+ export function useArriboCierre(
+@@ -40,6 +49,8 @@ export function useArriboCierre(
+   const reserva = useReservaEmbarque(embarqueId, servicio);
+   const historico = useHistoricoCoordinacion(embarqueId);
+   const { filas, recargar } = historico;
++  const fechasMov = useFechasMovimiento(embarqueId);
++  const { fechaDe, guardar: guardarFechaMov } = fechasMov;
+ 
+   const todos = useMemo(() => registrosDeOrigen(filas, ORIGEN_CIERRE, ACTIVIDADES_CIERRE), [filas]);
+   const registro = todos.find((r) => r.actividad === actividad) ?? null;
+@@ -74,6 +85,8 @@ export function useArriboCierre(
+     vuelo: confirmada?.[CAMPOS_SALIDA.vueloReal] || s.vuelo,
+     eta: s.eta,
+     salida: confirmada,
++    atd: fechaDe(TIPO_FECHA_ATD),
++    ata: fechaDe(TIPO_FECHA_ATA),
+     tarifas: otros.tarifas,
+     ocs: otros.ocs,
+   };
+@@ -81,6 +94,13 @@ export function useArriboCierre(
+   const mutacion = useMutation({
+     mutationFn: async (valores: Record<string, string>) => {
+       if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      if (actividad === ARRIBO) {
++        await guardarFechaMov(
++          TIPO_FECHA_ATA,
++          valores[CAMPOS_CIERRE.llegada] ?? "",
++          "Arribo confirmado (CBX 12.1)",
++        );
++      }
+       await insertarHistorico(registroHistorico(embarqueId, ORIGEN_CIERRE, { actividad, valores }));
+       await recargar();
+     },
+@@ -105,7 +125,7 @@ export function useArriboCierre(
+     registro,
+     registrosTab,
+     datos,
+-    cargando: salida.cargando || reserva.cargando || historico.cargando,
++    cargando: salida.cargando || reserva.cargando || historico.cargando || fechasMov.cargando,
+     registrar,
+     registrando: mutacion.isPending,
+   };
+diff --git a/src/features/embarques/v2/operaciones/lib/arribo-cierre.ts b/src/features/embarques/v2/operaciones/lib/arribo-cierre.ts
+index 4f39619..c90fcdd 100644
+--- a/src/features/embarques/v2/operaciones/lib/arribo-cierre.ts
++++ b/src/features/embarques/v2/operaciones/lib/arribo-cierre.ts
+@@ -9,15 +9,18 @@
+  *     último registro la actividad queda «Hecha».
+  *   - Los campos son los de la gestión de cada actividad (sin archivos).
+  *   - CBX 12.1 (requiere la salida confirmada, CBX 10.1) compara la llegada
+- *     real (ATA) con la ETA del último tramo; la ATA queda en el histórico.
++ *     real (ATA) con la ETA del último tramo y guarda la ATA como fecha de
++ *     movimiento (160).
+  *   - CBX 12.2 arma el aviso de llegada al cliente (mensaje 11).
+  *   - OPS 12.3 y OPS 12.4 toman la tarifa de OPS 8.1. El back no tiene la
+  *     bandera CASS del proveedor: son excluyentes (NO CASS → OC; CASS →
+  *     reporte), la que se registra deja la otra en «No aplica».
+  *   - OPS 12.5 exige que no haya cargos pendientes; OPS 12.6 resume las
+- *     fechas reales y OPS 12.7 las OC del embarque registradas en el histórico.
++ *     fechas reales (ATD y ATA de las fechas de movimiento 158 y 160; si no
++ *     están, las del histórico) y OPS 12.7 las OC del embarque registradas en el histórico.
+  * ========================================================================== */
+ 
++import { quitarZonaHoraria } from "@/shared/lib/date";
+ import type { FilaComparacion } from "../../bodegas/lib/recepcion";
+ import { diasEntre } from "../../combex/lib/complementaria";
+ import { CAMPOS_SALIDA, soloFecha } from "../../combex/lib/despacho-salida";
+@@ -76,8 +79,7 @@ const NOMBRES: Record<ActividadCierre, string> = {
+ 
+ /** Avisos de lo que aún no hace el back, por actividad. */
+ export const PENDIENTES_CIERRE: Partial<Record<ActividadCierre, string>> = {
+-  [ARRIBO]:
+-    "La ATA no tiene tipo de fecha de movimiento en el back: se registra en el histórico del embarque.",
++  [ARRIBO]: "La ATA se guarda como fecha de movimiento del embarque (tipo 160) y en el histórico.",
+   [AVISO_LLEGADA]:
+     "Enviar el aviso al cliente con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
+   [OC_PAGO_AEREO]:
+@@ -86,7 +88,8 @@ export const PENDIENTES_CIERRE: Partial<Record<ActividadCierre, string>> = {
+     "Solo proveedores CASS (no llevan OC de pago a la línea aérea). El back no genera el reporte: se registra en el histórico del embarque.",
+   [FACTURACION]:
+     "El back no tiene envío a facturación: entregar la información desde el módulo actual; se registra en el histórico del embarque.",
+-  [ESTATUS]: "El back no tiene indicadores: las fechas reales se toman del histórico del embarque.",
++  [ESTATUS]:
++    "El back no tiene indicadores: la ATD y la ATA se toman de las fechas de movimiento del embarque; el resto, del histórico.",
+   [GESTION_OC]:
+     "El back no tiene órdenes de compra: se listan las OC registradas en el histórico del embarque.",
+ };
+@@ -120,6 +123,9 @@ export type DatosCierre = {
+   eta: string;
+   /** Salida confirmada (CBX 10.1), si está registrada. */
+   salida: Record<string, string> | null;
++  /** ATD y ATA de las fechas de movimiento (158 y 160; vacías si no están). */
++  atd: string;
++  ata: string;
+   /** Tarifas y cargos (OPS 8.1), si están confirmados. */
+   tarifas: Record<string, string> | null;
+   /** Fecha de registro de las OC de otras tabs (vacía si no hay). */
+@@ -128,6 +134,12 @@ export type DatosCierre = {
+ 
+ const sinHora = (fecha: string) => soloFecha(fecha.replace(" ", "T"));
+ 
++/** `AAAA-MM-DD HH:mm:ss` de un valor ISO (sin la zona que agregue el back). */
++const fechaHoraTexto = (fecha: string) =>
++  quitarZonaHoraria(fecha)
++    .replace("T", " ")
++    .replace(/\.\d+$/, "");
++
+ /** Fecha de un registro de la tab (vacía si no está). */
+ const fechaDe = (registros: RegistrosCierre, actividad: ActividadCierre) =>
+   sinHora(registros[actividad]?.fecha ?? "");
+@@ -176,8 +188,10 @@ export function calculadosCierre(
+   }
+   if (actividad === ESTATUS) {
+     return {
+-      "Salida real (ATD)": (datos.salida?.[CAMPOS_SALIDA.salidaReal] ?? "").replace("T", " "),
+-      "Llegada real (ATA)": llegada.replace("T", " "),
++      "Salida real (ATD)": fechaHoraTexto(
++        datos.atd || (datos.salida?.[CAMPOS_SALIDA.salidaReal] ?? ""),
++      ),
++      "Llegada real (ATA)": fechaHoraTexto(datos.ata || llegada),
+       "Aviso de llegada": fechaDe(registros, AVISO_LLEGADA),
+       "Enviado a facturación": fechaDe(registros, FACTURACION),
+     };
+diff --git a/src/features/embarques/v2/shared/hooks/use-fechas-movimiento.ts b/src/features/embarques/v2/shared/hooks/use-fechas-movimiento.ts
+new file mode 100644
+index 0000000..07ef61c
+--- /dev/null
++++ b/src/features/embarques/v2/shared/hooks/use-fechas-movimiento.ts
+@@ -0,0 +1,86 @@
++"use client";
++
++import { useCallback } from "react";
++import {
++  useCreateCoordinacionFechaMov,
++  useFetchCoordinacionFechaMov,
++  useUpdateCoordinacionFechaMov,
++} from "@/features/coordinaciones";
++import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
++
++/**
++ * `id_tipo_fecha` de la salida real (ATD) y la llegada real (ATA) en
++ * `coordinacion-fecha-mov`: los mismos que usan el Libro de Actas y los
++ * manifiestos del módulo actual.
++ */
++export const TIPO_FECHA_ATD = 158;
++export const TIPO_FECHA_ATA = 160;
++
++type JsonRecord = Record<string, unknown>;
++
++const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor).trim();
++
++/** Fecha de movimiento de un tipo entre las del embarque. */
++export function fechaMovDeTipo(filas: unknown, tipo: number): JsonRecord | undefined {
++  return registros(filas).find(
++    (f) => Number(f.id_tipo_fecha ?? f.id_fecha_tipo ?? f.ID_FECHA_TIPO) === tipo,
++  );
++}
++
++/** Valor de la fecha de movimiento de un tipo (vacío si no está registrada). */
++export function valorFechaMov(filas: unknown, tipo: number): string {
++  const fila = fechaMovDeTipo(filas, tipo);
++  return texto(fila?.fecha ?? fila?.FECHA);
++}
++
++/**
++ * Fechas de movimiento del embarque (`listar-coordinacion-fecha-mov`):
++ * - `fechaDe(tipo)`: la registrada de ese tipo (vacía si no hay).
++ * - `guardar(tipo, fecha, observacion)`: la crea o, si ya existe, la
++ *   actualiza (el back no admite dos del mismo tipo). En silencio: el toast
++ *   lo pone la acción que la guarda.
++ * La consulta se comparte entre las tabs (React Query).
++ */
++export function useFechasMovimiento(embarqueId: number | null) {
++  const {
++    data: fechasMovData = [],
++    isLoading: cargando,
++    refetch: recargar,
++  } = useFetchCoordinacionFechaMov({ embarque_id: embarqueId }, { enabled: embarqueId != null });
++  const { mutateAsync: crearFecha } = useCreateCoordinacionFechaMov({ meta: { silent: true } });
++  const { mutateAsync: actualizarFecha } = useUpdateCoordinacionFechaMov({
++    meta: { silent: true },
++  });
++
++  const fechaDe = useCallback(
++    (tipo: number): string => valorFechaMov(fechasMovData, tipo),
++    [fechasMovData],
++  );
++
++  const guardar = useCallback(
++    async (tipo: number, fecha: string, observacion: string): Promise<void> => {
++      if (embarqueId == null || fecha === "") return;
++      const payload = { estado_cod: 1, fecha, id_tipo_fecha: tipo, observacion };
++      const fila = fechaMovDeTipo(fechasMovData, tipo);
++      const idFecha = texto(
++        fila?.id_fecha_reg_embarque ?? fila?.ID_FECHA_REG_EMBARQUE ?? fila?.idFechaRegEmbarque,
++      );
++      const respuesta =
++        idFecha === ""
++          ? await crearFecha({ embarqueId, ...payload })
++          : await actualizarFecha({
++              id_fecha_reg_embarque: idFecha,
++              embarque_id: embarqueId,
++              ...payload,
++            });
++      exigirExitoDeMutacion(respuesta, "Guardar la fecha de movimiento");
++      await recargar();
++    },
++    [embarqueId, fechasMovData, crearFecha, actualizarFecha, recargar],
++  );
++
++  return { fechaDe, guardar, cargando };
++}
+diff --git a/src/features/embarques/v2/shared/lib/campos-embarque.ts b/src/features/embarques/v2/shared/lib/campos-embarque.ts
+index 9422d67..10681ca 100644
+--- a/src/features/embarques/v2/shared/lib/campos-embarque.ts
++++ b/src/features/embarques/v2/shared/lib/campos-embarque.ts
+@@ -167,14 +167,14 @@ export const CAMPOS_RUTA: readonly CampoEmbarque[] = [
+  *   fecha_salida         → ETD: salida del primer tramo (secciones/rutas.tsx)
+  *   fecha_llegada        → ETA: llegada del último tramo (secciones/rutas.tsx)
+  *   fecha_entrega_combex → fecha-mov tipo 324 (`TIPO_FECHA_ENTREGA_COMBEX`, seleccionar-destino)
++ *   fecha_salida_real    → ATD: fecha-mov tipo 158 (`TIPO_FECHA_ATD`, CBX 10.1)
++ *   fecha_llegada_real   → ATA: fecha-mov tipo 160 (`TIPO_FECHA_ATA`, CBX 12.1)
+  *
+  * Solo del Excel (sin dato en el módulo actual; `key` propuesta):
+  *   fecha_envio_reserva     → OPS 2.2  "Registrar fecha y hora de envío"
+  *   fecha_recepcion_bodega  → Bodega 0.1 "Registrar fecha, hora y responsable"
+- *   fecha_salida_real       → CBX 12.1 "Registrar vuelo y fecha reales"
+  *   fecha_aviso_salida      → CBX 12.3 "Registrar fecha del correo"
+  *   fecha_nueva_salida      → CBX E2 "Indicar motivo y nueva fecha" (excepción; OPS E1 la reserva)
+- *   fecha_llegada_real      → CBX 14.1 "Registrar fecha y hora"
+  */
+ export const CAMPOS_FECHAS: readonly CampoEmbarque[] = [
+   { key: "fechaInicio", label: "Fecha Inicio", tipo: "fecha-hora", soloLectura: true },

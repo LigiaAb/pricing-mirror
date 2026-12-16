@@ -9,15 +9,18 @@
  *     último registro la actividad queda «Hecha».
  *   - Los campos son los de la gestión de cada actividad (sin archivos).
  *   - CBX 12.1 (requiere la salida confirmada, CBX 10.1) compara la llegada
- *     real (ATA) con la ETA del último tramo; la ATA queda en el histórico.
+ *     real (ATA) con la ETA del último tramo y guarda la ATA como fecha de
+ *     movimiento (160).
  *   - CBX 12.2 arma el aviso de llegada al cliente (mensaje 11).
  *   - OPS 12.3 y OPS 12.4 toman la tarifa de OPS 8.1. El back no tiene la
  *     bandera CASS del proveedor: son excluyentes (NO CASS → OC; CASS →
  *     reporte), la que se registra deja la otra en «No aplica».
  *   - OPS 12.5 exige que no haya cargos pendientes; OPS 12.6 resume las
- *     fechas reales y OPS 12.7 las OC del embarque registradas en el histórico.
+ *     fechas reales (ATD y ATA de las fechas de movimiento 158 y 160; si no
+ *     están, las del histórico) y OPS 12.7 las OC del embarque registradas en el histórico.
  * ========================================================================== */
 
+import { quitarZonaHoraria } from "@/shared/lib/date";
 import type { FilaComparacion } from "../../bodegas/lib/recepcion";
 import { diasEntre } from "../../combex/lib/complementaria";
 import { CAMPOS_SALIDA, soloFecha } from "../../combex/lib/despacho-salida";
@@ -76,8 +79,7 @@ const NOMBRES: Record<ActividadCierre, string> = {
 
 /** Avisos de lo que aún no hace el back, por actividad. */
 export const PENDIENTES_CIERRE: Partial<Record<ActividadCierre, string>> = {
-  [ARRIBO]:
-    "La ATA no tiene tipo de fecha de movimiento en el back: se registra en el histórico del embarque.",
+  [ARRIBO]: "La ATA se guarda como fecha de movimiento del embarque (tipo 160) y en el histórico.",
   [AVISO_LLEGADA]:
     "Enviar el aviso al cliente con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
   [OC_PAGO_AEREO]:
@@ -86,7 +88,8 @@ export const PENDIENTES_CIERRE: Partial<Record<ActividadCierre, string>> = {
     "Solo proveedores CASS (no llevan OC de pago a la línea aérea). El back no genera el reporte: se registra en el histórico del embarque.",
   [FACTURACION]:
     "El back no tiene envío a facturación: entregar la información desde el módulo actual; se registra en el histórico del embarque.",
-  [ESTATUS]: "El back no tiene indicadores: las fechas reales se toman del histórico del embarque.",
+  [ESTATUS]:
+    "El back no tiene indicadores: la ATD y la ATA se toman de las fechas de movimiento del embarque; el resto, del histórico.",
   [GESTION_OC]:
     "El back no tiene órdenes de compra: se listan las OC registradas en el histórico del embarque.",
 };
@@ -120,6 +123,9 @@ export type DatosCierre = {
   eta: string;
   /** Salida confirmada (CBX 10.1), si está registrada. */
   salida: Record<string, string> | null;
+  /** ATD y ATA de las fechas de movimiento (158 y 160; vacías si no están). */
+  atd: string;
+  ata: string;
   /** Tarifas y cargos (OPS 8.1), si están confirmados. */
   tarifas: Record<string, string> | null;
   /** Fecha de registro de las OC de otras tabs (vacía si no hay). */
@@ -127,6 +133,12 @@ export type DatosCierre = {
 };
 
 const sinHora = (fecha: string) => soloFecha(fecha.replace(" ", "T"));
+
+/** `AAAA-MM-DD HH:mm:ss` de un valor ISO (sin la zona que agregue el back). */
+const fechaHoraTexto = (fecha: string) =>
+  quitarZonaHoraria(fecha)
+    .replace("T", " ")
+    .replace(/\.\d+$/, "");
 
 /** Fecha de un registro de la tab (vacía si no está). */
 const fechaDe = (registros: RegistrosCierre, actividad: ActividadCierre) =>
@@ -176,8 +188,10 @@ export function calculadosCierre(
   }
   if (actividad === ESTATUS) {
     return {
-      "Salida real (ATD)": (datos.salida?.[CAMPOS_SALIDA.salidaReal] ?? "").replace("T", " "),
-      "Llegada real (ATA)": llegada.replace("T", " "),
+      "Salida real (ATD)": fechaHoraTexto(
+        datos.atd || (datos.salida?.[CAMPOS_SALIDA.salidaReal] ?? ""),
+      ),
+      "Llegada real (ATA)": fechaHoraTexto(datos.ata || llegada),
       "Aviso de llegada": fechaDe(registros, AVISO_LLEGADA),
       "Enviado a facturación": fechaDe(registros, FACTURACION),
     };

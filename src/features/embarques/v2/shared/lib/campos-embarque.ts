@@ -167,14 +167,14 @@ export const CAMPOS_RUTA: readonly CampoEmbarque[] = [
  *   fecha_salida         → ETD: salida del primer tramo (secciones/rutas.tsx)
  *   fecha_llegada        → ETA: llegada del último tramo (secciones/rutas.tsx)
  *   fecha_entrega_combex → fecha-mov tipo 324 (`TIPO_FECHA_ENTREGA_COMBEX`, seleccionar-destino)
+ *   fecha_salida_real    → ATD: fecha-mov tipo 158 (`TIPO_FECHA_ATD`, CBX 10.1)
+ *   fecha_llegada_real   → ATA: fecha-mov tipo 160 (`TIPO_FECHA_ATA`, CBX 12.1)
  *
  * Solo del Excel (sin dato en el módulo actual; `key` propuesta):
  *   fecha_envio_reserva     → OPS 2.2  "Registrar fecha y hora de envío"
  *   fecha_recepcion_bodega  → Bodega 0.1 "Registrar fecha, hora y responsable"
- *   fecha_salida_real       → CBX 12.1 "Registrar vuelo y fecha reales"
  *   fecha_aviso_salida      → CBX 12.3 "Registrar fecha del correo"
  *   fecha_nueva_salida      → CBX E2 "Indicar motivo y nueva fecha" (excepción; OPS E1 la reserva)
- *   fecha_llegada_real      → CBX 14.1 "Registrar fecha y hora"
  */
 export const CAMPOS_FECHAS: readonly CampoEmbarque[] = [
   { key: "fechaInicio", label: "Fecha Inicio", tipo: "fecha-hora", soloLectura: true },

@@ -130,6 +130,7 @@ Las rutas de abajo sin carpeta son relativas a `general/`.
 | Tab genérica (todas las del flujo)     | `components/pasos/paso-actividades.tsx`                                     |
 | Tabs con contenido propio              | `pasos/paso-informacion.tsx`, `pasos/paso-archivos.tsx`                     |
 | Archivos del embarque (conectados)     | `shared/lib/archivos-actividad.ts`; `shared/hooks/use-archivos-embarque.ts` |
+| Fechas de movimiento (ATD 158, ATA 160) | `shared/hooks/use-fechas-movimiento.ts`                                    |
 | Archivos de una actividad (conectados) | `shared/components/archivos-actividad.tsx` (en `TarjetaActividad`)          |
 | Bitácora del embarque                  | `bitacoraEmbarque` en `general/lib/bitacora.ts` (histórico real)            |
 | Correo de una actividad (2.1)          | `useEnviarCorreo` + `shared/lib/correo.ts` → `enviar-correo-coordinacion`   |
@@ -431,7 +432,8 @@ fecha reales con la reserva (OPS 2.3). 10.2 (requiere 10.1) arma el aviso de sal
 cliente y destino, sin la master (también sin el botón del PDF de la MAWB, `PdfGuiaFinal`). 10.3 (requiere OPS 2.3 y
 tramos) guarda el vuelo y la ETD en el tramo 1 y la ETA en el último (`actualizar-coordinacion-legs`, como OPS 2.3) y
 arma el aviso al cliente. OPS 10.4 requiere la no salida (CBX 10.5) y toma su nueva fecha y motivo. CBX 10.7 requiere
-el CCA de OPS 9.5 y lo muestra. Sin conectar: la ATD como fecha de movimiento (sin tipo en el back) (el correo de 10.2 y 10.3 va con el panel común de correo (`CorreoActividad`)).
+el CCA de OPS 9.5 y lo muestra. 10.1 guarda la ATD como fecha de movimiento tipo 158 (`shared/hooks/use-fechas-movimiento.ts`,
+#607). El correo de 10.2 y 10.3 va con el panel común de correo (`CorreoActividad`).
 
 ### Complementaria (CBX 11.1 a CBX 11.5, conectada en parte)
 
@@ -447,11 +449,11 @@ aviso de cierre. Sin conectar: generación de la OC (los correos van con el pane
 
 `operaciones/components/arribo-cierre.tsx` + `operaciones/hooks/use-arribo-cierre.ts` + `operaciones/lib/arribo-cierre.ts`
 (#505): mismo formulario que la complementaria; lo capturado y lo calculado van al histórico (`origen: "arribo-cierre"`).
-CBX 12.1 (requiere CBX 10.1) compara la ATA con la ETA del último tramo. CBX 12.2 (requiere 12.1) arma el aviso de
+CBX 12.1 (requiere CBX 10.1) compara la ATA con la ETA del último tramo y la guarda como fecha de movimiento tipo 160. CBX 12.2 (requiere 12.1) arma el aviso de
 llegada al cliente (consolidado sin la master). OPS 12.3 y 12.4 (requieren OPS 8.1) muestran la tarifa confirmada y son
 excluyentes (NO CASS → OC; CASS → reporte), porque el back no tiene la bandera CASS. OPS 12.5 requiere el pago a la
-línea aérea (12.3 o 12.4) y «¿Cargos pendientes?» = No. OPS 12.6 resume las fechas reales (ATD, ATA, aviso,
-facturación) y OPS 12.7 las OC registradas (Bodega 5.11, 5.16, OPS 11.3 y 12.3). Sin conectar: generación de OC,
+línea aérea (12.3 o 12.4) y «¿Cargos pendientes?» = No. OPS 12.6 resume las fechas reales (ATD y ATA de las fechas de
+movimiento 158 y 160, o del histórico si no están; aviso, facturación) y OPS 12.7 las OC registradas (Bodega 5.11, 5.16, OPS 11.3 y 12.3). Sin conectar: generación de OC,
 reporte CASS y envío a facturación (el aviso de llegada va con el panel común de correo (`CorreoActividad`)).
 
 ## Perfiles: Operaciones, Bodegas, Combex

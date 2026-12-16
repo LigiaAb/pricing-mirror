@@ -10,6 +10,7 @@ import {
 import { formatearFecha, formatearFechaHora, quitarZonaHoraria } from "@/shared/lib/date";
 import { filasRutas } from "../../instrucciones/lib/rutas";
 import type { FuenteCatalogos } from "../../shared/components/instrucciones/catalogos-carta";
+import { TIPO_FECHA_ATA, TIPO_FECHA_ATD } from "../../shared/hooks/use-fechas-movimiento";
 import { areasDe } from "../../shared/lib/instrucciones/areas";
 import { type CartaReal, cartaDesdeFuente } from "../../shared/lib/instrucciones/carta-real";
 import type { ValoresEmbarque } from "../../shared/lib/tipos";
@@ -57,8 +58,9 @@ const ordenados = (legs: readonly JsonRecord[]): JsonRecord[] =>
  *   `RutasSection`) con los nombres que trae cada registro.
  * - `fechas`: Fecha Inicio (lista de coordinaciones), recolección y entrega
  *   COMBEX (fechas de movimiento 266 y 324; la recolección, si aún no se
- *   registró, la de la carta), ETD (salida del primer tramo) y ETA (llegada del
- *   último). Las que solo registra el Excel de procesos quedan vacías.
+ *   registró, la de la carta), ETD (salida del primer tramo), ETA (llegada del
+ *   último), ATD y ATA (fechas de movimiento 158 y 160, CBX 10.1 y CBX 12.1).
+ *   Las que solo registra el Excel de procesos quedan vacías.
  */
 export function useInformacionEmbarque(embarqueId: number | null, fechaInicio: string) {
   const fuente = useDatosCartaPrivada({ embarqueId });
@@ -101,7 +103,9 @@ export function useInformacionEmbarque(embarqueId: number | null, fechaInicio: s
       ),
       fecha_entrega_combex: fecha(fechaMov(fechasMov, TIPO_FECHA_ENTREGA_COMBEX)),
       fecha_salida: fecha(primero(tramos[0]?.fechaSalida, tramos[0]?.fecha_salida)),
+      fecha_salida_real: fechaHora(fechaMov(fechasMov, TIPO_FECHA_ATD)),
       fecha_llegada: fecha(primero(tramos.at(-1)?.fechaLlegada, tramos.at(-1)?.fecha_llegada)),
+      fecha_llegada_real: fechaHora(fechaMov(fechasMov, TIPO_FECHA_ATA)),
     };
   }, [legs, fechasMovData, fechaInicio, carta]);
 
