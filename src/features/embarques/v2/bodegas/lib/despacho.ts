@@ -1,8 +1,8 @@
 /* ==========================================================================
  * LIBERACIÓN Y DESPACHO · OPS 6.1 Y BODEGA 6.2 A 6.7
  *
- * El back no tiene salida en sistema, manifiesto, pase de salida ni
- * inventario de bodega. Conexión (como la recepción en bodega):
+ * El back no tiene salida en sistema, pase de salida ni inventario de
+ * bodega. Conexión (como la recepción en bodega):
  *   - Lo capturado se registra en el histórico de la coordinación
  *     (`insertar-historico-coordinacion`, `origen: "despacho-bodega"`); con su
  *     último registro la actividad queda «Hecha».
@@ -22,8 +22,12 @@
  *   - Bodega 6.6 exige la firma o evidencia de recepción del transportista: se
  *     sube en la tarjeta como PRUEBA ENTREGA (`ArchivosActividad`) y sin ella no
  *     se confirma el despacho.
+ *   - Bodega 6.4 genera en el navegador el PDF del manifiesto de salida (el del
+ *     legacy, `pdf-manifiesto.ts`) con la unidad de 6.2, las guías y un QR con
+ *     todas ellas; se abre para imprimir y se sube como archivo de la actividad
+ *     (OTRAS). Sin un PDF generado no se registra.
  *
- * Sin conectar: manifiesto (QR) y pase de salida.
+ * Sin conectar: pase de salida.
  * ========================================================================== */
 
 import { type FilaComparacion, fila, type RegistrosRecepcion } from "./recepcion";
@@ -54,6 +58,7 @@ export const CAMPOS_DESPACHO = {
   proveedor: "Proveedor",
   placa: "Placa",
   piloto: "Piloto",
+  fechaUnidad: "Fecha y hora",
   etiquetas: "Cantidad de etiquetas",
   transportista: "Transportista",
   piezas: "Piezas",
@@ -87,7 +92,7 @@ export const PENDIENTES_DESPACHO: Partial<Record<ActividadDespacho, string>> = {
   "Bodega 6.3":
     "Generar el PDF de etiquetas (rango de bultos) e imprimirlo; luego registrar. El back limita el rango a los bultos declarados de la carga.",
   "Bodega 6.4":
-    "El back no tiene el manifiesto de salida (con el QR de las guías): se registra en el histórico del embarque con sus datos.",
+    "Generar el PDF del manifiesto (unidad, piloto y QR con las guías) e imprimirlo; luego registrar.",
   "Bodega 6.5": "El back no tiene pase de salida: se registra en el histórico del embarque.",
   "Bodega 6.6":
     "Subir la firma o evidencia de recepción del transportista (PRUEBA ENTREGA) antes de confirmar el despacho.",
@@ -121,6 +126,17 @@ export function requisitosEtiquetas(datos: DatosDespacho): string[] {
   return [
     ...(datos.hawb === "" ? ["HAWB asignada"] : []),
     ...(datos.piezasDeclaradas <= 0 ? ["bultos de la carga"] : []),
+  ];
+}
+
+/** Bodega 6.4: genera el PDF del manifiesto en el navegador. */
+export const MANIFIESTO = "Bodega 6.4";
+
+/** Requisitos para generar el manifiesto (las guías del QR y la unidad de 6.2). */
+export function requisitosManifiesto(datos: DatosDespacho): string[] {
+  return [
+    ...(datos.hawb === "" ? ["HAWB asignada"] : []),
+    ...(datos.despacho["Bodega 6.2"] == null ? ["unidad asignada (Bodega 6.2)"] : []),
   ];
 }
 

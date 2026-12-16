@@ -1,0 +1,930 @@
+diff --git a/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx b/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
+index 938526e..7d8ad0d 100644
+--- a/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
++++ b/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
+@@ -21,8 +21,10 @@ import { useEmbarqueSeleccionado } from "../../shared/components/embarque-contex
+ import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
+ import { Dato } from "../../shared/components/utils";
+ import { useArchivosEmbarque } from "../../shared/hooks/use-archivos-embarque";
++import { archivosDeCampo } from "../../shared/lib/archivos-actividad";
+ import type { GestionActividad } from "../../shared/lib/gestion-actividades";
+ import { useDespachoBodega } from "../hooks/use-despacho-bodega";
++import { CAMPO_MANIFIESTO } from "../hooks/use-manifiesto-bodega";
+ import {
+   type ActividadDespacho,
+   calculadosDespacho,
+@@ -33,12 +35,14 @@ import {
+   esPdfEtiquetas,
+   FIRMA_ENTREGA,
+   inicialesDespacho,
++  MANIFIESTO,
+   noAplica,
+   PENDIENTES_DESPACHO,
+   requisitosDespacho,
+ } from "../lib/despacho";
+ import { camposRecepcion, capturados, documentosFaltantes, idDeProveedor } from "../lib/recepcion";
+ import { EtiquetasCarga } from "./etiquetas-carga";
++import { ManifiestoSalida } from "./manifiesto-salida";
+ import { Comparacion } from "./recepcion-bodega";
+ 
+ /* ==========================================================================
+@@ -48,7 +52,8 @@ import { Comparacion } from "./recepcion-bodega";
+  * campos de su gestión: lo capturado y lo calculado (guías, piezas, transporte)
+  * van al histórico de la coordinación (queda «Hecha»). OPS 6.1 exige la DUCA
+  * de OPS 4.4 y su PDF; el proveedor de la unidad se busca en las entidades,
+- * 6.3 genera e imprime el PDF de etiquetas (sin él no se registra), 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
++ * 6.3 genera e imprime el PDF de etiquetas y 6.4 el del manifiesto con QR (sin
++ * ellos no se registran), 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
+  * tarjeta) y 6.7 compara las piezas despachadas con las recibidas.
+  * ========================================================================== */
+ 
+@@ -114,6 +119,16 @@ function ConEmbarque({
+       />
+     );
+   }
++  if (actividadDespacho === MANIFIESTO) {
++    return (
++      <ImpresionManifiesto
++        {...props}
++        embarqueId={embarqueId}
++        codFile={codFile}
++        despacho={despacho}
++      />
++    );
++  }
+   if (actividadDespacho === FIRMA_ENTREGA) {
+     return (
+       <FirmaEntrega {...props} embarqueId={embarqueId} codFile={codFile} despacho={despacho} />
+@@ -211,6 +226,52 @@ function ImpresionEtiquetas({
+   );
+ }
+ 
++/**
++ * Bodega 6.4: el PDF del manifiesto (unidad, guías y QR) se genera en el
++ * navegador y se abre para imprimir (`ManifiestoSalida`); sin un PDF generado
++ * no se registra la actividad.
++ */
++function ImpresionManifiesto({
++  embarqueId,
++  codFile,
++  despacho,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  embarqueId: number;
++  codFile: string;
++  despacho: Despacho;
++}) {
++  const archivos = useArchivosEmbarque(embarqueId, codFile);
++  const pdfs = archivosDeCampo(archivos.archivos, MANIFIESTO, CAMPO_MANIFIESTO);
++  let requisitos: string[] = [];
++  if (pdfs.length === 0) {
++    requisitos = archivos.cargando
++      ? ["PDF del manifiesto (consultando…)"]
++      : ["PDF del manifiesto generado"];
++  }
++  return (
++    <FormularioDespacho
++      key={`${embarqueId}-${despacho.registro?.id ?? "nuevo"}`}
++      {...props}
++      actividadDespacho={MANIFIESTO}
++      registrado={despacho.registro}
++      despacho={despacho}
++      requisitos={requisitos}
++      extra={
++        <ManifiestoSalida
++          embarqueId={embarqueId}
++          codFile={codFile}
++          datos={despacho.datos}
++          archivos={archivos}
++          pdfs={pdfs}
++          editable={props.editable}
++        />
++      }
++    />
++  );
++}
++
+ /** Datos calculados (guías, piezas, transporte): solo consulta. */
+ function Calculados({ valores }: { valores: Record<string, string> }) {
+   const entradas = Object.entries(valores);
+diff --git a/src/features/embarques/v2/bodegas/components/manifiesto-salida.tsx b/src/features/embarques/v2/bodegas/components/manifiesto-salida.tsx
+new file mode 100644
+index 0000000..aea4c6d
+--- /dev/null
++++ b/src/features/embarques/v2/bodegas/components/manifiesto-salida.tsx
+@@ -0,0 +1,86 @@
++"use client";
++
++import { Loader2, Printer } from "lucide-react";
++import * as React from "react";
++import { Button } from "@/shared/components/ui/button";
++import { Field, FieldLabel } from "@/shared/components/ui/field";
++import { Textarea } from "@/shared/components/ui/textarea";
++import { AvisoReserva } from "../../operaciones/components/campos-reserva";
++import { ListaArchivos } from "../../shared/components/archivos-actividad";
++import type { useArchivosEmbarque } from "../../shared/hooks/use-archivos-embarque";
++import type { ArchivoCoordinacion } from "../../shared/lib/archivos-actividad";
++import { useManifiestoBodega } from "../hooks/use-manifiesto-bodega";
++import { type DatosDespacho, requisitosManifiesto } from "../lib/despacho";
++
++/* ==========================================================================
++ * BODEGA 6.4 · MANIFIESTO DE SALIDA CON QR
++ *
++ * Observaciones (opcionales) → se genera el PDF del manifiesto en el navegador
++ * (unidad de 6.2, guías y QR con todas ellas), se abre para imprimir y se sube
++ * como archivo de la actividad. Los PDF generados se listan con «Ver» y
++ * «Descargar» (también en la tab Archivos). En solo consulta, solo la lista.
++ * ========================================================================== */
++
++type Archivos = ReturnType<typeof useArchivosEmbarque>;
++
++export function ManifiestoSalida({
++  embarqueId,
++  codFile,
++  datos,
++  archivos,
++  pdfs,
++  editable,
++}: {
++  embarqueId: number;
++  codFile: string;
++  datos: DatosDespacho;
++  archivos: Archivos;
++  /** PDF del manifiesto generados (del más reciente al más antiguo). */
++  pdfs: readonly ArchivoCoordinacion[];
++  editable: boolean;
++}) {
++  const [observaciones, setObservaciones] = React.useState("");
++  const { generar, generando, cargando } = useManifiestoBodega(
++    embarqueId,
++    codFile,
++    datos,
++    archivos,
++  );
++  const faltan = requisitosManifiesto(datos);
++  const id = `manifiesto-${embarqueId}`;
++
++  return (
++    <div className="space-y-2 rounded-md border p-3">
++      <p className="text-sm font-medium">Manifiesto de salida</p>
++      {editable ? (
++        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-4">
++          <Field className="sm:col-span-3">
++            <FieldLabel htmlFor={`${id}-observaciones`}>Observaciones del manifiesto</FieldLabel>
++            <Textarea
++              id={`${id}-observaciones`}
++              rows={2}
++              value={observaciones}
++              onChange={(e) => setObservaciones(e.target.value)}
++            />
++          </Field>
++          <Button
++            type="button"
++            disabled={faltan.length > 0 || generando || cargando}
++            onClick={() => generar(observaciones.trim())}
++          >
++            {generando ? (
++              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
++            ) : (
++              <Printer className="size-4" aria-hidden="true" />
++            )}
++            {pdfs.length > 0 ? "Generar de nuevo e imprimir" : "Generar e imprimir"}
++          </Button>
++        </div>
++      ) : null}
++      {editable && faltan.length > 0 ? (
++        <AvisoReserva texto={`Para generar el manifiesto falta: ${faltan.join(", ")}.`} />
++      ) : null}
++      <ListaArchivos archivos={pdfs} acciones={archivos} />
++    </div>
++  );
++}
+diff --git a/src/features/embarques/v2/bodegas/hooks/use-manifiesto-bodega.ts b/src/features/embarques/v2/bodegas/hooks/use-manifiesto-bodega.ts
+new file mode 100644
+index 0000000..5f1b3df
+--- /dev/null
++++ b/src/features/embarques/v2/bodegas/hooks/use-manifiesto-bodega.ts
+@@ -0,0 +1,160 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import {
++  useCoordinacion,
++  useCoordinacionCargas,
++  useCoordinacionLegs,
++} from "@/features/coordinaciones";
++import { useAuthStore } from "@/shared/stores/auth-store";
++import type { useArchivosEmbarque } from "../../shared/hooks/use-archivos-embarque";
++import { generarQRConLogoBase64 } from "../../shared/lib/generador-qr";
++import { TIPO_DOCUMENTO } from "../../shared/lib/tipos-documento";
++import {
++  CAMPOS_DESPACHO,
++  type DatosDespacho,
++  MANIFIESTO,
++  pesoActual,
++  piezasEnBodega,
++} from "../lib/despacho";
++import {
++  type DatosManifiesto,
++  generarPdfManifiesto,
++  textoQrManifiesto,
++} from "../lib/pdf-manifiesto";
++
++type JsonRecord = Record<string, unknown>;
++type Archivos = ReturnType<typeof useArchivosEmbarque>;
++
++/** Campo con que se guarda el PDF como archivo de la actividad (tab Archivos). */
++export const CAMPO_MANIFIESTO = "Manifiesto";
++
++/** Logo de los PDF del proyecto (el mismo de la información del embarque). */
++const LOGO = "/logo_png.png";
++
++const registros = (valor: unknown): readonly JsonRecord[] => (Array.isArray(valor) ? valor : []);
++
++const texto = (valor: unknown): string =>
++  valor === undefined || valor === null ? "" : String(valor).trim();
++
++const numero = (valor: unknown): number => {
++  const n = Number(valor ?? 0);
++  return Number.isFinite(n) ? n : 0;
++};
++
++function primero(...valores: unknown[]): string {
++  return valores.map(texto).find((valor) => valor !== "") ?? "";
++}
++
++/** Logo como data URL; sin él el manifiesto sale igual. */
++async function cargarLogo(): Promise<string> {
++  try {
++    const respuesta = await fetch(LOGO);
++    if (!respuesta.ok) return "";
++    const blob = await respuesta.blob();
++    return await new Promise<string>((resolve) => {
++      const lector = new FileReader();
++      lector.onload = () => resolve(typeof lector.result === "string" ? lector.result : "");
++      lector.onerror = () => resolve("");
++      lector.readAsDataURL(blob);
++    });
++  } catch {
++    return "";
++  }
++}
++
++/** `20261216-1030` para el nombre del archivo. */
++function marcaDeTiempo(fecha: Date): string {
++  const dos = (n: number) => String(n).padStart(2, "0");
++  return `${fecha.getFullYear()}${dos(fecha.getMonth() + 1)}${dos(fecha.getDate())}-${dos(fecha.getHours())}${dos(fecha.getMinutes())}`;
++}
++
++/**
++ * Bodega 6.4 · manifiesto de salida (ver `lib/despacho.ts`):
++ * - `generar`: arma el PDF en el navegador (`pdf-manifiesto.ts`, del legacy) con
++ *   la unidad de 6.2, las guías, la carga (piezas y peso de bodega) y el QR de
++ *   las guías; lo abre para imprimir y lo sube como archivo de la actividad
++ *   (OTRAS). El toast de éxito es el de la subida; el error lo pone el QueryClient.
++ * Usa las consultas de la coordinación, cargas y tramos (React Query las comparte).
++ */
++export function useManifiestoBodega(
++  embarqueId: number | null,
++  codFile: string,
++  datos: DatosDespacho,
++  archivos: Archivos,
++) {
++  const { data: coordinacion, isLoading: cargandoCoordinacion } = useCoordinacion(
++    embarqueId ?? undefined,
++  );
++  const c: JsonRecord = (coordinacion as JsonRecord | null | undefined) ?? {};
++  const { data: cargasData } = useCoordinacionCargas(
++    embarqueId == null ? undefined : String(embarqueId),
++  );
++  const idLegs = numero(c.embarqueId);
++  const { data: legsData } = useCoordinacionLegs(
++    idLegs > 0 ? idLegs : undefined,
++    numero(c.centroId) || 16,
++    numero(c.empresaId) || 1,
++  );
++  const usuario = useAuthStore((state) => state.user?.email) ?? "";
++
++  const tramos = [...registros(legsData)].sort((a, b) => numero(a.orden) - numero(b.orden));
++  const descripcion = [
++    ...new Set(
++      registros(cargasData)
++        .map((carga) => primero(carga.descripcionCarga, carga.descripcion))
++        .filter((valor) => valor !== ""),
++    ),
++  ].join(", ");
++
++  const armar = (observaciones: string): Omit<DatosManifiesto, "qr" | "logo"> => {
++    const unidad = datos.despacho["Bodega 6.2"]?.valores ?? {};
++    return {
++      codFile,
++      transportista: unidad[CAMPOS_DESPACHO.proveedor] ?? "",
++      placa: unidad[CAMPOS_DESPACHO.placa] ?? "",
++      piloto: unidad[CAMPOS_DESPACHO.piloto] ?? "",
++      fechaSalida: unidad[CAMPOS_DESPACHO.fechaUnidad] ?? "",
++      origen: primero(tramos[0]?.puntoenlaceNombreOrigen, c.puntoEnlaceOrigen),
++      // Como el draft: destino del último tramo; sin tramos, el de la coordinación.
++      destino: primero(tramos.at(-1)?.puntoenlaceNombreDestino, c.puntoEnlaceDestino),
++      observaciones,
++      preparadoPor: usuario,
++      registros: [
++        {
++          hawb: datos.hawb,
++          mawb: datos.mawb,
++          bultos: numero(piezasEnBodega(datos)),
++          descripcion,
++          peso: numero(pesoActual(datos)),
++          shipper: texto(c.entidadShipperNombre),
++          consignatario: texto(c.entidadConsignatarioNombre),
++        },
++      ],
++    };
++  };
++
++  const mutacion = useMutation({
++    mutationFn: async (observaciones: string) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      const base = armar(observaciones);
++      const [qr, logo] = await Promise.all([
++        generarQRConLogoBase64(textoQrManifiesto(codFile, base.registros), 300),
++        cargarLogo(),
++      ]);
++      const blob = await generarPdfManifiesto({ ...base, qr, logo });
++      window.open(URL.createObjectURL(blob), "_blank");
++      const nombre = `manifiesto_${datos.hawb || codFile}_${marcaDeTiempo(new Date())}.pdf`;
++      archivos.subir(
++        { actividad: MANIFIESTO, campo: CAMPO_MANIFIESTO, tipo: TIPO_DOCUMENTO.otras },
++        [new File([blob], nombre, { type: "application/pdf" })],
++      );
++    },
++  });
++
++  return {
++    cargando: embarqueId != null && cargandoCoordinacion,
++    generar: (observaciones: string) => mutacion.mutate(observaciones),
++    generando: mutacion.isPending || archivos.subiendo?.actividad === MANIFIESTO,
++  };
++}
+diff --git a/src/features/embarques/v2/bodegas/lib/despacho.ts b/src/features/embarques/v2/bodegas/lib/despacho.ts
+index eeda8a6..f8d9510 100644
+--- a/src/features/embarques/v2/bodegas/lib/despacho.ts
++++ b/src/features/embarques/v2/bodegas/lib/despacho.ts
+@@ -1,8 +1,8 @@
+ /* ==========================================================================
+  * LIBERACIÓN Y DESPACHO · OPS 6.1 Y BODEGA 6.2 A 6.7
+  *
+- * El back no tiene salida en sistema, manifiesto, pase de salida ni
+- * inventario de bodega. Conexión (como la recepción en bodega):
++ * El back no tiene salida en sistema, pase de salida ni inventario de
++ * bodega. Conexión (como la recepción en bodega):
+  *   - Lo capturado se registra en el histórico de la coordinación
+  *     (`insertar-historico-coordinacion`, `origen: "despacho-bodega"`); con su
+  *     último registro la actividad queda «Hecha».
+@@ -22,8 +22,12 @@
+  *   - Bodega 6.6 exige la firma o evidencia de recepción del transportista: se
+  *     sube en la tarjeta como PRUEBA ENTREGA (`ArchivosActividad`) y sin ella no
+  *     se confirma el despacho.
++ *   - Bodega 6.4 genera en el navegador el PDF del manifiesto de salida (el del
++ *     legacy, `pdf-manifiesto.ts`) con la unidad de 6.2, las guías y un QR con
++ *     todas ellas; se abre para imprimir y se sube como archivo de la actividad
++ *     (OTRAS). Sin un PDF generado no se registra.
+  *
+- * Sin conectar: manifiesto (QR) y pase de salida.
++ * Sin conectar: pase de salida.
+  * ========================================================================== */
+ 
+ import { type FilaComparacion, fila, type RegistrosRecepcion } from "./recepcion";
+@@ -54,6 +58,7 @@ export const CAMPOS_DESPACHO = {
+   proveedor: "Proveedor",
+   placa: "Placa",
+   piloto: "Piloto",
++  fechaUnidad: "Fecha y hora",
+   etiquetas: "Cantidad de etiquetas",
+   transportista: "Transportista",
+   piezas: "Piezas",
+@@ -87,7 +92,7 @@ export const PENDIENTES_DESPACHO: Partial<Record<ActividadDespacho, string>> = {
+   "Bodega 6.3":
+     "Generar el PDF de etiquetas (rango de bultos) e imprimirlo; luego registrar. El back limita el rango a los bultos declarados de la carga.",
+   "Bodega 6.4":
+-    "El back no tiene el manifiesto de salida (con el QR de las guías): se registra en el histórico del embarque con sus datos.",
++    "Generar el PDF del manifiesto (unidad, piloto y QR con las guías) e imprimirlo; luego registrar.",
+   "Bodega 6.5": "El back no tiene pase de salida: se registra en el histórico del embarque.",
+   "Bodega 6.6":
+     "Subir la firma o evidencia de recepción del transportista (PRUEBA ENTREGA) antes de confirmar el despacho.",
+@@ -124,6 +129,17 @@ export function requisitosEtiquetas(datos: DatosDespacho): string[] {
+   ];
+ }
+ 
++/** Bodega 6.4: genera el PDF del manifiesto en el navegador. */
++export const MANIFIESTO = "Bodega 6.4";
++
++/** Requisitos para generar el manifiesto (las guías del QR y la unidad de 6.2). */
++export function requisitosManifiesto(datos: DatosDespacho): string[] {
++  return [
++    ...(datos.hawb === "" ? ["HAWB asignada"] : []),
++    ...(datos.despacho["Bodega 6.2"] == null ? ["unidad asignada (Bodega 6.2)"] : []),
++  ];
++}
++
+ /** Bodega 6.6: exige la firma o evidencia de recepción (archivo) para confirmar. */
+ export const FIRMA_ENTREGA = "Bodega 6.6";
+ 
+diff --git a/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts b/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
+index 48155f6..575762e 100644
+--- a/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
+@@ -168,7 +168,6 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
+     interaccion: "documento",
+     accion: "Imprimir manifiesto",
+     requiere: ["Bodega 6.2"],
+-    pendiente: "Manifiesto con los datos del piloto y un QR con todas las guías relacionadas.",
+   },
+   "Bodega 6.5": {
+     interaccion: "documento",
+diff --git a/src/features/embarques/v2/bodegas/lib/pdf-manifiesto.ts b/src/features/embarques/v2/bodegas/lib/pdf-manifiesto.ts
+new file mode 100644
+index 0000000..e3bea5c
+--- /dev/null
++++ b/src/features/embarques/v2/bodegas/lib/pdf-manifiesto.ts
+@@ -0,0 +1,356 @@
++import type jsPDF from "jspdf";
++import type { CellHookData, RowInput, UserOptions } from "jspdf-autotable";
++
++/* ==========================================================================
++ * PDF DEL MANIFIESTO DE SALIDA · BODEGA 6.4
++ *
++ * Basado en el manifiesto de consolidado del legacy
++ * (`pages/Combex/lib/generarManifiesto.js`): mismo formato carta con logo,
++ * tabla de encabezado, columnas bilingües, filas que llenan la hoja, totales,
++ * observaciones y pie con la dirección de Cropa. Cambia para la salida de
++ * bodega:
++ *   - Encabezado: transportista, placa y piloto de la unidad (Bodega 6.2),
++ *     fecha de salida, file del embarque, origen y destino.
++ *   - Filas: una por guía (HAWB, con su MAWB en la columna del tipo de pago).
++ *   - La celda «Prepared by» lleva el QR con todas las guías relacionadas
++ *     (`textoQrManifiesto`); quien lo prepara va en las observaciones.
++ * ========================================================================== */
++
++export type RegistroManifiesto = {
++  hawb: string;
++  mawb: string;
++  bultos: number;
++  descripcion: string;
++  peso: number;
++  shipper: string;
++  consignatario: string;
++};
++
++export type DatosManifiesto = {
++  /** File del embarque (número de manifiesto). */
++  codFile: string;
++  transportista: string;
++  placa: string;
++  piloto: string;
++  /** Fecha y hora de la unidad (Bodega 6.2), tal como se registró. */
++  fechaSalida: string;
++  origen: string;
++  destino: string;
++  observaciones: string;
++  preparadoPor: string;
++  registros: readonly RegistroManifiesto[];
++  /** Imagen PNG (data URL) del QR de las guías; vacía = sin QR. */
++  qr: string;
++  /** Imagen PNG (data URL) del logo; vacía = sin logo. */
++  logo: string;
++};
++
++/** Texto del QR: el file y todas las guías relacionadas (MAWB y HAWB). */
++export function textoQrManifiesto(codFile: string, registros: readonly RegistroManifiesto[]) {
++  const unicos = (valores: readonly string[]) => [...new Set(valores.filter((v) => v !== ""))];
++  return [
++    `FILE: ${codFile}`,
++    ...unicos(registros.map((r) => r.mawb)).map((mawb) => `MAWB: ${mawb}`),
++    ...unicos(registros.map((r) => r.hawb)).map((hawb) => `HAWB: ${hawb}`),
++  ].join("\n");
++}
++
++const FONTS = { title: 12, subtitle: 10, body: 8, small: 7, footer: 9 } as const;
++const COLORS = {
++  primary: [100, 100, 100] as [number, number, number],
++  text: [40, 40, 40] as [number, number, number],
++  border: [60, 60, 60] as [number, number, number],
++};
++const MARGEN = 40;
++const TAMANO_QR = 80;
++const PIE = [
++  "3ra. Calle 6-70 Zona 13 Pamplona, Guatemala, C.A.",
++  "(502) 2259-0600",
++  "informacion@cropa.com.gt",
++];
++
++const entero = (valor: number) => valor.toLocaleString("en-US", { maximumFractionDigits: 0 });
++const decimal = (valor: number) =>
++  valor.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
++
++/** `2026-12-16T10:30` → `16/12/2026 10:30`; si no es fecha, el texto tal cual. */
++function fechaLegible(valor: string): string {
++  if (valor === "") return "";
++  const fecha = new Date(valor);
++  if (Number.isNaN(fecha.getTime())) return valor;
++  const conHora = /\d{1,2}:\d{2}/.test(valor);
++  return fecha.toLocaleString("es-GT", {
++    year: "numeric",
++    month: "2-digit",
++    day: "2-digit",
++    ...(conHora ? { hour: "2-digit", minute: "2-digit" } : {}),
++  });
++}
++
++function filaRegistro(r: RegistroManifiesto): RowInput {
++  const shipper = r.shipper === "" ? "" : `Shipper:\n${r.shipper}`;
++  const consignee = r.consignatario === "" ? "" : `Consignee:\n${r.consignatario}`;
++  return [
++    r.hawb,
++    r.bultos > 0 ? entero(r.bultos) : "",
++    r.descripcion,
++    r.peso > 0 ? decimal(r.peso) : "",
++    r.mawb,
++    [shipper, consignee].filter(Boolean).join("\n\n"),
++  ];
++}
++
++/** Genera el PDF del manifiesto de salida (Blob). Carga jsPDF al usarse. */
++export async function generarPdfManifiesto(datos: DatosManifiesto): Promise<Blob> {
++  const JsPdf = (await import("jspdf")).default;
++  const autoTable = (await import("jspdf-autotable")).default as (
++    doc: jsPDF,
++    options: UserOptions,
++  ) => void;
++
++  const doc = new JsPdf("p", "pt", "letter");
++  doc.setProperties({ title: `Manifiesto ${datos.codFile}` });
++  const pageWidth = doc.internal.pageSize.getWidth();
++  const pageHeight = doc.internal.pageSize.getHeight();
++  const totalWidth = pageWidth - MARGEN * 2;
++
++  // Fin de la última tabla dibujada (el cursor al terminar la página).
++  let finalY = 0;
++  const tabla = (opciones: UserOptions) => {
++    autoTable(doc, {
++      ...opciones,
++      margin: { left: MARGEN, right: MARGEN },
++      didDrawPage: (data) => {
++        finalY = data.cursor?.y ?? finalY;
++      },
++    });
++  };
++
++  // === Encabezado: 2 líneas horizontales, logo y texto GUATEMALA ===
++  const lineY1 = 40;
++  const logoHeight = 18.75;
++  const logoY = lineY1 + 8;
++  const lineY2 = logoY + logoHeight + 8;
++  doc.setDrawColor(...COLORS.primary);
++  doc.setLineWidth(1.5);
++  doc.line(MARGEN, lineY1, pageWidth - MARGEN, lineY1);
++  if (datos.logo !== "") doc.addImage(datos.logo, "PNG", MARGEN, logoY, 75, logoHeight);
++  doc.setFontSize(FONTS.title);
++  doc.setFont("helvetica", "bold");
++  doc.setTextColor(...COLORS.text);
++  doc.text("GUATEMALA", pageWidth - MARGEN, lineY1 + (lineY2 - lineY1) / 2 + 3, {
++    align: "right",
++  });
++
++  const estiloBase = {
++    font: "helvetica",
++    fontSize: FONTS.body,
++    lineColor: COLORS.border,
++    lineWidth: 1.2,
++    textColor: COLORS.text,
++  } as const;
++  const fechaEmision = new Date().toLocaleDateString("es-GT", {
++    year: "numeric",
++    month: "2-digit",
++    day: "2-digit",
++  });
++  const celda = (content: string, extra: object = {}) => ({
++    content,
++    colSpan: 2,
++    styles: { fontStyle: "bold" as const, ...extra },
++  });
++
++  // Tabla 1: encabezado principal
++  tabla({
++    startY: lineY2 + 8,
++    theme: "grid",
++    styles: {
++      ...estiloBase,
++      halign: "left",
++      valign: "top",
++      cellPadding: 8,
++      fontStyle: "bold",
++    },
++    columnStyles: Object.fromEntries(
++      [0.18, 0.1, 0.26, 0.14, 0.1, 0.22].map((ancho, i) => [i, { cellWidth: totalWidth * ancho }]),
++    ),
++    body: [
++      [
++        celda("ON 6 CONTINENTS\nREPRESENTANTES PARA GUATEMALA", { halign: "center" }),
++        celda("MANIFIESTO\nDE SALIDA\n\nEXIT\nMANIFEST", { halign: "center", valign: "middle" }),
++        celda(`FECHA DE EMISIÓN / DATE OF ISSUE:\n\n${fechaEmision}`, { halign: "center" }),
++      ],
++      [
++        celda(`TRANSPORTISTA / CARRIER:\n${datos.transportista}`),
++        celda(`PLACA / PLATE: ${datos.placa}\nPILOTO / DRIVER: ${datos.piloto}`),
++        celda(`FECHA DE SALIDA / DATE:\n${fechaLegible(datos.fechaSalida)}`),
++      ],
++      [
++        celda(`MANIFIESTO No. / MANIFEST No.:\n${datos.codFile}`),
++        celda(`DE / FROM:\n${datos.origen}`),
++        celda(`A / TO:\n${datos.destino}`),
++      ],
++    ],
++  });
++
++  const eqColW = (totalWidth * 0.46) / 3;
++  const anchos = [
++    totalWidth * 0.14,
++    totalWidth * 0.08,
++    totalWidth * 0.32,
++    eqColW,
++    eqColW,
++    totalWidth * 0.46 - eqColW * 2,
++  ];
++  const columnas = (extra: Record<number, object> = {}) =>
++    Object.fromEntries(anchos.map((ancho, i) => [i, { cellWidth: ancho, ...extra[i] }]));
++
++  // Tabla 2: encabezado de columnas
++  tabla({
++    startY: finalY + 8,
++    theme: "grid",
++    styles: {
++      ...estiloBase,
++      halign: "center",
++      valign: "middle",
++      cellPadding: { top: 7, right: 6, bottom: 7, left: 6 },
++      fontStyle: "bold",
++      fillColor: [245, 245, 245],
++    },
++    columnStyles: columnas(),
++    body: [
++      [
++        "Guía house\n(HAWB)",
++        "No. de bultos",
++        "Descripción de la mercadería",
++        "Peso bruto\nKg.",
++        "Guía master\n(MAWB)",
++        "Remitente / Consignatario",
++      ],
++      [
++        "House air waybill",
++        "Pieces",
++        "Description of goods",
++        "Gross\nWeight Kg.",
++        "Master air\nwaybill",
++        "Shipper / Consignee",
++      ],
++    ],
++  });
++
++  // Pie y observaciones se ubican desde abajo
++  const pieLineHeight = 12;
++  const pieStartY = pageHeight - (PIE.length * pieLineHeight + 18);
++  const observaciones = [
++    `Observaciones: ${datos.observaciones}`,
++    ...(datos.preparadoPor === "" ? [] : [`Preparado por / Prepared by: ${datos.preparadoPor}`]),
++  ].join("\n\n");
++  doc.setFontSize(FONTS.subtitle);
++  const dimensiones = doc.getTextDimensions(observaciones, { maxWidth: totalWidth * 0.83 - 20 });
++  const observacionesAltura = Math.max(dimensiones.h + 40, TAMANO_QR + 16);
++  const observacionesY = pieStartY - 12 - observacionesAltura;
++  const totalesAltura = 27;
++
++  // Tabla 3: guías (las filas llenan el espacio hasta los totales)
++  const filas: RowInput[] =
++    datos.registros.length > 0 ? datos.registros.map(filaRegistro) : [["", "", "", "", "", ""]];
++  const libre = observacionesY - totalesAltura - finalY;
++  const rowHeight = libre > 0 ? libre / filas.length : 40;
++  const ultimaFila = filas.length - 1;
++  tabla({
++    startY: finalY,
++    theme: "grid",
++    styles: {
++      ...estiloBase,
++      halign: "left",
++      valign: "top",
++      cellPadding: 6,
++      lineWidth: 0,
++    },
++    columnStyles: columnas({ 1: { halign: "center" }, 3: { halign: "center" } }),
++    body: filas,
++    didParseCell: (data) => {
++      data.row.height = rowHeight;
++    },
++    didDrawCell: ({ cell, row, column }: CellHookData) => {
++      if (cell.section !== "body") return;
++      const { x, y, width, height } = cell;
++      doc.setLineWidth(1.2);
++      doc.setDrawColor(...COLORS.border);
++      doc.line(x, y, x, y + height);
++      doc.line(x + width, y, x + width, y + height);
++      if (row.index === 0) doc.line(x, y, x + width, y);
++      if (row.index === ultimaFila) {
++        doc.line(x, y + height, x + width, y + height);
++      } else if (column.index < 5) {
++        // Línea punteada entre guías
++        doc.setLineDashPattern([1, 2], 0);
++        doc.line(x, y + height, x + width, y + height);
++        doc.setLineDashPattern([], 0);
++      }
++    },
++  });
++
++  // Tabla 4: totales
++  const bultos = datos.registros.reduce((total, r) => total + r.bultos, 0);
++  const peso = datos.registros.reduce((total, r) => total + r.peso, 0);
++  tabla({
++    startY: observacionesY - totalesAltura,
++    theme: "grid",
++    styles: {
++      ...estiloBase,
++      fontSize: FONTS.subtitle,
++      halign: "left",
++      valign: "middle",
++      cellPadding: 8,
++      fontStyle: "bold",
++      textColor: COLORS.primary,
++      fillColor: [240, 240, 240],
++    },
++    columnStyles: columnas({ 1: { halign: "center" }, 3: { halign: "center" } }),
++    body: [["TOTALES", entero(bultos), "", `${decimal(peso)} KG`, "", ""]],
++    didParseCell: (data) => {
++      data.row.height = totalesAltura;
++    },
++  });
++
++  // Tabla 5: observaciones y QR de las guías
++  tabla({
++    startY: observacionesY,
++    theme: "grid",
++    styles: {
++      ...estiloBase,
++      fontSize: FONTS.subtitle,
++      halign: "left",
++      valign: "top",
++      cellPadding: 10,
++      fontStyle: "normal",
++    },
++    columnStyles: columnas(),
++    body: [[{ content: observaciones, colSpan: 5 }, ""]],
++    didParseCell: (data) => {
++      data.row.height = observacionesAltura;
++    },
++    didDrawCell: ({ cell, row, column }: CellHookData) => {
++      if (cell.section !== "body" || row.index !== 0 || column.index !== 5) return;
++      const centerX = cell.x + cell.width / 2;
++      doc.setFont("helvetica", "bold");
++      doc.setFontSize(FONTS.small);
++      doc.setTextColor(...COLORS.primary);
++      doc.text("GUÍAS / AWB", centerX, cell.y + 10, { align: "center" });
++      if (datos.qr === "") return;
++      const lado = Math.min(TAMANO_QR, cell.width - 8, cell.height - 18);
++      doc.addImage(datos.qr, "PNG", centerX - lado / 2, cell.y + 14, lado, lado);
++    },
++  });
++
++  // Pie de página
++  doc.setFontSize(FONTS.footer);
++  doc.setFont("helvetica", "normal");
++  doc.setTextColor(...COLORS.text);
++  PIE.forEach((linea, i) => {
++    doc.text(linea, pageWidth / 2, pieStartY + i * pieLineHeight, { align: "center" });
++  });
++
++  return doc.output("blob");
++}
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index adf7a49..ca6d976 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -389,11 +389,14 @@ pero no se exigen).
+ (prellena el número) y su PDF (DUA Simplificada o Definitiva, documentos de la coordinación). 6.2 busca el proveedor
+ en entidades; 6.3 genera el PDF de etiquetas en el back (`POST generar-etiquetas`, rango de bultos; lo guarda como
+ documento de la coordinación) y lo abre para imprimir, sin él no se registra (`etiquetas-carga.tsx`,
+-`hooks/use-etiquetas-bodega.ts`); 6.4 muestra los datos del manifiesto; 6.5 requiere 6.1, 6.6 requiere 6.5
++`hooks/use-etiquetas-bodega.ts`); 6.4 genera en el navegador el PDF del manifiesto de salida (el del legacy,
++`bodegas/lib/pdf-manifiesto.ts`: unidad y piloto de 6.2, guías y un QR con todas ellas con
++`shared/lib/generador-qr.ts` y `qrcode-generator`), lo abre para imprimir y lo sube como archivo de la actividad
++(OTRAS); sin él no se registra (`manifiesto-salida.tsx`, `hooks/use-manifiesto-bodega.ts`); 6.5 requiere 6.1, 6.6 requiere 6.5
+ (transportista de 6.2) y 6.7 requiere 6.6 y compara las piezas despachadas con las recibidas (5.5). Si OPS 5.1 indica
+ que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y no se exigen. 6.6 exige la firma o
+ evidencia de recepción del transportista (PRUEBA ENTREGA, subida en la tarjeta) para confirmar el despacho. Sin
+-conectar: manifiesto (QR) y pase de salida.
++conectar: pase de salida.
+ 
+ ### Recepción en COMBEX (CBX 7.1 a 7.8, conectada en parte)
+ 
+diff --git a/src/features/embarques/v2/shared/lib/generador-qr.ts b/src/features/embarques/v2/shared/lib/generador-qr.ts
+new file mode 100644
+index 0000000..e892487
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/generador-qr.ts
+@@ -0,0 +1,97 @@
++import qrcode from "qrcode-generator";
++
++/* ==========================================================================
++ * GENERADOR DE QR CON LOGO
++ *
++ * Copia del legacy (`src/utils/generadorQR.js`, el de las etiquetas y la
++ * facturación): `qrcode-generator` dibuja el QR en un canvas, el logo de Cropa
++ * va al centro sobre un recuadro del color de fondo y se devuelve como data URL
++ * PNG (para `jsPDF.addImage`). Solo en el navegador (usa `document`).
++ * ========================================================================== */
++
++/** Logo de Cropa (SVG) del legacy. */
++const LOGO_CROPA =
++  "data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjAiIGlkPSJwcmVmaXhfX0NhcGFfMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4PSIwIiB5PSIwIiB2aWV3Qm94PSIwIDAgNDMyIDEyNiIgeG1sOnNwYWNlPSJwcmVzZXJ2ZSI+DQogIDxzdHlsZT4NCiAgICAucHJlZml4X19zdDAgew0KICAgICAgZmlsbDogIzAwMA0KICAgIH0NCiAgPC9zdHlsZT4NCiAgPHBhdGggY2xhc3M9InByZWZpeF9fc3QwIg0KICAgIGQ9Ik0zODMuNjg3IDgwLjc2M2MtLjQ1Ljg3Ny0xLjc3OCAyLjQ1LTQuMDg0IDIuNDVoLTkuNDhjLTIuMjk0IDAtMy42NDgtMS41OTQtNC4wNTgtMi40MjZsLTEyLjgzOC0yNi4wNDRjLTEuMjYxLTIuNDUzLTMuOTAzLTMuMjQzLTYuMTEyLTMuMjQzbC0yMy4zMDktLjAwMmMtMi4xNDggMC0zLjQwNCAxLjM3Ni0zLjQwNCAzLjM5OSAwIDIuMTUgMS4zOTUgMy4zOTYgMy40MzQgMy4zOTZoMTYuMDM4YzYuODI3IDAgMTIuNDc4IDQuMTI2IDEyLjQ3OCAxMi40NiAwIDguMzkyLTUuNzA0IDEyLjQ1OC0xMi40NzggMTIuNDU4aC0yMC42MDhjLTEuODcgMC0zLjQyOC0xLjA4My0zLjQyOC0zLjQ0di00LjQ4M2MwLS43NjUuNTE4LTEuMTM3IDEuMTQzLTEuMTM3aDE4LjMzYzEuODk4IDAgMy40MjItMS4xNDIgMy40MjItMy4zOTcgMC0yLjIzNC0xLjQ5MS0zLjQwMS0zLjQxNi0zLjQwMWwtMTcuMjQzLjAwNGMtMi44ODcgMC01LjUxMy0uNzktNy4zNjctMi4wMDUtLjk1IDExLjA0OS04Ljg2MyAxNy44Ni0yMC40MjcgMTcuODZoLTI1Ljc4NWMtLjYyOSAwLTEuMTQtLjM3Ny0xLjE0LTEuMTMzVjU5LjQyOGMwLS43NTQuNTAyLTEuMTI4IDEuMTE3LTEuMTMzaDkuMDc4YzIuNDE5IDAgMy40OTggMS41NDYgMy40OTggMy4zODN2MTEuMzQxaC4wMDRjMCAuNzUyLjUwMyAxLjEyNSAxLjEyMSAxLjEzMiAyLjQyOS4wMDIgNy44NzcuMDAyIDcuODc3LjAwMiA2LjE5MyAwIDExLjM0Mi0zLjc0OCAxMS4zNDItMTEuMzI3IDAtNy41OTItNS4xMzItMTEuMzI3LTExLjM0Mi0xMS4zMjdsLTIxLjU4Mi4wMDFjLS42MTMtLjAxMS0xLjExMi0uMzgxLTEuMTEyLTEuMTN2LTQuNTAzYzAtMi41MzggMS44MDEtMy40MjkgMy40NTYtMy40MjloMjMuNTg1YzYuNjQgMCAxMi42NDQgMi40NTMgMTYuMTggNi45ODEgMS45MjItNC42MDUgNi4yMDktNi45ODEgMTEuNjAzLTYuOTgxaDMzLjc3NmM0LjE1MiAwIDguODUyIDEuNDI3IDExLjI5MiA2LjIwNmwxMC45MjggMjIuODkzYy4xMTYuMjMzLjM0LjM0Ni42MTYuMzQ2LjI1MyAwIC40OTItLjA5Ni42MDctLjMzNSAwIDAgMTMuNTE4LTI4LjQgMTMuNTk1LTI4LjU1OC4wNy0uMTUzLjM0OC0uNTUyIDEuMDEzLS41NTJoMTAuMzkyYy42MzIgMCAxLjE0Mi4zNzYgMS4xNDIgMS4xMyAwIC4yMTgtLjA0Mi4zOTgtLjExMS41NTFsLTE3Ljc0MyAzNi42NDR6TTIzNC40NTMgMjkuNzc5aDMuNDYzdjY2LjM2NGgtMy40NjN6TTkxLjAzOSAzOS42MDNjLS4zMDYgMC0yLjc1Ni0uNDUxLTcuNzg2LS40MDUtMi4zMzcuMDE4LTQuNTE3LjQzNy02LjUxOSAxLjMwNC0yLjA2NC44NzEtMy44NTIgMi4xOTMtNS4zNzMgMy45ODItMS41MiAxLjc0Mi0yLjY4OSAzLjk0NS0zLjUwNSA2LjU5OS0uNzk4IDIuNDQ3LTEuMjM3IDUuMjg4LTEuMyA4LjU1djIzLjI2NWMxLjAzNy4xNTkgMi4wMTEuMjU5IDIuOTMuMzI0YTYyLjI4IDYyLjI4IDAgMDAyLjg1NC4wNzljLjkyIDAgMS44NS0uMDM0IDIuNzctLjA3OS45Ny0uMDY1IDEuOTctLjE2NSAzLjAzNy0uMzgzbC0uMDM0LTkuNTJWNTguOTg2YzAtMS4zNTkuMTMzLTIuNjMzLjQwNC0zLjgyNy4yNzUtMS4xOTMuNzE1LTIuMjI5IDEuMzE0LTMuMWE2LjAyIDYuMDIgMCAwMTIuMjgxLTIuMTExYy45NzItLjU0NSAyLjEzOC0uODIgMy40OTEtLjgyIDEuNDY1IDAgMi42OTcuMzAxIDMuNjcxLjg5NSAxLjAzMi42MDIgNC4wOTQtMTAuNDIgMS43NjUtMTAuNDJ6TTYxLjA4IDcyLjMzOGMtLjkyOS4zMjktMS43NDguNTk5LTIuNDQ0LjgxOS0uNjUzLjIxNC0xLjI5OS4zODUtMS45NTUuNDg0LS42NTMuMTA0LTEuMzMzLjE5Ni0yLjAzOS4yNDdoLTIuMTk2Yy0zLjE0MiAwLTUuNjQxLTEuMDEzLTcuNDk1LTMuMDE3LTEuODQxLTIuMDA4LTIuNzY0LTUuMjEzLTIuNzY0LTkuNjA1IDAtNC4wNzcuODM5LTcuMTkyIDIuNTE4LTkuMzY0IDEuNzQyLTIuMjIzIDQuMjk2LTMuMzQyIDcuNjUyLTMuMzQyIDEuNTg2IDAgMi45NjUuMTEyIDQuMTY1LjMyNCAxLjI0NS4xNiAyLjY4NS41MTcgNC4zMTMgMS4wNjJhMTguNTQ2IDE4LjU0NiAwIDAwMS41NTItNC4zOTdjLjMxNS0xLjU4LjQ3OS0yLjk5NS40NzktNC4yMzgtMS4xNC0uNDI5LTIuMTctLjc5MS0zLjA5NC0xLjA1NWEyMy43MTUgMjMuNzE1IDAgMDAtMi43Ni0uNjU1IDI2LjgzNSAyNi44MzUgMCAwMC0yLjkzNi0uMzMyIDcyLjMyOSA3Mi4zMjkgMCAwMC0zLjI1Ny0uMDc0Yy0zLjM2NyAwLTYuMzI3LjU2My04Ljg4OSAxLjcwMi0yLjUzNyAxLjE0Ni00LjY3OSAyLjcyOC02LjQyIDQuNzI5LTEuNjc5IDIuMDEzLTIuOTUzIDQuMzQ4LTMuODI5IDcuMDA0LS44MTUgMi42NTktMS4yMTkgNS41NDMtMS4yMTkgOC42MzQgMCAzLjE0My40MjggNi4wNzggMS4zMDQgOC43OTIuODY0IDIuNjU3IDIuMTUgNC45NjkgMy44MjkgNi45MjggMS43MjkgMS45NTQgMy45MDMgMy40OTYgNi41MTMgNC42MzMgMi41OTggMS4wODMgNS42NjcgMS42MjEgOS4xOTYgMS42MjEgMi4wNjMgMCA0LjA0NS0uMTMyIDUuOTM4LS40IDEuOTA0LS4yMTMgMy45NDQtLjc1NiA2LjExNC0xLjYyNiAwLTEuOTU1LS4yMS0zLjYzNC0uNjU0LTUuMDU1LS40MjgtMS40NS0uOTc3LTIuNzM3LTEuNjIyLTMuODE5ek0xMjYuMTQ0IDQ1LjYyOGMtMS42OTUtMi0zLjgwNC0zLjU4My02LjM2NC00LjcyOS0yLjUzNC0xLjEzOS01LjUzMy0xLjcwMi04Ljk0Ni0xLjcwMi0zLjQyNiAwLTYuNDAzLjU2My04Ljk2NCAxLjcwMi0yLjQ5OCAxLjE0Ni00LjU4MSAyLjcyOC02LjI2NSA0LjcyOS0xLjYzOSAxLjk1OC0yLjg4IDQuMjktMy43NCA3LjAwNC0uODIxIDIuNzE1LTEuMjIxIDUuNjEzLTEuMjIxIDguNzEzIDAgMy4xLjM5OSA1Ljk2OSAxLjIyMSA4LjYzMi44NiAyLjY1OSAyLjEwMiA0Ljk4NyAzLjc0IDcuMDA5IDEuNjg0IDEuOTU0IDMuNzY3IDMuNDk2IDYuMjY1IDQuNjMzIDIuNTYxIDEuMDgzIDUuNTM4IDEuNjIxIDguOTY0IDEuNjIxIDMuNDEzIDAgNi40MTItLjUzOCA4Ljk0Ni0xLjYyMSAyLjU2MS0xLjEzNyA0LjY2OS0yLjY3OSA2LjM2NC00LjYzMyAxLjY4NS0yLjAyMSAyLjkyMi00LjM1IDMuNzQzLTcuMDA5LjgwOS0yLjY2MyAxLjIxOS01LjUzMiAxLjIxOS04LjYzMiAwLTMuMS0uNDEtNS45OTgtMS4yMTktOC43MTMtLjgyMS0yLjcxNC0yLjA1OC01LjA0Ni0zLjc0My03LjAwNHptLTguNzk2IDI1LjQ5Yy0xLjMwMSAyLjIyOS0zLjQ2OSAzLjMzMS02LjUxNCAzLjMzMS0yLjk5NyAwLTUuMTU2LTEuMTAyLTYuNTE4LTMuMzMxLTEuMzAyLTIuMjc1LTEuOTQ5LTUuNTQ0LTEuOTQ5LTkuNzczIDAtNC4yMzIuNjQ3LTcuNDYyIDEuOTQ5LTkuNjg3IDEuMzYxLTIuMjc5IDMuNTIxLTMuNDE4IDYuNTE4LTMuNDE4IDMuMDQ1IDAgNS4yMTMgMS4xNCA2LjUxNCAzLjQxOCAxLjM1OCAyLjIyNCAyLjAzOSA1LjQ1NSAyLjAzOSA5LjY4NyAwIDQuMjI5LS42ODEgNy40OTktMi4wMzkgOS43NzN6TTIwNC41NTcgNDMuMjY3Yy0zLjE0Ni0yLjcyLTcuNTQ3LTQuMDY5LTEzLjE5My00LjA2OS0yLjA2NSAwLTQuMjk3LjE4OS02LjY3NC41NjNhNDQuMzEgNDQuMzEgMCAwMC03LjE3MSAxLjc5YzAgMS43NDEuMTk0IDMuMjI4LjU3MiA0LjQ4OS4zODcgMS4yNDUuOTUgMi41NzIgMS43MTcgMy45ODIgMy4zMDctMS4xMzcgNi40MzItMS43MDQgOS4zNjEtMS43MDQgMS4zNTcgMCAyLjU3MS4wODQgMy42NTUuMjQzIDEuMTQ3LjE3IDIuMDk0LjQ4NCAyLjg1Mi45NzguNzcxLjQzOCAxLjM1NCAxLjA0OCAxLjgwOCAxLjg3LjQzLjgxOS42MzkgMS44ODEuNjM5IDMuMTg0di45NjlhNTkuMDYzIDU5LjA2MyAwIDAwLTUuMjE2LS4yNTIgMjguNzkgMjguNzkgMCAwMC02LjUwOS43NTUgMTguMDE4IDE4LjAxOCAwIDAwLTUuOTM2IDIuMjY2Yy0xLjc0NiAxLjAzMy0zLjE4MSAyLjQ1Mi00LjMyNiA0LjI0Ny0xLjA5IDEuNzMxLTEuNjIzIDMuOTAyLTEuNjIzIDYuNTA4IDAgMi42MDQuNDMyIDQuODA0IDEuMjk5IDYuNTkxLjkzNSAxLjc4OSAyLjE4NyAzLjI2NSAzLjgzNiA0LjM5NCAxLjY2NiAxLjE0NSAzLjY2IDEuOTYyIDUuOTM3IDIuNDU0IDIuMzQ3LjQ3OSA0Ljg4NS43MTcgNy42NTEuNzE3IDMuNDMzIDAgNi40ODgtLjI1MSA5LjE5Ni0uODA2IDIuNzItLjUzOSA1LjAzNi0xLjExMSA2LjkyOS0xLjcwN1Y1Ni4zMDRjLS4wMDEtNS45ODYtMS41OTctMTAuMzI0LTQuODA0LTEzLjAzN3ptLTYuNDM1IDMwLjQ0M2wtMi4xMTguNDE3Yy0uODEuMTE3LTEuNjI5LjE3Ni0yLjQzNi4xNzYtLjcxOCAwLTEuNTUzLS4wMzQtMi41My0uMDlhMTEuMDY1IDExLjA2NSAwIDAxLTIuNjg1LS42NSA1Ljc5MSA1Ljc5MSAwIDAxLTIuMTE0LTEuNzE1Yy0uNTkzLS43NjItLjg5Ni0xLjg0NS0uODk2LTMuMjU0IDAtMi4xMTQuNzU2LTMuNjM0IDIuMjgzLTQuNTY0IDEuNTY0LS45NjggMy42ODctMS40NTIgNi4zNDUtMS40NTIuNTk1IDAgMS4yNjkuMDUgMi4wMzIuMTUzLjc2Mi4wNTUgMS40NzkuMTI5IDIuMTE4LjIzOFY3My43MXpNMTcwLjMwNSA0OC42OTRoLjAyM2MtLjE0LS4yNS0uMjc4LS40OTYtLjQyOS0uNzQ2YTE1LjM5MyAxNS4zOTMgMCAwMC0xLjcxNS0yLjQzIDE1LjcxMSAxNS43MTEgMCAwMC0xLjg5NC0xLjg2NiAxNy44MiAxNy44MiAwIDAwLTQuMjMyLTIuNjg0Yy0yLjQ4OS0xLjE0My01LjQyMS0xLjcwOC04Ljc3Ny0xLjcwOC0zLjM1NCAwLTYuMjczLjU2NS04Ljc4NyAxLjcwOGExNy44MDYgMTcuODA2IDAgMDAtNC4xNTYgMi42ODQgMTUuNTA0IDE1LjUwNCAwIDAwLTEuODg1IDEuODY2Yy0xLjUyNiAxLjc0Mi0yLjY3OCAzLjk0OC0zLjQ5MiA2LjYwNC0uODA5IDIuNDM1LTEuMjQgNS4yNzktMS4zMTIgOC41MzhWOTUuODExYzEuMDQ2LjE2OCAyLjAxNS4yNzQgMi45NC4zMjdhNDcuMjg1IDQ3LjI4NSAwIDAwNS42MTMgMCAyOC4zNzggMjguMzc4IDAgMDAzLjAxNS0uMzI3VjgyLjg0Yy41OTIuMTAyIDEuMzI4LjE4OCAyLjE5OC4yNS45MjYuMTA4IDEuODM4LjE1IDIuNzY0LjE1IDMuNTgzIDAgNi43OTUtLjUxMyA5LjYwNy0xLjU0MyAyLjgzLTEuMDc3IDUuMjEzLTIuNTk2IDcuMTczLTQuNTU3IDEuOTQ2LTEuOTQ5IDMuNDM4LTQuMzEzIDQuNDc2LTcuMDgyIDEuMDI0LTIuODE4IDEuNTQ1LTQuOTcyIDEuNTQ1LTguNDkzIDAtMy42NC0uNDQyLTYuNzkyLTEuMzAzLTkuNDQ0YTIwLjkzIDIwLjkzIDAgMDAtMS4zNzItMy40Mjd6bS0xMi4zMDggMjIuMDJjLTEuNzg5IDIuMTYyLTQuMzc2IDMuMjQ3LTcuNzMyIDMuMjQ3LTEuOTA0IDAtMy41NzctLjIxNi01LjA0OC0uNjQxVjU4Ljg1OWMwLTEuMzYuMTI3LTIuNjM3LjM5OC0zLjgzLjI3NC0xLjIuNzIzLTIuMjMgMS4zMS0zLjA5OS42MDEtLjkyMSAxLjM2My0xLjYzMSAyLjI3OS0yLjExNC45NzUtLjUzOSAyLjE0Ni0uODE2IDMuNTA1LS44MTYgMS40NjUgMCAyLjY5LjMgMy42Ny44OTFhNy40MzEgNy40MzEgMCAwMTIuNTE3IDIuNDQ5Yy42NSAxLjAyOCAxLjExIDIuMjggMS4zOTIgMy43NDQuMjY1IDEuNDE1LjQwNSAyLjk1OC40MDUgNC42NDQtLjAwMSA0LjM5My0uOTA3IDcuODEtMi42OTYgOS45ODZ6IiAvPg0KPC9zdmc+";
++
++type ErrorCorrection = "L" | "M" | "Q" | "H";
++
++export type ConfiguracionQR = {
++  fontColor?: string | undefined;
++  bgcolor?: string | undefined;
++  logoSrc?: string | undefined;
++  padding?: number | undefined;
++  codificacion?: ErrorCorrection | undefined;
++};
++
++export function generarQRConLogoBase64(
++  texto: string,
++  width = 300,
++  configuracion: ConfiguracionQR = {},
++): Promise<string> {
++  const {
++    fontColor = "#000",
++    bgcolor = "#fff",
++    logoSrc = LOGO_CROPA,
++    padding = 6,
++    codificacion = "M",
++  } = configuracion;
++  return new Promise((resolve, reject) => {
++    try {
++      const qr = qrcode(0, codificacion);
++      qr.addData(texto);
++      qr.make();
++
++      const modulos = qr.getModuleCount();
++      const cellSize = width / modulos;
++      const canvas = document.createElement("canvas");
++      canvas.width = width;
++      canvas.height = width;
++      const ctx = canvas.getContext("2d");
++      if (ctx == null) {
++        reject(new Error("No se pudo dibujar el QR."));
++        return;
++      }
++
++      // === DIBUJAR QR ===
++      for (let row = 0; row < modulos; row++) {
++        for (let col = 0; col < modulos; col++) {
++          ctx.fillStyle = qr.isDark(row, col) ? fontColor : bgcolor;
++          ctx.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
++        }
++      }
++
++      // === CARGAR LOGO ===
++      const logo = new Image();
++      logo.onload = () => {
++        // Mantener proporción del logo
++        const logoRatio = logo.width / logo.height;
++        const maxLogoWidth = width * 0.45;
++        const maxLogoHeight = width * 0.3;
++
++        let renderWidth = maxLogoWidth;
++        let renderHeight = renderWidth / logoRatio;
++        if (renderHeight > maxLogoHeight) {
++          renderHeight = maxLogoHeight;
++          renderWidth = renderHeight * logoRatio;
++        }
++
++        const x = (width - renderWidth) / 2;
++        const y = (width - renderHeight) / 2;
++        ctx.fillStyle = bgcolor;
++        ctx.fillRect(
++          x - padding,
++          y - padding,
++          renderWidth + padding * 2,
++          renderHeight + padding * 2,
++        );
++        ctx.drawImage(logo, x, y, renderWidth, renderHeight);
++
++        resolve(canvas.toDataURL("image/png"));
++      };
++      logo.onerror = () => reject(new Error("Error cargando el logo del QR."));
++      logo.src = logoSrc;
++    } catch (err) {
++      reject(err instanceof Error ? err : new Error(String(err)));
++    }
++  });
++}

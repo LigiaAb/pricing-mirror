@@ -21,8 +21,10 @@ import { useEmbarqueSeleccionado } from "../../shared/components/embarque-contex
 import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
 import { Dato } from "../../shared/components/utils";
 import { useArchivosEmbarque } from "../../shared/hooks/use-archivos-embarque";
+import { archivosDeCampo } from "../../shared/lib/archivos-actividad";
 import type { GestionActividad } from "../../shared/lib/gestion-actividades";
 import { useDespachoBodega } from "../hooks/use-despacho-bodega";
+import { CAMPO_MANIFIESTO } from "../hooks/use-manifiesto-bodega";
 import {
   type ActividadDespacho,
   calculadosDespacho,
@@ -33,12 +35,14 @@ import {
   esPdfEtiquetas,
   FIRMA_ENTREGA,
   inicialesDespacho,
+  MANIFIESTO,
   noAplica,
   PENDIENTES_DESPACHO,
   requisitosDespacho,
 } from "../lib/despacho";
 import { camposRecepcion, capturados, documentosFaltantes, idDeProveedor } from "../lib/recepcion";
 import { EtiquetasCarga } from "./etiquetas-carga";
+import { ManifiestoSalida } from "./manifiesto-salida";
 import { Comparacion } from "./recepcion-bodega";
 
 /* ==========================================================================
@@ -48,7 +52,8 @@ import { Comparacion } from "./recepcion-bodega";
  * campos de su gestión: lo capturado y lo calculado (guías, piezas, transporte)
  * van al histórico de la coordinación (queda «Hecha»). OPS 6.1 exige la DUCA
  * de OPS 4.4 y su PDF; el proveedor de la unidad se busca en las entidades,
- * 6.3 genera e imprime el PDF de etiquetas (sin él no se registra), 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
+ * 6.3 genera e imprime el PDF de etiquetas y 6.4 el del manifiesto con QR (sin
+ * ellos no se registran), 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
  * tarjeta) y 6.7 compara las piezas despachadas con las recibidas.
  * ========================================================================== */
 
@@ -107,6 +112,16 @@ function ConEmbarque({
   if (actividadDespacho === ETIQUETAS) {
     return (
       <ImpresionEtiquetas
+        {...props}
+        embarqueId={embarqueId}
+        codFile={codFile}
+        despacho={despacho}
+      />
+    );
+  }
+  if (actividadDespacho === MANIFIESTO) {
+    return (
+      <ImpresionManifiesto
         {...props}
         embarqueId={embarqueId}
         codFile={codFile}
@@ -201,6 +216,52 @@ function ImpresionEtiquetas({
       extra={
         <EtiquetasCarga
           embarqueId={embarqueId}
+          datos={despacho.datos}
+          archivos={archivos}
+          pdfs={pdfs}
+          editable={props.editable}
+        />
+      }
+    />
+  );
+}
+
+/**
+ * Bodega 6.4: el PDF del manifiesto (unidad, guías y QR) se genera en el
+ * navegador y se abre para imprimir (`ManifiestoSalida`); sin un PDF generado
+ * no se registra la actividad.
+ */
+function ImpresionManifiesto({
+  embarqueId,
+  codFile,
+  despacho,
+  ...props
+}: PropsActividad & {
+  gestion: GestionActividad;
+  embarqueId: number;
+  codFile: string;
+  despacho: Despacho;
+}) {
+  const archivos = useArchivosEmbarque(embarqueId, codFile);
+  const pdfs = archivosDeCampo(archivos.archivos, MANIFIESTO, CAMPO_MANIFIESTO);
+  let requisitos: string[] = [];
+  if (pdfs.length === 0) {
+    requisitos = archivos.cargando
+      ? ["PDF del manifiesto (consultando…)"]
+      : ["PDF del manifiesto generado"];
+  }
+  return (
+    <FormularioDespacho
+      key={`${embarqueId}-${despacho.registro?.id ?? "nuevo"}`}
+      {...props}
+      actividadDespacho={MANIFIESTO}
+      registrado={despacho.registro}
+      despacho={despacho}
+      requisitos={requisitos}
+      extra={
+        <ManifiestoSalida
+          embarqueId={embarqueId}
+          codFile={codFile}
           datos={despacho.datos}
           archivos={archivos}
           pdfs={pdfs}
