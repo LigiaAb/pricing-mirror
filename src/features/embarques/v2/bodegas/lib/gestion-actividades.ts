@@ -110,7 +110,12 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
   "Bodega 5.15": {
     interaccion: "formulario",
     accion: "Solicitar material",
-    pendiente: "En pausa: espera SAP. Se deja el espacio.",
+    requiere: ["OPS 5.12"],
+    campos: [
+      { label: "Material", requerido: true },
+      { label: "Cantidad", tipo: "numero", requerido: true },
+      { label: "Unidad de medida" },
+    ],
   },
   "Bodega 5.16": {
     interaccion: "orden-compra",

@@ -17,9 +17,10 @@
  *   - OPS 5.3 y Sistema 5.9 son avisos: el texto sale de lo registrado; sin
  *     endpoint de correo, OPS 5.3 lo copia o lo abre en el correo del usuario.
  *
+ *   - Bodega 5.15 registra la solicitud de material; la salida en SAP queda fuera.
+ *
  * Sin conectar: los archivos (fotografías, NRM y boletas de peso no tienen tipo
- * de documento en el back), Bodega 5.7 y 5.8 (solo archivos) y Bodega 5.15 (en
- * pausa, espera SAP).
+ * de documento en el back) y Bodega 5.7 y 5.8 (solo archivos).
  * ========================================================================== */
 
 import { camposDe, type GestionActividad } from "../../shared/lib/gestion-actividades";
@@ -28,7 +29,7 @@ import type { CampoGestion } from "../../shared/lib/interacciones";
 /** Marca de los registros de la recepción en el histórico de la coordinación. */
 export const ORIGEN_RECEPCION = "recepcion-bodega";
 
-/** Actividades de la tab conectadas (sin 5.7 y 5.8, solo archivos, ni 5.15, en pausa). */
+/** Actividades de la tab conectadas (sin 5.7 y 5.8, solo archivos). */
 export const ACTIVIDADES_RECEPCION = [
   "OPS 5.1",
   "Bodega 5.2",
@@ -42,6 +43,7 @@ export const ACTIVIDADES_RECEPCION = [
   "OPS 5.12",
   "Bodega 5.13",
   "Bodega 5.14",
+  "Bodega 5.15",
   "Bodega 5.16",
   "Bodega 5.17",
   "Bodega 5.18",
@@ -91,6 +93,8 @@ export const PENDIENTES_RECEPCION: Partial<Record<ActividadRecepcion, string>> =
   "Bodega 5.10":
     "Las fotografías (5.7), el NRM y las boletas de peso (5.8) aún no se suben: no tienen tipo de documento en el back.",
   "Bodega 5.11": "El back no tiene órdenes de compra: se registra en el histórico del embarque.",
+  "Bodega 5.15":
+    "Se registra en el histórico del embarque; la salida del material en SAP aún no está conectada.",
   "Bodega 5.16": "El back no tiene órdenes de compra: se registra en el histórico del embarque.",
   "Bodega 5.18":
     "Las fotografías del daño aún no se suben: no tienen tipo de documento en el back.",
