@@ -173,7 +173,7 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
     interaccion: "documento",
     accion: "Generar pase de salida",
     requiere: ["OPS 6.1"],
-    campos: [{ label: "No. de pase" }],
+    campos: [{ label: "No. de pase", requerido: true }],
   },
   "Bodega 6.6": {
     interaccion: "confirmacion",

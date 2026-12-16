@@ -37,12 +37,14 @@ import {
   inicialesDespacho,
   MANIFIESTO,
   noAplica,
+  PASE_SALIDA,
   PENDIENTES_DESPACHO,
   requisitosDespacho,
 } from "../lib/despacho";
 import { camposRecepcion, capturados, documentosFaltantes, idDeProveedor } from "../lib/recepcion";
 import { EtiquetasCarga } from "./etiquetas-carga";
 import { ManifiestoSalida } from "./manifiesto-salida";
+import { ImprimirPaseSalida } from "./pase-salida";
 import { Comparacion } from "./recepcion-bodega";
 
 /* ==========================================================================
@@ -53,7 +55,7 @@ import { Comparacion } from "./recepcion-bodega";
  * van al histórico de la coordinación (queda «Hecha»). OPS 6.1 exige la DUCA
  * de OPS 4.4 y su PDF; el proveedor de la unidad se busca en las entidades,
  * 6.3 genera e imprime el PDF de etiquetas y 6.4 el del manifiesto con QR (sin
- * ellos no se registran), 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
+ * ellos no se registran), 6.5 imprime el pase de salida con lo registrado, 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
  * tarjeta) y 6.7 compara las piezas despachadas con las recibidas.
  * ========================================================================== */
 
@@ -126,6 +128,22 @@ function ConEmbarque({
         embarqueId={embarqueId}
         codFile={codFile}
         despacho={despacho}
+      />
+    );
+  }
+  if (actividadDespacho === PASE_SALIDA) {
+    return (
+      <FormularioDespacho
+        key={`${embarqueId}-${despacho.registro?.id ?? "nuevo"}`}
+        {...props}
+        actividadDespacho={PASE_SALIDA}
+        registrado={despacho.registro}
+        despacho={despacho}
+        extra={
+          despacho.registro == null ? null : (
+            <ImprimirPaseSalida registro={despacho.registro} codFile={codFile} />
+          )
+        }
       />
     );
   }
@@ -300,7 +318,7 @@ function FormularioDespacho({
   despacho: Despacho;
   /** Requisitos que vienen de fuera del histórico (archivo de firma de 6.6). */
   requisitos?: readonly string[] | undefined;
-  /** Bloque propio de la actividad (generar etiquetas de 6.3), en registro y en consulta. */
+  /** Bloque propio de la actividad (etiquetas de 6.3, pase de 6.5), en registro y en consulta. */
   extra?: React.ReactNode | undefined;
 }) {
   const { datos, aduana } = despacho;

@@ -19,6 +19,9 @@
  *     guías, origen, destino y consignatario de la coordinación, un rango de
  *     bultos; lo guarda como documento de la coordinación) y se abre para
  *     imprimir. Sin un PDF generado no se registra.
+ *   - Bodega 6.5 registra el pase de salida (No. de pase requerido) con las
+ *     guías, la DUCA, la carga y el transporte; una vez registrado se imprime
+ *     el PDF armado en el navegador con lo registrado (`pdf-pase-salida.ts`).
  *   - Bodega 6.6 exige la firma o evidencia de recepción del transportista: se
  *     sube en la tarjeta como PRUEBA ENTREGA (`ArchivosActividad`) y sin ella no
  *     se confirma el despacho.
@@ -27,7 +30,7 @@
  *     todas ellas; se abre para imprimir y se sube como archivo de la actividad
  *     (OTRAS). Sin un PDF generado no se registra.
  *
- * Sin conectar: pase de salida.
+ * Sin conectar: nada (el back sigue sin salida en sistema ni inventario).
  * ========================================================================== */
 
 import { type FilaComparacion, fila, type RegistrosRecepcion } from "./recepcion";
@@ -93,7 +96,8 @@ export const PENDIENTES_DESPACHO: Partial<Record<ActividadDespacho, string>> = {
     "Generar el PDF de etiquetas (rango de bultos) e imprimirlo; luego registrar. El back limita el rango a los bultos declarados de la carga.",
   "Bodega 6.4":
     "Generar el PDF del manifiesto (unidad, piloto y QR con las guías) e imprimirlo; luego registrar.",
-  "Bodega 6.5": "El back no tiene pase de salida: se registra en el histórico del embarque.",
+  "Bodega 6.5":
+    "Registrar el pase de salida y luego imprimirlo con «Imprimir pase de salida» (el PDF se arma con lo registrado; el back no tiene pase de salida).",
   "Bodega 6.6":
     "Subir la firma o evidencia de recepción del transportista (PRUEBA ENTREGA) antes de confirmar el despacho.",
   "Bodega 6.7":
@@ -142,6 +146,26 @@ export function requisitosManifiesto(datos: DatosDespacho): string[] {
 
 /** Bodega 6.6: exige la firma o evidencia de recepción (archivo) para confirmar. */
 export const FIRMA_ENTREGA = "Bodega 6.6";
+
+/** Bodega 6.5: pase de salida (se imprime con lo registrado). */
+export const PASE_SALIDA = "Bodega 6.5";
+
+/** Datos del pase de salida que se registran con lo capturado y se imprimen, en orden. */
+const DATOS_PASE = [
+  "HAWB",
+  "MAWB",
+  CAMPOS_DESPACHO.noDuca,
+  CAMPOS_DESPACHO.piezas,
+  CAMPOS_DESPACHO.peso,
+  CAMPOS_DESPACHO.proveedor,
+  CAMPOS_DESPACHO.placa,
+  CAMPOS_DESPACHO.piloto,
+] as const;
+
+/** Datos del pase de salida registrado (etiqueta → valor), en el orden del PDF. */
+export function datosPaseSalida(valores: Record<string, string>): [string, string][] {
+  return DATOS_PASE.map((etiqueta) => [etiqueta, valores[etiqueta] ?? ""]);
+}
 
 /** Registros de la tab (el último de cada actividad). */
 export type RegistrosDespacho = Partial<
@@ -216,6 +240,19 @@ export function calculadosDespacho(
     const unidad = datos.despacho["Bodega 6.2"]?.valores ?? {};
     return {
       ...guias,
+      [CAMPOS_DESPACHO.piezas]: piezasEnBodega(datos),
+      [CAMPOS_DESPACHO.peso]: pesoActual(datos),
+      [CAMPOS_DESPACHO.proveedor]: unidad[CAMPOS_DESPACHO.proveedor] ?? "",
+      [CAMPOS_DESPACHO.placa]: unidad[CAMPOS_DESPACHO.placa] ?? "",
+      [CAMPOS_DESPACHO.piloto]: unidad[CAMPOS_DESPACHO.piloto] ?? "",
+    };
+  }
+  if (actividad === PASE_SALIDA) {
+    const unidad = datos.despacho["Bodega 6.2"]?.valores ?? {};
+    const liberacion = datos.despacho["OPS 6.1"]?.valores ?? {};
+    return {
+      ...guias,
+      [CAMPOS_DESPACHO.noDuca]: liberacion[CAMPOS_DESPACHO.noDuca] || datos.noDuca,
       [CAMPOS_DESPACHO.piezas]: piezasEnBodega(datos),
       [CAMPOS_DESPACHO.peso]: pesoActual(datos),
       [CAMPOS_DESPACHO.proveedor]: unidad[CAMPOS_DESPACHO.proveedor] ?? "",
