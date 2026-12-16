@@ -1,0 +1,115 @@
+diff --git a/app/controllers/admon/embarques/coordinacion_correo.js b/app/controllers/admon/embarques/coordinacion_correo.js
+index 3ba0eb7..bf9a8b9 100644
+--- a/app/controllers/admon/embarques/coordinacion_correo.js
++++ b/app/controllers/admon/embarques/coordinacion_correo.js
+@@ -1,5 +1,6 @@
+ const { insertar_notificacion_correo_transaccion } = require("../notificaciones/notificacion_correo");
+ const { insertar_bitacora_coordinacion } = require("./bitacora_coordinacion");
++const { notificaciones_embarques_habilitadas } = require("./notificaciones_embarques");
+ 
+ /**
+  * enviar_correo_coordinacion: envío de un correo desde una actividad de Embarques v2 con
+@@ -19,8 +20,8 @@ const { insertar_bitacora_coordinacion } = require("./bitacora_coordinacion");
+  *     a la lista de distribución, como evidencia del envío.
+  *
+  * Notificaciones aún no habilitadas (#601): el correo solo se arma (formato, destinatarios y
+- * adjuntos validados) y se devuelve; se envía únicamente con ENVIAR_CORREO_COORDINACION=1 en
+- * el back (bandera verde cuando se habiliten). Al enviar se encola con
++ * adjuntos validados) y se devuelve; se envía únicamente con ENVIAR_NOTIFICACIONES_EMBARQUES=1
++ * en el back (`notificaciones_embarques.js`) (bandera verde cuando se habiliten). Al enviar se encola con
+  * insertar_notificacion_correo_transaccion (mismo servicio que la cotización aprobada; los
+  * adjuntos van como rutas del SFTP separadas por coma).
+  * Histórico: COORDINACION_HISTORICO tipo ACTUALIZACION con
+@@ -35,9 +36,6 @@ const TIPO_HISTORICO = "ACTUALIZACION";
+ /** Marca de los registros del correo en JSON_MODIFICACIONES. */
+ const ORIGEN_HISTORICO = "correo";
+ 
+-/** Notificaciones habilitadas: solo con la bandera del entorno se envía el correo. */
+-const notificacionesHabilitadas = () => process.env.ENVIAR_CORREO_COORDINACION === "1";
+-
+ const MAXIMO_DESTINATARIOS = 50;
+ const MAXIMO_ADJUNTOS = 20;
+ const MAXIMO_ASUNTO = 250;
+@@ -158,7 +156,7 @@ module.exports.enviar_correo_coordinacion = async (campos, usuario) => {
+     ];
+     const rutas = con_archivo.map((documento) => texto(documento.URL_ARCHIVO));
+     const html_doc = cuerpoHtml(cuerpo, [remitente, correo_usuario].filter(Boolean).join("\n"));
+-    const enviado = notificacionesHabilitadas();
++    const enviado = notificaciones_embarques_habilitadas();
+ 
+     // ? Notificaciones apagadas: solo se arma el formato (no se llama al servicio de correo).
+     let cod_notificacion_correo = null;
+diff --git a/app/controllers/admon/embarques/coordinacion_link_carta_instrucciones.js b/app/controllers/admon/embarques/coordinacion_link_carta_instrucciones.js
+index ed71fcd..7dfe1a0 100644
+--- a/app/controllers/admon/embarques/coordinacion_link_carta_instrucciones.js
++++ b/app/controllers/admon/embarques/coordinacion_link_carta_instrucciones.js
+@@ -1,5 +1,6 @@
+ const { getlista_cotizacion_cabecera } = require("../../cotizaciones/cotizacion_cabecera");
+ const { insertar_notificacion_correo_transaccion } = require("../notificaciones/notificacion_correo");
++const { notificaciones_embarques_habilitadas } = require("./notificaciones_embarques");
+ const { generar_html_cts } = require("../notificaciones/plantilla_html_cts");
+ const { convertirStringaBase64, versionApp_activa } = require("../usuario/usuarios");
+ const dayjs = require('dayjs');
+@@ -595,6 +596,9 @@ module.exports.crea_link_carta_instrucciones_2 = async (campos) => {
+ //--------------------------------------------------------------------------
+ 
+ const notificacion_enlace_generado = async (cod_cotizacion_cabecera, embarque_id, enlace) => {
++    // ? Notificaciones del proceso apagadas hasta ENVIAR_NOTIFICACIONES_EMBARQUES=1 (#638).
++    if (!notificaciones_embarques_habilitadas()) return;
++
+ 
+     const data_cotizacion = await azureSqlClient({ CC: "COTIZACION_CABECERA" })
+         .leftJoin({ CD: "COTIZACION_DETALLE" }, function () {
+@@ -665,6 +669,9 @@ const notificacion_enlace_generado = async (cod_cotizacion_cabecera, embarque_id
+ }
+ 
+ const notificacion_carta_instrucciones_cts = async (link_id) => {
++    // ? Notificaciones del proceso apagadas hasta ENVIAR_NOTIFICACIONES_EMBARQUES=1 (#638).
++    if (!notificaciones_embarques_habilitadas()) return;
++
+     let embarque_id
+ 
+     const enlace = await azureSqlClient("LINK_PUBLICO")
+diff --git a/app/controllers/admon/embarques/notificaciones_embarques.js b/app/controllers/admon/embarques/notificaciones_embarques.js
+new file mode 100644
+index 0000000..1f349b3
+--- /dev/null
++++ b/app/controllers/admon/embarques/notificaciones_embarques.js
+@@ -0,0 +1,12 @@
++/**
++ * Bandera única de las notificaciones del proceso de embarques (cotización → CTS →
++ * coordinación v2). Mientras no esté ENVIAR_NOTIFICACIONES_EMBARQUES=1 en el back no sale
++ * NINGÚN correo del proceso:
++ *   - Correo de una actividad de v2 (`enviar-correo-coordinacion`).
++ *   - Cotización aprobada al cliente (`cotizacion_documentosj.js`).
++ *   - Carta de instrucciones: «URL ACTUALIZADA» y «FORMULARIO COMPLETADO»
++ *     (`coordinacion_link_carta_instrucciones.js`).
++ * No aplica a Gestión Aduanal, tarifas vencidas ni avisos de entidades (otros procesos).
++ */
++module.exports.notificaciones_embarques_habilitadas = () =>
++  process.env.ENVIAR_NOTIFICACIONES_EMBARQUES === "1";
+diff --git a/app/controllers/cotizaciones/cotizacion_documentosj.js b/app/controllers/cotizaciones/cotizacion_documentosj.js
+index 6822ff0..da091b1 100644
+--- a/app/controllers/cotizaciones/cotizacion_documentosj.js
++++ b/app/controllers/cotizaciones/cotizacion_documentosj.js
+@@ -3,6 +3,7 @@ const { generarPDFCotizacion } = require("./generar_pdf_cotizacion");
+ const { crea_link_carta_instrucciones_2 } = require("../admon/embarques/coordinacion_link_carta_instrucciones");
+ const { generar_html_cotizacion_aprobada } = require("../admon/notificaciones/plantilla_html_cotizacion_aprobada");
+ const { insertar_notificacion_correo_transaccion } = require("../admon/notificaciones/notificacion_correo");
++const { notificaciones_embarques_habilitadas } = require("../admon/embarques/notificaciones_embarques");
+ const { generar_html_cotizacion } = require("../admon/notificaciones/plantilla_html_cotizacion");
+ const { get_resumen_coordinacion } = require("../admon/embarques/coordinacion_embarque");
+ const { generarPDFCotizacionIngles } = require("./generar_pdf_cotizacion_ingles");
+@@ -783,9 +784,10 @@ module.exports.enviar_cotizacion = async (campos, usuario = global.usuario) => {
+             embarque_id: campos.embarque_id,
+         })
+ 
+-        // CTS en pruebas (#592): el correo al cliente queda apagado salvo ENVIAR_CORREO_COTIZACION_APROBADA=1.
++        // Notificaciones del proceso apagadas (#592, #638): el correo al cliente solo sale con
++        // ENVIAR_NOTIFICACIONES_EMBARQUES=1 (`notificaciones_embarques.js`).
+         // El PDF y el link de la carta ya se crearon arriba (CTS los usa).
+-        if (process.env.ENVIAR_CORREO_COTIZACION_APROBADA !== "1") {
++        if (!notificaciones_embarques_habilitadas()) {
+             return { success: true, cod_mensaje: 1041, mensaje: 'Cotizacion enviada (correo al cliente desactivado)' };
+         }
+ 

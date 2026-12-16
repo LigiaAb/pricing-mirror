@@ -12,7 +12,7 @@
  *
  * Notificaciones aún no habilitadas: el back solo arma el correo (formato y
  * validaciones) y lo registra con `enviado: false`; lo envía únicamente con
- * `ENVIAR_CORREO_COORDINACION=1` (bandera verde). La respuesta trae `enviado`
+ * `ENVIAR_NOTIFICACIONES_EMBARQUES=1` (bandera verde, la misma de todo el proceso). La respuesta trae `enviado`
  * y el HTML (`respuestaCorreo`) para mostrarlo o copiarlo mientras tanto.
  * ========================================================================== */
 

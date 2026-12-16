@@ -3,6 +3,7 @@ const { generarPDFCotizacion } = require("./generar_pdf_cotizacion");
 const { crea_link_carta_instrucciones_2 } = require("../admon/embarques/coordinacion_link_carta_instrucciones");
 const { generar_html_cotizacion_aprobada } = require("../admon/notificaciones/plantilla_html_cotizacion_aprobada");
 const { insertar_notificacion_correo_transaccion } = require("../admon/notificaciones/notificacion_correo");
+const { notificaciones_embarques_habilitadas } = require("../admon/embarques/notificaciones_embarques");
 const { generar_html_cotizacion } = require("../admon/notificaciones/plantilla_html_cotizacion");
 const { get_resumen_coordinacion } = require("../admon/embarques/coordinacion_embarque");
 const { generarPDFCotizacionIngles } = require("./generar_pdf_cotizacion_ingles");
@@ -783,9 +784,10 @@ module.exports.enviar_cotizacion = async (campos, usuario = global.usuario) => {
             embarque_id: campos.embarque_id,
         })
 
-        // CTS en pruebas (#592): el correo al cliente queda apagado salvo ENVIAR_CORREO_COTIZACION_APROBADA=1.
+        // Notificaciones del proceso apagadas (#592, #638): el correo al cliente solo sale con
+        // ENVIAR_NOTIFICACIONES_EMBARQUES=1 (`notificaciones_embarques.js`).
         // El PDF y el link de la carta ya se crearon arriba (CTS los usa).
-        if (process.env.ENVIAR_CORREO_COTIZACION_APROBADA !== "1") {
+        if (!notificaciones_embarques_habilitadas()) {
             return { success: true, cod_mensaje: 1041, mensaje: 'Cotizacion enviada (correo al cliente desactivado)' };
         }
 

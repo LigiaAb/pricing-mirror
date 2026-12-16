@@ -1,5 +1,6 @@
 const { getlista_cotizacion_cabecera } = require("../../cotizaciones/cotizacion_cabecera");
 const { insertar_notificacion_correo_transaccion } = require("../notificaciones/notificacion_correo");
+const { notificaciones_embarques_habilitadas } = require("./notificaciones_embarques");
 const { generar_html_cts } = require("../notificaciones/plantilla_html_cts");
 const { convertirStringaBase64, versionApp_activa } = require("../usuario/usuarios");
 const dayjs = require('dayjs');
@@ -595,6 +596,9 @@ module.exports.crea_link_carta_instrucciones_2 = async (campos) => {
 //--------------------------------------------------------------------------
 
 const notificacion_enlace_generado = async (cod_cotizacion_cabecera, embarque_id, enlace) => {
+    // ? Notificaciones del proceso apagadas hasta ENVIAR_NOTIFICACIONES_EMBARQUES=1 (#638).
+    if (!notificaciones_embarques_habilitadas()) return;
+
 
     const data_cotizacion = await azureSqlClient({ CC: "COTIZACION_CABECERA" })
         .leftJoin({ CD: "COTIZACION_DETALLE" }, function () {
@@ -665,6 +669,9 @@ const notificacion_enlace_generado = async (cod_cotizacion_cabecera, embarque_id
 }
 
 const notificacion_carta_instrucciones_cts = async (link_id) => {
+    // ? Notificaciones del proceso apagadas hasta ENVIAR_NOTIFICACIONES_EMBARQUES=1 (#638).
+    if (!notificaciones_embarques_habilitadas()) return;
+
     let embarque_id
 
     const enlace = await azureSqlClient("LINK_PUBLICO")
