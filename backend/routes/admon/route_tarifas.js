@@ -6,6 +6,7 @@ const { getlista_metodo, insertar_metodos, actualizar_metodo, eliminar_metodo } 
 const { getlista_metodocommodity, insertar_metodocommodity, actualizar_metodocommodity, eliminar_metodocommodity } = require("../../app/controllers/tarifas/metodo_commodity");
 const { getlista_rubros, recupera_informacion_rubro, insertar_rubros, actualizar_rubro, eliminar_rubro } = require("../../app/controllers/tarifas/rubro");
 const { getlista_rubros_cenco, insertar_rubros_cenco, actualizar_rubro_cenco, eliminar_rubro_rubro_cenco } = require("../../app/controllers/tarifas/rubro_cenco");
+const { getlista_rubros_x_cc, insertar_rubro_x_cc, eliminar_rubro_x_cc } = require("../../app/controllers/tarifas/rubro_x_cc");
 const { getlista_rubros_identificacion, insertar_rubro_identificacion, actualizar_rubro_identificacion, eliminar_rubro_identificacion } = require("../../app/controllers/tarifas/rubro_identificacion");
 const { getlista_rubros_nombre, insertar_rubro_nombre, actualizar_rubro_nombre, eliminar_rubro_nombre } = require("../../app/controllers/tarifas/rubro_nombre");
 const { getlista_servicio, insertar_servicio, insertar_servicio_metodo, actualizar_servicio, eliminar_servicio, copiar_servicio } = require("../../app/controllers/tarifas/servicio");
@@ -111,6 +112,25 @@ module.exports.AppCloudRoutesTarifas = (app) => {
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     });  
+
+    //Apis rubros x cc (RUBRO_X_CC): filtro de rubros por centro de costo en tarifas
+    app.get("/lista-rubros-x-cc", (req, res) => {
+        getlista_rubros_x_cc(req.query)
+        .then((i) => {res.apiResponse(i)})
+        .catch(e => res.apiResponse(undefined,e.message,404));
+    });
+
+    app.post("/insertar-rubros-x-cc", (req, res) => {
+        insertar_rubro_x_cc(req.body)
+        .then((i) => {res.apiResponse(i)})
+        .catch(e => res.apiResponse(undefined,e.message,404));
+    });
+
+    app.post("/eliminar-rubros-x-cc", (req, res) => {
+        eliminar_rubro_x_cc(req.body)
+        .then((i) => {res.apiResponse(i)})
+        .catch(e => res.apiResponse(undefined,e.message,404));
+    });
 
     //Apis rubros x cenco
     app.get("/lista-rubros-cenco", (req, res) => {
