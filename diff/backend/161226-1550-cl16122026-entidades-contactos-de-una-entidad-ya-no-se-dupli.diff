@@ -1,0 +1,44 @@
+diff --git a/app/controllers/admon/entidad/entidad_contacto.js b/app/controllers/admon/entidad/entidad_contacto.js
+index 3375bf6..52b5d54 100644
+--- a/app/controllers/admon/entidad/entidad_contacto.js
++++ b/app/controllers/admon/entidad/entidad_contacto.js
+@@ -19,12 +19,6 @@ module.exports.getdatos_entidad_contacto = async (campos) => {
+             .leftJoin({ CC: "CENTRO_COSTO" }, function () {
+                 this.on( 'CC.CENCOS_ID', '=', 'EC.CENCOS_ID');
+             })
+-            .leftJoin({ ENI: "ENTIDAD_IDENTIFICACION" }, function () {
+-                this.on( 'ENI.ENTIDAD_ID', '=', 'EC.ENTIDAD_ID');
+-            })
+-            .leftJoin({ IDE: "IDENTIFICACION" }, function () {
+-                this.on( 'IDE.IDENTIFICACION_ID', '=', 'ENI.IDENTIFICACION_ID');
+-            })
+             .leftJoin({ ES: "ESTADO" }, function () {
+                 this.on( 'ES.ESTADO_ID', '=', 'EC.ESTADO_ID');
+             })
+@@ -35,9 +29,14 @@ module.exports.getdatos_entidad_contacto = async (campos) => {
+                 this.on( 'TE.TEMPERAMENTO_ID', '=', 'EC.TEMPERAMENTO_ID');
+             });
+ 
+-            //Filtrar los contactos para el tipo enviado            
+-            estructuraConsulta.where('IDE.TIPO_ID',campos.cod_tipo)
+-            estructuraConsulta.where('IDE.IDENTIFICACION_TIPO',"!=",campos.cod_tipo)            
++            //Filtrar los contactos para el tipo enviado. El código interno de la entidad se une en un solo texto
++            //(CROSS APPLY, como aplicarCodigosEntidad de entidades.js): con el JOIN directo a ENTIDAD_IDENTIFICACION
++            //cada contacto se repetía una vez por cada identificación interna de la entidad para ese tipo.
++            estructuraConsulta.joinRaw(`CROSS APPLY (SELECT STRING_AGG(X.ENTIDADIDENTIFICACIO_NUMERO, ', ') WITHIN GROUP (ORDER BY X.ENTIDADIDENTIFICACION_ID) AS CODIGO_ENTIDAD
++                FROM ENTIDAD_IDENTIFICACION X
++                JOIN IDENTIFICACION XI ON XI.IDENTIFICACION_ID = X.IDENTIFICACION_ID
++                WHERE X.ENTIDAD_ID = EC.ENTIDAD_ID AND XI.TIPO_ID = ? AND XI.IDENTIFICACION_TIPO <> ?) AS ENI`, [campos.cod_tipo, campos.cod_tipo])
++            estructuraConsulta.whereNotNull('ENI.CODIGO_ENTIDAD')
+ 
+             //Filtros opcionales
+             if(('entidadcontacto_id' in campos)){
+@@ -58,7 +57,7 @@ module.exports.getdatos_entidad_contacto = async (campos) => {
+ 
+             const data = await estructuraConsulta.select(
+                 "EC.ENTIDADCONTACTO_ID",
+-                "ENI.ENTIDADIDENTIFICACIO_NUMERO AS CODIGO_ENTIDAD",
++                "ENI.CODIGO_ENTIDAD",
+                 "EN.ENTIDAD_NOMBRE",
+                 "EC.ENTIDAD_ID",
+                 "EC.EMPRESA_ID AS COD_EMP",
