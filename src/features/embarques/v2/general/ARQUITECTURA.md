@@ -389,11 +389,16 @@ pero no se exigen).
 (prellena el número) y su PDF (DUA Simplificada o Definitiva, documentos de la coordinación). 6.2 busca el proveedor
 en entidades; 6.3 genera el PDF de etiquetas en el back (`POST generar-etiquetas`, rango de bultos; lo guarda como
 documento de la coordinación) y lo abre para imprimir, sin él no se registra (`etiquetas-carga.tsx`,
-`hooks/use-etiquetas-bodega.ts`); 6.4 muestra los datos del manifiesto; 6.5 requiere 6.1, 6.6 requiere 6.5
+`hooks/use-etiquetas-bodega.ts`); 6.4 genera en el navegador el PDF del manifiesto de salida (el del legacy,
+`bodegas/lib/pdf-manifiesto.ts`: unidad y piloto de 6.2, guías y un QR con todas ellas con
+`shared/lib/generador-qr.ts` y `qrcode-generator`), lo abre para imprimir y lo sube como archivo de la actividad
+(OTRAS); sin él no se registra (`manifiesto-salida.tsx`, `hooks/use-manifiesto-bodega.ts`); 6.5 requiere 6.1 y el No. de pase, registra
+guías, DUCA, carga y transporte, y una vez registrado imprime el PDF armado en el navegador con jsPDF
+(`pase-salida.tsx`, `lib/pdf-pase-salida.ts`); 6.6 requiere 6.5
 (transportista de 6.2) y 6.7 requiere 6.6 y compara las piezas despachadas con las recibidas (5.5). Si OPS 5.1 indica
 que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y no se exigen. 6.6 exige la firma o
 evidencia de recepción del transportista (PRUEBA ENTREGA, subida en la tarjeta) para confirmar el despacho. Sin
-conectar: manifiesto (QR) y pase de salida.
+conectar: nada de la tab (el back sigue sin salida en sistema ni inventario).
 
 ### Recepción en COMBEX (CBX 7.1 a 7.8, conectada en parte)
 

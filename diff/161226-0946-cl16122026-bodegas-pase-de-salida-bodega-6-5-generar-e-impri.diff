@@ -1,0 +1,349 @@
+diff --git a/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx b/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
+index 7d8ad0d..3dd5fc0 100644
+--- a/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
++++ b/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
+@@ -37,12 +37,14 @@ import {
+   inicialesDespacho,
+   MANIFIESTO,
+   noAplica,
++  PASE_SALIDA,
+   PENDIENTES_DESPACHO,
+   requisitosDespacho,
+ } from "../lib/despacho";
+ import { camposRecepcion, capturados, documentosFaltantes, idDeProveedor } from "../lib/recepcion";
+ import { EtiquetasCarga } from "./etiquetas-carga";
+ import { ManifiestoSalida } from "./manifiesto-salida";
++import { ImprimirPaseSalida } from "./pase-salida";
+ import { Comparacion } from "./recepcion-bodega";
+ 
+ /* ==========================================================================
+@@ -53,7 +55,7 @@ import { Comparacion } from "./recepcion-bodega";
+  * van al histórico de la coordinación (queda «Hecha»). OPS 6.1 exige la DUCA
+  * de OPS 4.4 y su PDF; el proveedor de la unidad se busca en las entidades,
+  * 6.3 genera e imprime el PDF de etiquetas y 6.4 el del manifiesto con QR (sin
+- * ellos no se registran), 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
++ * ellos no se registran), 6.5 imprime el pase de salida con lo registrado, 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
+  * tarjeta) y 6.7 compara las piezas despachadas con las recibidas.
+  * ========================================================================== */
+ 
+@@ -129,6 +131,22 @@ function ConEmbarque({
+       />
+     );
+   }
++  if (actividadDespacho === PASE_SALIDA) {
++    return (
++      <FormularioDespacho
++        key={`${embarqueId}-${despacho.registro?.id ?? "nuevo"}`}
++        {...props}
++        actividadDespacho={PASE_SALIDA}
++        registrado={despacho.registro}
++        despacho={despacho}
++        extra={
++          despacho.registro == null ? null : (
++            <ImprimirPaseSalida registro={despacho.registro} codFile={codFile} />
++          )
++        }
++      />
++    );
++  }
+   if (actividadDespacho === FIRMA_ENTREGA) {
+     return (
+       <FirmaEntrega {...props} embarqueId={embarqueId} codFile={codFile} despacho={despacho} />
+@@ -300,7 +318,7 @@ function FormularioDespacho({
+   despacho: Despacho;
+   /** Requisitos que vienen de fuera del histórico (archivo de firma de 6.6). */
+   requisitos?: readonly string[] | undefined;
+-  /** Bloque propio de la actividad (generar etiquetas de 6.3), en registro y en consulta. */
++  /** Bloque propio de la actividad (etiquetas de 6.3, pase de 6.5), en registro y en consulta. */
+   extra?: React.ReactNode | undefined;
+ }) {
+   const { datos, aduana } = despacho;
+diff --git a/src/features/embarques/v2/bodegas/components/pase-salida.tsx b/src/features/embarques/v2/bodegas/components/pase-salida.tsx
+new file mode 100644
+index 0000000..9280f55
+--- /dev/null
++++ b/src/features/embarques/v2/bodegas/components/pase-salida.tsx
+@@ -0,0 +1,54 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { Loader2, Printer } from "lucide-react";
++import { Button } from "@/shared/components/ui/button";
++import { formatearFecha, formatearFechaHora } from "@/shared/lib/date";
++import type { RegistroHistorico } from "../../operaciones/lib/reserva";
++import { datosPaseSalida } from "../lib/despacho";
++import { generarPdfPaseSalida } from "../lib/pdf-pase-salida";
++
++/* ==========================================================================
++ * BODEGA 6.5 · IMPRIMIR PASE DE SALIDA
++ *
++ * Con el pase registrado, arma el PDF con lo registrado (`pdf-pase-salida.ts`)
++ * y lo abre en otra pestaña para imprimir. Se puede reimprimir.
++ * ========================================================================== */
++
++export function ImprimirPaseSalida({
++  registro,
++  codFile,
++}: {
++  registro: RegistroHistorico;
++  codFile: string;
++}) {
++  const impresion = useMutation({
++    mutationFn: async () => {
++      const valores = registro.valores;
++      const blob = await generarPdfPaseSalida({
++        numero: valores["No. de pase"] ?? "",
++        fecha: formatearFecha(valores.Fecha || registro.fecha),
++        emitido: [registro.usuario, formatearFechaHora(registro.fecha)].filter(Boolean).join(" · "),
++        codFile,
++        datos: datosPaseSalida(valores),
++      });
++      window.open(URL.createObjectURL(blob), "_blank");
++    },
++  });
++
++  return (
++    <Button
++      type="button"
++      variant="outline"
++      disabled={impresion.isPending}
++      onClick={() => impresion.mutate()}
++    >
++      {impresion.isPending ? (
++        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
++      ) : (
++        <Printer className="size-4" aria-hidden="true" />
++      )}
++      Imprimir pase de salida
++    </Button>
++  );
++}
+diff --git a/src/features/embarques/v2/bodegas/lib/despacho.ts b/src/features/embarques/v2/bodegas/lib/despacho.ts
+index f8d9510..7af9982 100644
+--- a/src/features/embarques/v2/bodegas/lib/despacho.ts
++++ b/src/features/embarques/v2/bodegas/lib/despacho.ts
+@@ -19,6 +19,9 @@
+  *     guías, origen, destino y consignatario de la coordinación, un rango de
+  *     bultos; lo guarda como documento de la coordinación) y se abre para
+  *     imprimir. Sin un PDF generado no se registra.
++ *   - Bodega 6.5 registra el pase de salida (No. de pase requerido) con las
++ *     guías, la DUCA, la carga y el transporte; una vez registrado se imprime
++ *     el PDF armado en el navegador con lo registrado (`pdf-pase-salida.ts`).
+  *   - Bodega 6.6 exige la firma o evidencia de recepción del transportista: se
+  *     sube en la tarjeta como PRUEBA ENTREGA (`ArchivosActividad`) y sin ella no
+  *     se confirma el despacho.
+@@ -27,7 +30,7 @@
+  *     todas ellas; se abre para imprimir y se sube como archivo de la actividad
+  *     (OTRAS). Sin un PDF generado no se registra.
+  *
+- * Sin conectar: pase de salida.
++ * Sin conectar: nada (el back sigue sin salida en sistema ni inventario).
+  * ========================================================================== */
+ 
+ import { type FilaComparacion, fila, type RegistrosRecepcion } from "./recepcion";
+@@ -93,7 +96,8 @@ export const PENDIENTES_DESPACHO: Partial<Record<ActividadDespacho, string>> = {
+     "Generar el PDF de etiquetas (rango de bultos) e imprimirlo; luego registrar. El back limita el rango a los bultos declarados de la carga.",
+   "Bodega 6.4":
+     "Generar el PDF del manifiesto (unidad, piloto y QR con las guías) e imprimirlo; luego registrar.",
+-  "Bodega 6.5": "El back no tiene pase de salida: se registra en el histórico del embarque.",
++  "Bodega 6.5":
++    "Registrar el pase de salida y luego imprimirlo con «Imprimir pase de salida» (el PDF se arma con lo registrado; el back no tiene pase de salida).",
+   "Bodega 6.6":
+     "Subir la firma o evidencia de recepción del transportista (PRUEBA ENTREGA) antes de confirmar el despacho.",
+   "Bodega 6.7":
+@@ -143,6 +147,26 @@ export function requisitosManifiesto(datos: DatosDespacho): string[] {
+ /** Bodega 6.6: exige la firma o evidencia de recepción (archivo) para confirmar. */
+ export const FIRMA_ENTREGA = "Bodega 6.6";
+ 
++/** Bodega 6.5: pase de salida (se imprime con lo registrado). */
++export const PASE_SALIDA = "Bodega 6.5";
++
++/** Datos del pase de salida que se registran con lo capturado y se imprimen, en orden. */
++const DATOS_PASE = [
++  "HAWB",
++  "MAWB",
++  CAMPOS_DESPACHO.noDuca,
++  CAMPOS_DESPACHO.piezas,
++  CAMPOS_DESPACHO.peso,
++  CAMPOS_DESPACHO.proveedor,
++  CAMPOS_DESPACHO.placa,
++  CAMPOS_DESPACHO.piloto,
++] as const;
++
++/** Datos del pase de salida registrado (etiqueta → valor), en el orden del PDF. */
++export function datosPaseSalida(valores: Record<string, string>): [string, string][] {
++  return DATOS_PASE.map((etiqueta) => [etiqueta, valores[etiqueta] ?? ""]);
++}
++
+ /** Registros de la tab (el último de cada actividad). */
+ export type RegistrosDespacho = Partial<
+   Record<ActividadDespacho, { fecha: string; valores: Record<string, string> }>
+@@ -223,6 +247,19 @@ export function calculadosDespacho(
+       [CAMPOS_DESPACHO.piloto]: unidad[CAMPOS_DESPACHO.piloto] ?? "",
+     };
+   }
++  if (actividad === PASE_SALIDA) {
++    const unidad = datos.despacho["Bodega 6.2"]?.valores ?? {};
++    const liberacion = datos.despacho["OPS 6.1"]?.valores ?? {};
++    return {
++      ...guias,
++      [CAMPOS_DESPACHO.noDuca]: liberacion[CAMPOS_DESPACHO.noDuca] || datos.noDuca,
++      [CAMPOS_DESPACHO.piezas]: piezasEnBodega(datos),
++      [CAMPOS_DESPACHO.peso]: pesoActual(datos),
++      [CAMPOS_DESPACHO.proveedor]: unidad[CAMPOS_DESPACHO.proveedor] ?? "",
++      [CAMPOS_DESPACHO.placa]: unidad[CAMPOS_DESPACHO.placa] ?? "",
++      [CAMPOS_DESPACHO.piloto]: unidad[CAMPOS_DESPACHO.piloto] ?? "",
++    };
++  }
+   if (actividad === "Bodega 6.7") {
+     return { [CAMPOS_DESPACHO.inventario]: piezasEnBodega(datos) };
+   }
+diff --git a/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts b/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
+index 575762e..32a55fe 100644
+--- a/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
+@@ -173,7 +173,7 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
+     interaccion: "documento",
+     accion: "Generar pase de salida",
+     requiere: ["OPS 6.1"],
+-    campos: [{ label: "No. de pase" }],
++    campos: [{ label: "No. de pase", requerido: true }],
+   },
+   "Bodega 6.6": {
+     interaccion: "confirmacion",
+diff --git a/src/features/embarques/v2/bodegas/lib/pdf-pase-salida.ts b/src/features/embarques/v2/bodegas/lib/pdf-pase-salida.ts
+new file mode 100644
+index 0000000..d965744
+--- /dev/null
++++ b/src/features/embarques/v2/bodegas/lib/pdf-pase-salida.ts
+@@ -0,0 +1,110 @@
++import type jsPDF from "jspdf";
++
++/* ==========================================================================
++ * BODEGA 6.5 · PDF DEL PASE DE SALIDA
++ *
++ * El back no tiene pase de salida: el PDF se arma en el navegador (jsPDF, carga
++ * dinámica) con lo registrado en el histórico (No. de pase, fecha, guías,
++ * DUCA, carga y transporte) y se abre para imprimir. Así lo impreso es siempre
++ * lo registrado y se puede reimprimir.
++ * ========================================================================== */
++
++export type PaseSalida = {
++  numero: string;
++  /** Fecha del pase (ya formateada). */
++  fecha: string;
++  /** Usuario y fecha del registro (ya formateados). */
++  emitido: string;
++  codFile: string;
++  /** Datos de la carga y del transporte, en orden (etiqueta → valor). */
++  datos: readonly (readonly [string, string])[];
++};
++
++const AZUL: [number, number, number] = [0, 75, 144];
++const GRIS: [number, number, number] = [100, 100, 100];
++const MARGEN = 15;
++
++/** Firmas al pie del pase. */
++const FIRMAS = ["Entrega (Bodega)", "Recibe (Piloto)", "Garita / Seguridad"] as const;
++
++function dibujarDato(
++  doc: jsPDF,
++  etiqueta: string,
++  valor: string,
++  x: number,
++  y: number,
++  ancho: number,
++) {
++  doc.setFont("helvetica", "normal");
++  doc.setFontSize(8);
++  doc.setTextColor(...GRIS);
++  doc.text(etiqueta, x, y);
++  doc.setFont("helvetica", "bold");
++  doc.setFontSize(11);
++  doc.setTextColor(0, 0, 0);
++  const lineas: string[] = doc.splitTextToSize(valor || "—", ancho);
++  doc.text(lineas, x, y + 5);
++  return y + 5 + lineas.length * 5;
++}
++
++/** Genera el PDF del pase de salida (carta, vertical). */
++export async function generarPdfPaseSalida(pase: PaseSalida): Promise<Blob> {
++  const { default: JsPDF } = await import("jspdf");
++  const doc = new JsPDF("portrait", "mm", "letter");
++  const titulo = `Pase de salida ${pase.numero || pase.codFile}`;
++  // El visor del navegador usa el título de los metadatos para la pestaña.
++  doc.setProperties({ title: titulo });
++  const ancho = doc.internal.pageSize.getWidth();
++  const contenido = ancho - MARGEN * 2;
++
++  doc.setFillColor(...AZUL);
++  doc.rect(0, 0, ancho, 24, "F");
++  doc.setTextColor(255, 255, 255);
++  doc.setFont("helvetica", "bold");
++  doc.setFontSize(18);
++  doc.text("PASE DE SALIDA", MARGEN, 15);
++  doc.setFontSize(12);
++  doc.text(`No. ${pase.numero || "—"}`, ancho - MARGEN, 15, { align: "right" });
++
++  let y = 36;
++  const mitad = (contenido - 10) / 2;
++  const fin1 = dibujarDato(doc, "File", pase.codFile, MARGEN, y, mitad);
++  const fin2 = dibujarDato(doc, "Fecha", pase.fecha, MARGEN + mitad + 10, y, mitad);
++  y = Math.max(fin1, fin2) + 4;
++
++  doc.setDrawColor(...AZUL);
++  doc.setLineWidth(0.4);
++  doc.line(MARGEN, y, ancho - MARGEN, y);
++  y += 8;
++
++  // Datos en dos columnas.
++  for (let i = 0; i < pase.datos.length; i += 2) {
++    const izquierda = pase.datos[i];
++    const derecha = pase.datos[i + 1];
++    const a =
++      izquierda == null ? y : dibujarDato(doc, izquierda[0], izquierda[1], MARGEN, y, mitad);
++    const b =
++      derecha == null ? y : dibujarDato(doc, derecha[0], derecha[1], MARGEN + mitad + 10, y, mitad);
++    y = Math.max(a, b) + 4;
++  }
++
++  // Firmas.
++  y += 25;
++  const anchoFirma = (contenido - 20) / FIRMAS.length;
++  doc.setLineWidth(0.2);
++  doc.setDrawColor(0, 0, 0);
++  FIRMAS.forEach((firma, indice) => {
++    const x = MARGEN + indice * (anchoFirma + 10);
++    doc.line(x, y, x + anchoFirma, y);
++    doc.setFont("helvetica", "normal");
++    doc.setFontSize(9);
++    doc.setTextColor(0, 0, 0);
++    doc.text(firma, x + anchoFirma / 2, y + 5, { align: "center" });
++  });
++
++  doc.setFontSize(8);
++  doc.setTextColor(...GRIS);
++  doc.text(`Emitido por ${pase.emitido}`, MARGEN, doc.internal.pageSize.getHeight() - 10);
++
++  return doc.output("blob");
++}
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index ca6d976..85e602c 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -392,11 +392,13 @@ documento de la coordinación) y lo abre para imprimir, sin él no se registra (
+ `hooks/use-etiquetas-bodega.ts`); 6.4 genera en el navegador el PDF del manifiesto de salida (el del legacy,
+ `bodegas/lib/pdf-manifiesto.ts`: unidad y piloto de 6.2, guías y un QR con todas ellas con
+ `shared/lib/generador-qr.ts` y `qrcode-generator`), lo abre para imprimir y lo sube como archivo de la actividad
+-(OTRAS); sin él no se registra (`manifiesto-salida.tsx`, `hooks/use-manifiesto-bodega.ts`); 6.5 requiere 6.1, 6.6 requiere 6.5
++(OTRAS); sin él no se registra (`manifiesto-salida.tsx`, `hooks/use-manifiesto-bodega.ts`); 6.5 requiere 6.1 y el No. de pase, registra
++guías, DUCA, carga y transporte, y una vez registrado imprime el PDF armado en el navegador con jsPDF
++(`pase-salida.tsx`, `lib/pdf-pase-salida.ts`); 6.6 requiere 6.5
+ (transportista de 6.2) y 6.7 requiere 6.6 y compara las piezas despachadas con las recibidas (5.5). Si OPS 5.1 indica
+ que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y no se exigen. 6.6 exige la firma o
+ evidencia de recepción del transportista (PRUEBA ENTREGA, subida en la tarjeta) para confirmar el despacho. Sin
+-conectar: pase de salida.
++conectar: nada de la tab (el back sigue sin salida en sistema ni inventario).
+ 
+ ### Recepción en COMBEX (CBX 7.1 a 7.8, conectada en parte)
+ 

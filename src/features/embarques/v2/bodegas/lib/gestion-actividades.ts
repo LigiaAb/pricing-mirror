@@ -168,13 +168,12 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
     interaccion: "documento",
     accion: "Imprimir manifiesto",
     requiere: ["Bodega 6.2"],
-    pendiente: "Manifiesto con los datos del piloto y un QR con todas las guías relacionadas.",
   },
   "Bodega 6.5": {
     interaccion: "documento",
     accion: "Generar pase de salida",
     requiere: ["OPS 6.1"],
-    campos: [{ label: "No. de pase" }],
+    campos: [{ label: "No. de pase", requerido: true }],
   },
   "Bodega 6.6": {
     interaccion: "confirmacion",
