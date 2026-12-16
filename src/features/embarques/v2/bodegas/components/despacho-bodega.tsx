@@ -28,7 +28,9 @@ import {
   calculadosDespacho,
   comparacionDespacho,
   DOCUMENTOS_DUCA,
+  ETIQUETAS,
   esActividadDespacho,
+  esPdfEtiquetas,
   FIRMA_ENTREGA,
   inicialesDespacho,
   noAplica,
@@ -36,6 +38,7 @@ import {
   requisitosDespacho,
 } from "../lib/despacho";
 import { camposRecepcion, capturados, documentosFaltantes, idDeProveedor } from "../lib/recepcion";
+import { EtiquetasCarga } from "./etiquetas-carga";
 import { Comparacion } from "./recepcion-bodega";
 
 /* ==========================================================================
@@ -45,7 +48,7 @@ import { Comparacion } from "./recepcion-bodega";
  * campos de su gestión: lo capturado y lo calculado (guías, piezas, transporte)
  * van al histórico de la coordinación (queda «Hecha»). OPS 6.1 exige la DUCA
  * de OPS 4.4 y su PDF; el proveedor de la unidad se busca en las entidades,
- * 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
+ * 6.3 genera e imprime el PDF de etiquetas (sin él no se registra), 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
  * tarjeta) y 6.7 compara las piezas despachadas con las recibidas.
  * ========================================================================== */
 
@@ -98,6 +101,16 @@ function ConEmbarque({
         gestion={gestionSinCampos(props.gestion, props.gestion.accion ?? "Registrar")}
         accionDeshabilitada
         antesDeCampos={<AvisoReserva texto="Consultando datos del embarque…" />}
+      />
+    );
+  }
+  if (actividadDespacho === ETIQUETAS) {
+    return (
+      <ImpresionEtiquetas
+        {...props}
+        embarqueId={embarqueId}
+        codFile={codFile}
+        despacho={despacho}
       />
     );
   }
@@ -154,6 +167,50 @@ function FirmaEntrega({
   );
 }
 
+/**
+ * Bodega 6.3: el PDF de etiquetas se genera en el back y se abre para imprimir
+ * (`EtiquetasCarga`); sin un PDF generado no se registra la actividad.
+ */
+function ImpresionEtiquetas({
+  embarqueId,
+  codFile,
+  despacho,
+  ...props
+}: PropsActividad & {
+  gestion: GestionActividad;
+  embarqueId: number;
+  codFile: string;
+  despacho: Despacho;
+}) {
+  const archivos = useArchivosEmbarque(embarqueId, codFile);
+  const pdfs = archivos.archivos.filter((archivo) => esPdfEtiquetas(archivo.urlArchivo));
+  let requisitos: string[] = [];
+  if (pdfs.length === 0) {
+    requisitos = archivos.cargando
+      ? ["PDF de etiquetas (consultando…)"]
+      : ["PDF de etiquetas generado"];
+  }
+  return (
+    <FormularioDespacho
+      key={`${embarqueId}-${despacho.registro?.id ?? "nuevo"}`}
+      {...props}
+      actividadDespacho={ETIQUETAS}
+      registrado={despacho.registro}
+      despacho={despacho}
+      requisitos={requisitos}
+      extra={
+        <EtiquetasCarga
+          embarqueId={embarqueId}
+          datos={despacho.datos}
+          archivos={archivos}
+          pdfs={pdfs}
+          editable={props.editable}
+        />
+      }
+    />
+  );
+}
+
 /** Datos calculados (guías, piezas, transporte): solo consulta. */
 function Calculados({ valores }: { valores: Record<string, string> }) {
   const entradas = Object.entries(valores);
@@ -173,6 +230,7 @@ function FormularioDespacho({
   registrado,
   despacho,
   requisitos = [],
+  extra = null,
   ...props
 }: PropsActividad & {
   gestion: GestionActividad;
@@ -181,6 +239,8 @@ function FormularioDespacho({
   despacho: Despacho;
   /** Requisitos que vienen de fuera del histórico (archivo de firma de 6.6). */
   requisitos?: readonly string[] | undefined;
+  /** Bloque propio de la actividad (generar etiquetas de 6.3), en registro y en consulta. */
+  extra?: React.ReactNode | undefined;
 }) {
   const { datos, aduana } = despacho;
   const definicion = camposRecepcion(gestion, []);
@@ -228,6 +288,7 @@ function FormularioDespacho({
               referencia="En inventario"
             />
             {documentos}
+            {extra}
           </div>
         }
       />
@@ -305,6 +366,7 @@ function FormularioDespacho({
             referencia="En inventario"
           />
           {documentos}
+          {extra}
           {pendientes.length > 0 ? (
             <AvisoReserva texto={`Falta: ${pendientes.join(", ")}.`} />
           ) : null}

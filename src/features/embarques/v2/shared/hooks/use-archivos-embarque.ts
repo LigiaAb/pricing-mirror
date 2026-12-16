@@ -99,6 +99,10 @@ export function useArchivosEmbarque(embarqueId: number | null, codFile: string) 
   return {
     archivos,
     cargando: Boolean(isLoading || isFetching),
+    /** Relee los documentos (ej. tras generar uno en el back, como las etiquetas de 6.3). */
+    recargar: async () => {
+      await refetch();
+    },
     subir: (destino: DestinoArchivos, lista: File[]) => subida.mutate({ destino, lista }),
     /** Campo en que se están subiendo archivos, o null. */
     subiendo: subida.isPending ? (subida.variables?.destino ?? null) : null,
