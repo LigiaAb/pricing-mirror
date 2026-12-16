@@ -1,0 +1,526 @@
+diff --git a/src/features/pricing/tarifas/ARQUITECTURA.md b/src/features/pricing/tarifas/ARQUITECTURA.md
+index 62bfc41..d8aeeef 100644
+--- a/src/features/pricing/tarifas/ARQUITECTURA.md
++++ b/src/features/pricing/tarifas/ARQUITECTURA.md
+@@ -7,7 +7,6 @@ tarifas/
+ ├─ api/
+ │  ├─ catalogo-metodo.ts    ← ADAPTADOR de métodos sobre createCatalogo (@/features/catalogos)
+ │  ├─ monedas.ts            ← consulta ÚNICA de monedas operativas (catálogo `monedas` de @/features/catalogos)
+-│  ├─ rubros-x-cc.ts        ← relación rubro ↔ centro de costo (RUBRO_X_CC): lista, insertar y eliminar
+ │  ├─ tarifa-*.ts           ← cada método: sus endpoints (esquema y payload salen de lib/metodos/)
+ │  └─ ...                   ← servicios, métodos, clientes, proveedores, incoterms
+ ├─ hooks/
+@@ -17,12 +16,10 @@ tarifas/
+ │  └─ use-formulario-tarifas.ts  ← formulario principal de tarifa
+ ├─ lib/
+ │  ├─ campos-metodo.ts      ← reexporta el motor de definición única (vive en pricing/shared/lib/campos-metodo.ts)
+-│  ├─ rubros-x-cc.ts        ← filtro del select Rubro por empresa/CC (sin relación = aplica a todos)
+ │  ├─ metodos/<metodo>.ts   ← DEFINICIÓN ÚNICA de los campos de cada método (rango: pricing/shared/lib/metodos/rango.ts)
+ │  ├─ tarifa-field-rules.ts ← reglas de campos del formulario principal + CAMPOS_OBLIGATORIOS_INGRESO
+ │  └─ tarifa-helpers.ts     ← funciones compartidas (decimales, fechas, ...)
+ └─ components/
+-   ├─ rubros-x-cc-dialog.tsx ← botón "Rubros por CC" de la tabla: mantenimiento de RUBRO_X_CC
+    └─ metodos/
+       ├─ campo-metodo.tsx   ← dibuja un campo (etiqueta + input + errores) desde su definición
+       ├─ columnas-metodo.ts ← columnas de tabla desde la definición (rango, scalling)
+diff --git a/src/features/pricing/tarifas/api/rubros-x-cc.ts b/src/features/pricing/tarifas/api/rubros-x-cc.ts
+deleted file mode 100644
+index 0ce8992..0000000
+--- a/src/features/pricing/tarifas/api/rubros-x-cc.ts
++++ /dev/null
+@@ -1,96 +0,0 @@
+-import {
+-  mutationOptions,
+-  queryOptions,
+-  useMutation,
+-  useQuery,
+-  useQueryClient,
+-} from "@tanstack/react-query";
+-import { z } from "zod";
+-import { CACHE_SEMI_STATIC } from "@/shared/api/cache";
+-import { http } from "@/shared/api/client";
+-import { parseEnvelope } from "@/shared/api/envelope";
+-import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+-import { zId, zIdSafeNull, zStrNull } from "@/shared/lib/zod-scalars";
+-
+-/* ==========================================================================
+- * RUBROS X CENTRO DE COSTO (tabla RUBRO_X_CC)
+- *
+- * Relación rubro ↔ empresa/centro de costo. Un rubro sin filas aplica a todos
+- * los centros de costo; con filas, solo a los de esas filas. Se trae completa
+- * (es pequeña) y el filtro se hace en memoria con `rubroPermitidoEnCc`.
+- * Mantenimiento: insertar / eliminar (no hay actualizar) desde `RubrosXCcDialog`.
+- * ========================================================================== */
+-
+-export const RUBROS_X_CC_QUERY_KEY = ["tarifas", "rubros-x-cc"] as const;
+-
+-export const rubroXCcSchema = z.object({
+-  cod_rubro_x_cc: zId,
+-  cod_rubro: zId,
+-  cod_empresa: zIdSafeNull,
+-  cod_cc: zIdSafeNull,
+-  fecha_registro: zStrNull.optional().catch(null),
+-});
+-
+-export type RubroXCc = z.infer<typeof rubroXCcSchema>;
+-
+-export const rubrosXCcOptions = () =>
+-  queryOptions({
+-    queryKey: RUBROS_X_CC_QUERY_KEY,
+-    queryFn: async () =>
+-      parseEnvelope(
+-        await http.get<unknown>("/api/appweb/lista-rubros-x-cc"),
+-        rubroXCcSchema,
+-        "lista-rubros-x-cc",
+-      ),
+-    ...CACHE_SEMI_STATIC,
+-  });
+-
+-export function useRubrosXCc() {
+-  return useQuery(rubrosXCcOptions());
+-}
+-
+-export type RubroXCcInsertar = {
+-  cod_rubro: string | number;
+-  cod_empresa: string | number;
+-  cod_cc: string | number;
+-};
+-
+-export const insertarRubroXCcOptions = () =>
+-  mutationOptions({
+-    mutationFn: async (payload: RubroXCcInsertar) => {
+-      const respuesta = await http.post<unknown>("/api/appweb/insertar-rubros-x-cc", payload);
+-      exigirExitoDeMutacion(respuesta, "Relacionar rubro");
+-      return respuesta;
+-    },
+-  });
+-
+-export const eliminarRubroXCcOptions = () =>
+-  mutationOptions({
+-    mutationFn: async (codRubroXCc: string | number) => {
+-      const respuesta = await http.post<unknown>("/api/appweb/eliminar-rubros-x-cc", {
+-        cod_rubro_x_cc: codRubroXCc,
+-      });
+-      exigirExitoDeMutacion(respuesta, "Quitar relación");
+-      return respuesta;
+-    },
+-  });
+-
+-export function useInsertarRubroXCc() {
+-  const queryClient = useQueryClient();
+-
+-  return useMutation({
+-    ...insertarRubroXCcOptions(),
+-    meta: { successMessage: "Rubro relacionado con el centro de costo" },
+-    onSettled: () => queryClient.invalidateQueries({ queryKey: RUBROS_X_CC_QUERY_KEY }),
+-  });
+-}
+-
+-export function useEliminarRubroXCc() {
+-  const queryClient = useQueryClient();
+-
+-  return useMutation({
+-    ...eliminarRubroXCcOptions(),
+-    meta: { successMessage: "Relación eliminada" },
+-    onSettled: () => queryClient.invalidateQueries({ queryKey: RUBROS_X_CC_QUERY_KEY }),
+-  });
+-}
+diff --git a/src/features/pricing/tarifas/components/rubros-x-cc-dialog.tsx b/src/features/pricing/tarifas/components/rubros-x-cc-dialog.tsx
+deleted file mode 100644
+index 101d1f1..0000000
+--- a/src/features/pricing/tarifas/components/rubros-x-cc-dialog.tsx
++++ /dev/null
+@@ -1,253 +0,0 @@
+-"use client";
+-
+-import { format, isValid, parseISO } from "date-fns";
+-import { Building2, Plus, Trash2 } from "lucide-react";
+-import * as React from "react";
+-import {
+-  type CentroCostoCatalog,
+-  ComboboxOpcion,
+-  type EmpresaCatalog,
+-  type RubroCatalog,
+-  useCatalogosPricing,
+-} from "@/features/pricing/shared";
+-import { useContextoOperativoStore } from "@/features/shell";
+-import { Button } from "@/shared/components/ui/button";
+-import {
+-  Dialog,
+-  DialogContent,
+-  DialogDescription,
+-  DialogHeader,
+-  DialogTitle,
+-} from "@/shared/components/ui/dialog";
+-import { Field, FieldLabel } from "@/shared/components/ui/field";
+-import {
+-  Table,
+-  TableBody,
+-  TableCell,
+-  TableHead,
+-  TableHeader,
+-  TableRow,
+-} from "@/shared/components/ui/table";
+-import { useEliminarRubroXCc, useInsertarRubroXCc, useRubrosXCc } from "../api/rubros-x-cc";
+-import { usePermisosTarifas } from "../hooks/use-permisos-tarifas";
+-
+-/* ==========================================================================
+- * RUBROS POR CENTRO DE COSTO (mantenimiento de RUBRO_X_CC)
+- *
+- * Un rubro sin relaciones aparece en todos los centros de costo; al darle la
+- * primera relación, solo aparece en los centros de costo relacionados (ver
+- * `lib/rubros-x-cc.ts`). Se elige empresa y centro de costo (por defecto, los
+- * del contexto), se ven sus rubros relacionados y se agregan o quitan.
+- * ========================================================================== */
+-
+-const mismoId = (a: unknown, b: unknown) => a != null && b != null && String(a) === String(b);
+-
+-const formatearFecha = (fecha: string | null | undefined) => {
+-  if (!fecha) return "";
+-  const fechaDate = parseISO(fecha);
+-  return isValid(fechaDate) ? format(fechaDate, "dd/MM/yyyy HH:mm") : fecha;
+-};
+-
+-export function RubrosXCcDialog({ disabled = false }: { disabled?: boolean | undefined }) {
+-  const [abierto, setAbierto] = React.useState(false);
+-
+-  return (
+-    <Dialog open={abierto} onOpenChange={setAbierto}>
+-      <Button
+-        type="button"
+-        size="sm"
+-        variant="outline"
+-        disabled={disabled}
+-        onClick={() => setAbierto(true)}
+-      >
+-        <Building2 className="h-4 w-4" aria-hidden="true" />
+-        Rubros por CC
+-      </Button>
+-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+-        <DialogHeader>
+-          <DialogTitle>Rubros por centro de costo</DialogTitle>
+-          <DialogDescription>
+-            Un rubro sin relaciones aparece en todos los centros de costo. Con al menos una
+-            relación, solo aparece en los centros de costo relacionados.
+-          </DialogDescription>
+-        </DialogHeader>
+-        {abierto ? <ContenidoRubrosXCc /> : null}
+-      </DialogContent>
+-    </Dialog>
+-  );
+-}
+-
+-function ContenidoRubrosXCc() {
+-  const { catalogos } = useCatalogosPricing();
+-  const { puedeAgregar, puedeEliminar } = usePermisosTarifas();
+-  const relacionesQuery = useRubrosXCc();
+-  const insertar = useInsertarRubroXCc();
+-  const eliminar = useEliminarRubroXCc();
+-
+-  const codEmpresaContexto = useContextoOperativoStore(
+-    (state) => state.currentEmpresa?.cod_empresa,
+-  );
+-  const codCcContexto = useContextoOperativoStore((state) => state.currentCentroCosto?.cod_cc);
+-
+-  const empresas = catalogos.empresas;
+-  const centrosCosto = catalogos.centrosCosto;
+-  const rubros = catalogos.rubros;
+-
+-  const [empresa, setEmpresa] = React.useState<EmpresaCatalog | null>(null);
+-  const [centroCosto, setCentroCosto] = React.useState<CentroCostoCatalog | null>(null);
+-  const [rubro, setRubro] = React.useState<RubroCatalog | null>(null);
+-
+-  // Empresa y centro de costo del contexto en cuanto cargan los catálogos.
+-  const [inicializado, setInicializado] = React.useState(false);
+-  if (!inicializado && empresas.length > 0 && centrosCosto.length > 0) {
+-    setInicializado(true);
+-    const empresaContexto = empresas.find((e) => mismoId(e.value, codEmpresaContexto)) ?? null;
+-    setEmpresa(empresaContexto);
+-    setCentroCosto(
+-      empresaContexto
+-        ? (centrosCosto.find(
+-            (cc) =>
+-              mismoId(cc.value, codCcContexto) && mismoId(cc.codEmpresaCc, empresaContexto.value),
+-          ) ?? null)
+-        : null,
+-    );
+-  }
+-
+-  const centrosCostoEmpresa = React.useMemo(
+-    () => centrosCosto.filter((cc) => mismoId(cc.codEmpresaCc, empresa?.value)),
+-    [centrosCosto, empresa?.value],
+-  );
+-
+-  const relacionesCc = React.useMemo(
+-    () =>
+-      (relacionesQuery.data ?? []).filter(
+-        (rel) =>
+-          mismoId(rel.cod_empresa, empresa?.value) && mismoId(rel.cod_cc, centroCosto?.value),
+-      ),
+-    [relacionesQuery.data, empresa?.value, centroCosto?.value],
+-  );
+-
+-  // Solo se ofrecen los rubros que aún no están relacionados con este centro de costo.
+-  const rubrosDisponibles = React.useMemo(
+-    () => rubros.filter((r) => !relacionesCc.some((rel) => mismoId(rel.cod_rubro, r.value))),
+-    [rubros, relacionesCc],
+-  );
+-
+-  const nombreRubro = (codRubro: unknown) =>
+-    rubros.find((r) => mismoId(r.value, codRubro))?.label ?? `Rubro ${String(codRubro)}`;
+-
+-  const handleAgregar = () => {
+-    if (empresa?.value == null || centroCosto?.value == null || rubro?.value == null) return;
+-
+-    insertar.mutate(
+-      { cod_empresa: empresa.value, cod_cc: centroCosto.value, cod_rubro: rubro.value },
+-      { onSuccess: () => setRubro(null) },
+-    );
+-  };
+-
+-  const puedeGuardar =
+-    puedeAgregar && empresa != null && centroCosto != null && rubro != null && !insertar.isPending;
+-
+-  return (
+-    <div className="space-y-4">
+-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+-        <Field>
+-          <FieldLabel htmlFor="rubros-x-cc-empresa">Empresa</FieldLabel>
+-          <ComboboxOpcion
+-            id="rubros-x-cc-empresa"
+-            label="Empresa"
+-            value={empresa}
+-            options={empresas}
+-            portalled={false}
+-            onChange={(opcion) => {
+-              setEmpresa(opcion);
+-              setCentroCosto(null);
+-            }}
+-          />
+-        </Field>
+-        <Field>
+-          <FieldLabel htmlFor="rubros-x-cc-centro-costo">Centro de costo</FieldLabel>
+-          <ComboboxOpcion
+-            id="rubros-x-cc-centro-costo"
+-            label="Centro de costo"
+-            value={centroCosto}
+-            options={centrosCostoEmpresa}
+-            portalled={false}
+-            disabled={empresa == null}
+-            onChange={setCentroCosto}
+-          />
+-        </Field>
+-      </div>
+-
+-      {puedeAgregar ? (
+-        <div className="flex flex-col gap-2 md:flex-row md:items-end">
+-          <Field className="flex-1">
+-            <FieldLabel htmlFor="rubros-x-cc-rubro">Rubro</FieldLabel>
+-            <ComboboxOpcion
+-              id="rubros-x-cc-rubro"
+-              label="Rubro"
+-              value={rubro}
+-              options={rubrosDisponibles}
+-              portalled={false}
+-              disabled={centroCosto == null}
+-              onChange={setRubro}
+-            />
+-          </Field>
+-          <Button type="button" size="sm" disabled={!puedeGuardar} onClick={handleAgregar}>
+-            <Plus className="h-4 w-4" aria-hidden="true" />
+-            Agregar
+-          </Button>
+-        </div>
+-      ) : null}
+-
+-      <div className="rounded-md border border-border">
+-        <Table>
+-          <TableHeader>
+-            <TableRow>
+-              <TableHead>Rubro</TableHead>
+-              <TableHead>Fecha de registro</TableHead>
+-              {puedeEliminar ? <TableHead className="w-16 text-right">Quitar</TableHead> : null}
+-            </TableRow>
+-          </TableHeader>
+-          <TableBody>
+-            {relacionesCc.length === 0 ? (
+-              <TableRow>
+-                <TableCell
+-                  colSpan={puedeEliminar ? 3 : 2}
+-                  className="text-center text-muted-foreground"
+-                >
+-                  {centroCosto == null
+-                    ? "Elige empresa y centro de costo."
+-                    : relacionesQuery.isLoading
+-                      ? "Cargando…"
+-                      : "Este centro de costo no tiene rubros relacionados."}
+-                </TableCell>
+-              </TableRow>
+-            ) : (
+-              relacionesCc.map((rel) => (
+-                <TableRow key={String(rel.cod_rubro_x_cc)}>
+-                  <TableCell>{nombreRubro(rel.cod_rubro)}</TableCell>
+-                  <TableCell>{formatearFecha(rel.fecha_registro)}</TableCell>
+-                  {puedeEliminar ? (
+-                    <TableCell className="text-right">
+-                      <Button
+-                        type="button"
+-                        size="icon"
+-                        variant="ghost"
+-                        aria-label={`Quitar ${nombreRubro(rel.cod_rubro)}`}
+-                        disabled={eliminar.isPending}
+-                        onClick={() => eliminar.mutate(rel.cod_rubro_x_cc)}
+-                      >
+-                        <Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />
+-                      </Button>
+-                    </TableCell>
+-                  ) : null}
+-                </TableRow>
+-              ))
+-            )}
+-          </TableBody>
+-        </Table>
+-      </div>
+-    </div>
+-  );
+-}
+diff --git a/src/features/pricing/tarifas/components/tarifas-table.tsx b/src/features/pricing/tarifas/components/tarifas-table.tsx
+index 39863a5..66890d6 100644
+--- a/src/features/pricing/tarifas/components/tarifas-table.tsx
++++ b/src/features/pricing/tarifas/components/tarifas-table.tsx
+@@ -27,7 +27,6 @@ import { useCatalogosTarifas } from "../hooks/use-catalogos-tarifas";
+ import { usePermisosTarifas } from "../hooks/use-permisos-tarifas";
+ import { useReferenciaEstable } from "../hooks/use-referencia-estable";
+ import { FormularioTarifa, type TarifaSubmitPayload } from "./formulario-tarifa";
+-import { RubrosXCcDialog } from "./rubros-x-cc-dialog";
+ import { crearTarifasColumns } from "./tarifas-columns";
+ 
+ const gruposDeFiltro = ["alcance", "vigencia", "calculo"];
+@@ -81,8 +80,7 @@ export function TarifasTable({
+ 
+   const [mostrarAnular, setMostrarAnular] = React.useState(false);
+ 
+-  const { puedeAgregar, puedeAnular, puedeEliminar, puedeFiltrarEmpresaCentroCosto } =
+-    usePermisosTarifas();
++  const { puedeAgregar, puedeAnular, puedeFiltrarEmpresaCentroCosto } = usePermisosTarifas();
+ 
+   const [tarifaAAnular, setTarifaAAnular] = React.useState<FilaServicioMetodo | null>(null);
+ 
+@@ -341,7 +339,6 @@ export function TarifasTable({
+                 </div>
+               </SheetContent>
+             </Sheet>
+-            {puedeAgregar || puedeEliminar ? <RubrosXCcDialog disabled={isLoading} /> : null}
+           </>
+         }
+       />
+diff --git a/src/features/pricing/tarifas/hooks/use-formulario-tarifas.ts b/src/features/pricing/tarifas/hooks/use-formulario-tarifas.ts
+index 765f0d7..c93453f 100644
+--- a/src/features/pricing/tarifas/hooks/use-formulario-tarifas.ts
++++ b/src/features/pricing/tarifas/hooks/use-formulario-tarifas.ts
+@@ -5,8 +5,6 @@ import * as React from "react";
+ import { NOMBRE_TRANSPORTE } from "@/features/pricing/shared";
+ import { useContextoOperativoStore } from "@/features/shell";
+ import { useAuthStore } from "@/shared/stores/auth-store";
+-import { useRubrosXCc } from "../api/rubros-x-cc";
+-import { agruparRelacionesRubroCc, rubroPermitidoEnCc } from "../lib/rubros-x-cc";
+ import { fieldRules } from "../lib//tarifa-field-rules";
+ import {
+   aplicaATodosLosClientes,
+@@ -169,13 +167,6 @@ export function useFormulario({
+     [empresaActual, centroCostoActual],
+   );
+ 
+-  // Relación rubro ↔ centro de costo (RUBRO_X_CC) para filtrar el select de rubros.
+-  const rubrosXCcQuery = useRubrosXCc();
+-  const relacionesRubroCc = React.useMemo(
+-    () => agruparRelacionesRubroCc(rubrosXCcQuery.data ?? []),
+-    [rubrosXCcQuery.data],
+-  );
+-
+   // ─── Valores iniciales ────────────────────────────────────────────────────────
+   // Se mantienen como unknown para no alterar la estructura actual del formulario.
+   const DEFAULT_VALUES: Record<string, unknown> = Object.fromEntries(
+@@ -344,19 +335,6 @@ export function useFormulario({
+         );
+       }
+ 
+-      if (id === "rubro") {
+-        const codEmpresa = getPlainValue(values_inter.empresa);
+-        const codCc = getPlainValue(values_inter.centroCosto);
+-        const rubroActual = getPlainValue(values_inter.rubro);
+-
+-        // El rubro ya elegido (ej. tarifa guardada antes de la relación) se sigue mostrando.
+-        return ((catalogosProcesados?.[catalogoId] ?? []) as readonly TipoOption[]).filter(
+-          (rubro) =>
+-            (rubroActual !== null && String(rubro.value) === String(rubroActual)) ||
+-            rubroPermitidoEnCc(rubro.value, relacionesRubroCc, codEmpresa, codCc),
+-        );
+-      }
+-
+       if (id === "tipoServicio") {
+         const tipoTransporteSeleccionado = values_inter.tipoTransporte as TipoOption | null;
+ 
+@@ -459,7 +437,7 @@ export function useFormulario({
+ 
+       return catalogosProcesados?.[catalogoId] ?? [];
+     },
+-    [catalogosProcesados, values, esScale, relacionesRubroCc],
++    [catalogosProcesados, values, esScale],
+   );
+ 
+   // ── Inicialización (solo una vez, cuando catalogos cargan) ─────────────────
+diff --git a/src/features/pricing/tarifas/lib/rubros-x-cc.ts b/src/features/pricing/tarifas/lib/rubros-x-cc.ts
+deleted file mode 100644
+index 06d9d80..0000000
+--- a/src/features/pricing/tarifas/lib/rubros-x-cc.ts
++++ /dev/null
+@@ -1,48 +0,0 @@
+-import type { RubroXCc } from "../api/rubros-x-cc";
+-
+-/** Relaciones RUBRO_X_CC agrupadas por rubro. */
+-export type RelacionesRubroCc = ReadonlyMap<string, readonly RubroXCc[]>;
+-
+-export const agruparRelacionesRubroCc = (relaciones: readonly RubroXCc[]): RelacionesRubroCc => {
+-  const indice = new Map<string, RubroXCc[]>();
+-
+-  relaciones.forEach((relacion) => {
+-    const clave = String(relacion.cod_rubro);
+-    const lista = indice.get(clave);
+-
+-    if (lista) lista.push(relacion);
+-    else indice.set(clave, [relacion]);
+-  });
+-
+-  return indice;
+-};
+-
+-const vacio = (valor: unknown) => valor === undefined || valor === null || valor === "";
+-
+-/**
+- * ¿El rubro aplica a la empresa/centro de costo?
+- * - Sin centro de costo elegido (o "TODOS"): no se filtra.
+- * - Rubro sin relación en RUBRO_X_CC: aplica a todos.
+- * - Rubro con relación: solo si alguna fila coincide con el centro de costo
+- *   (y con la empresa, si viene en la fila y hay empresa elegida).
+- */
+-export const rubroPermitidoEnCc = (
+-  codRubro: unknown,
+-  relaciones: RelacionesRubroCc,
+-  codEmpresa: unknown,
+-  codCc: unknown,
+-): boolean => {
+-  if (vacio(codCc)) return true;
+-
+-  const filas = relaciones.get(String(codRubro));
+-
+-  if (!filas || filas.length === 0) return true;
+-
+-  return filas.some(
+-    (fila) =>
+-      String(fila.cod_cc) === String(codCc) &&
+-      (vacio(codEmpresa) ||
+-        vacio(fila.cod_empresa) ||
+-        String(fila.cod_empresa) === String(codEmpresa)),
+-  );
+-};

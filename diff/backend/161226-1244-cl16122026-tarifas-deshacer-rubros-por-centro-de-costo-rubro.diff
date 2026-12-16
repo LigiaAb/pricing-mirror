@@ -1,0 +1,150 @@
+diff --git a/app/controllers/tarifas/rubro_x_cc.js b/app/controllers/tarifas/rubro_x_cc.js
+deleted file mode 100644
+index ecb64db..0000000
+--- a/app/controllers/tarifas/rubro_x_cc.js
++++ /dev/null
+@@ -1,106 +0,0 @@
+-/*
+- * Relación rubro ↔ centro de costo (tabla RUBRO_X_CC).
+- * Un rubro SIN filas en RUBRO_X_CC aplica a todos los centros de costo;
+- * si tiene filas, solo aplica a la empresa/centro de costo de esas filas.
+- * Tarifas usa esta lista para filtrar el select de rubros y la mantiene desde
+- * el diálogo "Rubros por CC" (insertar / eliminar; no hay actualizar).
+- */
+-const { insertar_tarifa_bitacora } = require("./tarifa_bitacora")
+-
+-module.exports.getlista_rubros_x_cc = async (campos = {}) => {
+-    const estructuraConsulta = azureSqlClient({ R: "RUBRO_X_CC" })
+-    if (('cod_rubro_x_cc' in campos)) {
+-        estructuraConsulta.where('R.RUBROCC_ID', `${campos.cod_rubro_x_cc}`)
+-    }
+-    if (('cod_rubro' in campos)) {
+-        estructuraConsulta.where('R.RUBRO_ID', `${campos.cod_rubro}`)
+-    }
+-    if (('cod_empresa' in campos)) {
+-        estructuraConsulta.where('R.EMPRESA_ID', `${campos.cod_empresa}`)
+-    }
+-    if (('cod_cc' in campos)) {
+-        estructuraConsulta.where('R.CENCOS_ID', `${campos.cod_cc}`)
+-    }
+-
+-    const data = await estructuraConsulta
+-        .whereNotNull('R.RUBRO_ID')
+-        .select(
+-            'R.RUBROCC_ID AS COD_RUBRO_X_CC',
+-            'R.RUBRO_ID AS COD_RUBRO',
+-            'R.EMPRESA_ID AS COD_EMPRESA',
+-            'R.CENCOS_ID AS COD_CC',
+-            'R.FECHA_REGISTRO',
+-        )
+-    return data;
+-}
+-
+-module.exports.insertar_rubro_x_cc = async (campos = {}) => {
+-    if (!(('cod_rubro' in campos) && ('cod_empresa' in campos) && ('cod_cc' in campos))) {
+-        return { 'success': false, "cod_mensaje": 1043, 'mensaje': 'faltan parametros requeridos, verifique' };
+-    }
+-
+-    try {
+-        const existe = await azureSqlClient({ R: "RUBRO_X_CC" })
+-            .where('R.RUBRO_ID', `${campos.cod_rubro}`)
+-            .where('R.EMPRESA_ID', `${campos.cod_empresa}`)
+-            .where('R.CENCOS_ID', `${campos.cod_cc}`)
+-            .first()
+-
+-        if (existe) {
+-            return { 'success': false, "cod_mensaje": 1043, 'mensaje': 'El rubro ya está relacionado con ese centro de costo' };
+-        }
+-
+-        await azureSqlClient("RUBRO_X_CC").insert({
+-            RUBRO_ID: campos.cod_rubro,
+-            EMPRESA_ID: campos.cod_empresa,
+-            CENCOS_ID: campos.cod_cc,
+-            FECHA_REGISTRO: await cropa_fecha_hora_actual(),
+-        })
+-
+-        insertar_tarifa_bitacora({
+-            rubro_id: campos.cod_rubro,
+-            usuario_id: global.usuario?.USUARIO_ID || "ERP",
+-            estado_id: 1,
+-            accion: 'C',
+-            data: campos,
+-            tabla: "RUBRO_X_CC"
+-        })
+-
+-        return { 'success': true, "cod_mensaje": 1041, 'mensaje': 'Rubro relacionado con el centro de costo' };
+-    } catch (error) {
+-        return { 'success': false, "cod_mensaje": 1042, 'error': error.toString() };
+-    }
+-}
+-
+-module.exports.eliminar_rubro_x_cc = async (campos = {}) => {
+-    if (!('cod_rubro_x_cc' in campos)) {
+-        return { 'success': false, "cod_mensaje": 1043, 'mensaje': 'faltan parametros requeridos, verifique' };
+-    }
+-
+-    try {
+-        const registro = await azureSqlClient({ R: "RUBRO_X_CC" })
+-            .where('R.RUBROCC_ID', `${campos.cod_rubro_x_cc}`)
+-            .first()
+-
+-        if (!registro) {
+-            return { 'success': false, "cod_mensaje": 1054, 'mensaje': 'La relación rubro - centro de costo no fue localizada' };
+-        }
+-
+-        await azureSqlClient("RUBRO_X_CC")
+-            .where('RUBROCC_ID', `${campos.cod_rubro_x_cc}`)
+-            .del()
+-
+-        insertar_tarifa_bitacora({
+-            rubro_id: registro.RUBRO_ID,
+-            usuario_id: global.usuario?.USUARIO_ID || "ERP",
+-            estado_id: 4,
+-            accion: 'D',
+-            data: registro,
+-            tabla: "RUBRO_X_CC"
+-        })
+-
+-        return { 'success': true, "cod_mensaje": 1051, 'mensaje': 'Eliminado correctamente' };
+-    } catch (error) {
+-        return { 'success': false, "cod_mensaje": 1052, 'error': error.toString() };
+-    }
+-}
+diff --git a/routes/admon/route_tarifas.js b/routes/admon/route_tarifas.js
+index c6094e7..c8621f6 100644
+--- a/routes/admon/route_tarifas.js
++++ b/routes/admon/route_tarifas.js
+@@ -6,7 +6,6 @@ const { getlista_metodo, insertar_metodos, actualizar_metodo, eliminar_metodo }
+ const { getlista_metodocommodity, insertar_metodocommodity, actualizar_metodocommodity, eliminar_metodocommodity } = require("../../app/controllers/tarifas/metodo_commodity");
+ const { getlista_rubros, recupera_informacion_rubro, insertar_rubros, actualizar_rubro, eliminar_rubro } = require("../../app/controllers/tarifas/rubro");
+ const { getlista_rubros_cenco, insertar_rubros_cenco, actualizar_rubro_cenco, eliminar_rubro_rubro_cenco } = require("../../app/controllers/tarifas/rubro_cenco");
+-const { getlista_rubros_x_cc, insertar_rubro_x_cc, eliminar_rubro_x_cc } = require("../../app/controllers/tarifas/rubro_x_cc");
+ const { getlista_rubros_identificacion, insertar_rubro_identificacion, actualizar_rubro_identificacion, eliminar_rubro_identificacion } = require("../../app/controllers/tarifas/rubro_identificacion");
+ const { getlista_rubros_nombre, insertar_rubro_nombre, actualizar_rubro_nombre, eliminar_rubro_nombre } = require("../../app/controllers/tarifas/rubro_nombre");
+ const { getlista_servicio, insertar_servicio, insertar_servicio_metodo, actualizar_servicio, eliminar_servicio, copiar_servicio } = require("../../app/controllers/tarifas/servicio");
+@@ -113,25 +112,6 @@ module.exports.AppCloudRoutesTarifas = (app) => {
+         .catch(e => res.apiResponse(undefined,e.message,404));
+     });  
+ 
+-    //Apis rubros x cc (RUBRO_X_CC): filtro de rubros por centro de costo en tarifas
+-    app.get("/lista-rubros-x-cc", (req, res) => {
+-        getlista_rubros_x_cc(req.query)
+-        .then((i) => {res.apiResponse(i)})
+-        .catch(e => res.apiResponse(undefined,e.message,404));
+-    });
+-
+-    app.post("/insertar-rubros-x-cc", (req, res) => {
+-        insertar_rubro_x_cc(req.body)
+-        .then((i) => {res.apiResponse(i)})
+-        .catch(e => res.apiResponse(undefined,e.message,404));
+-    });
+-
+-    app.post("/eliminar-rubros-x-cc", (req, res) => {
+-        eliminar_rubro_x_cc(req.body)
+-        .then((i) => {res.apiResponse(i)})
+-        .catch(e => res.apiResponse(undefined,e.message,404));
+-    });
+-
+     //Apis rubros x cenco
+     app.get("/lista-rubros-cenco", (req, res) => {
+         getlista_rubros_cenco(req.query)
