@@ -379,6 +379,9 @@ vigente (5.4 si es posterior a 5.2): panel común de correo (`CorreoActividad`),
 muestra sus avisos (ingreso y empaque). Bodega 5.15 registra la solicitud de material (material, cantidad, unidad); la
 salida en SAP queda fuera (#610). Sin conectar: archivos (fotografías, NRM y boletas no tienen tipo de documento),
 Bodega 5.7 y 5.8.
+muestra sus avisos (ingreso y empaque). Bodega 5.8 solo sube archivos (NRM y boletas de peso, «OTRAS»): queda Hecha con
+ambos, sin registro en el histórico, y 5.10 los exige para cerrar (#609). Sin conectar: Bodega 5.7 (las fotografías se
+suben, pero no se exigen) y 5.15 (en pausa).
 
 ### Liberación y despacho (OPS 6.1 y Bodega 6.2 a 6.7, conectada en parte)
 
