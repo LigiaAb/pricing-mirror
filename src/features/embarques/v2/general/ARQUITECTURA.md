@@ -504,8 +504,16 @@ mismo formato que `VersionesTable` de Cotizaciones: encabezado con título, cont
 los documentos de la coordinación (`useArchivosEmbarque`), los de las actividades y los de Instrucciones.
 
 **Archivos de las actividades** (`shared/lib/archivos-actividad.ts`): con el embarque seleccionado, la tarjeta
-sube al momento cada archivo de sus campos `archivo` como documento de la coordinación (tipo «Otros», 157) con la
-descripción `[<actividad>] <campo>: <nombre>`; siempre crea uno nuevo e Instrucciones no los toma como su «Otros».
+sube al momento cada archivo de sus campos `archivo` como documento de la coordinación con el tipo del campo
+(`tipoDocumento`: «PAGO COMBEX», «FOTOGRAFIAS CARGA», «PRUEBA ENTREGA»; sin él, «OTRAS») y la descripción
+`[<actividad>] <campo>: <nombre>`; siempre crea uno nuevo e Instrucciones no los toma como su «Otros».
+
+**Tipos de documento por nombre** (`shared/lib/tipos-documento.ts`, `shared/hooks/use-tipos-documento.ts`): los ids de
+`TIPO` (`TIPO_TABLA = 'COORDINACION DOCUMENTOS'`) cambian entre pruebas y producción, así que v2 usa el nombre
+(`TIPO_DESCRIPCION`): al subir, el id sale del catálogo (`tipos` / `tiposPublico`; error con toast si el nombre no
+existe); al leer, el documento se reconoce por su `tipoDescripcion`. Aplica a los archivos de las actividades, a
+`DOCUMENTOS_CARTA` (Instrucciones, Gestión aduanera, despacho), al instructivo firmado del cliente y a la card
+«Documentos de exportación».
 Los campos con `comoDocumento` (DUCA, DEPREX, MSDS, seguro, DUA complementaria) se suben como el documento de la
 carta de su tipo en la tarjeta conectada. `gestionSinCampos` conserva los campos `archivo`.
 

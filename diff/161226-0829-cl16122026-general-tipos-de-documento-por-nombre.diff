@@ -1,0 +1,729 @@
+diff --git a/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts b/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
+index e6488a0..c8dc5aa 100644
+--- a/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/bodegas/lib/gestion-actividades.ts
+@@ -13,6 +13,7 @@
+ 
+ import type { DefinicionesGestion } from "../../shared/lib/gestion-actividades";
+ import type { CampoGestion } from "../../shared/lib/interacciones";
++import { TIPO_DOCUMENTO } from "../../shared/lib/tipos-documento";
+ 
+ const PESO_MEDIDAS: readonly CampoGestion[] = [
+   { label: "Peso (kg)", tipo: "numero", requerido: true },
+@@ -132,7 +133,13 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
+     interaccion: "incidencia",
+     accion: "Escalar caso",
+     campos: [
+-      { label: "Fotografías del daño", tipo: "archivo", requerido: true, acepta: "image/*" },
++      {
++        label: "Fotografías del daño",
++        tipo: "archivo",
++        requerido: true,
++        acepta: "image/*",
++        tipoDocumento: TIPO_DOCUMENTO.fotografias,
++      },
+     ],
+   },
+ 
+@@ -170,7 +177,12 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
+     requiere: ["Bodega 6.5"],
+     campos: [
+       { label: "Transportista" },
+-      { label: "Firma o evidencia de recepción", tipo: "archivo", requerido: true },
++      {
++        label: "Firma o evidencia de recepción",
++        tipo: "archivo",
++        requerido: true,
++        tipoDocumento: TIPO_DOCUMENTO.pruebaEntrega,
++      },
+     ],
+   },
+   "Bodega 6.7": {
+diff --git a/src/features/embarques/v2/combex/lib/gestion-actividades.ts b/src/features/embarques/v2/combex/lib/gestion-actividades.ts
+index 7ed0d35..2ec5540 100644
+--- a/src/features/embarques/v2/combex/lib/gestion-actividades.ts
++++ b/src/features/embarques/v2/combex/lib/gestion-actividades.ts
+@@ -12,6 +12,7 @@
+  * ========================================================================== */
+ 
+ import type { DefinicionesGestion } from "../../shared/lib/gestion-actividades";
++import { TIPO_DOCUMENTO } from "../../shared/lib/tipos-documento";
+ 
+ export const GESTION_COMBEX: DefinicionesGestion = {
+   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
+@@ -44,7 +45,12 @@ export const GESTION_COMBEX: DefinicionesGestion = {
+     campos: [
+       { label: "No. de boleta de peso", requerido: true },
+       { label: "Monto", tipo: "numero" },
+-      { label: "Comprobante", tipo: "archivo", requerido: true },
++      {
++        label: "Comprobante",
++        tipo: "archivo",
++        requerido: true,
++        tipoDocumento: TIPO_DOCUMENTO.pagoCombex,
++      },
+     ],
+   },
+   "CBX 7.4": { interaccion: "evidencia", requiere: ["CBX 7.1"] },
+@@ -71,7 +77,12 @@ export const GESTION_COMBEX: DefinicionesGestion = {
+     requiere: ["CBX 7.2"],
+     campos: [
+       { label: "Selectivo", tipo: "seleccion", requerido: true, opciones: ["Verde", "Rojo"] },
+-      { label: "Boleta de pago del selectivo", tipo: "archivo", requerido: true },
++      {
++        label: "Boleta de pago del selectivo",
++        tipo: "archivo",
++        requerido: true,
++        tipoDocumento: TIPO_DOCUMENTO.pagoCombex,
++      },
+       { label: "Boletas de repeso", tipo: "archivo", requerido: true },
+     ],
+   },
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index c57e3cd..f52c6a5 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -504,8 +504,16 @@ mismo formato que `VersionesTable` de Cotizaciones: encabezado con título, cont
+ los documentos de la coordinación (`useArchivosEmbarque`), los de las actividades y los de Instrucciones.
+ 
+ **Archivos de las actividades** (`shared/lib/archivos-actividad.ts`): con el embarque seleccionado, la tarjeta
+-sube al momento cada archivo de sus campos `archivo` como documento de la coordinación (tipo «Otros», 157) con la
+-descripción `[<actividad>] <campo>: <nombre>`; siempre crea uno nuevo e Instrucciones no los toma como su «Otros».
++sube al momento cada archivo de sus campos `archivo` como documento de la coordinación con el tipo del campo
++(`tipoDocumento`: «PAGO COMBEX», «FOTOGRAFIAS CARGA», «PRUEBA ENTREGA»; sin él, «OTRAS») y la descripción
++`[<actividad>] <campo>: <nombre>`; siempre crea uno nuevo e Instrucciones no los toma como su «Otros».
++
++**Tipos de documento por nombre** (`shared/lib/tipos-documento.ts`, `shared/hooks/use-tipos-documento.ts`): los ids de
++`TIPO` (`TIPO_TABLA = 'COORDINACION DOCUMENTOS'`) cambian entre pruebas y producción, así que v2 usa el nombre
++(`TIPO_DESCRIPCION`): al subir, el id sale del catálogo (`tipos` / `tiposPublico`; error con toast si el nombre no
++existe); al leer, el documento se reconoce por su `tipoDescripcion`. Aplica a los archivos de las actividades, a
++`DOCUMENTOS_CARTA` (Instrucciones, Gestión aduanera, despacho), al instructivo firmado del cliente y a la card
++«Documentos de exportación».
+ Los campos con `comoDocumento` (DUCA, DEPREX, MSDS, seguro, DUA complementaria) se suben como el documento de la
+ carta de su tipo en la tarjeta conectada. `gestionSinCampos` conserva los campos `archivo`.
+ 
+diff --git a/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx b/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
+index c9d91c0..b2f08f8 100644
+--- a/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
++++ b/src/features/embarques/v2/general/components/pasos/paso-informacion.tsx
+@@ -43,6 +43,7 @@ import type {
+   IdAreaInstruccion,
+ } from "../../../shared/lib/instrucciones/tipos";
+ import type { EmbarqueMaqueta, ValoresEmbarque } from "../../../shared/lib/tipos";
++import { esTipo, normalizarTipo } from "../../../shared/lib/tipos-documento";
+ import { useInformacionEmbarque } from "../../hooks/use-informacion-embarque";
+ import { reservaConfirmada } from "../../lib/pasos";
+ 
+@@ -436,14 +437,18 @@ function CardFechas({ valores }: { valores: ValoresEmbarque }) {
+   );
+ }
+ 
+-/** Documentos de exportación de la card: tipo de documento de la coordinación (`DOCUMENTOS_CARTA`). */
++/** Documentos de exportación de la card: tipo de documento de la coordinación por nombre (`DOCUMENTOS_CARTA`). */
+ const DOCUMENTOS_EXPORTACION = [
+-  { label: "Factura", tipoId: 254 },
+-  { label: "Packing list", tipoId: 217 },
++  { label: "Factura", tipo: "FACTURA ELECTRONICA" },
++  { label: "Packing list", tipo: "LISTA DE EMPAQUE" },
+ ] as const;
+ 
++function deTipo(archivo: ArchivoCoordinacion, tipo: string): boolean {
++  return esTipo(normalizarTipo(archivo.tipo), tipo);
++}
++
+ /**
+- * Factura (Factura Electrónica) y packing list (Copia Lista de Empaque): los
++ * Factura (Factura Electrónica) y packing list (Lista de Empaque): los
+  * archivos reales de la coordinación, solo para ver. Los pide la CTS; en
+  * Embarques se suben en el campo de archivos de la actividad (OPS 4.2) o en
+  * los documentos de Instrucciones.
+@@ -457,7 +462,7 @@ function CardDocumentosExportacion({
+ }) {
+   const archivos = useArchivosEmbarque(embarqueId, codFile);
+   const subidos = DOCUMENTOS_EXPORTACION.filter((doc) =>
+-    archivos.archivos.some((archivo) => archivo.tipoId === doc.tipoId),
++    archivos.archivos.some((archivo) => deTipo(archivo, doc.tipo)),
+   ).length;
+   return (
+     <CardInfo
+@@ -467,9 +472,9 @@ function CardDocumentosExportacion({
+     >
+       <Datos>
+         {DOCUMENTOS_EXPORTACION.map((doc) => {
+-          const lista = archivos.archivos.filter((archivo) => archivo.tipoId === doc.tipoId);
++          const lista = archivos.archivos.filter((archivo) => deTipo(archivo, doc.tipo));
+           return (
+-            <Fila key={doc.tipoId} label={doc.label}>
++            <Fila key={doc.tipo} label={doc.label}>
+               {lista.length ? (
+                 <ul className="space-y-1">
+                   {lista.map((archivo) => (
+diff --git a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+index d66e6f8..33fc071 100644
+--- a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
++++ b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+@@ -16,10 +16,10 @@ import { useDatosCartaPublica } from "@/features/embarques/components/public/use
+ import { useInformacionPdfPublico } from "@/features/embarques/hooks/use-informacion-pdf-publico";
+ import type { CliInfo } from "@/features/embarques/lib/cli-info";
+ import { assertOk } from "@/features/embarques/lib/commit-engine/helpers";
+-import { COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO } from "@/features/embarques/lib/constantes";
+ import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
+ import { asText } from "@/shared/lib/text";
+ import type { FuenteCatalogos } from "../../../shared/components/instrucciones/catalogos-carta";
++import { useTiposDocumento } from "../../../shared/hooks/use-tipos-documento";
+ import { areasDe } from "../../../shared/lib/instrucciones/areas";
+ import {
+   type CartaReal,
+@@ -33,6 +33,7 @@ import {
+ } from "../../../shared/lib/instrucciones/carta-real";
+ import { ESTADOS_CARTA } from "../../../shared/lib/instrucciones/datos-maqueta";
+ import type { ValoresArea } from "../../../shared/lib/instrucciones/estado";
++import { TIPO_DOCUMENTO } from "../../../shared/lib/tipos-documento";
+ import { useDocumentosCliente } from "./use-documentos-cliente";
+ import { useGastosCliente } from "./use-gastos-cliente";
+ 
+@@ -223,11 +224,13 @@ export function useCartaCliente({
+     [fuente, publica.allEntidades, enviar, guardarJson],
+   );
+ 
+-  // Instructivo firmado: como `SubirInstructivoModal` de v1 (archivo → documento 256 del embarque).
++  // Instructivo firmado: como `SubirInstructivoModal` de v1 (archivo → documento del embarque,
++  // tipo «Formulario Instructivo Firmado por el cliente» por nombre).
+   const { mutateAsync: subirArchivo, isPending: subiendoArchivo } = useGuardarArchivoPublico();
+   const { mutateAsync: crearDocumento, isPending: registrandoDocumento } =
+     useCreateCoordinacionDocumentoPublico();
+   const codFile = fuente.codFile;
++  const { idDe: idTipoDocumento } = useTiposDocumento(true);
+ 
+   const { mutateAsync: completarJson } = completado;
+   /**
+@@ -237,6 +240,15 @@ export function useCartaCliente({
+   const completar = useCallback(
+     async (instructivo: File): Promise<boolean> => {
+       let respuestaDocumento: unknown;
++      let codTipoDocumento: number;
++      try {
++        codTipoDocumento = await idTipoDocumento(TIPO_DOCUMENTO.instructivoFirmado);
++      } catch (error) {
++        toast.error(
++          error instanceof Error ? error.message : "No se encontró el tipo del instructivo firmado",
++        );
++        return false;
++      }
+       try {
+         const rutaArchivo = asText(
+           await subirArchivo({
+@@ -252,7 +264,7 @@ export function useCartaCliente({
+         }
+         respuestaDocumento = await crearDocumento({
+           embarque_id: embarqueId,
+-          cod_tipo_documento: COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO,
++          cod_tipo_documento: codTipoDocumento,
+           ubicacion: "coordinaciones",
+           tipo_documento: "coordinaciones",
+           url_archivo: rutaArchivo,
+@@ -281,7 +293,16 @@ export function useCartaCliente({
+       if (resultado === "ok") setCulmino("");
+       return resultado !== "error";
+     },
+-    [subirArchivo, crearDocumento, embarqueId, codFile, enviar, completarJson, fuente],
++    [
++      subirArchivo,
++      crearDocumento,
++      idTipoDocumento,
++      embarqueId,
++      codFile,
++      enviar,
++      completarJson,
++      fuente,
++    ],
+   );
+ 
+   const documentos = useDocumentosCliente(embarqueId, codFile, tokenReady);
+diff --git a/src/features/embarques/v2/shared/components/archivos-actividad.tsx b/src/features/embarques/v2/shared/components/archivos-actividad.tsx
+index ad4e48e..42ac4d8 100644
+--- a/src/features/embarques/v2/shared/components/archivos-actividad.tsx
++++ b/src/features/embarques/v2/shared/components/archivos-actividad.tsx
+@@ -4,7 +4,7 @@ import { Download, Eye, FileText, Loader2 } from "lucide-react";
+ import { Button } from "@/shared/components/ui/button";
+ import { formatearFechaHora } from "@/shared/lib/date";
+ import { useArchivosEmbarque } from "../hooks/use-archivos-embarque";
+-import { type ArchivoCoordinacion, archivosDeCampo } from "../lib/archivos-actividad";
++import { type ArchivoCoordinacion, archivosDeCampo, tipoDeCampo } from "../lib/archivos-actividad";
+ import type { CampoGestion } from "../lib/interacciones";
+ import { CampoArchivos } from "./campos";
+ import { Dato } from "./utils";
+@@ -131,7 +131,12 @@ export function ArchivosActividad({
+               requerido={campo.requerido ?? false}
+               soloLectura={archivos.subiendo != null}
+               acepta={campo.acepta}
+-              onArchivos={(elegidos) => archivos.subir({ actividad, campo: campo.label }, elegidos)}
++              onArchivos={(elegidos) =>
++                archivos.subir(
++                  { actividad, campo: campo.label, tipo: tipoDeCampo(campo) },
++                  elegidos,
++                )
++              }
+             >
+               {subiendo ? (
+                 <p className="flex items-center gap-2 text-xs text-muted-foreground">
+diff --git a/src/features/embarques/v2/shared/hooks/instrucciones/use-acciones-documentos.ts b/src/features/embarques/v2/shared/hooks/instrucciones/use-acciones-documentos.ts
+index 2b9419d..283c4fa 100644
+--- a/src/features/embarques/v2/shared/hooks/instrucciones/use-acciones-documentos.ts
++++ b/src/features/embarques/v2/shared/hooks/instrucciones/use-acciones-documentos.ts
+@@ -8,6 +8,7 @@ import {
+   type DocumentosSubidos,
+   subidosDesdeServidor,
+ } from "../../lib/instrucciones/documentos";
++import { useTiposDocumento } from "../use-tipos-documento";
+ 
+ type Mutar = (variables: Record<string, unknown>) => Promise<unknown>;
+ 
+@@ -34,7 +35,9 @@ type PayloadDocumento = {
+  * del cliente): guardar = subir el archivo → crear el documento de la
+  * coordinación (o actualizarlo, si ese tipo ya está en servidor) → releer;
+  * «Ver PDF» recupera el archivo y lo abre. Cada vista pasa sus endpoints
+- * (privados o públicos con el token del link): `shared` no elige la API.
++ * (privados o públicos con el token del link): `shared` no elige la API. El
++ * tipo de documento va por nombre (`tipos-documento.ts`), con el catálogo
++ * privado o público según `publico`.
+  */
+ export function useAccionesDocumentos({
+   publico,
+@@ -62,10 +65,12 @@ export function useAccionesDocumentos({
+   ) => Promise<unknown>;
+   recuperarArchivo: (variables: { ruta_archivo: string }) => Promise<unknown>;
+ }): { subidos: DocumentosSubidos; acciones: AccionesDocumentos } {
+-  const subidos = useMemo(() => subidosDesdeServidor(documentos ?? []), [documentos]);
++  const { tipos, idDe } = useTiposDocumento(publico);
++  const subidos = useMemo(() => subidosDesdeServidor(documentos ?? [], tipos), [documentos, tipos]);
+ 
+   const guardar = useCallback<AccionesDocumentos["guardar"]>(
+     async (doc, archivo, descripcion) => {
++      const codTipoDocumento = doc.tipoDocumentoId ?? (await idDe(doc.tipo));
+       const ruta = await guardarArchivo({
+         archivo,
+         tipo_documento: "coordinaciones",
+@@ -76,7 +81,7 @@ export function useAccionesDocumentos({
+       });
+       const payload: PayloadDocumento = {
+         embarque_id: embarqueId ?? 0,
+-        cod_tipo_documento: doc.tipoDocumentoId,
++        cod_tipo_documento: codTipoDocumento,
+         ubicacion: "coordinaciones",
+         ...(publico ? { tipo_documento: "coordinaciones" } : {}),
+         url_archivo: String(ruta ?? ""),
+@@ -98,6 +103,7 @@ export function useAccionesDocumentos({
+       embarqueId,
+       codFile,
+       subidos,
++      idDe,
+       guardarArchivo,
+       crearDocumento,
+       actualizarDocumento,
+diff --git a/src/features/embarques/v2/shared/hooks/use-archivos-embarque.ts b/src/features/embarques/v2/shared/hooks/use-archivos-embarque.ts
+index 4c114a4..8f29601 100644
+--- a/src/features/embarques/v2/shared/hooks/use-archivos-embarque.ts
++++ b/src/features/embarques/v2/shared/hooks/use-archivos-embarque.ts
+@@ -12,19 +12,20 @@ import {
+   archivosDesdeServidor,
+   type DocumentoCoordinacion,
+   descripcionArchivo,
+-  TIPO_DOCUMENTO_ACTIVIDAD,
+ } from "../lib/archivos-actividad";
++import { useTiposDocumento } from "./use-tipos-documento";
+ 
+ const UBICACION = "coordinaciones";
+ 
+-/** Campo de la actividad en que se suben los archivos. */
+-export type DestinoArchivos = { actividad: string; campo: string };
++/** Campo de la actividad en que se suben los archivos y su tipo de documento (nombre, `tipoDeCampo`). */
++export type DestinoArchivos = { actividad: string; campo: string; tipo: string };
+ 
+ /**
+  * Archivos del embarque (ver `lib/archivos-actividad.ts`):
+  * - `archivos`: todos los documentos de la coordinación con ruta.
+  * - `subir`: sube los archivos de un campo de una actividad (uno por uno: subir
+- *   el archivo → crear el documento) y relee; un solo toast.
++ *   el archivo → crear el documento con el tipo del campo, por nombre) y relee;
++ *   un solo toast.
+  * - `ver` / `descargar`: recuperan el archivo del servidor.
+  * La consulta es la misma que la de los documentos de Instrucciones (React Query).
+  */
+@@ -33,6 +34,7 @@ export function useArchivosEmbarque(embarqueId: number | null, codFile: string)
+   const { mutateAsync: guardarArchivo } = useGuardarArchivo();
+   const { mutateAsync: crearDocumento } = useCreateCoordinacionDocumento();
+   const { mutateAsync: recuperarArchivo } = useRecuperarArchivo();
++  const { idDe } = useTiposDocumento(false);
+ 
+   const archivos = useMemo(
+     () => archivosDesdeServidor((data ?? []) as readonly DocumentoCoordinacion[]),
+@@ -42,6 +44,7 @@ export function useArchivosEmbarque(embarqueId: number | null, codFile: string)
+   const subida = useMutation({
+     mutationFn: async ({ destino, lista }: { destino: DestinoArchivos; lista: File[] }) => {
+       if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      const codTipoDocumento = await idDe(destino.tipo);
+       for (const archivo of lista) {
+         const descripcion = descripcionArchivo(destino.actividad, destino.campo, archivo.name);
+         const ruta = await guardarArchivo({
+@@ -56,7 +59,7 @@ export function useArchivosEmbarque(embarqueId: number | null, codFile: string)
+         assertOk(
+           await crearDocumento({
+             embarque_id: embarqueId,
+-            cod_tipo_documento: TIPO_DOCUMENTO_ACTIVIDAD,
++            cod_tipo_documento: codTipoDocumento,
+             ubicacion: UBICACION,
+             url_archivo: String(ruta ?? ""),
+             descripcion,
+diff --git a/src/features/embarques/v2/shared/hooks/use-tipos-documento.ts b/src/features/embarques/v2/shared/hooks/use-tipos-documento.ts
+new file mode 100644
+index 0000000..e8d3279
+--- /dev/null
++++ b/src/features/embarques/v2/shared/hooks/use-tipos-documento.ts
+@@ -0,0 +1,43 @@
++"use client";
++
++import { useQueryClient } from "@tanstack/react-query";
++import { useCallback, useMemo } from "react";
++import { tipos as catalogoTipos, tiposPublico } from "@/features/catalogos";
++import {
++  idDeTipo,
++  mapaTipos,
++  TIPO_TABLA_DOCUMENTOS,
++  type TiposDocumento,
++} from "../lib/tipos-documento";
++
++const FILTROS = { tipo_tabla: TIPO_TABLA_DOCUMENTOS };
++
++/**
++ * Tipos de documento de la coordinación (ver `lib/tipos-documento.ts`):
++ * - `tipos`: catálogo para reconocer documentos por nombre al leer;
++ * - `idDe`: id del tipo por su nombre al subir (consulta el catálogo si aún no
++ *   está en caché; error si el nombre no existe).
++ * `publico`: vista del cliente (link con token) → catálogo público.
++ */
++export function useTiposDocumento(publico: boolean): {
++  tipos: TiposDocumento;
++  idDe: (nombre: string) => Promise<number>;
++} {
++  const queryClient = useQueryClient();
++  const { data: privados } = catalogoTipos.useLista(FILTROS, { enabled: !publico });
++  const { data: publicos } = tiposPublico.useLista(FILTROS, { enabled: publico });
++  const lista = publico ? publicos : privados;
++  const tipos = useMemo(() => mapaTipos(lista ?? []), [lista]);
++
++  const idDe = useCallback(
++    async (nombre: string) => {
++      const catalogo = publico
++        ? await queryClient.fetchQuery(tiposPublico.listaOptions(FILTROS))
++        : await queryClient.fetchQuery(catalogoTipos.listaOptions(FILTROS));
++      return idDeTipo(mapaTipos(catalogo), nombre);
++    },
++    [publico, queryClient],
++  );
++
++  return { tipos, idDe };
++}
+diff --git a/src/features/embarques/v2/shared/lib/archivos-actividad.ts b/src/features/embarques/v2/shared/lib/archivos-actividad.ts
+index 45f3c02..d181b42 100644
+--- a/src/features/embarques/v2/shared/lib/archivos-actividad.ts
++++ b/src/features/embarques/v2/shared/lib/archivos-actividad.ts
+@@ -4,8 +4,9 @@
+  * El back no tiene tabla de archivos del tracking. Conexión:
+  *   - Cada archivo de un campo `archivo` de una actividad se sube (como los
+  *     documentos de Instrucciones) y se crea como documento de la coordinación
+- *     con el tipo «Otros» (`TIPO_DOCUMENTO_ACTIVIDAD`); la descripción guarda
+- *     la actividad, el campo y el nombre: `[CBX 7.3] Comprobante: boleta.pdf`.
++ *     con el tipo del campo (`tipoDocumento`, por nombre; sin él «OTRAS», ver
++ *     `tipos-documento.ts`); la descripción guarda la actividad, el campo y el
++ *     nombre: `[CBX 7.3] Comprobante: boleta.pdf`.
+  *   - Siempre se crea un documento nuevo (una actividad puede pedir varios);
+  *     Instrucciones no los toma como su documento «Otros».
+  *   - Los campos con `comoDocumento` (DUCA, DEPREX, MSDS…) ya se suben como el
+@@ -15,9 +16,12 @@
+  * ========================================================================== */
+ 
+ import type { CampoGestion } from "./interacciones";
++import { TIPO_DOCUMENTO } from "./tipos-documento";
+ 
+-/** Tipo de documento «Otros» (`DOCUMENTOS_CARTA`): el back no tiene uno para el tracking. */
+-export const TIPO_DOCUMENTO_ACTIVIDAD = 157;
++/** Tipo de documento (nombre) con que se suben los archivos de un campo: el suyo o «OTRAS». */
++export function tipoDeCampo(campo: CampoGestion): string {
++  return campo.tipoDocumento ?? TIPO_DOCUMENTO.otras;
++}
+ 
+ /** `[CBX 7.3] Comprobante: boleta.pdf` */
+ const PATRON_DESCRIPCION = /^\[([^\]]+)\] (.+?): (.*)$/;
+@@ -58,7 +62,7 @@ export type ArchivoCoordinacion = {
+   nombre: string;
+   /** Tipo de documento («Otros», «DUA Definitiva»…). */
+   tipo: string;
+-  /** Id del tipo de documento (`DOCUMENTOS_CARTA`); 0 si no viene. */
++  /** Id del tipo de documento; 0 si no viene (para reconocerlo usar `tipo`, el nombre). */
+   tipoId: number;
+   /** Actividad y campo en que se subió; null = documento de Instrucciones o de otra tarjeta. */
+   actividad: string | null;
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/documentos.ts b/src/features/embarques/v2/shared/lib/instrucciones/documentos.ts
+index 93f7508..f6c0b7e 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/documentos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/documentos.ts
+@@ -11,11 +11,13 @@
+  *     Obligatorios» pendientes (los condicionales que aplican y el Formulario
+  *     Instructivo firmado) y «Documentos Pendientes» de CROPA (los elegidos en
+  *     Detalles que aún no se suben).
+- * Códigos de tipo de documento: `DOCUMENTOS_INICIALES` (lib/documentos-coordinacion.ts)
+- * y `CROPA_DOCS` (lib/constantes.ts) del módulo actual.
++ * Tipos de documento por nombre (`TIPO_DESCRIPCION`, ver `tipos-documento.ts`):
++ * los mismos de `DOCUMENTOS_INICIALES` y `CROPA_DOCS` del módulo actual, salvo
++ * «Otros», que pasa del 157 (en la base es «CUENTA AJENA») a «OTRAS».
+  * ========================================================================== */
+ 
+ import { leerDescripcion } from "../archivos-actividad";
++import { esTipo, nombreTipoDe, TIPO_DOCUMENTO, type TiposDocumento } from "../tipos-documento";
+ import type { ResultadoEstado } from "./estado";
+ import type { ActorInstrucciones, CondicionInstruccion } from "./tipos";
+ 
+@@ -25,7 +27,10 @@ export type DocumentoCarta = {
+   nombre: string;
+   /** Nombre en la vista del cliente, si cambia. */
+   nombreCliente?: string;
+-  tipoDocumentoId: number;
++  /** Tipo de documento de la coordinación por nombre (`TIPO_DESCRIPCION`). */
++  tipo: string;
++  /** Id del tipo, solo en los documentos en servidor fuera de esta lista (ya traen su id). */
++  tipoDocumentoId?: number;
+   /** Obligatorio solo si la carta cumple la condición (y solo entonces lo ve el cliente). */
+   condicion?: CondicionInstruccion;
+   /** Obligatorio siempre (solo el operador lo ve). */
+@@ -41,44 +46,44 @@ export const DOCUMENTOS_CARTA: readonly DocumentoCarta[] = [
+     key: "documento_peligrosidad",
+     nombre: "Hoja de Seguridad MSDS",
+     nombreCliente: "Hoja de Seguridad",
+-    tipoDocumentoId: 343,
++    tipo: "Hoja de Datos de Seguridad",
+     condicion: "carga-peligrosa",
+     mensaje: "Al tratarse de una carga peligrosa, debe cargar la Hoja de Seguridad (MSDS).",
+   },
+   {
+     key: "factura_cobertura_seguro",
+     nombre: "Factura Cobertura Seguro",
+-    tipoDocumentoId: 315,
++    tipo: "FACTURA COBERTURA SEGURO",
+     condicion: "cobertura-seguro",
+     mensaje: "Al tener cobertura de seguro, debe cargar la Factura de Cobertura de Seguro.",
+   },
+-  { key: "factura_electronica", nombre: "Factura Electrónica", tipoDocumentoId: 254 },
+-  { key: "lista_empaque", nombre: "Copia Lista de Empaque", tipoDocumentoId: 217 },
+-  { key: "eur1", nombre: "EUR1", tipoDocumentoId: 257 },
+-  { key: "otros", nombre: "Otros", tipoDocumentoId: 157, cropa: "Otros" },
+-  { key: "deprex", nombre: "DEPREX", tipoDocumentoId: 219, cropa: "Deprex" },
++  { key: "factura_electronica", nombre: "Factura Electrónica", tipo: "FACTURA ELECTRONICA" },
++  { key: "lista_empaque", nombre: "Copia Lista de Empaque", tipo: "LISTA DE EMPAQUE" },
++  { key: "eur1", nombre: "EUR1", tipo: "EUR1" },
++  { key: "otros", nombre: "Otros", tipo: TIPO_DOCUMENTO.otras, cropa: "Otros" },
++  { key: "deprex", nombre: "DEPREX", tipo: "DEPREX", cropa: "Deprex" },
+   {
+     key: "formulario_instructivo",
+     nombre: "Formulario Instructivo Firmado por el cliente",
+-    tipoDocumentoId: 256,
++    tipo: TIPO_DOCUMENTO.instructivoFirmado,
+     obligatorio: true,
+   },
+   {
+     key: "dua_complementaria",
+     nombre: "DUA Complementaria",
+-    tipoDocumentoId: 263,
++    tipo: "DUCA COMPLEMENTARIA",
+     cropa: "DUA Complementaria",
+   },
+   {
+     key: "dua_simplificada",
+     nombre: "DUA Simplificada",
+-    tipoDocumentoId: 264,
++    tipo: "DUCA SIMPLIFICADA",
+     cropa: "DUA Simplificada",
+   },
+   {
+     key: "dua_definitiva",
+     nombre: "DUA Definitiva",
+-    tipoDocumentoId: 265,
++    tipo: "DUCA DEFINITIVA",
+     cropa: "DUA Definitiva",
+   },
+ ];
+@@ -107,17 +112,21 @@ export type DocumentoServidor = {
+ 
+ /**
+  * Documentos de la coordinación → `DocumentosSubidos` (como `mergeServerDocs` y
+- * `combinarConServidor` del módulo actual): por tipo de documento, y los tipos
+- * que no están en `DOCUMENTOS_CARTA` con su propio nombre.
++ * `combinarConServidor` del módulo actual): por tipo de documento (nombre), y
++ * los tipos que no están en `DOCUMENTOS_CARTA` con su propio nombre.
+  */
+-export function subidosDesdeServidor(docs: readonly DocumentoServidor[]): DocumentosSubidos {
++export function subidosDesdeServidor(
++  docs: readonly DocumentoServidor[],
++  tipos: TiposDocumento,
++): DocumentosSubidos {
+   const subidos: Record<string, DocumentoSubido> = {};
+   docs.forEach((doc, indice) => {
+     const urlArchivo = String(doc.urlArchivo ?? "");
+-    // Los archivos de las actividades (tipo «Otros») no son documentos de la carta.
++    // Los archivos de las actividades no son documentos de la carta.
+     if (urlArchivo === "" || leerDescripcion(String(doc.descripcion ?? "")) != null) return;
+     const tipoDocumentoId = Number(doc.tipoIdDocumento);
+-    const conocido = DOCUMENTOS_CARTA.find((d) => d.tipoDocumentoId === tipoDocumentoId);
++    const nombreTipo = nombreTipoDe(doc, tipos);
++    const conocido = DOCUMENTOS_CARTA.find((d) => esTipo(nombreTipo, d.tipo));
+     const documentoIdCoord = Number(doc.documentoIdCoord);
+     subidos[conocido?.key ?? `servidor_${tipoDocumentoId}_${indice}`] = {
+       descripcion: String(doc.descripcion ?? ""),
+@@ -139,7 +148,14 @@ function extrasDe(subidos: DocumentosSubidos): DocumentoCarta[] {
+   return Object.entries(subidos).flatMap(([key, doc]) =>
+     doc.nombre == null || DOCUMENTOS_CARTA.some((d) => d.key === key)
+       ? []
+-      : [{ key, nombre: doc.nombre, tipoDocumentoId: doc.tipoDocumentoId ?? 0 }],
++      : [
++          {
++            key,
++            nombre: doc.nombre,
++            tipo: doc.nombre,
++            ...(doc.tipoDocumentoId == null ? {} : { tipoDocumentoId: doc.tipoDocumentoId }),
++          },
++        ],
+   );
+ }
+ 
+diff --git a/src/features/embarques/v2/shared/lib/interacciones.ts b/src/features/embarques/v2/shared/lib/interacciones.ts
+index adbfb24..0833a0c 100644
+--- a/src/features/embarques/v2/shared/lib/interacciones.ts
++++ b/src/features/embarques/v2/shared/lib/interacciones.ts
+@@ -13,6 +13,7 @@
+  * ========================================================================== */
+ 
+ import type { InformacionEmbarque } from "./tipos";
++import { TIPO_DOCUMENTO } from "./tipos-documento";
+ 
+ export type TipoInteraccion =
+   | "formulario"
+@@ -56,6 +57,11 @@ export type CampoGestion = {
+    * de su tipo (DUCA, DEPREX, MSDS…), no como archivo de la actividad.
+    */
+   comoDocumento?: boolean;
++  /**
++   * `archivo` (sin `comoDocumento`): tipo de documento de la coordinación por su
++   * nombre (`TIPO_DESCRIPCION`, ver `tipos-documento.ts`); sin él, «OTRAS».
++   */
++  tipoDocumento?: string;
+   /**
+    * `fecha` y `fecha-hora`: horas mínimas desde ahora (ej. 24); sin máximo. Lo
+    * anterior no se acepta (el calendario no lo deja elegir).
+@@ -127,7 +133,15 @@ export const INTERACCIONES: Record<TipoInteraccion, DefinicionInteraccion> = {
+   /** Fotografías de la carga. */
+   evidencia: {
+     accion: "Subir fotografías",
+-    base: [{ label: "Fotografías", tipo: "archivo", requerido: true, acepta: "image/*" }],
++    base: [
++      {
++        label: "Fotografías",
++        tipo: "archivo",
++        requerido: true,
++        acepta: "image/*",
++        tipoDocumento: TIPO_DOCUMENTO.fotografias,
++      },
++    ],
+   },
+   /** Estado de un trámite hasta que concluye. */
+   seguimiento: {
+diff --git a/src/features/embarques/v2/shared/lib/tipos-documento.ts b/src/features/embarques/v2/shared/lib/tipos-documento.ts
+new file mode 100644
+index 0000000..0ddb15c
+--- /dev/null
++++ b/src/features/embarques/v2/shared/lib/tipos-documento.ts
+@@ -0,0 +1,85 @@
++/* ==========================================================================
++ * TIPOS DE DOCUMENTO DE LA COORDINACIÓN (POR NOMBRE)
++ *
++ * Los tipos están en la tabla `TIPO` con `TIPO_TABLA = 'COORDINACION DOCUMENTOS'`.
++ * Los ids cambian entre ambientes (ej. 212 y 306 en pruebas y en producción),
++ * así que v2 los identifica por su nombre (`TIPO_DESCRIPCION`):
++ *   - al subir, el id sale del catálogo por nombre (`useTiposDocumento`);
++ *   - al leer, el documento se reconoce por su `tipoDescripcion` (o, si no
++ *     viene, por el nombre que tiene su id en el catálogo).
++ * Los nombres se comparan sin mayúsculas, acentos ni espacios repetidos.
++ * ========================================================================== */
++
++export const TIPO_TABLA_DOCUMENTOS = "COORDINACION DOCUMENTOS";
++
++/** Nombres (`TIPO_DESCRIPCION`) que usa v2 además de los de `DOCUMENTOS_CARTA`. */
++export const TIPO_DOCUMENTO = {
++  /** Genérico: archivos sin tipo propio (adjuntos, NRM, boletas de peso…) y «Otros» de Instrucciones. */
++  otras: "OTRAS",
++  pagoCombex: "PAGO COMBEX",
++  fotografias: "FOTOGRAFIAS CARGA",
++  pruebaEntrega: "PRUEBA ENTREGA",
++  instructivoFirmado: "Formulario Instructivo Firmado por el cliente",
++} as const;
++
++/** `" Factura  electrónica"` → `"FACTURA ELECTRONICA"`. */
++export function normalizarTipo(nombre: unknown): string {
++  return String(nombre ?? "")
++    .normalize("NFD")
++    .replace(/[̀-ͯ]/g, "")
++    .replace(/\s+/g, " ")
++    .trim()
++    .toUpperCase();
++}
++
++/** Catálogo de tipos de documento: nombre normalizado ↔ id. */
++export type TiposDocumento = {
++  porNombre: ReadonlyMap<string, number>;
++  porId: ReadonlyMap<number, string>;
++};
++
++/** Tipo del catálogo (`tipos` o `tiposPublico` de `@/features/catalogos`). */
++type TipoCatalogo = { codTipo: unknown; nomTipo: unknown; codEstado?: unknown };
++
++/**
++ * Catálogo → mapas. Se omiten los inactivos (si el catálogo trae el estado); si
++ * un nombre se repite (ej. «BILL OF LADING»), se queda el id menor.
++ */
++export function mapaTipos(lista: readonly TipoCatalogo[]): TiposDocumento {
++  const porNombre = new Map<string, number>();
++  const porId = new Map<number, string>();
++  for (const tipo of lista) {
++    const id = Number(tipo.codTipo);
++    const nombre = normalizarTipo(tipo.nomTipo);
++    if (!Number.isFinite(id) || nombre === "") continue;
++    if (tipo.codEstado != null && Number(tipo.codEstado) !== 1) continue;
++    porId.set(id, nombre);
++    const anterior = porNombre.get(nombre);
++    if (anterior == null || id < anterior) porNombre.set(nombre, id);
++  }
++  return { porNombre, porId };
++}
++
++/** Id del tipo por su nombre; error (con toast en la mutación) si no está en el catálogo. */
++export function idDeTipo(tipos: TiposDocumento, nombre: string): number {
++  const id = tipos.porNombre.get(normalizarTipo(nombre));
++  if (id == null) {
++    throw new Error(`No existe el tipo de documento «${nombre}» en ${TIPO_TABLA_DOCUMENTOS}.`);
++  }
++  return id;
++}
++
++/** Nombre normalizado del tipo de un documento del servidor (descripción o, si no viene, por su id). */
++export function nombreTipoDe(
++  doc: { tipoIdDocumento?: unknown; tipoDescripcion?: unknown },
++  tipos: TiposDocumento,
++): string {
++  const descripcion = normalizarTipo(doc.tipoDescripcion);
++  if (descripcion !== "") return descripcion;
++  return tipos.porId.get(Number(doc.tipoIdDocumento)) ?? "";
++}
++
++/** ¿El nombre normalizado corresponde al tipo? */
++export function esTipo(nombreNormalizado: string, tipo: string): boolean {
++  return nombreNormalizado !== "" && nombreNormalizado === normalizarTipo(tipo);
++}

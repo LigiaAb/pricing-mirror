@@ -43,6 +43,7 @@ import type {
   IdAreaInstruccion,
 } from "../../../shared/lib/instrucciones/tipos";
 import type { EmbarqueMaqueta, ValoresEmbarque } from "../../../shared/lib/tipos";
+import { esTipo, normalizarTipo } from "../../../shared/lib/tipos-documento";
 import { useInformacionEmbarque } from "../../hooks/use-informacion-embarque";
 import { reservaConfirmada } from "../../lib/pasos";
 
@@ -436,14 +437,18 @@ function CardFechas({ valores }: { valores: ValoresEmbarque }) {
   );
 }
 
-/** Documentos de exportación de la card: tipo de documento de la coordinación (`DOCUMENTOS_CARTA`). */
+/** Documentos de exportación de la card: tipo de documento de la coordinación por nombre (`DOCUMENTOS_CARTA`). */
 const DOCUMENTOS_EXPORTACION = [
-  { label: "Factura", tipoId: 254 },
-  { label: "Packing list", tipoId: 217 },
+  { label: "Factura", tipo: "FACTURA ELECTRONICA" },
+  { label: "Packing list", tipo: "LISTA DE EMPAQUE" },
 ] as const;
 
+function deTipo(archivo: ArchivoCoordinacion, tipo: string): boolean {
+  return esTipo(normalizarTipo(archivo.tipo), tipo);
+}
+
 /**
- * Factura (Factura Electrónica) y packing list (Copia Lista de Empaque): los
+ * Factura (Factura Electrónica) y packing list (Lista de Empaque): los
  * archivos reales de la coordinación, solo para ver. Los pide la CTS; en
  * Embarques se suben en el campo de archivos de la actividad (OPS 4.2) o en
  * los documentos de Instrucciones.
@@ -457,7 +462,7 @@ function CardDocumentosExportacion({
 }) {
   const archivos = useArchivosEmbarque(embarqueId, codFile);
   const subidos = DOCUMENTOS_EXPORTACION.filter((doc) =>
-    archivos.archivos.some((archivo) => archivo.tipoId === doc.tipoId),
+    archivos.archivos.some((archivo) => deTipo(archivo, doc.tipo)),
   ).length;
   return (
     <CardInfo
@@ -467,9 +472,9 @@ function CardDocumentosExportacion({
     >
       <Datos>
         {DOCUMENTOS_EXPORTACION.map((doc) => {
-          const lista = archivos.archivos.filter((archivo) => archivo.tipoId === doc.tipoId);
+          const lista = archivos.archivos.filter((archivo) => deTipo(archivo, doc.tipo));
           return (
-            <Fila key={doc.tipoId} label={doc.label}>
+            <Fila key={doc.tipo} label={doc.label}>
               {lista.length ? (
                 <ul className="space-y-1">
                   {lista.map((archivo) => (

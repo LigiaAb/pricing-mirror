@@ -13,6 +13,7 @@
 
 import type { DefinicionesGestion } from "../../shared/lib/gestion-actividades";
 import type { CampoGestion } from "../../shared/lib/interacciones";
+import { TIPO_DOCUMENTO } from "../../shared/lib/tipos-documento";
 
 const PESO_MEDIDAS: readonly CampoGestion[] = [
   { label: "Peso (kg)", tipo: "numero", requerido: true },
@@ -132,7 +133,13 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
     interaccion: "incidencia",
     accion: "Escalar caso",
     campos: [
-      { label: "Fotografías del daño", tipo: "archivo", requerido: true, acepta: "image/*" },
+      {
+        label: "Fotografías del daño",
+        tipo: "archivo",
+        requerido: true,
+        acepta: "image/*",
+        tipoDocumento: TIPO_DOCUMENTO.fotografias,
+      },
     ],
   },
 
@@ -170,7 +177,12 @@ export const GESTION_BODEGAS: DefinicionesGestion = {
     requiere: ["Bodega 6.5"],
     campos: [
       { label: "Transportista" },
-      { label: "Firma o evidencia de recepción", tipo: "archivo", requerido: true },
+      {
+        label: "Firma o evidencia de recepción",
+        tipo: "archivo",
+        requerido: true,
+        tipoDocumento: TIPO_DOCUMENTO.pruebaEntrega,
+      },
     ],
   },
   "Bodega 6.7": {

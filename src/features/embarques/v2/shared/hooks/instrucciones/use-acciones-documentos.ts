@@ -8,6 +8,7 @@ import {
   type DocumentosSubidos,
   subidosDesdeServidor,
 } from "../../lib/instrucciones/documentos";
+import { useTiposDocumento } from "../use-tipos-documento";
 
 type Mutar = (variables: Record<string, unknown>) => Promise<unknown>;
 
@@ -34,7 +35,9 @@ type PayloadDocumento = {
  * del cliente): guardar = subir el archivo → crear el documento de la
  * coordinación (o actualizarlo, si ese tipo ya está en servidor) → releer;
  * «Ver PDF» recupera el archivo y lo abre. Cada vista pasa sus endpoints
- * (privados o públicos con el token del link): `shared` no elige la API.
+ * (privados o públicos con el token del link): `shared` no elige la API. El
+ * tipo de documento va por nombre (`tipos-documento.ts`), con el catálogo
+ * privado o público según `publico`.
  */
 export function useAccionesDocumentos({
   publico,
@@ -62,10 +65,12 @@ export function useAccionesDocumentos({
   ) => Promise<unknown>;
   recuperarArchivo: (variables: { ruta_archivo: string }) => Promise<unknown>;
 }): { subidos: DocumentosSubidos; acciones: AccionesDocumentos } {
-  const subidos = useMemo(() => subidosDesdeServidor(documentos ?? []), [documentos]);
+  const { tipos, idDe } = useTiposDocumento(publico);
+  const subidos = useMemo(() => subidosDesdeServidor(documentos ?? [], tipos), [documentos, tipos]);
 
   const guardar = useCallback<AccionesDocumentos["guardar"]>(
     async (doc, archivo, descripcion) => {
+      const codTipoDocumento = doc.tipoDocumentoId ?? (await idDe(doc.tipo));
       const ruta = await guardarArchivo({
         archivo,
         tipo_documento: "coordinaciones",
@@ -76,7 +81,7 @@ export function useAccionesDocumentos({
       });
       const payload: PayloadDocumento = {
         embarque_id: embarqueId ?? 0,
-        cod_tipo_documento: doc.tipoDocumentoId,
+        cod_tipo_documento: codTipoDocumento,
         ubicacion: "coordinaciones",
         ...(publico ? { tipo_documento: "coordinaciones" } : {}),
         url_archivo: String(ruta ?? ""),
@@ -98,6 +103,7 @@ export function useAccionesDocumentos({
       embarqueId,
       codFile,
       subidos,
+      idDe,
       guardarArchivo,
       crearDocumento,
       actualizarDocumento,

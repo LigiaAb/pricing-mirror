@@ -12,6 +12,7 @@
  * ========================================================================== */
 
 import type { DefinicionesGestion } from "../../shared/lib/gestion-actividades";
+import { TIPO_DOCUMENTO } from "../../shared/lib/tipos-documento";
 
 export const GESTION_COMBEX: DefinicionesGestion = {
   /* ---------- Paso 2 · Documentación y gestión aduanera ---------- */
@@ -44,7 +45,12 @@ export const GESTION_COMBEX: DefinicionesGestion = {
     campos: [
       { label: "No. de boleta de peso", requerido: true },
       { label: "Monto", tipo: "numero" },
-      { label: "Comprobante", tipo: "archivo", requerido: true },
+      {
+        label: "Comprobante",
+        tipo: "archivo",
+        requerido: true,
+        tipoDocumento: TIPO_DOCUMENTO.pagoCombex,
+      },
     ],
   },
   "CBX 7.4": { interaccion: "evidencia", requiere: ["CBX 7.1"] },
@@ -71,7 +77,12 @@ export const GESTION_COMBEX: DefinicionesGestion = {
     requiere: ["CBX 7.2"],
     campos: [
       { label: "Selectivo", tipo: "seleccion", requerido: true, opciones: ["Verde", "Rojo"] },
-      { label: "Boleta de pago del selectivo", tipo: "archivo", requerido: true },
+      {
+        label: "Boleta de pago del selectivo",
+        tipo: "archivo",
+        requerido: true,
+        tipoDocumento: TIPO_DOCUMENTO.pagoCombex,
+      },
       { label: "Boletas de repeso", tipo: "archivo", requerido: true },
     ],
   },

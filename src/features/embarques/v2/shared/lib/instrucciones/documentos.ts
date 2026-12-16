@@ -11,11 +11,13 @@
  *     Obligatorios» pendientes (los condicionales que aplican y el Formulario
  *     Instructivo firmado) y «Documentos Pendientes» de CROPA (los elegidos en
  *     Detalles que aún no se suben).
- * Códigos de tipo de documento: `DOCUMENTOS_INICIALES` (lib/documentos-coordinacion.ts)
- * y `CROPA_DOCS` (lib/constantes.ts) del módulo actual.
+ * Tipos de documento por nombre (`TIPO_DESCRIPCION`, ver `tipos-documento.ts`):
+ * los mismos de `DOCUMENTOS_INICIALES` y `CROPA_DOCS` del módulo actual, salvo
+ * «Otros», que pasa del 157 (en la base es «CUENTA AJENA») a «OTRAS».
  * ========================================================================== */
 
 import { leerDescripcion } from "../archivos-actividad";
+import { esTipo, nombreTipoDe, TIPO_DOCUMENTO, type TiposDocumento } from "../tipos-documento";
 import type { ResultadoEstado } from "./estado";
 import type { ActorInstrucciones, CondicionInstruccion } from "./tipos";
 
@@ -25,7 +27,10 @@ export type DocumentoCarta = {
   nombre: string;
   /** Nombre en la vista del cliente, si cambia. */
   nombreCliente?: string;
-  tipoDocumentoId: number;
+  /** Tipo de documento de la coordinación por nombre (`TIPO_DESCRIPCION`). */
+  tipo: string;
+  /** Id del tipo, solo en los documentos en servidor fuera de esta lista (ya traen su id). */
+  tipoDocumentoId?: number;
   /** Obligatorio solo si la carta cumple la condición (y solo entonces lo ve el cliente). */
   condicion?: CondicionInstruccion;
   /** Obligatorio siempre (solo el operador lo ve). */
@@ -41,44 +46,44 @@ export const DOCUMENTOS_CARTA: readonly DocumentoCarta[] = [
     key: "documento_peligrosidad",
     nombre: "Hoja de Seguridad MSDS",
     nombreCliente: "Hoja de Seguridad",
-    tipoDocumentoId: 343,
+    tipo: "Hoja de Datos de Seguridad",
     condicion: "carga-peligrosa",
     mensaje: "Al tratarse de una carga peligrosa, debe cargar la Hoja de Seguridad (MSDS).",
   },
   {
     key: "factura_cobertura_seguro",
     nombre: "Factura Cobertura Seguro",
-    tipoDocumentoId: 315,
+    tipo: "FACTURA COBERTURA SEGURO",
     condicion: "cobertura-seguro",
     mensaje: "Al tener cobertura de seguro, debe cargar la Factura de Cobertura de Seguro.",
   },
-  { key: "factura_electronica", nombre: "Factura Electrónica", tipoDocumentoId: 254 },
-  { key: "lista_empaque", nombre: "Copia Lista de Empaque", tipoDocumentoId: 217 },
-  { key: "eur1", nombre: "EUR1", tipoDocumentoId: 257 },
-  { key: "otros", nombre: "Otros", tipoDocumentoId: 157, cropa: "Otros" },
-  { key: "deprex", nombre: "DEPREX", tipoDocumentoId: 219, cropa: "Deprex" },
+  { key: "factura_electronica", nombre: "Factura Electrónica", tipo: "FACTURA ELECTRONICA" },
+  { key: "lista_empaque", nombre: "Copia Lista de Empaque", tipo: "LISTA DE EMPAQUE" },
+  { key: "eur1", nombre: "EUR1", tipo: "EUR1" },
+  { key: "otros", nombre: "Otros", tipo: TIPO_DOCUMENTO.otras, cropa: "Otros" },
+  { key: "deprex", nombre: "DEPREX", tipo: "DEPREX", cropa: "Deprex" },
   {
     key: "formulario_instructivo",
     nombre: "Formulario Instructivo Firmado por el cliente",
-    tipoDocumentoId: 256,
+    tipo: TIPO_DOCUMENTO.instructivoFirmado,
     obligatorio: true,
   },
   {
     key: "dua_complementaria",
     nombre: "DUA Complementaria",
-    tipoDocumentoId: 263,
+    tipo: "DUCA COMPLEMENTARIA",
     cropa: "DUA Complementaria",
   },
   {
     key: "dua_simplificada",
     nombre: "DUA Simplificada",
-    tipoDocumentoId: 264,
+    tipo: "DUCA SIMPLIFICADA",
     cropa: "DUA Simplificada",
   },
   {
     key: "dua_definitiva",
     nombre: "DUA Definitiva",
-    tipoDocumentoId: 265,
+    tipo: "DUCA DEFINITIVA",
     cropa: "DUA Definitiva",
   },
 ];
@@ -107,17 +112,21 @@ export type DocumentoServidor = {
 
 /**
  * Documentos de la coordinación → `DocumentosSubidos` (como `mergeServerDocs` y
- * `combinarConServidor` del módulo actual): por tipo de documento, y los tipos
- * que no están en `DOCUMENTOS_CARTA` con su propio nombre.
+ * `combinarConServidor` del módulo actual): por tipo de documento (nombre), y
+ * los tipos que no están en `DOCUMENTOS_CARTA` con su propio nombre.
  */
-export function subidosDesdeServidor(docs: readonly DocumentoServidor[]): DocumentosSubidos {
+export function subidosDesdeServidor(
+  docs: readonly DocumentoServidor[],
+  tipos: TiposDocumento,
+): DocumentosSubidos {
   const subidos: Record<string, DocumentoSubido> = {};
   docs.forEach((doc, indice) => {
     const urlArchivo = String(doc.urlArchivo ?? "");
-    // Los archivos de las actividades (tipo «Otros») no son documentos de la carta.
+    // Los archivos de las actividades no son documentos de la carta.
     if (urlArchivo === "" || leerDescripcion(String(doc.descripcion ?? "")) != null) return;
     const tipoDocumentoId = Number(doc.tipoIdDocumento);
-    const conocido = DOCUMENTOS_CARTA.find((d) => d.tipoDocumentoId === tipoDocumentoId);
+    const nombreTipo = nombreTipoDe(doc, tipos);
+    const conocido = DOCUMENTOS_CARTA.find((d) => esTipo(nombreTipo, d.tipo));
     const documentoIdCoord = Number(doc.documentoIdCoord);
     subidos[conocido?.key ?? `servidor_${tipoDocumentoId}_${indice}`] = {
       descripcion: String(doc.descripcion ?? ""),
@@ -139,7 +148,14 @@ function extrasDe(subidos: DocumentosSubidos): DocumentoCarta[] {
   return Object.entries(subidos).flatMap(([key, doc]) =>
     doc.nombre == null || DOCUMENTOS_CARTA.some((d) => d.key === key)
       ? []
-      : [{ key, nombre: doc.nombre, tipoDocumentoId: doc.tipoDocumentoId ?? 0 }],
+      : [
+          {
+            key,
+            nombre: doc.nombre,
+            tipo: doc.nombre,
+            ...(doc.tipoDocumentoId == null ? {} : { tipoDocumentoId: doc.tipoDocumentoId }),
+          },
+        ],
   );
 }
 

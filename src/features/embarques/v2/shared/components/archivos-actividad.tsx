@@ -4,7 +4,7 @@ import { Download, Eye, FileText, Loader2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { formatearFechaHora } from "@/shared/lib/date";
 import { useArchivosEmbarque } from "../hooks/use-archivos-embarque";
-import { type ArchivoCoordinacion, archivosDeCampo } from "../lib/archivos-actividad";
+import { type ArchivoCoordinacion, archivosDeCampo, tipoDeCampo } from "../lib/archivos-actividad";
 import type { CampoGestion } from "../lib/interacciones";
 import { CampoArchivos } from "./campos";
 import { Dato } from "./utils";
@@ -131,7 +131,12 @@ export function ArchivosActividad({
               requerido={campo.requerido ?? false}
               soloLectura={archivos.subiendo != null}
               acepta={campo.acepta}
-              onArchivos={(elegidos) => archivos.subir({ actividad, campo: campo.label }, elegidos)}
+              onArchivos={(elegidos) =>
+                archivos.subir(
+                  { actividad, campo: campo.label, tipo: tipoDeCampo(campo) },
+                  elegidos,
+                )
+              }
             >
               {subiendo ? (
                 <p className="flex items-center gap-2 text-xs text-muted-foreground">

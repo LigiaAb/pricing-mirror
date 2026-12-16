@@ -12,19 +12,20 @@ import {
   archivosDesdeServidor,
   type DocumentoCoordinacion,
   descripcionArchivo,
-  TIPO_DOCUMENTO_ACTIVIDAD,
 } from "../lib/archivos-actividad";
+import { useTiposDocumento } from "./use-tipos-documento";
 
 const UBICACION = "coordinaciones";
 
-/** Campo de la actividad en que se suben los archivos. */
-export type DestinoArchivos = { actividad: string; campo: string };
+/** Campo de la actividad en que se suben los archivos y su tipo de documento (nombre, `tipoDeCampo`). */
+export type DestinoArchivos = { actividad: string; campo: string; tipo: string };
 
 /**
  * Archivos del embarque (ver `lib/archivos-actividad.ts`):
  * - `archivos`: todos los documentos de la coordinación con ruta.
  * - `subir`: sube los archivos de un campo de una actividad (uno por uno: subir
- *   el archivo → crear el documento) y relee; un solo toast.
+ *   el archivo → crear el documento con el tipo del campo, por nombre) y relee;
+ *   un solo toast.
  * - `ver` / `descargar`: recuperan el archivo del servidor.
  * La consulta es la misma que la de los documentos de Instrucciones (React Query).
  */
@@ -33,6 +34,7 @@ export function useArchivosEmbarque(embarqueId: number | null, codFile: string) 
   const { mutateAsync: guardarArchivo } = useGuardarArchivo();
   const { mutateAsync: crearDocumento } = useCreateCoordinacionDocumento();
   const { mutateAsync: recuperarArchivo } = useRecuperarArchivo();
+  const { idDe } = useTiposDocumento(false);
 
   const archivos = useMemo(
     () => archivosDesdeServidor((data ?? []) as readonly DocumentoCoordinacion[]),
@@ -42,6 +44,7 @@ export function useArchivosEmbarque(embarqueId: number | null, codFile: string) 
   const subida = useMutation({
     mutationFn: async ({ destino, lista }: { destino: DestinoArchivos; lista: File[] }) => {
       if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
+      const codTipoDocumento = await idDe(destino.tipo);
       for (const archivo of lista) {
         const descripcion = descripcionArchivo(destino.actividad, destino.campo, archivo.name);
         const ruta = await guardarArchivo({
@@ -56,7 +59,7 @@ export function useArchivosEmbarque(embarqueId: number | null, codFile: string) 
         assertOk(
           await crearDocumento({
             embarque_id: embarqueId,
-            cod_tipo_documento: TIPO_DOCUMENTO_ACTIVIDAD,
+            cod_tipo_documento: codTipoDocumento,
             ubicacion: UBICACION,
             url_archivo: String(ruta ?? ""),
             descripcion,

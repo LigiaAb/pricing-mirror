@@ -4,8 +4,9 @@
  * El back no tiene tabla de archivos del tracking. Conexión:
  *   - Cada archivo de un campo `archivo` de una actividad se sube (como los
  *     documentos de Instrucciones) y se crea como documento de la coordinación
- *     con el tipo «Otros» (`TIPO_DOCUMENTO_ACTIVIDAD`); la descripción guarda
- *     la actividad, el campo y el nombre: `[CBX 7.3] Comprobante: boleta.pdf`.
+ *     con el tipo del campo (`tipoDocumento`, por nombre; sin él «OTRAS», ver
+ *     `tipos-documento.ts`); la descripción guarda la actividad, el campo y el
+ *     nombre: `[CBX 7.3] Comprobante: boleta.pdf`.
  *   - Siempre se crea un documento nuevo (una actividad puede pedir varios);
  *     Instrucciones no los toma como su documento «Otros».
  *   - Los campos con `comoDocumento` (DUCA, DEPREX, MSDS…) ya se suben como el
@@ -15,9 +16,12 @@
  * ========================================================================== */
 
 import type { CampoGestion } from "./interacciones";
+import { TIPO_DOCUMENTO } from "./tipos-documento";
 
-/** Tipo de documento «Otros» (`DOCUMENTOS_CARTA`): el back no tiene uno para el tracking. */
-export const TIPO_DOCUMENTO_ACTIVIDAD = 157;
+/** Tipo de documento (nombre) con que se suben los archivos de un campo: el suyo o «OTRAS». */
+export function tipoDeCampo(campo: CampoGestion): string {
+  return campo.tipoDocumento ?? TIPO_DOCUMENTO.otras;
+}
 
 /** `[CBX 7.3] Comprobante: boleta.pdf` */
 const PATRON_DESCRIPCION = /^\[([^\]]+)\] (.+?): (.*)$/;
@@ -58,7 +62,7 @@ export type ArchivoCoordinacion = {
   nombre: string;
   /** Tipo de documento («Otros», «DUA Definitiva»…). */
   tipo: string;
-  /** Id del tipo de documento (`DOCUMENTOS_CARTA`); 0 si no viene. */
+  /** Id del tipo de documento; 0 si no viene (para reconocerlo usar `tipo`, el nombre). */
   tipoId: number;
   /** Actividad y campo en que se subió; null = documento de Instrucciones o de otra tarjeta. */
   actividad: string | null;
