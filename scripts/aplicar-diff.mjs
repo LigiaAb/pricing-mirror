@@ -72,14 +72,19 @@ function rutaDestino(seccion) {
   return seccion.match(/^diff --git a\/(\S+)/)?.[1] ?? "";
 }
 
-/** Agrega \r solo a las líneas de contenido de los hunks. */
+/**
+ * Agrega \r solo a las líneas de contenido de los hunks. No a la que va seguida de
+ * `\ No newline at end of file`: es la última línea del archivo, sin salto de línea.
+ */
 function aCrlf(seccion) {
   let enHunk = false;
-  return seccion
-    .split("\n")
-    .map((linea) => {
+  const lineas = seccion.split("\n");
+  return lineas
+    .map((linea, i) => {
       if (linea.startsWith("@@")) enHunk = true;
-      else if (enHunk && /^[ +-]/.test(linea)) return `${linea}\r`;
+      else if (enHunk && /^[ +-]/.test(linea) && !lineas[i + 1]?.startsWith("\\")) {
+        return `${linea}\r`;
+      }
       return linea;
     })
     .join("\n");
