@@ -1,0 +1,15 @@
+diff --git a/app/controllers/cotizaciones/cotizacion_cabecera.js b/app/controllers/cotizaciones/cotizacion_cabecera.js
+index da9277f..429f372 100644
+--- a/app/controllers/cotizaciones/cotizacion_cabecera.js
++++ b/app/controllers/cotizaciones/cotizacion_cabecera.js
+@@ -330,7 +330,9 @@ module.exports.getlista_cotizacion_cabecera = async (campos) => {
+ 
+         'VERSION_ACTIVA.COTIZACIONDETALLE_FECHA_VENCIMIENTO AS FECHA_VENCIMIENTO',
+         
+-        'VERSION_ACTIVA.COTIZACIONDETALLE_ID AS COD_VERSION_ACTIVA'
++        'VERSION_ACTIVA.COTIZACIONDETALLE_ID AS COD_VERSION_ACTIVA',
++
++        'VERSION_ACTIVA.USUARIO_ID AS COD_USUARIO'
+     );
+ 
+     await agregar_fecha_seguimiento(data);
