@@ -376,12 +376,10 @@ OPS 5.1 se prellena con la dirección y la fecha de recolección de la carta y g
 266 (la de Información). Proveedores (5.2, 5.11, 5.16) con `AsyncComboboxInput`; moneda del catálogo. 5.5, 5.6 y 5.14
 comparan con la carga declarada (5.14, con el repeso de 5.6). OPS 5.3 arma el correo al cliente con el transporte
 vigente (5.4 si es posterior a 5.2): panel común de correo (`CorreoActividad`), y se registra. Sistema 5.9 queda Hecha con 5.5 y
-muestra sus avisos (ingreso y empaque). Bodega 5.15 registra la solicitud de material (material, cantidad, unidad); la
-salida en SAP queda fuera (#610). Sin conectar: archivos (fotografías, NRM y boletas no tienen tipo de documento),
-Bodega 5.7 y 5.8.
 muestra sus avisos (ingreso y empaque). Bodega 5.8 solo sube archivos (NRM y boletas de peso, «OTRAS»): queda Hecha con
-ambos, sin registro en el histórico, y 5.10 los exige para cerrar (#609). Sin conectar: Bodega 5.7 (las fotografías se
-suben, pero no se exigen) y 5.15 (en pausa).
+ambos, sin registro en el histórico, y 5.10 los exige para cerrar (#609). Bodega 5.15 registra la solicitud de material
+(material, cantidad, unidad); la salida en SAP queda fuera (#610). Sin conectar: Bodega 5.7 (las fotografías se suben,
+pero no se exigen).
 
 ### Liberación y despacho (OPS 6.1 y Bodega 6.2 a 6.7, conectada en parte)
 

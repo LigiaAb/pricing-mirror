@@ -16,17 +16,12 @@
  *     declarada (o con el repeso anterior al empaque).
  *   - OPS 5.3 y Sistema 5.9 son avisos: el texto sale de lo registrado; sin
  *     endpoint de correo, OPS 5.3 lo copia o lo abre en el correo del usuario.
- *
  *   - Bodega 5.15 registra la solicitud de material; la salida en SAP queda fuera.
- *
- * Sin conectar: los archivos (fotografías, NRM y boletas de peso no tienen tipo
- * de documento en el back) y Bodega 5.7 y 5.8 (solo archivos).
  *   - Bodega 5.8 solo sube archivos (NRM y boletas de peso, tipo «OTRAS», ver
  *     `archivos-actividad.ts`): queda «Hecha» con todos los requeridos, sin
  *     registro en el histórico. Bodega 5.10 los exige para cerrar la recepción.
  *
- * Sin conectar: Bodega 5.7 (las fotografías se suben, pero no se exigen) y
- * Bodega 5.15 (en pausa, espera SAP).
+ * Sin conectar: Bodega 5.7 (las fotografías se suben, pero no se exigen).
  * ========================================================================== */
 
 import {
@@ -41,8 +36,7 @@ import { GESTION_BODEGAS } from "./gestion-actividades";
 /** Marca de los registros de la recepción en el histórico de la coordinación. */
 export const ORIGEN_RECEPCION = "recepcion-bodega";
 
-/** Actividades de la tab conectadas (sin 5.7 y 5.8, solo archivos). */
-/** Actividades de la tab con registro (sin 5.7 y 5.8, solo archivos, ni 5.15, en pausa). */
+/** Actividades de la tab con registro (sin 5.7 y 5.8, solo archivos). */
 export const ACTIVIDADES_RECEPCION = [
   "OPS 5.1",
   "Bodega 5.2",
