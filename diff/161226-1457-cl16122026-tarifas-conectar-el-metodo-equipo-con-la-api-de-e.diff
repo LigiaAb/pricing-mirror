@@ -1,0 +1,170 @@
+diff --git a/src/features/pricing/shared/api/equipos.ts b/src/features/pricing/shared/api/equipos.ts
+new file mode 100644
+index 0000000..5d50b46
+--- /dev/null
++++ b/src/features/pricing/shared/api/equipos.ts
+@@ -0,0 +1,50 @@
++"use client";
++
++import React from "react";
++
++import { type Equipo, equipos } from "@/features/catalogos/api/equipos";
++
++/* ==========================================================================
++ * EQUIPOS OPERATIVOS
++ *
++ * Única consulta de equipos de pricing: catálogo `equipos` de
++ * @/features/catalogos (GET lista-equipo) filtrado por `equipo_operativo`
++ * y activos. La usan Tarifas (método Equipo) y Cotizaciones (criterio
++ * cod_equipo) como opciones { value, label }.
++ * ========================================================================== */
++
++const FILTROS_OPERATIVOS = { equipo_operativo: true };
++
++const COD_ESTADO_ACTIVO = 1;
++
++export type EquipoOperativo = Equipo & {
++  value: Equipo["cod_equipo"];
++  label: string;
++};
++
++export const EQUIPOS_QUERY_KEY = equipos.keys.all;
++
++export const equiposOperativosOptions = () => equipos.listaOptions(FILTROS_OPERATIVOS);
++
++/** Etiqueta visible: "código - descripción" (o lo que haya de los dos). */
++export function etiquetaEquipo(equipo: Pick<Equipo, "equipo_codigo" | "equipo_descripcion">) {
++  return [equipo.equipo_codigo, equipo.equipo_descripcion]
++    .map((parte) => parte.trim())
++    .filter(Boolean)
++    .join(" - ");
++}
++
++/** Equipos operativos y activos como opciones { value, label } (más los campos del API). */
++export function useEquiposOperativos() {
++  const consulta = equipos.useLista(FILTROS_OPERATIVOS);
++
++  const opciones = React.useMemo<EquipoOperativo[]>(
++    () =>
++      (consulta.data ?? [])
++        .filter((equipo) => Number(equipo.cod_estado) === COD_ESTADO_ACTIVO)
++        .map((equipo) => ({ ...equipo, value: equipo.cod_equipo, label: etiquetaEquipo(equipo) })),
++    [consulta.data],
++  );
++
++  return { ...consulta, opciones };
++}
+diff --git a/src/features/pricing/shared/index.ts b/src/features/pricing/shared/index.ts
+index 695a39c..78a7cf0 100644
+--- a/src/features/pricing/shared/index.ts
++++ b/src/features/pricing/shared/index.ts
+@@ -4,7 +4,7 @@
+  * Lo que usan Tarifas y Cotizaciones a la vez. Ninguno de los dos módulos
+  * importa al otro: ambos dependen solo de aquí.
+  *
+- *   api/         consultas de catálogos (métodos, proveedores, clientes) y
++ *   api/         consultas de catálogos (métodos, proveedores, clientes, equipos) y
+  *                lectura de rangos de tarifa.
+  *   components/  FichaResumen (resumen de un servicio/método de tarifa),
+  *                ComboboxOpcion (select buscable en memoria con valor objeto) y
+@@ -28,6 +28,13 @@ export {
+   useClientesTarifa,
+   useClientesTarifaSimple,
+ } from "./api/clientes";
++export {
++  EQUIPOS_QUERY_KEY,
++  type EquipoOperativo,
++  equiposOperativosOptions,
++  etiquetaEquipo,
++  useEquiposOperativos,
++} from "./api/equipos";
+ export {
+   type FiltrosMetodos,
+   METODOS_QUERY_KEY,
+diff --git a/src/features/pricing/tarifas/ARQUITECTURA.md b/src/features/pricing/tarifas/ARQUITECTURA.md
+index d8aeeef..44a0a3e 100644
+--- a/src/features/pricing/tarifas/ARQUITECTURA.md
++++ b/src/features/pricing/tarifas/ARQUITECTURA.md
+@@ -72,6 +72,8 @@ refrescan la lista al terminar (`onSettled`) y los toasts se controlan con `meta
+ ## Monedas, rubros y búsquedas en selects
+ 
+ - Consulta: `useMonedasOperativas()` (los nombres viejos `useMonedasPorcentaje`, `useMonedasEquipo`, ... siguen funcionando).
++- Equipos (método Equipo): `useEquiposOperativos()` de `@/features/pricing/shared` (`GET lista-equipo` con
++  `equipo_operativo`, solo activos), ya como opciones `{ value, label }`; la misma consulta usa Cotizaciones.
+ - Opciones para un select: `useOpcionesMonedas(query.data)` y `useOpcionesRubros(rubros.data)`.
+ - Selects con opciones en memoria: `<ComboboxOpcion value={fila.x} onChange={...} options={opciones} />`
+   (`@/features/pricing/shared`). Usa el `Combobox` de `@/shared` (cuadro de búsqueda incluido) y convierte la opción
+diff --git a/src/features/pricing/tarifas/components/metodos/equipo/equipo.tsx b/src/features/pricing/tarifas/components/metodos/equipo/equipo.tsx
+index 88fbb2e..e6d5faf 100644
+--- a/src/features/pricing/tarifas/components/metodos/equipo/equipo.tsx
++++ b/src/features/pricing/tarifas/components/metodos/equipo/equipo.tsx
+@@ -2,19 +2,7 @@
+ 
+ import React from "react";
+ 
+-/*
+- * IMPORTANTE:
+- *
+- * Usa aquí la ruta REAL de tu hook de equipos.
+- *
+- * El componente viejo hace:
+- *
+- * useFetchEquipos({
+- *   equipo_operativo: true
+- * })
+- */
+-// import { useFetchEquipos } from "RUTA_REAL";
+-
++import { useEquiposOperativos } from "@/features/pricing/shared";
+ import {
+   useActualizarTarifaEquipo,
+   useInsertarTarifaEquipo,
+@@ -22,7 +10,6 @@ import {
+   useTarifaEquipo,
+ } from "../../../api/tarifa-equipo";
+ import {
+-  type EquipoOption,
+   type FilaEquipo,
+   METODO_EQUIPO,
+   type MonedaEquipoOption,
+@@ -61,37 +48,15 @@ export function MetodoEquipo({ codMetodo, readonly = false, onTarifaCreada = ()
+   const monedasFetch = useMonedasEquipo();
+ 
+   /*
+-   * Esta consulta permanece dentro
+-   * del componente, igual que en el
+-   * código viejo.
++   * Equipos operativos y activos (GET lista-equipo con equipo_operativo),
++   * ya como opciones { value, label }: ver pricing/shared/api/equipos.ts.
+    */
+-  const equiposFetch = { data: [] }; /* useFetchEquipos({
+-    equipo_operativo: true,
+-  }); */
++  const { opciones: equipos } = useEquiposOperativos();
+ 
+   const insertar = useInsertarTarifaEquipo({ meta: { successMessage: "Equipo guardado" } });
+ 
+   const actualizar = useActualizarTarifaEquipo({ meta: { successMessage: "Equipo actualizado" } });
+ 
+-  /*
+-   * =========================================================
+-   * CATÁLOGO EQUIPOS
+-   * =========================================================
+-   *
+-   * El hook viejo ya entrega:
+-   *
+-   * {
+-   *   value,
+-   *   label,
+-   *   ...
+-   * }
+-   */
+-
+-  const equipos = React.useMemo<EquipoOption[]>(
+-    () => (equiposFetch.data ?? []) as EquipoOption[],
+-    [equiposFetch.data],
+-  );
+-
+   /*
+    * =========================================================
+    * CATÁLOGO MONEDAS

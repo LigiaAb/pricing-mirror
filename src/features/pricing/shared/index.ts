@@ -4,7 +4,7 @@
  * Lo que usan Tarifas y Cotizaciones a la vez. Ninguno de los dos módulos
  * importa al otro: ambos dependen solo de aquí.
  *
- *   api/         consultas de catálogos (métodos, proveedores, clientes) y
+ *   api/         consultas de catálogos (métodos, proveedores, clientes, equipos) y
  *                lectura de rangos de tarifa.
  *   components/  FichaResumen (resumen de un servicio/método de tarifa),
  *                ComboboxOpcion (select buscable en memoria con valor objeto) y
@@ -28,6 +28,13 @@ export {
   useClientesTarifa,
   useClientesTarifaSimple,
 } from "./api/clientes";
+export {
+  EQUIPOS_QUERY_KEY,
+  type EquipoOperativo,
+  equiposOperativosOptions,
+  etiquetaEquipo,
+  useEquiposOperativos,
+} from "./api/equipos";
 export {
   type FiltrosMetodos,
   METODOS_QUERY_KEY,

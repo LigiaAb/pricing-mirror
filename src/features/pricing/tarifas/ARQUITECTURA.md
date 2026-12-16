@@ -72,6 +72,8 @@ refrescan la lista al terminar (`onSettled`) y los toasts se controlan con `meta
 ## Monedas, rubros y búsquedas en selects
 
 - Consulta: `useMonedasOperativas()` (los nombres viejos `useMonedasPorcentaje`, `useMonedasEquipo`, ... siguen funcionando).
+- Equipos (método Equipo): `useEquiposOperativos()` de `@/features/pricing/shared` (`GET lista-equipo` con
+  `equipo_operativo`, solo activos), ya como opciones `{ value, label }`; la misma consulta usa Cotizaciones.
 - Opciones para un select: `useOpcionesMonedas(query.data)` y `useOpcionesRubros(rubros.data)`.
 - Selects con opciones en memoria: `<ComboboxOpcion value={fila.x} onChange={...} options={opciones} />`
   (`@/features/pricing/shared`). Usa el `Combobox` de `@/shared` (cuadro de búsqueda incluido) y convierte la opción
