@@ -2,19 +2,7 @@
 
 import React from "react";
 
-/*
- * IMPORTANTE:
- *
- * Usa aquí la ruta REAL de tu hook de equipos.
- *
- * El componente viejo hace:
- *
- * useFetchEquipos({
- *   equipo_operativo: true
- * })
- */
-// import { useFetchEquipos } from "RUTA_REAL";
-
+import { useEquiposOperativos } from "@/features/pricing/shared";
 import {
   useActualizarTarifaEquipo,
   useInsertarTarifaEquipo,
@@ -22,7 +10,6 @@ import {
   useTarifaEquipo,
 } from "../../../api/tarifa-equipo";
 import {
-  type EquipoOption,
   type FilaEquipo,
   METODO_EQUIPO,
   type MonedaEquipoOption,
@@ -61,36 +48,14 @@ export function MetodoEquipo({ codMetodo, readonly = false, onTarifaCreada = () 
   const monedasFetch = useMonedasEquipo();
 
   /*
-   * Esta consulta permanece dentro
-   * del componente, igual que en el
-   * código viejo.
+   * Equipos operativos y activos (GET lista-equipo con equipo_operativo),
+   * ya como opciones { value, label }: ver pricing/shared/api/equipos.ts.
    */
-  const equiposFetch = { data: [] }; /* useFetchEquipos({
-    equipo_operativo: true,
-  }); */
+  const { opciones: equipos } = useEquiposOperativos();
 
   const insertar = useInsertarTarifaEquipo({ meta: { successMessage: "Equipo guardado" } });
 
   const actualizar = useActualizarTarifaEquipo({ meta: { successMessage: "Equipo actualizado" } });
-
-  /*
-   * =========================================================
-   * CATÁLOGO EQUIPOS
-   * =========================================================
-   *
-   * El hook viejo ya entrega:
-   *
-   * {
-   *   value,
-   *   label,
-   *   ...
-   * }
-   */
-
-  const equipos = React.useMemo<EquipoOption[]>(
-    () => (equiposFetch.data ?? []) as EquipoOption[],
-    [equiposFetch.data],
-  );
 
   /*
    * =========================================================
