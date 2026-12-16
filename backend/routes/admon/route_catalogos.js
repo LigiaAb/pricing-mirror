@@ -26,6 +26,7 @@ const { getlista_criterios, insertar_criterio, actualizar_criterio, eliminar_cri
 const { getdato_incoterm, insert_incoterm, actualiza_incoterm, eliminar_incoterm } = require("../../app/controllers/admon/catalogos/incoterms");
 const { getlista_equipo, insertar_equipo, actualizar_equipo, eliminar_equipo } = require("../../app/controllers/admon/catalogos/equipos");
 const { getlista_banco, insertar_banco, actualizar_banco, eliminar_banco } = require("../../app/controllers/admon/catalogos/bancos");
+const { obtener_nivel_puesto } = require("../../app/controllers/admon/catalogos/puesto");
 
 module.exports.route_catalogos = (app) => {
     //Apis para crus de impuesto    
@@ -767,6 +768,13 @@ module.exports.route_catalogos = (app) => {
 
     app.post("/eliminar-equipo", (req, res) => {
       eliminar_equipo(req.body)
+      .then((i) => {res.apiResponse(i)})
+      .catch(e => res.apiResponse(undefined,e.message,404));
+    });
+
+    //Nivel del puesto del usuario en sesion (operador, jefe o gerente) por empresa y CC
+    app.get("/obtener-nivel-puesto", (req, res) => {
+      obtener_nivel_puesto(req.query, req.user)
       .then((i) => {res.apiResponse(i)})
       .catch(e => res.apiResponse(undefined,e.message,404));
     });
