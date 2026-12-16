@@ -195,8 +195,9 @@ Las secciones 2 a 9 se conectan en `hooks/use-detalle-calculo-secciones.ts` y la
 
 ## Pendientes conocidos
 
-- `criterios` (opciones de equipo/commodity...) y `calculo.criterios` llegan vacíos, igual que antes: falta conectar sus fuentes reales
-  (marcado con `TODO` en `use-catalogos-cotizacion.tsx`).
+- `criterios` ya trae `cod_commodity` y `cod_equipo` (equipos operativos, `useEquiposOperativos` de pricing/shared); con un
+  equipo elegido se calcula aunque peso y volumen sean 0 (`tieneEquipoSeleccionado`; el back cobra 1 equipo en el método 103).
+  `calculo.criterios` sigue llegando vacío (marcado con `TODO` en `use-catalogos-cotizacion.tsx`).
 - Las reglas especiales del formulario que dependen de otros valores (por ejemplo: ciudad obligatoria solo si es
   TERRESTRE, países filtrados para terrestre) siguen en `hooks/use-formulario-cotizacion-reglas.ts`
   (`verificarSiEsRequerido`, `obtenerCatalogoById`).

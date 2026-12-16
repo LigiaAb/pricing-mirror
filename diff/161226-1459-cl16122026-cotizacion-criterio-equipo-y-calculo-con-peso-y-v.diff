@@ -1,0 +1,135 @@
+diff --git a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+index 3a8e0f3..a0acf8b 100644
+--- a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
++++ b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+@@ -195,8 +195,9 @@ Las secciones 2 a 9 se conectan en `hooks/use-detalle-calculo-secciones.ts` y la
+ 
+ ## Pendientes conocidos
+ 
+-- `criterios` (opciones de equipo/commodity...) y `calculo.criterios` llegan vacíos, igual que antes: falta conectar sus fuentes reales
+-  (marcado con `TODO` en `use-catalogos-cotizacion.tsx`).
++- `criterios` ya trae `cod_commodity` y `cod_equipo` (equipos operativos, `useEquiposOperativos` de pricing/shared); con un
++  equipo elegido se calcula aunque peso y volumen sean 0 (`tieneEquipoSeleccionado`; el back cobra 1 equipo en el método 103).
++  `calculo.criterios` sigue llegando vacío (marcado con `TODO` en `use-catalogos-cotizacion.tsx`).
+ - Las reglas especiales del formulario que dependen de otros valores (por ejemplo: ciudad obligatoria solo si es
+   TERRESTRE, países filtrados para terrestre) siguen en `hooks/use-formulario-cotizacion-reglas.ts`
+   (`verificarSiEsRequerido`, `obtenerCatalogoById`).
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-calculo-cotizacion.ts b/src/features/pricing/cotizacion/calculo/hooks/use-calculo-cotizacion.ts
+index f1d5e1c..0462588 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-calculo-cotizacion.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-calculo-cotizacion.ts
+@@ -10,7 +10,7 @@ import {
+   useCalcularTarifaScalling,
+ } from "../api/calculo-cotizacion";
+ import { COD_ENTIDAD_DUE_AGENT, RUBRO, TIPO_CALCULO } from "../lib/constantes";
+-import { obtenerCriteriosParaFlete } from "../lib/criterios-cotizacion";
++import { obtenerCriteriosParaFlete, tieneEquipoSeleccionado } from "../lib/criterios-cotizacion";
+ import type { Id } from "../lib/tipos";
+ import { buscarMoneda, crearKeyCriterios } from "../lib/utils";
+ import { useCatalogosCotizacion } from "./use-catalogos-cotizacion";
+@@ -248,9 +248,9 @@ export function useCalculoCotizacion({ filtros, criterios, plantilla, isReadOnly
+       requestKey?: string;
+     }) => {
+       /*
+-       * Igual al Grid actual.
++       * Igual al Grid actual, salvo con equipo: se calcula aunque el CW sea 0.
+        */
+-      if (!criteriosActuales.valor_cw) {
++      if (!criteriosActuales.valor_cw && !tieneEquipoSeleccionado(criteriosActuales)) {
+         return [];
+       }
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx b/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
+index 6f6fcd8..4a4877b 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
+@@ -29,6 +29,7 @@ import {
+   normalizarNombre,
+   normalizarUnidades,
+   useCatalogosPricing,
++  useEquiposOperativos,
+ } from "@/features/pricing/shared";
+ 
+ import { filtrarPorTipoTabla, normalizarOpciones } from "../lib/catalogos";
+@@ -192,13 +193,16 @@ function useConstruirCatalogosCotizacion() {
+ 
+   // Commodities activos (mismo catálogo que la pestaña Commodities de Tarifas).
+   const commoditiesFetch = catalogoCommodities.useLista({ cod_estado: COD_ESTADO_ACTIVO });
++  // Equipos operativos y activos (misma consulta que el método Equipo de Tarifas).
++  const { opciones: equipos } = useEquiposOperativos();
+   const criterios = React.useMemo<Record<string, OpcionCriterio[]>>(
+     () => ({
+       cod_commodity: (commoditiesFetch.data ?? [])
+         .filter((item) => Number(item.cod_estado) === COD_ESTADO_ACTIVO)
+         .map((item) => ({ value: item.cod_commodity, label: item.nombre })),
++      cod_equipo: equipos.map((item) => ({ value: item.value, label: item.label })),
+     }),
+-    [commoditiesFetch.data],
++    [commoditiesFetch.data, equipos],
+   );
+ 
+   return React.useMemo(
+@@ -213,7 +217,7 @@ function useConstruirCatalogosCotizacion() {
+ 
+       /**
+        * Opciones de los criterios dinámicos, por campo.
+-       * Hoy: cod_commodity. TODO: conectar las demás fuentes (cod_equipo...).
++       * Hoy: cod_commodity y cod_equipo.
+        */
+       criterios,
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/lib/criterios-cotizacion.ts b/src/features/pricing/cotizacion/calculo/lib/criterios-cotizacion.ts
+index a36f786..c56bd3a 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/criterios-cotizacion.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/criterios-cotizacion.ts
+@@ -62,7 +62,7 @@ export function normalizarBooleanCriterio(value: unknown): boolean {
+  * Actualmente solo existe una conversión de catálogo
+  * explícita en el comportamiento legado:
+  *
+- * cod_commodity:
++ * cod_commodity / cod_equipo:
+  *   { value, label } -> value
+  *
+  * Además:
+@@ -76,6 +76,8 @@ export function normalizarBooleanCriterio(value: unknown): boolean {
+ export function prepararCriteriosCalculo(valores: ValoresCriterios): ValoresCriterios {
+   const commodity = valores.cod_commodity;
+ 
++  const equipo = valores.cod_equipo;
++
+   const categoriaTransporte = valores.categoria_transporte;
+ 
+   return {
+@@ -83,12 +85,32 @@ export function prepararCriteriosCalculo(valores: ValoresCriterios): ValoresCrit
+ 
+     cod_commodity: esCatalogOption(commodity) ? commodity.value : commodity,
+ 
++    ...(equipo === undefined
++      ? {}
++      : { cod_equipo: esCatalogOption(equipo) ? equipo.value : equipo }),
++
+     categoria_transporte: String(categoriaTransporte ?? "") === "0" ? null : categoriaTransporte,
+ 
+     express: normalizarBooleanCriterio(valores.express),
+   };
+ }
+ 
++/* ==========================================================================
++ * EQUIPO SELECCIONADO
++ * ========================================================================== */
++
++/**
++ * true si el criterio cod_equipo tiene un equipo elegido (opción o valor).
++ * Con equipo se puede calcular aunque peso y volumen (CW) sean 0: el método
++ * Equipo cobra por equipo, no por peso.
++ */
++export function tieneEquipoSeleccionado(criterios: ValoresCriterios): boolean {
++  const equipo = criterios.cod_equipo;
++  const valor = esCatalogOption(equipo) ? equipo.value : equipo;
++
++  return valor != null && valor !== "" && Number(valor) !== 0;
++}
++
+ /* ==========================================================================
+  * CRITERIOS QUE AFECTAN LA BÚSQUEDA DE FLETE
+  * ========================================================================== */

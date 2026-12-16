@@ -273,7 +273,7 @@ module.exports.calcular_tarifa_plantilla = async (campos) => {
 
                     const entidad = await validarEntidad(metodo.COD_METODO, campos.entidad_id, metodo.COD_TIPO_TARIFA)
                     const commodity = await validarCommodity(metodo.COD_METODO, metodo.METODO_TODOS_LOS_COMMODITIES, campos.cod_commodity)
-                    const valor_calculo = obtenerValorCalculo({...campos, cod_tipo_calculo: servicio.COD_TIPO_CALCULO})
+                    const valor_calculo = obtenerValorCalculo({...campos, cod_tipo_calculo: servicio.COD_TIPO_CALCULO}) || valorCalculoEquipo(metodo, campos)
 
                     // Consulta de fletes: no trae valor_flete. El 504 no usa valor_calculo.
                     const fleteCostoPorcentajeSinValor =
@@ -362,8 +362,11 @@ module.exports.calcular_tarifa_plantilla = async (campos) => {
                         }
 
                     } else if (metodo.COD_TIPO_METODO == 103) {
-                        const calculo = await azureSqlClient({TE:"TARIFA_EQUIPO"})
+                        const consultaEquipo = azureSqlClient({TE:"TARIFA_EQUIPO"})
                         .where('TE.METODO_ID', metodo.COD_METODO)
+                        // CRITERIO cod_equipo: SOLO LA TARIFA DEL EQUIPO ELEGIDO
+                        if(tieneEquipo(campos)) consultaEquipo.where('TE.EQUIPO_ID', `${campos.cod_equipo}`)
+                        const calculo = await consultaEquipo
                         .select(
                             'TE.TARIFAEQUIPO_COSTO AS COSTO', 
                             'TE.TARIFAEQUIPO_VENTA AS VENTA', 
@@ -677,7 +680,7 @@ module.exports.calcular_tarifa_servicios = async (campos) => {
 
                 if(metodo){
 
-                    const valor_calculo = obtenerValorCalculo({...campos, cod_tipo_calculo: servicio.COD_TIPO_CALCULO})
+                    const valor_calculo = obtenerValorCalculo({...campos, cod_tipo_calculo: servicio.COD_TIPO_CALCULO}) || valorCalculoEquipo(metodo, campos)
                     if(!valor_calculo) continue
                          
                     const entidad = await validarEntidad(metodo.COD_METODO, campos.entidad_id, metodo.COD_TIPO_TARIFA)
@@ -850,8 +853,11 @@ module.exports.calcular_tarifa_servicios = async (campos) => {
                         }
 
                     } else if (metodo.COD_TIPO_METODO == 103) {
-                        const calculo = await azureSqlClient({TE:"TARIFA_EQUIPO"})
+                        const consultaEquipo = azureSqlClient({TE:"TARIFA_EQUIPO"})
                         .where('TE.METODO_ID', metodo.COD_METODO)
+                        // CRITERIO cod_equipo: SOLO LA TARIFA DEL EQUIPO ELEGIDO
+                        if(tieneEquipo(campos)) consultaEquipo.where('TE.EQUIPO_ID', `${campos.cod_equipo}`)
+                        const calculo = await consultaEquipo
                         .select(
                             'TE.TARIFAEQUIPO_COSTO AS COSTO', 
                             'TE.TARIFAEQUIPO_VENTA AS VENTA', 
@@ -1500,6 +1506,12 @@ module.exports.obtener_criterios_especificos = async (campos) => {
     }
 
 }
+
+// CRITERIO cod_equipo: HAY UN EQUIPO ELEGIDO EN LA COTIZACION
+const tieneEquipo = (campos) => !!campos.cod_equipo && campos.cod_equipo != 0
+
+// METODO EQUIPO (103) CON EQUIPO ELEGIDO: SE COBRA 1 EQUIPO AUNQUE EL PESO / VOLUMEN (CW) VENGA EN 0
+const valorCalculoEquipo = (metodo, campos) => metodo.COD_TIPO_METODO == 103 && tieneEquipo(campos) ? 1 : null
 
 const obtenerValorCalculo = (campos) =>{
     return valor_calculo = campos.cod_tipo_calculo == 87 ? campos.valor_kilos
