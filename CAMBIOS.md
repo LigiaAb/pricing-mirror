@@ -4,6 +4,10 @@ Registro para dar seguimiento a lo hecho en el módulo **pricing**. Entradas nue
 Cada entrada: rama · módulo/submódulo · qué y por qué · diff generado (si aplica). **Máximo 2–3 líneas**; el detalle va
 en el comentario del issue. Solo la semana actual: lo anterior está en `docs/cambios/AAAA-MM.md`.
 
+## 16/12/2026
+
+- **Embarques v2 / General / Archivos** (`claude/16122026-work-embarques-general`) (#605, **mejora**): tipos de documento por nombre (`TIPO_DESCRIPCION`, ids distintos entre pruebas y prod): los archivos de las actividades se suben con su tipo (PAGO COMBEX, FOTOGRAFIAS CARGA, PRUEBA ENTREGA; el resto OTRAS) en vez del 157 (que es CUENTA AJENA); igual en `DOCUMENTOS_CARTA`, instructivo firmado y card de exportación. Diff: `161226-0829-cl16122026-general-tipos-de-documento-por-nombre.diff`.
+
 ## 15/12/2026
 
 - **Embarques v2 / General / Correo** (`claude/15122026-work-embarques-general`) (#603, **mejora**): tarea 2.2: panel común `CorreoActividad` (Para con contactos de la coordinación, asunto y texto editables, adjuntos de la coordinación, «Enviar correo» + copiar/abrir) en OPS 3.1, 5.3, CBX 7.8, OPS 9.3, CBX 10.2, 10.3, 11.2, 12.2 (y 11.3/11.5, que usan el mismo componente); OPS 2.2 y 2.4 dejan la maqueta (correo con 2.1 / 2.3 y «Registrar envío»). Diff: `151226-1621-cl15122026-general-actividades-conectadas-al-correo.diff`.

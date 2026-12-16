@@ -16,10 +16,10 @@ import { useDatosCartaPublica } from "@/features/embarques/components/public/use
 import { useInformacionPdfPublico } from "@/features/embarques/hooks/use-informacion-pdf-publico";
 import type { CliInfo } from "@/features/embarques/lib/cli-info";
 import { assertOk } from "@/features/embarques/lib/commit-engine/helpers";
-import { COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO } from "@/features/embarques/lib/constantes";
 import { exigirExitoDeMutacion } from "@/shared/api/respuesta-mutacion";
 import { asText } from "@/shared/lib/text";
 import type { FuenteCatalogos } from "../../../shared/components/instrucciones/catalogos-carta";
+import { useTiposDocumento } from "../../../shared/hooks/use-tipos-documento";
 import { areasDe } from "../../../shared/lib/instrucciones/areas";
 import {
   type CartaReal,
@@ -33,6 +33,7 @@ import {
 } from "../../../shared/lib/instrucciones/carta-real";
 import { ESTADOS_CARTA } from "../../../shared/lib/instrucciones/datos-maqueta";
 import type { ValoresArea } from "../../../shared/lib/instrucciones/estado";
+import { TIPO_DOCUMENTO } from "../../../shared/lib/tipos-documento";
 import { useDocumentosCliente } from "./use-documentos-cliente";
 import { useGastosCliente } from "./use-gastos-cliente";
 
@@ -223,11 +224,13 @@ export function useCartaCliente({
     [fuente, publica.allEntidades, enviar, guardarJson],
   );
 
-  // Instructivo firmado: como `SubirInstructivoModal` de v1 (archivo → documento 256 del embarque).
+  // Instructivo firmado: como `SubirInstructivoModal` de v1 (archivo → documento del embarque,
+  // tipo «Formulario Instructivo Firmado por el cliente» por nombre).
   const { mutateAsync: subirArchivo, isPending: subiendoArchivo } = useGuardarArchivoPublico();
   const { mutateAsync: crearDocumento, isPending: registrandoDocumento } =
     useCreateCoordinacionDocumentoPublico();
   const codFile = fuente.codFile;
+  const { idDe: idTipoDocumento } = useTiposDocumento(true);
 
   const { mutateAsync: completarJson } = completado;
   /**
@@ -237,6 +240,15 @@ export function useCartaCliente({
   const completar = useCallback(
     async (instructivo: File): Promise<boolean> => {
       let respuestaDocumento: unknown;
+      let codTipoDocumento: number;
+      try {
+        codTipoDocumento = await idTipoDocumento(TIPO_DOCUMENTO.instructivoFirmado);
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "No se encontró el tipo del instructivo firmado",
+        );
+        return false;
+      }
       try {
         const rutaArchivo = asText(
           await subirArchivo({
@@ -252,7 +264,7 @@ export function useCartaCliente({
         }
         respuestaDocumento = await crearDocumento({
           embarque_id: embarqueId,
-          cod_tipo_documento: COD_TIPO_DOCUMENTO_INSTRUCTIVO_FIRMADO,
+          cod_tipo_documento: codTipoDocumento,
           ubicacion: "coordinaciones",
           tipo_documento: "coordinaciones",
           url_archivo: rutaArchivo,
@@ -281,7 +293,16 @@ export function useCartaCliente({
       if (resultado === "ok") setCulmino("");
       return resultado !== "error";
     },
-    [subirArchivo, crearDocumento, embarqueId, codFile, enviar, completarJson, fuente],
+    [
+      subirArchivo,
+      crearDocumento,
+      idTipoDocumento,
+      embarqueId,
+      codFile,
+      enviar,
+      completarJson,
+      fuente,
+    ],
   );
 
   const documentos = useDocumentosCliente(embarqueId, codFile, tokenReady);

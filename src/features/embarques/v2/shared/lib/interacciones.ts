@@ -13,6 +13,7 @@
  * ========================================================================== */
 
 import type { InformacionEmbarque } from "./tipos";
+import { TIPO_DOCUMENTO } from "./tipos-documento";
 
 export type TipoInteraccion =
   | "formulario"
@@ -56,6 +57,11 @@ export type CampoGestion = {
    * de su tipo (DUCA, DEPREX, MSDS…), no como archivo de la actividad.
    */
   comoDocumento?: boolean;
+  /**
+   * `archivo` (sin `comoDocumento`): tipo de documento de la coordinación por su
+   * nombre (`TIPO_DESCRIPCION`, ver `tipos-documento.ts`); sin él, «OTRAS».
+   */
+  tipoDocumento?: string;
   /**
    * `fecha` y `fecha-hora`: horas mínimas desde ahora (ej. 24); sin máximo. Lo
    * anterior no se acepta (el calendario no lo deja elegir).
@@ -127,7 +133,15 @@ export const INTERACCIONES: Record<TipoInteraccion, DefinicionInteraccion> = {
   /** Fotografías de la carga. */
   evidencia: {
     accion: "Subir fotografías",
-    base: [{ label: "Fotografías", tipo: "archivo", requerido: true, acepta: "image/*" }],
+    base: [
+      {
+        label: "Fotografías",
+        tipo: "archivo",
+        requerido: true,
+        acepta: "image/*",
+        tipoDocumento: TIPO_DOCUMENTO.fotografias,
+      },
+    ],
   },
   /** Estado de un trámite hasta que concluye. */
   seguimiento: {
