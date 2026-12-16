@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 16/12/2026
 
+- **Reglas / Cronograma** (`claude/16122026-work-embarques-general`) (**mejora**): `docs/CRONOGRAMA.md` con la copia del Google Sheet del cronograma de Embarques v2 (fases, tareas y estado) y referencia en `CLAUDE.md` para seguir el orden. Sin diff.
 - **Embarques v2 / General / Despacho y salida + Arribo y cierre** (`claude/16122026-work-embarques-general`) (#607, **mejora**): CBX 10.1 guarda la ATD y CBX 12.1 la ATA como fechas de movimiento (tipos 158 y 160, los del Libro de Actas); OPS 12.6 y la card de fechas las leen de ahí (si no, del histórico). Sin cambio de estado. Diff: `161226-0838-cl16122026-general-atd-y-ata-como-fechas-de-movimiento.diff`.
 - **Embarques v2 / General / Archivos** (`claude/16122026-work-embarques-general`) (#605, **mejora**): tipos de documento por nombre (`TIPO_DESCRIPCION`, ids distintos entre pruebas y prod): los archivos de las actividades se suben con su tipo (PAGO COMBEX, FOTOGRAFIAS CARGA, PRUEBA ENTREGA; el resto OTRAS) en vez del 157 (que es CUENTA AJENA); igual en `DOCUMENTOS_CARTA`, instructivo firmado y card de exportación. Diff: `161226-0829-cl16122026-general-tipos-de-documento-por-nombre.diff`.
 
