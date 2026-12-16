@@ -17,18 +17,27 @@
  *   - OPS 5.3 y Sistema 5.9 son avisos: el texto sale de lo registrado; sin
  *     endpoint de correo, OPS 5.3 lo copia o lo abre en el correo del usuario.
  *
- * Sin conectar: los archivos (fotografías, NRM y boletas de peso no tienen tipo
- * de documento en el back), Bodega 5.7 y 5.8 (solo archivos) y Bodega 5.15 (en
- * pausa, espera SAP).
+ *   - Bodega 5.8 solo sube archivos (NRM y boletas de peso, tipo «OTRAS», ver
+ *     `archivos-actividad.ts`): queda «Hecha» con todos los requeridos, sin
+ *     registro en el histórico. Bodega 5.10 los exige para cerrar la recepción.
+ *
+ * Sin conectar: Bodega 5.7 (las fotografías se suben, pero no se exigen) y
+ * Bodega 5.15 (en pausa, espera SAP).
  * ========================================================================== */
 
+import {
+  type ArchivoCoordinacion,
+  archivosDeCampo,
+  camposArchivo,
+} from "../../shared/lib/archivos-actividad";
 import { camposDe, type GestionActividad } from "../../shared/lib/gestion-actividades";
 import type { CampoGestion } from "../../shared/lib/interacciones";
+import { GESTION_BODEGAS } from "./gestion-actividades";
 
 /** Marca de los registros de la recepción en el histórico de la coordinación. */
 export const ORIGEN_RECEPCION = "recepcion-bodega";
 
-/** Actividades de la tab conectadas (sin 5.7 y 5.8, solo archivos, ni 5.15, en pausa). */
+/** Actividades de la tab con registro (sin 5.7 y 5.8, solo archivos, ni 5.15, en pausa). */
 export const ACTIVIDADES_RECEPCION = [
   "OPS 5.1",
   "Bodega 5.2",
@@ -88,13 +97,40 @@ export const PENDIENTES_RECEPCION: Partial<Record<ActividadRecepcion, string>> =
     "Enviar el correo al cliente con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
   "Bodega 5.4":
     "El back no tiene envío de correo: el aviso al cliente se envía con OPS 5.3 (toma el cambio).",
-  "Bodega 5.10":
-    "Las fotografías (5.7), el NRM y las boletas de peso (5.8) aún no se suben: no tienen tipo de documento en el back.",
+  "Bodega 5.10": "Las fotografías (5.7) aún no se exigen para cerrar la recepción.",
   "Bodega 5.11": "El back no tiene órdenes de compra: se registra en el histórico del embarque.",
   "Bodega 5.16": "El back no tiene órdenes de compra: se registra en el histórico del embarque.",
   "Bodega 5.18":
     "Las fotografías del daño aún no se suben: no tienen tipo de documento en el back.",
 };
+
+/** Bodega 5.8: solo archivos (NRM y boletas de peso). */
+export const DOCUMENTOS_RECEPCION = "Bodega 5.8";
+
+/** Campos `archivo` requeridos de la actividad que aún no tienen archivos (etiquetas). */
+export function documentosFaltantes(
+  gestion: GestionActividad | undefined,
+  actividad: string,
+  archivos: readonly ArchivoCoordinacion[],
+): string[] {
+  if (gestion == null) return [];
+  return camposArchivo(camposDe(gestion))
+    .filter(
+      (campo) =>
+        campo.requerido === true && archivosDeCampo(archivos, actividad, campo.label).length === 0,
+    )
+    .map((campo) => campo.label);
+}
+
+/** Bodega 5.10: documentos de Bodega 5.8 que faltan para cerrar la recepción. */
+export function documentosCierre(archivos: readonly ArchivoCoordinacion[]): string[] {
+  const faltan = documentosFaltantes(
+    GESTION_BODEGAS[DOCUMENTOS_RECEPCION],
+    DOCUMENTOS_RECEPCION,
+    archivos,
+  );
+  return faltan.length === 0 ? [] : [`${faltan.join(" y ")} (${DOCUMENTOS_RECEPCION})`];
+}
 
 export type CamposRecepcion = {
   /** Se capturan como texto (los de catálogo, como selección o texto). */

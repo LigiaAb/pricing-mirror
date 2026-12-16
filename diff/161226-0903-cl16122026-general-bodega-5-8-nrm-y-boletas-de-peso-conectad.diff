@@ -1,0 +1,260 @@
+diff --git a/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx b/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
+index 2611ba3..686d5c0 100644
+--- a/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
++++ b/src/features/embarques/v2/bodegas/components/recepcion-bodega.tsx
+@@ -24,6 +24,7 @@ import {
+ import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
+ import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
+ import { Dato } from "../../shared/components/utils";
++import { useArchivosEmbarque } from "../../shared/hooks/use-archivos-embarque";
+ import type { GestionActividad } from "../../shared/lib/gestion-actividades";
+ import { useCartaRecoleccion, useRecepcionBodega } from "../hooks/use-recepcion-bodega";
+ import {
+@@ -36,6 +37,9 @@ import {
+   camposRecepcion,
+   capturados,
+   comparacion,
++  DOCUMENTOS_RECEPCION,
++  documentosCierre,
++  documentosFaltantes,
+   esActividadRecepcion,
+   type FilaComparacion,
+   idDeProveedor,
+@@ -53,7 +57,9 @@ import {
+  * histórico de la coordinación (queda «Hecha»). OPS 5.1 se prellena con la
+  * carta y guarda la fecha de recolección; los proveedores se buscan en las
+  * entidades; recepción y repeso se comparan con lo declarado; OPS 5.3 arma el
+- * correo al cliente y Sistema 5.9 muestra sus avisos automáticos.
++ * correo al cliente y Sistema 5.9 muestra sus avisos automáticos. Bodega 5.8
++ * solo sube archivos (queda «Hecha» con el NRM y las boletas de peso) y 5.10
++ * los exige para cerrar.
+  * ========================================================================== */
+ 
+ /** Transporte, empaque y OC: proveedores (o pre-proveedores). */
+@@ -73,6 +79,16 @@ export function RecepcionBodega({
+   const embarque = useEmbarqueSeleccionado();
+   const id = props.actividad.id;
+ 
++  if (embarque != null && id === DOCUMENTOS_RECEPCION) {
++    return (
++      <DocumentosRecepcion
++        {...props}
++        gestion={gestion}
++        embarqueId={embarque.id}
++        codFile={embarque.codFile || embarque.cod_file}
++      />
++    );
++  }
+   // Sin embarque (fuera de la vista general) o actividad no conectada: maqueta.
+   if (embarque == null || !esActividadRecepcion(id)) {
+     return <TarjetaActividad {...props} gestion={gestion} />;
+@@ -116,6 +132,11 @@ function ConEmbarque({ actividadRecepcion, embarqueId, codFile, ...props }: Prop
+   if (actividadRecepcion === "OPS 5.1") {
+     return <OrdenTrabajo {...props} embarqueId={embarqueId} recepcion={recepcion} />;
+   }
++  if (actividadRecepcion === "Bodega 5.10") {
++    return (
++      <CierreRecepcion {...props} embarqueId={embarqueId} codFile={codFile} recepcion={recepcion} />
++    );
++  }
+   return (
+     <FormularioRecepcion
+       // Se reinicia al cambiar de embarque o al registrar uno nuevo.
+@@ -130,6 +151,64 @@ function ConEmbarque({ actividadRecepcion, embarqueId, codFile, ...props }: Prop
+   );
+ }
+ 
++/**
++ * Bodega 5.8: el NRM y las boletas de peso se guardan al elegirlos (`ArchivosActividad`
++ * en la tarjeta); queda «Hecha» cuando todos los requeridos tienen archivos.
++ */
++function DocumentosRecepcion({
++  embarqueId,
++  codFile,
++  gestion,
++  ...props
++}: PropsActividad & { gestion: GestionActividad; embarqueId: number; codFile: string }) {
++  const archivos = useArchivosEmbarque(embarqueId, codFile);
++  const faltan = documentosFaltantes(gestion, props.actividad.id, archivos.archivos);
++  const consultando = archivos.cargando && archivos.archivos.length === 0;
++  return (
++    <TarjetaActividad
++      {...props}
++      gestion={gestion}
++      {...(!consultando && faltan.length === 0 ? { estado: "hecha" as const } : {})}
++      antesDeCampos={
++        consultando || faltan.length === 0 ? null : (
++          <AvisoReserva texto={`Falta: ${faltan.join(", ")}.`} />
++        )
++      }
++    />
++  );
++}
++
++/** Bodega 5.10: además del repeso (5.6), exige el NRM y las boletas de peso (5.8). */
++function CierreRecepcion({
++  embarqueId,
++  codFile,
++  recepcion,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  embarqueId: number;
++  codFile: string;
++  recepcion: Recepcion;
++}) {
++  const archivos = useArchivosEmbarque(embarqueId, codFile);
++  const requisitos =
++    archivos.cargando && archivos.archivos.length === 0
++      ? [`documentos de ${DOCUMENTOS_RECEPCION} (consultando…)`]
++      : documentosCierre(archivos.archivos);
++  return (
++    <FormularioRecepcion
++      key={`${embarqueId}-${recepcion.registro?.id ?? "nuevo"}`}
++      {...props}
++      actividadRecepcion="Bodega 5.10"
++      codFile={codFile}
++      registrado={recepcion.registro}
++      recepcion={recepcion}
++      iniciales={{}}
++      requisitos={requisitos}
++    />
++  );
++}
++
+ /** OPS 5.1: dirección y fecha de recolección de la carta (o la fecha ya registrada). */
+ function OrdenTrabajo({
+   embarqueId,
+@@ -260,6 +339,7 @@ function FormularioRecepcion({
+   registrado,
+   recepcion,
+   iniciales,
++  requisitos = [],
+   ...props
+ }: PropsActividad & {
+   gestion: GestionActividad;
+@@ -269,6 +349,8 @@ function FormularioRecepcion({
+   recepcion: Recepcion;
+   /** Valores con que se prellena un registro nuevo (OPS 5.1). */
+   iniciales: Record<string, string>;
++  /** Requisitos que vienen de fuera del histórico (documentos de 5.8 para 5.10). */
++  requisitos?: readonly string[] | undefined;
+ }) {
+   const definicion = camposRecepcion(gestion, recepcion.opcionesMoneda);
+   const { campos, proveedor } = definicion;
+@@ -328,6 +410,7 @@ function FormularioRecepcion({
+     ...(proveedor?.requerido && !valores[idDeProveedor(proveedor.label)] ? [proveedor.label] : []),
+     ...faltantes(campos, valores),
+     ...requisitosPendientes(actividadRecepcion, recepcion),
++    ...requisitos,
+   ];
+   const cambiar = (etiqueta: string, valor: string) =>
+     setValores((previos) => ({ ...previos, [etiqueta]: valor }));
+diff --git a/src/features/embarques/v2/bodegas/lib/recepcion.ts b/src/features/embarques/v2/bodegas/lib/recepcion.ts
+index 1011a81..ed96fd1 100644
+--- a/src/features/embarques/v2/bodegas/lib/recepcion.ts
++++ b/src/features/embarques/v2/bodegas/lib/recepcion.ts
+@@ -17,18 +17,27 @@
+  *   - OPS 5.3 y Sistema 5.9 son avisos: el texto sale de lo registrado; sin
+  *     endpoint de correo, OPS 5.3 lo copia o lo abre en el correo del usuario.
+  *
+- * Sin conectar: los archivos (fotografías, NRM y boletas de peso no tienen tipo
+- * de documento en el back), Bodega 5.7 y 5.8 (solo archivos) y Bodega 5.15 (en
+- * pausa, espera SAP).
++ *   - Bodega 5.8 solo sube archivos (NRM y boletas de peso, tipo «OTRAS», ver
++ *     `archivos-actividad.ts`): queda «Hecha» con todos los requeridos, sin
++ *     registro en el histórico. Bodega 5.10 los exige para cerrar la recepción.
++ *
++ * Sin conectar: Bodega 5.7 (las fotografías se suben, pero no se exigen) y
++ * Bodega 5.15 (en pausa, espera SAP).
+  * ========================================================================== */
+ 
++import {
++  type ArchivoCoordinacion,
++  archivosDeCampo,
++  camposArchivo,
++} from "../../shared/lib/archivos-actividad";
+ import { camposDe, type GestionActividad } from "../../shared/lib/gestion-actividades";
+ import type { CampoGestion } from "../../shared/lib/interacciones";
++import { GESTION_BODEGAS } from "./gestion-actividades";
+ 
+ /** Marca de los registros de la recepción en el histórico de la coordinación. */
+ export const ORIGEN_RECEPCION = "recepcion-bodega";
+ 
+-/** Actividades de la tab conectadas (sin 5.7 y 5.8, solo archivos, ni 5.15, en pausa). */
++/** Actividades de la tab con registro (sin 5.7 y 5.8, solo archivos, ni 5.15, en pausa). */
+ export const ACTIVIDADES_RECEPCION = [
+   "OPS 5.1",
+   "Bodega 5.2",
+@@ -88,14 +97,41 @@ export const PENDIENTES_RECEPCION: Partial<Record<ActividadRecepcion, string>> =
+     "Enviar el correo al cliente con «Enviar correo» (mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
+   "Bodega 5.4":
+     "El back no tiene envío de correo: el aviso al cliente se envía con OPS 5.3 (toma el cambio).",
+-  "Bodega 5.10":
+-    "Las fotografías (5.7), el NRM y las boletas de peso (5.8) aún no se suben: no tienen tipo de documento en el back.",
++  "Bodega 5.10": "Las fotografías (5.7) aún no se exigen para cerrar la recepción.",
+   "Bodega 5.11": "El back no tiene órdenes de compra: se registra en el histórico del embarque.",
+   "Bodega 5.16": "El back no tiene órdenes de compra: se registra en el histórico del embarque.",
+   "Bodega 5.18":
+     "Las fotografías del daño aún no se suben: no tienen tipo de documento en el back.",
+ };
+ 
++/** Bodega 5.8: solo archivos (NRM y boletas de peso). */
++export const DOCUMENTOS_RECEPCION = "Bodega 5.8";
++
++/** Campos `archivo` requeridos de la actividad que aún no tienen archivos (etiquetas). */
++export function documentosFaltantes(
++  gestion: GestionActividad | undefined,
++  actividad: string,
++  archivos: readonly ArchivoCoordinacion[],
++): string[] {
++  if (gestion == null) return [];
++  return camposArchivo(camposDe(gestion))
++    .filter(
++      (campo) =>
++        campo.requerido === true && archivosDeCampo(archivos, actividad, campo.label).length === 0,
++    )
++    .map((campo) => campo.label);
++}
++
++/** Bodega 5.10: documentos de Bodega 5.8 que faltan para cerrar la recepción. */
++export function documentosCierre(archivos: readonly ArchivoCoordinacion[]): string[] {
++  const faltan = documentosFaltantes(
++    GESTION_BODEGAS[DOCUMENTOS_RECEPCION],
++    DOCUMENTOS_RECEPCION,
++    archivos,
++  );
++  return faltan.length === 0 ? [] : [`${faltan.join(" y ")} (${DOCUMENTOS_RECEPCION})`];
++}
++
+ export type CamposRecepcion = {
+   /** Se capturan como texto (los de catálogo, como selección o texto). */
+   campos: CampoGestion[];
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index dc6d288..b40ac0d 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -376,8 +376,9 @@ OPS 5.1 se prellena con la dirección y la fecha de recolección de la carta y g
+ 266 (la de Información). Proveedores (5.2, 5.11, 5.16) con `AsyncComboboxInput`; moneda del catálogo. 5.5, 5.6 y 5.14
+ comparan con la carga declarada (5.14, con el repeso de 5.6). OPS 5.3 arma el correo al cliente con el transporte
+ vigente (5.4 si es posterior a 5.2): panel común de correo (`CorreoActividad`), y se registra. Sistema 5.9 queda Hecha con 5.5 y
+-muestra sus avisos (ingreso y empaque). Sin conectar: archivos (fotografías, NRM y boletas no tienen tipo de documento),
+-Bodega 5.7, 5.8 y 5.15 (en pausa).
++muestra sus avisos (ingreso y empaque). Bodega 5.8 solo sube archivos (NRM y boletas de peso, «OTRAS»): queda Hecha con
++ambos, sin registro en el histórico, y 5.10 los exige para cerrar (#609). Sin conectar: Bodega 5.7 (las fotografías se
++suben, pero no se exigen) y 5.15 (en pausa).
+ 
+ ### Liberación y despacho (OPS 6.1 y Bodega 6.2 a 6.7, conectada en parte)
+ 
+diff --git a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+index e047cca..a9d557b 100644
+--- a/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
++++ b/src/features/embarques/v2/general/lib/operaciones/aereo-expo.ts
+@@ -481,6 +481,7 @@ export const AEREO_EXPO: DefinicionOperacion = {
+     "Bodega 5.4",
+     "Bodega 5.5",
+     "Bodega 5.6",
++    "Bodega 5.8",
+     "Sistema 5.9",
+     "Bodega 5.10",
+     "Bodega 5.11",

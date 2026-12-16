@@ -481,6 +481,7 @@ export const AEREO_EXPO: DefinicionOperacion = {
     "Bodega 5.4",
     "Bodega 5.5",
     "Bodega 5.6",
+    "Bodega 5.8",
     "Sistema 5.9",
     "Bodega 5.10",
     "Bodega 5.11",
