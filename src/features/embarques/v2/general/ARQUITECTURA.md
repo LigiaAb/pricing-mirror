@@ -389,8 +389,9 @@ pero no se exigen).
 (prellena el número) y su PDF (DUA Simplificada o Definitiva, documentos de la coordinación). 6.2 busca el proveedor
 en entidades; 6.3 y 6.4 muestran los datos de la etiqueta y del manifiesto; 6.5 requiere 6.1, 6.6 requiere 6.5
 (transportista de 6.2) y 6.7 requiere 6.6 y compara las piezas despachadas con las recibidas (5.5). Si OPS 5.1 indica
-que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y no se exigen. Sin conectar: la firma de
-6.6 (sin tipo de documento) y la impresión de etiquetas, manifiesto (QR) y pase de salida.
+que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y no se exigen. 6.6 exige la firma o
+evidencia de recepción del transportista (PRUEBA ENTREGA, subida en la tarjeta) para confirmar el despacho. Sin
+conectar: la impresión de etiquetas, manifiesto (QR) y pase de salida.
 
 ### Recepción en COMBEX (CBX 7.1 a 7.8, conectada en parte)
 

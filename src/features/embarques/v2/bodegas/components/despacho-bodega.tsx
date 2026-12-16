@@ -20,6 +20,7 @@ import { faltantes, type RegistroHistorico } from "../../operaciones/lib/reserva
 import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
 import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
 import { Dato } from "../../shared/components/utils";
+import { useArchivosEmbarque } from "../../shared/hooks/use-archivos-embarque";
 import type { GestionActividad } from "../../shared/lib/gestion-actividades";
 import { useDespachoBodega } from "../hooks/use-despacho-bodega";
 import {
@@ -28,12 +29,13 @@ import {
   comparacionDespacho,
   DOCUMENTOS_DUCA,
   esActividadDespacho,
+  FIRMA_ENTREGA,
   inicialesDespacho,
   noAplica,
   PENDIENTES_DESPACHO,
   requisitosDespacho,
 } from "../lib/despacho";
-import { camposRecepcion, capturados, idDeProveedor } from "../lib/recepcion";
+import { camposRecepcion, capturados, documentosFaltantes, idDeProveedor } from "../lib/recepcion";
 import { Comparacion } from "./recepcion-bodega";
 
 /* ==========================================================================
@@ -42,8 +44,9 @@ import { Comparacion } from "./recepcion-bodega";
  * Un formulario para las actividades de la tab (ver `lib/despacho.ts`) con los
  * campos de su gestión: lo capturado y lo calculado (guías, piezas, transporte)
  * van al histórico de la coordinación (queda «Hecha»). OPS 6.1 exige la DUCA
- * de OPS 4.4 y su PDF; el proveedor de la unidad se busca en las entidades y
- * 6.7 compara las piezas despachadas con las recibidas.
+ * de OPS 4.4 y su PDF; el proveedor de la unidad se busca en las entidades,
+ * 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
+ * tarjeta) y 6.7 compara las piezas despachadas con las recibidas.
  * ========================================================================== */
 
 /** El transporte se registra como proveedor (o pre-proveedor). */
@@ -98,6 +101,11 @@ function ConEmbarque({
       />
     );
   }
+  if (actividadDespacho === FIRMA_ENTREGA) {
+    return (
+      <FirmaEntrega {...props} embarqueId={embarqueId} codFile={codFile} despacho={despacho} />
+    );
+  }
   return (
     <FormularioDespacho
       // Se reinicia al cambiar de embarque o al registrar uno nuevo.
@@ -106,6 +114,42 @@ function ConEmbarque({
       actividadDespacho={actividadDespacho}
       registrado={despacho.registro}
       despacho={despacho}
+    />
+  );
+}
+
+/**
+ * Bodega 6.6: la firma o evidencia de recepción del transportista se sube en la
+ * tarjeta (`ArchivosActividad`, PRUEBA ENTREGA); sin ella no se confirma el
+ * despacho. Si la carga va directo a COMBEX no aplica y no se exige.
+ */
+function FirmaEntrega({
+  embarqueId,
+  codFile,
+  despacho,
+  ...props
+}: PropsActividad & {
+  gestion: GestionActividad;
+  embarqueId: number;
+  codFile: string;
+  despacho: Despacho;
+}) {
+  const archivos = useArchivosEmbarque(embarqueId, codFile);
+  let requisitos: string[] = [];
+  if (!noAplica(FIRMA_ENTREGA, despacho.datos)) {
+    requisitos =
+      archivos.cargando && archivos.archivos.length === 0
+        ? ["firma o evidencia de recepción (consultando…)"]
+        : documentosFaltantes(props.gestion, FIRMA_ENTREGA, archivos.archivos);
+  }
+  return (
+    <FormularioDespacho
+      key={`${embarqueId}-${despacho.registro?.id ?? "nuevo"}`}
+      {...props}
+      actividadDespacho={FIRMA_ENTREGA}
+      registrado={despacho.registro}
+      despacho={despacho}
+      requisitos={requisitos}
     />
   );
 }
@@ -128,12 +172,15 @@ function FormularioDespacho({
   actividadDespacho,
   registrado,
   despacho,
+  requisitos = [],
   ...props
 }: PropsActividad & {
   gestion: GestionActividad;
   actividadDespacho: ActividadDespacho;
   registrado: RegistroHistorico | null;
   despacho: Despacho;
+  /** Requisitos que vienen de fuera del histórico (archivo de firma de 6.6). */
+  requisitos?: readonly string[] | undefined;
 }) {
   const { datos, aduana } = despacho;
   const definicion = camposRecepcion(gestion, []);
@@ -192,6 +239,7 @@ function FormularioDespacho({
     ...(proveedor?.requerido && !valores[idDeProveedor(proveedor.label)] ? [proveedor.label] : []),
     ...faltantes(campos, valores),
     ...requisitosDespacho(actividadDespacho, datos),
+    ...requisitos,
   ];
   const cambiar = (etiqueta: string, valor: string) =>
     setValores((previos) => ({ ...previos, [etiqueta]: valor }));
