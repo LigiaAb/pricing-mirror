@@ -7,7 +7,6 @@ tarifas/
 ├─ api/
 │  ├─ catalogo-metodo.ts    ← ADAPTADOR de métodos sobre createCatalogo (@/features/catalogos)
 │  ├─ monedas.ts            ← consulta ÚNICA de monedas operativas (catálogo `monedas` de @/features/catalogos)
-│  ├─ rubros-x-cc.ts        ← relación rubro ↔ centro de costo (RUBRO_X_CC): lista, insertar y eliminar
 │  ├─ tarifa-*.ts           ← cada método: sus endpoints (esquema y payload salen de lib/metodos/)
 │  └─ ...                   ← servicios, métodos, clientes, proveedores, incoterms
 ├─ hooks/
@@ -17,12 +16,10 @@ tarifas/
 │  └─ use-formulario-tarifas.ts  ← formulario principal de tarifa
 ├─ lib/
 │  ├─ campos-metodo.ts      ← reexporta el motor de definición única (vive en pricing/shared/lib/campos-metodo.ts)
-│  ├─ rubros-x-cc.ts        ← filtro del select Rubro por empresa/CC (sin relación = aplica a todos)
 │  ├─ metodos/<metodo>.ts   ← DEFINICIÓN ÚNICA de los campos de cada método (rango: pricing/shared/lib/metodos/rango.ts)
 │  ├─ tarifa-field-rules.ts ← reglas de campos del formulario principal + CAMPOS_OBLIGATORIOS_INGRESO
 │  └─ tarifa-helpers.ts     ← funciones compartidas (decimales, fechas, ...)
 └─ components/
-   ├─ rubros-x-cc-dialog.tsx ← botón "Rubros por CC" de la tabla: mantenimiento de RUBRO_X_CC
    └─ metodos/
       ├─ campo-metodo.tsx   ← dibuja un campo (etiqueta + input + errores) desde su definición
       ├─ columnas-metodo.ts ← columnas de tabla desde la definición (rango, scalling)

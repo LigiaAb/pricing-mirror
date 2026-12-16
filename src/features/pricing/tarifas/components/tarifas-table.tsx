@@ -27,7 +27,6 @@ import { useCatalogosTarifas } from "../hooks/use-catalogos-tarifas";
 import { usePermisosTarifas } from "../hooks/use-permisos-tarifas";
 import { useReferenciaEstable } from "../hooks/use-referencia-estable";
 import { FormularioTarifa, type TarifaSubmitPayload } from "./formulario-tarifa";
-import { RubrosXCcDialog } from "./rubros-x-cc-dialog";
 import { crearTarifasColumns } from "./tarifas-columns";
 
 const gruposDeFiltro = ["alcance", "vigencia", "calculo"];
@@ -81,8 +80,7 @@ export function TarifasTable({
 
   const [mostrarAnular, setMostrarAnular] = React.useState(false);
 
-  const { puedeAgregar, puedeAnular, puedeEliminar, puedeFiltrarEmpresaCentroCosto } =
-    usePermisosTarifas();
+  const { puedeAgregar, puedeAnular, puedeFiltrarEmpresaCentroCosto } = usePermisosTarifas();
 
   const [tarifaAAnular, setTarifaAAnular] = React.useState<FilaServicioMetodo | null>(null);
 
@@ -341,7 +339,6 @@ export function TarifasTable({
                 </div>
               </SheetContent>
             </Sheet>
-            {puedeAgregar || puedeEliminar ? <RubrosXCcDialog disabled={isLoading} /> : null}
           </>
         }
       />
