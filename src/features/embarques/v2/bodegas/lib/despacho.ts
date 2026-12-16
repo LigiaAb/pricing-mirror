@@ -15,9 +15,11 @@
  *   - Las piezas despachadas (6.7) se comparan con las recibidas (5.5).
  *   - Si la carga va directo a COMBEX (OPS 5.1: el cliente entrega en el
  *     aeropuerto), 6.2, 6.6 y 6.7 no aplican: se avisa y no se exigen.
+ *   - Bodega 6.6 exige la firma o evidencia de recepción del transportista: se
+ *     sube en la tarjeta como PRUEBA ENTREGA (`ArchivosActividad`) y sin ella no
+ *     se confirma el despacho.
  *
- * Sin conectar: la firma o evidencia de 6.6 (sin tipo de documento en el back)
- * y la impresión de etiquetas, manifiesto (QR) y pase de salida.
+ * Sin conectar: la impresión de etiquetas, manifiesto (QR) y pase de salida.
  * ========================================================================== */
 
 import { type FilaComparacion, fila, type RegistrosRecepcion } from "./recepcion";
@@ -84,10 +86,13 @@ export const PENDIENTES_DESPACHO: Partial<Record<ActividadDespacho, string>> = {
     "El back no tiene el manifiesto de salida (con el QR de las guías): se registra en el histórico del embarque con sus datos.",
   "Bodega 6.5": "El back no tiene pase de salida: se registra en el histórico del embarque.",
   "Bodega 6.6":
-    "La firma o evidencia de recepción aún no se sube: no tiene tipo de documento en el back.",
+    "Subir la firma o evidencia de recepción del transportista (PRUEBA ENTREGA) antes de confirmar el despacho.",
   "Bodega 6.7":
     "El back no tiene inventario de bodega: se registra en el histórico del embarque y se compara con las piezas recibidas (5.5).",
 };
+
+/** Bodega 6.6: exige la firma o evidencia de recepción (archivo) para confirmar. */
+export const FIRMA_ENTREGA = "Bodega 6.6";
 
 /** Registros de la tab (el último de cada actividad). */
 export type RegistrosDespacho = Partial<

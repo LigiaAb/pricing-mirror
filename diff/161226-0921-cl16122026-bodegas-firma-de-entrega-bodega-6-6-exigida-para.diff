@@ -1,0 +1,168 @@
+diff --git a/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx b/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
+index db91d0b..660f934 100644
+--- a/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
++++ b/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
+@@ -20,6 +20,7 @@ import { faltantes, type RegistroHistorico } from "../../operaciones/lib/reserva
+ import { useEmbarqueSeleccionado } from "../../shared/components/embarque-context";
+ import { type PropsActividad, TarjetaActividad } from "../../shared/components/tarjeta-actividad";
+ import { Dato } from "../../shared/components/utils";
++import { useArchivosEmbarque } from "../../shared/hooks/use-archivos-embarque";
+ import type { GestionActividad } from "../../shared/lib/gestion-actividades";
+ import { useDespachoBodega } from "../hooks/use-despacho-bodega";
+ import {
+@@ -28,12 +29,13 @@ import {
+   comparacionDespacho,
+   DOCUMENTOS_DUCA,
+   esActividadDespacho,
++  FIRMA_ENTREGA,
+   inicialesDespacho,
+   noAplica,
+   PENDIENTES_DESPACHO,
+   requisitosDespacho,
+ } from "../lib/despacho";
+-import { camposRecepcion, capturados, idDeProveedor } from "../lib/recepcion";
++import { camposRecepcion, capturados, documentosFaltantes, idDeProveedor } from "../lib/recepcion";
+ import { Comparacion } from "./recepcion-bodega";
+ 
+ /* ==========================================================================
+@@ -42,8 +44,9 @@ import { Comparacion } from "./recepcion-bodega";
+  * Un formulario para las actividades de la tab (ver `lib/despacho.ts`) con los
+  * campos de su gestión: lo capturado y lo calculado (guías, piezas, transporte)
+  * van al histórico de la coordinación (queda «Hecha»). OPS 6.1 exige la DUCA
+- * de OPS 4.4 y su PDF; el proveedor de la unidad se busca en las entidades y
+- * 6.7 compara las piezas despachadas con las recibidas.
++ * de OPS 4.4 y su PDF; el proveedor de la unidad se busca en las entidades,
++ * 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
++ * tarjeta) y 6.7 compara las piezas despachadas con las recibidas.
+  * ========================================================================== */
+ 
+ /** El transporte se registra como proveedor (o pre-proveedor). */
+@@ -98,6 +101,11 @@ function ConEmbarque({
+       />
+     );
+   }
++  if (actividadDespacho === FIRMA_ENTREGA) {
++    return (
++      <FirmaEntrega {...props} embarqueId={embarqueId} codFile={codFile} despacho={despacho} />
++    );
++  }
+   return (
+     <FormularioDespacho
+       // Se reinicia al cambiar de embarque o al registrar uno nuevo.
+@@ -110,6 +118,42 @@ function ConEmbarque({
+   );
+ }
+ 
++/**
++ * Bodega 6.6: la firma o evidencia de recepción del transportista se sube en la
++ * tarjeta (`ArchivosActividad`, PRUEBA ENTREGA); sin ella no se confirma el
++ * despacho. Si la carga va directo a COMBEX no aplica y no se exige.
++ */
++function FirmaEntrega({
++  embarqueId,
++  codFile,
++  despacho,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  embarqueId: number;
++  codFile: string;
++  despacho: Despacho;
++}) {
++  const archivos = useArchivosEmbarque(embarqueId, codFile);
++  let requisitos: string[] = [];
++  if (!noAplica(FIRMA_ENTREGA, despacho.datos)) {
++    requisitos =
++      archivos.cargando && archivos.archivos.length === 0
++        ? ["firma o evidencia de recepción (consultando…)"]
++        : documentosFaltantes(props.gestion, FIRMA_ENTREGA, archivos.archivos);
++  }
++  return (
++    <FormularioDespacho
++      key={`${embarqueId}-${despacho.registro?.id ?? "nuevo"}`}
++      {...props}
++      actividadDespacho={FIRMA_ENTREGA}
++      registrado={despacho.registro}
++      despacho={despacho}
++      requisitos={requisitos}
++    />
++  );
++}
++
+ /** Datos calculados (guías, piezas, transporte): solo consulta. */
+ function Calculados({ valores }: { valores: Record<string, string> }) {
+   const entradas = Object.entries(valores);
+@@ -128,12 +172,15 @@ function FormularioDespacho({
+   actividadDespacho,
+   registrado,
+   despacho,
++  requisitos = [],
+   ...props
+ }: PropsActividad & {
+   gestion: GestionActividad;
+   actividadDespacho: ActividadDespacho;
+   registrado: RegistroHistorico | null;
+   despacho: Despacho;
++  /** Requisitos que vienen de fuera del histórico (archivo de firma de 6.6). */
++  requisitos?: readonly string[] | undefined;
+ }) {
+   const { datos, aduana } = despacho;
+   const definicion = camposRecepcion(gestion, []);
+@@ -192,6 +239,7 @@ function FormularioDespacho({
+     ...(proveedor?.requerido && !valores[idDeProveedor(proveedor.label)] ? [proveedor.label] : []),
+     ...faltantes(campos, valores),
+     ...requisitosDespacho(actividadDespacho, datos),
++    ...requisitos,
+   ];
+   const cambiar = (etiqueta: string, valor: string) =>
+     setValores((previos) => ({ ...previos, [etiqueta]: valor }));
+diff --git a/src/features/embarques/v2/bodegas/lib/despacho.ts b/src/features/embarques/v2/bodegas/lib/despacho.ts
+index 941c853..bafd4af 100644
+--- a/src/features/embarques/v2/bodegas/lib/despacho.ts
++++ b/src/features/embarques/v2/bodegas/lib/despacho.ts
+@@ -15,9 +15,11 @@
+  *   - Las piezas despachadas (6.7) se comparan con las recibidas (5.5).
+  *   - Si la carga va directo a COMBEX (OPS 5.1: el cliente entrega en el
+  *     aeropuerto), 6.2, 6.6 y 6.7 no aplican: se avisa y no se exigen.
++ *   - Bodega 6.6 exige la firma o evidencia de recepción del transportista: se
++ *     sube en la tarjeta como PRUEBA ENTREGA (`ArchivosActividad`) y sin ella no
++ *     se confirma el despacho.
+  *
+- * Sin conectar: la firma o evidencia de 6.6 (sin tipo de documento en el back)
+- * y la impresión de etiquetas, manifiesto (QR) y pase de salida.
++ * Sin conectar: la impresión de etiquetas, manifiesto (QR) y pase de salida.
+  * ========================================================================== */
+ 
+ import { type FilaComparacion, fila, type RegistrosRecepcion } from "./recepcion";
+@@ -84,11 +86,14 @@ export const PENDIENTES_DESPACHO: Partial<Record<ActividadDespacho, string>> = {
+     "El back no tiene el manifiesto de salida (con el QR de las guías): se registra en el histórico del embarque con sus datos.",
+   "Bodega 6.5": "El back no tiene pase de salida: se registra en el histórico del embarque.",
+   "Bodega 6.6":
+-    "La firma o evidencia de recepción aún no se sube: no tiene tipo de documento en el back.",
++    "Subir la firma o evidencia de recepción del transportista (PRUEBA ENTREGA) antes de confirmar el despacho.",
+   "Bodega 6.7":
+     "El back no tiene inventario de bodega: se registra en el histórico del embarque y se compara con las piezas recibidas (5.5).",
+ };
+ 
++/** Bodega 6.6: exige la firma o evidencia de recepción (archivo) para confirmar. */
++export const FIRMA_ENTREGA = "Bodega 6.6";
++
+ /** Registros de la tab (el último de cada actividad). */
+ export type RegistrosDespacho = Partial<
+   Record<ActividadDespacho, { fecha: string; valores: Record<string, string> }>
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index 3ab0ff6..f4ca116 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -389,8 +389,9 @@ pero no se exigen).
+ (prellena el número) y su PDF (DUA Simplificada o Definitiva, documentos de la coordinación). 6.2 busca el proveedor
+ en entidades; 6.3 y 6.4 muestran los datos de la etiqueta y del manifiesto; 6.5 requiere 6.1, 6.6 requiere 6.5
+ (transportista de 6.2) y 6.7 requiere 6.6 y compara las piezas despachadas con las recibidas (5.5). Si OPS 5.1 indica
+-que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y no se exigen. Sin conectar: la firma de
+-6.6 (sin tipo de documento) y la impresión de etiquetas, manifiesto (QR) y pase de salida.
++que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y no se exigen. 6.6 exige la firma o
++evidencia de recepción del transportista (PRUEBA ENTREGA, subida en la tarjeta) para confirmar el despacho. Sin
++conectar: la impresión de etiquetas, manifiesto (QR) y pase de salida.
+ 
+ ### Recepción en COMBEX (CBX 7.1 a 7.8, conectada en parte)
+ 
