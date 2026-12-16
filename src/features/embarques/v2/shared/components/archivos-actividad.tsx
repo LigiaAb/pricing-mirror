@@ -20,7 +20,7 @@ import { Dato } from "./utils";
 
 type Archivos = ReturnType<typeof useArchivosEmbarque>;
 
-function ListaArchivos({
+export function ListaArchivos({
   archivos,
   acciones,
 }: {

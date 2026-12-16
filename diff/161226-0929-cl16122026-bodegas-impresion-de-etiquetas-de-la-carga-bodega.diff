@@ -1,0 +1,438 @@
+diff --git a/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx b/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
+index 660f934..938526e 100644
+--- a/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
++++ b/src/features/embarques/v2/bodegas/components/despacho-bodega.tsx
+@@ -28,7 +28,9 @@ import {
+   calculadosDespacho,
+   comparacionDespacho,
+   DOCUMENTOS_DUCA,
++  ETIQUETAS,
+   esActividadDespacho,
++  esPdfEtiquetas,
+   FIRMA_ENTREGA,
+   inicialesDespacho,
+   noAplica,
+@@ -36,6 +38,7 @@ import {
+   requisitosDespacho,
+ } from "../lib/despacho";
+ import { camposRecepcion, capturados, documentosFaltantes, idDeProveedor } from "../lib/recepcion";
++import { EtiquetasCarga } from "./etiquetas-carga";
+ import { Comparacion } from "./recepcion-bodega";
+ 
+ /* ==========================================================================
+@@ -45,7 +48,7 @@ import { Comparacion } from "./recepcion-bodega";
+  * campos de su gestión: lo capturado y lo calculado (guías, piezas, transporte)
+  * van al histórico de la coordinación (queda «Hecha»). OPS 6.1 exige la DUCA
+  * de OPS 4.4 y su PDF; el proveedor de la unidad se busca en las entidades,
+- * 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
++ * 6.3 genera e imprime el PDF de etiquetas (sin él no se registra), 6.6 exige la firma o evidencia de recepción del transportista (archivo de la
+  * tarjeta) y 6.7 compara las piezas despachadas con las recibidas.
+  * ========================================================================== */
+ 
+@@ -101,6 +104,16 @@ function ConEmbarque({
+       />
+     );
+   }
++  if (actividadDespacho === ETIQUETAS) {
++    return (
++      <ImpresionEtiquetas
++        {...props}
++        embarqueId={embarqueId}
++        codFile={codFile}
++        despacho={despacho}
++      />
++    );
++  }
+   if (actividadDespacho === FIRMA_ENTREGA) {
+     return (
+       <FirmaEntrega {...props} embarqueId={embarqueId} codFile={codFile} despacho={despacho} />
+@@ -154,6 +167,50 @@ function FirmaEntrega({
+   );
+ }
+ 
++/**
++ * Bodega 6.3: el PDF de etiquetas se genera en el back y se abre para imprimir
++ * (`EtiquetasCarga`); sin un PDF generado no se registra la actividad.
++ */
++function ImpresionEtiquetas({
++  embarqueId,
++  codFile,
++  despacho,
++  ...props
++}: PropsActividad & {
++  gestion: GestionActividad;
++  embarqueId: number;
++  codFile: string;
++  despacho: Despacho;
++}) {
++  const archivos = useArchivosEmbarque(embarqueId, codFile);
++  const pdfs = archivos.archivos.filter((archivo) => esPdfEtiquetas(archivo.urlArchivo));
++  let requisitos: string[] = [];
++  if (pdfs.length === 0) {
++    requisitos = archivos.cargando
++      ? ["PDF de etiquetas (consultando…)"]
++      : ["PDF de etiquetas generado"];
++  }
++  return (
++    <FormularioDespacho
++      key={`${embarqueId}-${despacho.registro?.id ?? "nuevo"}`}
++      {...props}
++      actividadDespacho={ETIQUETAS}
++      registrado={despacho.registro}
++      despacho={despacho}
++      requisitos={requisitos}
++      extra={
++        <EtiquetasCarga
++          embarqueId={embarqueId}
++          datos={despacho.datos}
++          archivos={archivos}
++          pdfs={pdfs}
++          editable={props.editable}
++        />
++      }
++    />
++  );
++}
++
+ /** Datos calculados (guías, piezas, transporte): solo consulta. */
+ function Calculados({ valores }: { valores: Record<string, string> }) {
+   const entradas = Object.entries(valores);
+@@ -173,6 +230,7 @@ function FormularioDespacho({
+   registrado,
+   despacho,
+   requisitos = [],
++  extra = null,
+   ...props
+ }: PropsActividad & {
+   gestion: GestionActividad;
+@@ -181,6 +239,8 @@ function FormularioDespacho({
+   despacho: Despacho;
+   /** Requisitos que vienen de fuera del histórico (archivo de firma de 6.6). */
+   requisitos?: readonly string[] | undefined;
++  /** Bloque propio de la actividad (generar etiquetas de 6.3), en registro y en consulta. */
++  extra?: React.ReactNode | undefined;
+ }) {
+   const { datos, aduana } = despacho;
+   const definicion = camposRecepcion(gestion, []);
+@@ -228,6 +288,7 @@ function FormularioDespacho({
+               referencia="En inventario"
+             />
+             {documentos}
++            {extra}
+           </div>
+         }
+       />
+@@ -305,6 +366,7 @@ function FormularioDespacho({
+             referencia="En inventario"
+           />
+           {documentos}
++          {extra}
+           {pendientes.length > 0 ? (
+             <AvisoReserva texto={`Falta: ${pendientes.join(", ")}.`} />
+           ) : null}
+diff --git a/src/features/embarques/v2/bodegas/components/etiquetas-carga.tsx b/src/features/embarques/v2/bodegas/components/etiquetas-carga.tsx
+new file mode 100644
+index 0000000..704808d
+--- /dev/null
++++ b/src/features/embarques/v2/bodegas/components/etiquetas-carga.tsx
+@@ -0,0 +1,100 @@
++"use client";
++
++import { Loader2, Printer } from "lucide-react";
++import * as React from "react";
++import { Button } from "@/shared/components/ui/button";
++import { Field, FieldLabel } from "@/shared/components/ui/field";
++import { Input } from "@/shared/components/ui/input";
++import { AvisoReserva } from "../../operaciones/components/campos-reserva";
++import { ListaArchivos } from "../../shared/components/archivos-actividad";
++import type { useArchivosEmbarque } from "../../shared/hooks/use-archivos-embarque";
++import type { ArchivoCoordinacion } from "../../shared/lib/archivos-actividad";
++import { useEtiquetasBodega } from "../hooks/use-etiquetas-bodega";
++import { type DatosDespacho, rangoEtiquetas, requisitosEtiquetas } from "../lib/despacho";
++
++/* ==========================================================================
++ * BODEGA 6.3 · IMPRESIÓN DE ETIQUETAS
++ *
++ * Rango de bultos (por defecto todos los declarados) → el back genera el PDF
++ * de etiquetas de la coordinación y se abre para imprimir. Los PDF generados
++ * se listan con «Ver» y «Descargar» (también en la tab Archivos). En solo
++ * consulta, solo la lista.
++ * ========================================================================== */
++
++type Archivos = ReturnType<typeof useArchivosEmbarque>;
++
++export function EtiquetasCarga({
++  embarqueId,
++  datos,
++  archivos,
++  pdfs,
++  editable,
++}: {
++  embarqueId: number;
++  datos: DatosDespacho;
++  archivos: Archivos;
++  /** PDF de etiquetas generados (del más reciente al más antiguo). */
++  pdfs: readonly ArchivoCoordinacion[];
++  editable: boolean;
++}) {
++  const total = datos.piezasDeclaradas;
++  const [desde, setDesde] = React.useState("1");
++  const [hasta, setHasta] = React.useState(total > 0 ? String(total) : "");
++  const { generar, generando } = useEtiquetasBodega(embarqueId, archivos.recargar);
++  const faltan = requisitosEtiquetas(datos);
++  const rango = rangoEtiquetas(desde, hasta, total);
++  const id = `etiquetas-${embarqueId}`;
++
++  return (
++    <div className="space-y-2 rounded-md border p-3">
++      <p className="text-sm font-medium">Etiquetas de la carga</p>
++      {editable ? (
++        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-4">
++          <Field>
++            <FieldLabel htmlFor={`${id}-desde`}>Desde bulto</FieldLabel>
++            <Input
++              id={`${id}-desde`}
++              type="number"
++              min={1}
++              value={desde}
++              onChange={(e) => setDesde(e.target.value)}
++            />
++          </Field>
++          <Field>
++            <FieldLabel htmlFor={`${id}-hasta`}>Hasta bulto</FieldLabel>
++            <Input
++              id={`${id}-hasta`}
++              type="number"
++              min={1}
++              {...(total > 0 ? { max: total } : {})}
++              value={hasta}
++              onChange={(e) => setHasta(e.target.value)}
++            />
++          </Field>
++          <Button
++            type="button"
++            className="col-span-2"
++            disabled={rango == null || faltan.length > 0 || generando}
++            onClick={() => {
++              if (rango != null) generar(rango);
++            }}
++          >
++            {generando ? (
++              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
++            ) : (
++              <Printer className="size-4" aria-hidden="true" />
++            )}
++            {pdfs.length > 0 ? "Generar de nuevo e imprimir" : "Generar e imprimir"}
++          </Button>
++        </div>
++      ) : null}
++      {editable && faltan.length > 0 ? (
++        <AvisoReserva texto={`Para generar las etiquetas falta: ${faltan.join(", ")}.`} />
++      ) : null}
++      {editable && faltan.length === 0 && rango == null ? (
++        <AvisoReserva texto={`Rango de bultos no válido: de 1 a ${total}.`} />
++      ) : null}
++      <ListaArchivos archivos={pdfs} acciones={archivos} />
++    </div>
++  );
++}
+diff --git a/src/features/embarques/v2/bodegas/hooks/use-etiquetas-bodega.ts b/src/features/embarques/v2/bodegas/hooks/use-etiquetas-bodega.ts
+new file mode 100644
+index 0000000..8142ebc
+--- /dev/null
++++ b/src/features/embarques/v2/bodegas/hooks/use-etiquetas-bodega.ts
+@@ -0,0 +1,71 @@
++"use client";
++
++import { useMutation } from "@tanstack/react-query";
++import { z } from "zod";
++import { useRecuperarArchivo } from "@/features/archivos";
++import { assertOk } from "@/features/embarques/lib/commit-engine/helpers";
++import { http } from "@/shared/api/client";
++
++const MAX_INTENTOS = 4;
++const ESPERA_BASE_MS = 2000;
++
++const respuestaSchema = z.object({
++  success: z.boolean().catch(false),
++  mensaje: z.string().optional().catch(undefined),
++  url_documento: z.string().optional().catch(undefined),
++});
++
++const esperar = (ms: number) =>
++  new Promise<void>((resolve) => {
++    setTimeout(resolve, ms);
++  });
++
++/**
++ * Bodega 6.3 · etiquetas de la carga (ver `lib/despacho.ts`):
++ * - `generar`: el back (`generar-etiquetas`) arma el PDF del rango de bultos con
++ *   las guías, origen, destino y consignatario de la coordinación y lo guarda
++ *   como documento de la coordinación; se relee la lista (`recargar`) y se abre
++ *   el PDF para imprimir (con reintentos: puede tardar en quedar en el SFTP).
++ * Un solo toast de éxito; el error lo pone el QueryClient.
++ */
++export function useEtiquetasBodega(embarqueId: number | null, recargar: () => Promise<void>) {
++  const { mutateAsync: recuperarArchivo } = useRecuperarArchivo({ meta: { silent: true } });
++
++  const recuperarPdf = async (ruta: string): Promise<Blob> => {
++    for (let intento = 1; intento <= MAX_INTENTOS; intento++) {
++      try {
++        const blob: unknown = await recuperarArchivo({ ruta_archivo: ruta });
++        if (blob instanceof Blob && blob.type.includes("pdf")) return blob;
++      } catch {
++        // Aún no está en el SFTP: se reintenta.
++      }
++      if (intento < MAX_INTENTOS) await esperar(ESPERA_BASE_MS * intento);
++    }
++    throw new Error("Las etiquetas se generaron, pero no se pudo abrir el PDF: usar «Ver».");
++  };
++
++  const mutacion = useMutation({
++    mutationFn: async ({ inicio, final }: { inicio: number; final: number }) => {
++      if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
++      const res = await http.post<{ data: unknown }>("api/appweb/generar-etiquetas", {
++        embarque_id: embarqueId,
++        inicio,
++        final,
++      });
++      const respuesta = respuestaSchema.parse(assertOk(res.data, "generar las etiquetas"));
++      const ruta = respuesta.url_documento ?? "";
++      if (!respuesta.success || ruta === "") {
++        throw new Error(respuesta.mensaje || "No se pudo generar el PDF de etiquetas.");
++      }
++      await recargar();
++      const blob = await recuperarPdf(ruta);
++      window.open(URL.createObjectURL(blob), "_blank");
++    },
++    meta: { successMessage: "Etiquetas generadas" },
++  });
++
++  return {
++    generar: (rango: { inicio: number; final: number }) => mutacion.mutate(rango),
++    generando: mutacion.isPending,
++  };
++}
+diff --git a/src/features/embarques/v2/bodegas/lib/despacho.ts b/src/features/embarques/v2/bodegas/lib/despacho.ts
+index bafd4af..eeda8a6 100644
+--- a/src/features/embarques/v2/bodegas/lib/despacho.ts
++++ b/src/features/embarques/v2/bodegas/lib/despacho.ts
+@@ -1,7 +1,7 @@
+ /* ==========================================================================
+  * LIBERACIÓN Y DESPACHO · OPS 6.1 Y BODEGA 6.2 A 6.7
+  *
+- * El back no tiene salida en sistema, manifiesto, etiquetas, pase de salida ni
++ * El back no tiene salida en sistema, manifiesto, pase de salida ni
+  * inventario de bodega. Conexión (como la recepción en bodega):
+  *   - Lo capturado se registra en el histórico de la coordinación
+  *     (`insertar-historico-coordinacion`, `origen: "despacho-bodega"`); con su
+@@ -15,11 +15,15 @@
+  *   - Las piezas despachadas (6.7) se comparan con las recibidas (5.5).
+  *   - Si la carga va directo a COMBEX (OPS 5.1: el cliente entrega en el
+  *     aeropuerto), 6.2, 6.6 y 6.7 no aplican: se avisa y no se exigen.
++ *   - Bodega 6.3 genera el PDF de etiquetas en el back (`generar-etiquetas`:
++ *     guías, origen, destino y consignatario de la coordinación, un rango de
++ *     bultos; lo guarda como documento de la coordinación) y se abre para
++ *     imprimir. Sin un PDF generado no se registra.
+  *   - Bodega 6.6 exige la firma o evidencia de recepción del transportista: se
+  *     sube en la tarjeta como PRUEBA ENTREGA (`ArchivosActividad`) y sin ella no
+  *     se confirma el despacho.
+  *
+- * Sin conectar: la impresión de etiquetas, manifiesto (QR) y pase de salida.
++ * Sin conectar: manifiesto (QR) y pase de salida.
+  * ========================================================================== */
+ 
+ import { type FilaComparacion, fila, type RegistrosRecepcion } from "./recepcion";
+@@ -81,7 +85,7 @@ export const PENDIENTES_DESPACHO: Partial<Record<ActividadDespacho, string>> = {
+   "OPS 6.1":
+     "Se registra en el histórico del embarque. La DUCA escaneada es el PDF de DUA Simplificada o Definitiva del embarque (el mismo de OPS 4.4).",
+   "Bodega 6.3":
+-    "El back no imprime etiquetas: se registra en el histórico del embarque con los datos de la etiqueta.",
++    "Generar el PDF de etiquetas (rango de bultos) e imprimirlo; luego registrar. El back limita el rango a los bultos declarados de la carga.",
+   "Bodega 6.4":
+     "El back no tiene el manifiesto de salida (con el QR de las guías): se registra en el histórico del embarque con sus datos.",
+   "Bodega 6.5": "El back no tiene pase de salida: se registra en el histórico del embarque.",
+@@ -91,6 +95,35 @@ export const PENDIENTES_DESPACHO: Partial<Record<ActividadDespacho, string>> = {
+     "El back no tiene inventario de bodega: se registra en el histórico del embarque y se compara con las piezas recibidas (5.5).",
+ };
+ 
++/** Bodega 6.3: genera el PDF de etiquetas en el back. */
++export const ETIQUETAS = "Bodega 6.3";
++
++/** PDF de etiquetas generado por el back (`/cropa/etiquetas/<unix>_<hawb>_etiquetas.pdf`). */
++export function esPdfEtiquetas(urlArchivo: string): boolean {
++  return /[\\/]etiquetas[\\/][^\\/]*_etiquetas\.pdf$/i.test(urlArchivo.split("?")[0] ?? "");
++}
++
++/** Rango de bultos a imprimir (1 a `total`); null si no es válido. */
++export function rangoEtiquetas(
++  desde: string,
++  hasta: string,
++  total: number,
++): { inicio: number; final: number } | null {
++  const inicio = Number(desde);
++  const final = Number(hasta);
++  if (!Number.isInteger(inicio) || !Number.isInteger(final)) return null;
++  if (inicio < 1 || final < inicio || (total > 0 && final > total)) return null;
++  return { inicio, final };
++}
++
++/** Requisitos para generar las etiquetas (el back las arma con las guías). */
++export function requisitosEtiquetas(datos: DatosDespacho): string[] {
++  return [
++    ...(datos.hawb === "" ? ["HAWB asignada"] : []),
++    ...(datos.piezasDeclaradas <= 0 ? ["bultos de la carga"] : []),
++  ];
++}
++
+ /** Bodega 6.6: exige la firma o evidencia de recepción (archivo) para confirmar. */
+ export const FIRMA_ENTREGA = "Bodega 6.6";
+ 
+diff --git a/src/features/embarques/v2/general/ARQUITECTURA.md b/src/features/embarques/v2/general/ARQUITECTURA.md
+index f4ca116..adf7a49 100644
+--- a/src/features/embarques/v2/general/ARQUITECTURA.md
++++ b/src/features/embarques/v2/general/ARQUITECTURA.md
+@@ -387,11 +387,13 @@ pero no se exigen).
+ (#491): mismo formulario que la recepción (campos de la gestión, sin campos nuevos); lo capturado y lo calculado
+ (guías, piezas, peso, transporte) van al histórico (`origen: "despacho-bodega"`). OPS 6.1 exige la DUCA de OPS 4.4
+ (prellena el número) y su PDF (DUA Simplificada o Definitiva, documentos de la coordinación). 6.2 busca el proveedor
+-en entidades; 6.3 y 6.4 muestran los datos de la etiqueta y del manifiesto; 6.5 requiere 6.1, 6.6 requiere 6.5
++en entidades; 6.3 genera el PDF de etiquetas en el back (`POST generar-etiquetas`, rango de bultos; lo guarda como
++documento de la coordinación) y lo abre para imprimir, sin él no se registra (`etiquetas-carga.tsx`,
++`hooks/use-etiquetas-bodega.ts`); 6.4 muestra los datos del manifiesto; 6.5 requiere 6.1, 6.6 requiere 6.5
+ (transportista de 6.2) y 6.7 requiere 6.6 y compara las piezas despachadas con las recibidas (5.5). Si OPS 5.1 indica
+ que el cliente entrega en el aeropuerto, 6.2, 6.6 y 6.7 avisan «No aplica» y no se exigen. 6.6 exige la firma o
+ evidencia de recepción del transportista (PRUEBA ENTREGA, subida en la tarjeta) para confirmar el despacho. Sin
+-conectar: la impresión de etiquetas, manifiesto (QR) y pase de salida.
++conectar: manifiesto (QR) y pase de salida.
+ 
+ ### Recepción en COMBEX (CBX 7.1 a 7.8, conectada en parte)
+ 
+diff --git a/src/features/embarques/v2/shared/components/archivos-actividad.tsx b/src/features/embarques/v2/shared/components/archivos-actividad.tsx
+index 42ac4d8..b088d5b 100644
+--- a/src/features/embarques/v2/shared/components/archivos-actividad.tsx
++++ b/src/features/embarques/v2/shared/components/archivos-actividad.tsx
+@@ -20,7 +20,7 @@ import { Dato } from "./utils";
+ 
+ type Archivos = ReturnType<typeof useArchivosEmbarque>;
+ 
+-function ListaArchivos({
++export function ListaArchivos({
+   archivos,
+   acciones,
+ }: {
+diff --git a/src/features/embarques/v2/shared/hooks/use-archivos-embarque.ts b/src/features/embarques/v2/shared/hooks/use-archivos-embarque.ts
+index 8f29601..72b4ebd 100644
+--- a/src/features/embarques/v2/shared/hooks/use-archivos-embarque.ts
++++ b/src/features/embarques/v2/shared/hooks/use-archivos-embarque.ts
+@@ -99,6 +99,10 @@ export function useArchivosEmbarque(embarqueId: number | null, codFile: string)
+   return {
+     archivos,
+     cargando: Boolean(isLoading || isFetching),
++    /** Relee los documentos (ej. tras generar uno en el back, como las etiquetas de 6.3). */
++    recargar: async () => {
++      await refetch();
++    },
+     subir: (destino: DestinoArchivos, lista: File[]) => subida.mutate({ destino, lista }),
+     /** Campo en que se están subiendo archivos, o null. */
+     subiendo: subida.isPending ? (subida.variables?.destino ?? null) : null,

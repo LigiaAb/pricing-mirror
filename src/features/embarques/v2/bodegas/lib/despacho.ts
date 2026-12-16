@@ -1,7 +1,7 @@
 /* ==========================================================================
  * LIBERACIÓN Y DESPACHO · OPS 6.1 Y BODEGA 6.2 A 6.7
  *
- * El back no tiene salida en sistema, manifiesto, etiquetas, pase de salida ni
+ * El back no tiene salida en sistema, manifiesto, pase de salida ni
  * inventario de bodega. Conexión (como la recepción en bodega):
  *   - Lo capturado se registra en el histórico de la coordinación
  *     (`insertar-historico-coordinacion`, `origen: "despacho-bodega"`); con su
@@ -15,11 +15,15 @@
  *   - Las piezas despachadas (6.7) se comparan con las recibidas (5.5).
  *   - Si la carga va directo a COMBEX (OPS 5.1: el cliente entrega en el
  *     aeropuerto), 6.2, 6.6 y 6.7 no aplican: se avisa y no se exigen.
+ *   - Bodega 6.3 genera el PDF de etiquetas en el back (`generar-etiquetas`:
+ *     guías, origen, destino y consignatario de la coordinación, un rango de
+ *     bultos; lo guarda como documento de la coordinación) y se abre para
+ *     imprimir. Sin un PDF generado no se registra.
  *   - Bodega 6.6 exige la firma o evidencia de recepción del transportista: se
  *     sube en la tarjeta como PRUEBA ENTREGA (`ArchivosActividad`) y sin ella no
  *     se confirma el despacho.
  *
- * Sin conectar: la impresión de etiquetas, manifiesto (QR) y pase de salida.
+ * Sin conectar: manifiesto (QR) y pase de salida.
  * ========================================================================== */
 
 import { type FilaComparacion, fila, type RegistrosRecepcion } from "./recepcion";
@@ -81,7 +85,7 @@ export const PENDIENTES_DESPACHO: Partial<Record<ActividadDespacho, string>> = {
   "OPS 6.1":
     "Se registra en el histórico del embarque. La DUCA escaneada es el PDF de DUA Simplificada o Definitiva del embarque (el mismo de OPS 4.4).",
   "Bodega 6.3":
-    "El back no imprime etiquetas: se registra en el histórico del embarque con los datos de la etiqueta.",
+    "Generar el PDF de etiquetas (rango de bultos) e imprimirlo; luego registrar. El back limita el rango a los bultos declarados de la carga.",
   "Bodega 6.4":
     "El back no tiene el manifiesto de salida (con el QR de las guías): se registra en el histórico del embarque con sus datos.",
   "Bodega 6.5": "El back no tiene pase de salida: se registra en el histórico del embarque.",
@@ -90,6 +94,35 @@ export const PENDIENTES_DESPACHO: Partial<Record<ActividadDespacho, string>> = {
   "Bodega 6.7":
     "El back no tiene inventario de bodega: se registra en el histórico del embarque y se compara con las piezas recibidas (5.5).",
 };
+
+/** Bodega 6.3: genera el PDF de etiquetas en el back. */
+export const ETIQUETAS = "Bodega 6.3";
+
+/** PDF de etiquetas generado por el back (`/cropa/etiquetas/<unix>_<hawb>_etiquetas.pdf`). */
+export function esPdfEtiquetas(urlArchivo: string): boolean {
+  return /[\\/]etiquetas[\\/][^\\/]*_etiquetas\.pdf$/i.test(urlArchivo.split("?")[0] ?? "");
+}
+
+/** Rango de bultos a imprimir (1 a `total`); null si no es válido. */
+export function rangoEtiquetas(
+  desde: string,
+  hasta: string,
+  total: number,
+): { inicio: number; final: number } | null {
+  const inicio = Number(desde);
+  const final = Number(hasta);
+  if (!Number.isInteger(inicio) || !Number.isInteger(final)) return null;
+  if (inicio < 1 || final < inicio || (total > 0 && final > total)) return null;
+  return { inicio, final };
+}
+
+/** Requisitos para generar las etiquetas (el back las arma con las guías). */
+export function requisitosEtiquetas(datos: DatosDespacho): string[] {
+  return [
+    ...(datos.hawb === "" ? ["HAWB asignada"] : []),
+    ...(datos.piezasDeclaradas <= 0 ? ["bultos de la carga"] : []),
+  ];
+}
 
 /** Bodega 6.6: exige la firma o evidencia de recepción (archivo) para confirmar. */
 export const FIRMA_ENTREGA = "Bodega 6.6";
