@@ -60,5 +60,6 @@ Formato de rama, título de commit, `diff:guardar` y `CAMBIOS.md`: `docs/FLUJO.m
 ## Documentación (leer solo cuando aplique)
 
 * `docs/FLUJO.md`: ramas, commits, `diff:guardar`, aplicar diffs (`scripts/aplicar-diff.mjs`), bloque de cierre, `CAMBIOS.md`, issues y etiquetas. **Leer al cerrar cada iteración.**
+* `docs/CRONOGRAMA.md`: cronograma de Embarques v2 (copia del Google Sheet). **Leer al iniciar trabajo de embarques** para saber qué tarea sigue y citar su número (ej. `2.1`).
 * `docs/MODULOS.md`: convenciones de pricing/embarques/tarifas y trampas conocidas (fechas + React Query, toasts de mutaciones).
 * `docs/DISENO-UI.md`: estándares de UI (shadcn/ui, Tailwind v4, App Router). Solo al construir interfaces.
