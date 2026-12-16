@@ -8,8 +8,8 @@
  *     último registro la actividad queda «Hecha».
  *   - Los campos son los de la gestión de cada actividad (sin archivos).
  *   - CBX 10.1 se prellena con el vuelo del tramo 1 y se compara con la reserva
- *     confirmada (OPS 2.3). La ATD no tiene tipo de fecha de movimiento en el
- *     back: queda en el histórico.
+ *     confirmada (OPS 2.3). La ATD se guarda como fecha de movimiento (158)
+ *     y en el histórico.
  *   - CBX 10.2 arma el aviso de salida (directo → cliente; consolidado →
  *     cliente y destino, sin la master) con el PDF de la guía final.
  *   - CBX 10.3 guarda el vuelo y la ETD en el tramo 1 y la ETA en el último
@@ -78,7 +78,7 @@ const NOMBRES: Record<ActividadSalida, string> = {
 /** Avisos de lo que aún no hace el back, por actividad. */
 export const PENDIENTES_SALIDA: Partial<Record<ActividadSalida, string>> = {
   "CBX 10.1":
-    "La ATD no tiene tipo de fecha de movimiento en el back: se registra en el histórico del embarque.",
+    "La ATD se guarda como fecha de movimiento del embarque (tipo 158) y en el histórico.",
   [AVISO_SALIDA]:
     "Enviar el correo con los documentos (directo → cliente; consolidado → cliente y destino, sin la master; mientras no se habiliten las notificaciones solo se prepara: enviarlo desde el correo del usuario) y registrar el envío.",
   [CAMBIO_VUELO]:

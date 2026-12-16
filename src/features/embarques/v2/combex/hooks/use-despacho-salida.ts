@@ -17,6 +17,7 @@ import {
 } from "../../operaciones/hooks/use-reserva-embarque";
 import { CAMPOS_GUIA_FINAL, ORIGEN_GUIA_FINAL } from "../../operaciones/lib/guia-final";
 import { registroHistorico, registrosDeOrigen } from "../../operaciones/lib/reserva";
+import { TIPO_FECHA_ATD, useFechasMovimiento } from "../../shared/hooks/use-fechas-movimiento";
 import {
   ACTIVIDADES_SALIDA,
   type ActividadSalida,
@@ -51,8 +52,9 @@ const numeroTexto = (valor: number): string => (valor > 0 ? String(valor) : "");
  * - `datos`: guías, carga, tramos (vuelo, ETD y ETA), reserva confirmada
  *   (OPS 2.3), peso oficial (OPS 9.1) y CCA (OPS 9.5), con las consultas de la
  *   reserva (React Query las comparte).
- * - `registrar`: guarda lo capturado en el histórico; en CBX 10.3, antes, el
- *   vuelo y la ETD en el tramo 1 y la ETA en el último. Un solo toast.
+ * - `registrar`: guarda lo capturado en el histórico; antes, en CBX 10.1 la
+ *   ATD como fecha de movimiento (158) y en CBX 10.3 el vuelo y la ETD en el
+ *   tramo 1 y la ETA en el último. Un solo toast.
  */
 export function useDespachoSalida(
   embarqueId: number | null,
@@ -62,6 +64,8 @@ export function useDespachoSalida(
   const reserva = useReservaEmbarque(embarqueId, servicio);
   const historico = useHistoricoCoordinacion(embarqueId);
   const { filas, recargar } = historico;
+  const fechasMov = useFechasMovimiento(embarqueId);
+  const { guardar: guardarFechaMov } = fechasMov;
 
   // Mismas consultas que la reserva: para guardar el cambio de vuelo en los tramos.
   const { data: coordinacion } = useCoordinacion(embarqueId ?? undefined);
@@ -147,6 +151,13 @@ export function useDespachoSalida(
   const mutacion = useMutation({
     mutationFn: async (valores: Record<string, string>) => {
       if (embarqueId == null) throw new Error("No hay embarque seleccionado.");
+      if (actividad === "CBX 10.1") {
+        await guardarFechaMov(
+          TIPO_FECHA_ATD,
+          valores[CAMPOS_SALIDA.salidaReal] ?? "",
+          "Salida confirmada (CBX 10.1)",
+        );
+      }
       if (actividad === CAMBIO_VUELO) await guardarCambioVuelo(valores);
       await insertarHistorico(registroHistorico(embarqueId, ORIGEN_SALIDA, { actividad, valores }));
       await recargar();
@@ -173,7 +184,7 @@ export function useDespachoSalida(
     registrosTab,
     datos,
     conTramos: primerTramo != null,
-    cargando: reserva.cargando || historico.cargando,
+    cargando: reserva.cargando || historico.cargando || fechasMov.cargando,
     registrar,
     registrando: mutacion.isPending,
   };
