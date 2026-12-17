@@ -1,14 +1,14 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { HistorialActividad } from "@/features/actividades";
+import { CampoBusqueda } from "@/features/reportes/components/campos";
+import { buscarClientes, useClientesActivos } from "@/features/reportes/lib/filtros";
 import { DataTable } from "@/shared/components/data-table/data-table";
 import { Button } from "@/shared/components/ui/button";
-import { Combobox } from "@/shared/components/ui/combobox";
-import { Field, FieldLabel } from "@/shared/components/ui/field";
+import type { ComboboxOption } from "@/shared/components/ui/combobox";
 import { formatearFechaHora } from "@/shared/lib/date";
 import type { ColumnDef } from "@/shared/lib/tanstack-table";
-import { BotonLimpiar } from "./boton-limpiar";
 
 const columnasHistorial: ColumnDef<HistorialActividad>[] = [
   { accessorKey: "nombre_cenco", header: "Departamento" },
@@ -24,7 +24,6 @@ const columnasHistorial: ColumnDef<HistorialActividad>[] = [
 ];
 
 interface ReporteSeguimientoClienteProps {
-  clientes: Array<{ entidad_id: string | number; entidad_nombre: string }>;
   clienteId: string;
   setClienteId: (value: string) => void;
   onGenerar: () => void;
@@ -38,7 +37,6 @@ interface ReporteSeguimientoClienteProps {
 }
 
 export function ReporteSeguimientoCliente({
-  clientes,
   clienteId,
   setClienteId,
   onGenerar,
@@ -65,35 +63,28 @@ export function ReporteSeguimientoCliente({
         ),
     [ccId, empresaId, empresaNombre, filas],
   );
-  // Miles de clientes: se memoizan las opciones (el Combobox virtualiza más de 1000).
-  const opcionesClientes = useMemo(
-    () =>
-      clientes.map((cliente) => ({
-        value: String(cliente.entidad_id),
-        label: cliente.entidad_nombre,
-      })),
-    [clientes],
-  );
+  // Como en Reportes: clientes activos al abrir y búsqueda en servidor (todos) al escribir.
+  const opcionesBase = useClientesActivos().opciones;
+  const [opcionElegida, setOpcionElegida] = useState<ComboboxOption | null>(null);
+  // Si el padre limpia el cliente (ej. al cambiar de reporte), el select también se limpia.
+  const cliente = clienteId && opcionElegida?.value === clienteId ? opcionElegida : null;
   return (
     <div className="space-y-3">
       <div className="flex max-w-md items-end gap-2">
-        <Field className="min-w-0 flex-1">
-          <FieldLabel htmlFor="reportes-crm-cliente">Cliente</FieldLabel>
-          <div className="relative w-full">
-            <Combobox
-              id="reportes-crm-cliente"
-              value={clienteId}
-              onChange={setClienteId}
-              options={opcionesClientes}
-              placeholder="Selecciona un cliente"
-              searchPlaceholder="Buscar cliente..."
-              popoverClassName="z-[9999]"
-              className={clienteId ? "pr-16" : undefined}
-              clearable
-            />
-            {clienteId ? <BotonLimpiar label="Cliente" onClick={() => setClienteId("")} /> : null}
-          </div>
-        </Field>
+        <div className="min-w-0 flex-1">
+          <CampoBusqueda
+            id="reportes-crm-cliente"
+            label="Cliente"
+            value={cliente}
+            onChange={(opcion) => {
+              setOpcionElegida(opcion);
+              setClienteId(opcion?.value ?? "");
+            }}
+            buscar={buscarClientes}
+            opcionesBase={opcionesBase}
+            placeholder="Selecciona un cliente"
+          />
+        </div>
         <Button type="button" onClick={onGenerar} disabled={!clienteId}>
           Generar reporte
         </Button>
