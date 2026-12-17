@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import { normalizeKeys } from "@/features/carta-instrucciones";
-import { paises, paisesPublico, tipos } from "@/features/catalogos";
+import { paises, paisesPublico, relacionTipoPublico, tipos } from "@/features/catalogos";
 import { useEntidadFallback } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-fallback";
 import { useEntidadPublicCatalogos } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-catalogos";
 import { useCatalogosPdfCargas } from "@/features/embarques/components/public/use-catalogos-pdf-cargas";
@@ -32,7 +32,6 @@ import { DialogComponent } from "@/shared/components/dialog-component";
 import {
   alCambiarEntidad,
   contactosDeLista,
-  cwConUnidad,
   detallesResueltos,
   empresasDelGrupo,
   entidadesDeRol,
@@ -47,7 +46,9 @@ import {
   type RolEntidad,
   rellenoEntidad,
   shipperPorDefecto,
+  unidadesPublicas,
 } from "../../lib/instrucciones/catalogos";
+import { cwDeFila } from "../../lib/instrucciones/producto";
 import type { PropsConCatalogos } from "./vista-instrucciones";
 
 type JsonRecord = Record<string, unknown>;
@@ -69,6 +70,8 @@ export type FuenteCatalogos = {
    */
   entidadIdFacturacion?: unknown;
   contactoIdFacturacion?: unknown;
+  /** Nombre del transporte del embarque (`transporteDe`): calculadora de Producto. */
+  transporte?: string | undefined;
   /** Catálogos de Detalles (`useCatalogosCartaPrivada`). */
   catalogos: {
     tipoPago?: readonly unknown[];
@@ -429,10 +432,14 @@ function CatalogosFacturacion({ area, valores, children, rellenar }: PropsConCat
   );
 }
 
+/** Transporte para la calculadora: sin dato («—»), la calculadora calcula como AEREO y lo avisa. */
+const transporteCalculadora = (transporte: string | undefined) =>
+  transporte == null || transporte === "" || transporte === "—" ? null : transporte;
+
 /** Producto en la vista del operador: unidades de la calculadora corporativa. */
 function CatalogosProductoPrivado({ children }: PropsConCatalogos) {
-  const { catalogos } = useContext(ContextoFuente);
-  const { unidadesMedida } = useUnidadesEmbarque();
+  const { catalogos, transporte } = useContext(ContextoFuente);
+  const { unidadesMedida, unidadesPeso } = useUnidadesEmbarque();
   const { data: paisesLista } = paises.useLista({});
   const { data: regimen } = tipos.useLista({ tipo_tabla: "REGIMEN_ADUANAL" });
   const opciones = useMemo(
@@ -448,8 +455,11 @@ function CatalogosProductoPrivado({ children }: PropsConCatalogos) {
     }),
     [unidadesMedida, paisesLista, regimen, catalogos.embalaje],
   );
-  const cw = useMemo(() => cwConUnidad(unidadesMedida), [unidadesMedida]);
-  return children({ opciones, cw });
+  const calculadora = useMemo(
+    () => ({ unidadesMedida, unidadesPeso, transporte: transporteCalculadora(transporte) }),
+    [unidadesMedida, unidadesPeso, transporte],
+  );
+  return children({ opciones, cw: (fila) => cwDeFila(fila, calculadora), calculadora });
 }
 
 /**
@@ -457,15 +467,23 @@ function CatalogosProductoPrivado({ children }: PropsConCatalogos) {
  * públicos (`useCatalogosPdfCargas` y `paisesPublico`, como `cargas-publicas.tsx`).
  */
 function CatalogosProductoPublico({ children }: PropsConCatalogos) {
-  const { tokenReady } = useContext(ContextoFuente);
+  const { tokenReady, transporte } = useContext(ContextoFuente);
   const { regimenAduanalCatalog, tipoEmbalajeCatalog, unidadMedidaCatalog } = useCatalogosPdfCargas(
     { tokenReady },
   );
+  // Todas las unidades de la carga (de ahí salen las de peso de la calculadora).
+  const { data: unidadesCarga } = relacionTipoPublico.useLista(
+    { tipo_tabla: "coordinacion_carga" },
+    { enabled: tokenReady },
+  );
   const { data: paisesLista } = paisesPublico.useLista({}, { enabled: tokenReady });
-  const unidadesMedida = useMemo(() => opcionesTipo(unidadMedidaCatalog), [unidadMedidaCatalog]);
+  const unidades = useMemo(
+    () => unidadesPublicas(unidadMedidaCatalog, unidadesCarga),
+    [unidadMedidaCatalog, unidadesCarga],
+  );
   const opciones = useMemo(
     () => ({
-      unidadMedida: unidadesMedida,
+      unidadMedida: opcionesPorId(unidades.unidadesMedida),
       paisOrigenId: opcionesDe(
         paisesLista,
         (p) => p.cod_pais,
@@ -474,10 +492,13 @@ function CatalogosProductoPublico({ children }: PropsConCatalogos) {
       tipoEmbalaje: opcionesTipo(tipoEmbalajeCatalog),
       regimenAduanal: opcionesTipo(regimenAduanalCatalog),
     }),
-    [unidadesMedida, paisesLista, tipoEmbalajeCatalog, regimenAduanalCatalog],
+    [unidades, paisesLista, tipoEmbalajeCatalog, regimenAduanalCatalog],
   );
-  const cw = useMemo(() => cwConUnidad(unidadesMedida), [unidadesMedida]);
-  return children({ opciones, cw });
+  const calculadora = useMemo(
+    () => ({ ...unidades, transporte: transporteCalculadora(transporte) }),
+    [unidades, transporte],
+  );
+  return children({ opciones, cw: (fila) => cwDeFila(fila, calculadora), calculadora });
 }
 
 function CatalogosProducto(props: PropsConCatalogos) {

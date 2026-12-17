@@ -21,8 +21,8 @@
  *     o una empresa de su grupo (relación GRUPO EMPRESA, `empresasDelGrupo`).
  *   - Producto: unidad de medida de la calculadora corporativa
  *     (`useUnidadesEmbarque`; en la vista del cliente, la de
- *     `useCatalogosPdfCargas`), país, embalaje y régimen aduanal; el CW pasa las
- *     medidas a cm con `convertirLongitud`.
+ *     `useCatalogosPdfCargas`, `unidadesPublicas`), país, embalaje y régimen
+ *     aduanal; el CW lo calcula la calculadora (`producto.ts`).
  * Los catálogos de cada vista (privados o públicos) los consulta
  * `CatalogosCarta` (`v2/shared/components/instrucciones/catalogos-carta.tsx`).
  * ========================================================================== */
@@ -43,9 +43,9 @@ import {
   normalizeLabel,
   resolveEntidadNombre,
 } from "@/features/embarques/components/public/secciones/entidad-public-form/model";
-import { convertirLongitud, NOMBRE_UNIDAD, normalizarNombre } from "@/features/pricing/shared";
+import { esNombre, NOMBRE_UNIDAD, type Unidad } from "@/features/pricing/shared";
 import { SEPARADOR_CASILLAS } from "../../components/campos";
-import { calcularCw } from "./producto";
+import type { UnidadesCalculadora } from "./producto";
 import type { AlCambiarCampo, OpcionCatalogoCampo } from "./tipos";
 
 type JsonRecord = Record<string, unknown>;
@@ -351,23 +351,32 @@ export function maestroDeRelacionada(entidad: JsonRecord | null): JsonRecord | n
   };
 }
 
-/** Unidad de medida de la calculadora (`useUnidadesEmbarque`). */
-export type UnidadMedida = {
-  value: string | number;
-  label?: string | null;
-  tipo_desc?: string | null;
-};
+/** Unidad del catálogo público de relación de tipos (`relacionTipoPublico`). */
+type UnidadPublica = { codTipo?: unknown; label?: unknown };
 
-/** Factor a cm de la unidad (`convertirLongitud` de la calculadora); 1 si no se reconoce. */
-export function factorCm(unidades: readonly UnidadMedida[], codigo: string | undefined): number {
-  const unidad = unidades.find((u) => String(u.value) === String(codigo ?? ""));
-  const nombre = normalizarNombre(unidad?.tipo_desc ?? unidad?.label);
-  const factor = convertirLongitud(1, nombre, NOMBRE_UNIDAD.CENTIMETROS);
-  return factor > 0 ? factor : 1;
+const PESOS = [NOMBRE_UNIDAD.KILOGRAMOS, NOMBRE_UNIDAD.LIBRAS, NOMBRE_UNIDAD.TONELADAS];
+
+/**
+ * Unidades de la calculadora en la vista del cliente (catálogo público, sin
+ * sesión). El valor es `cod_tipo` (lo que guarda `tipo_id_unidad_medida`, como
+ * `cargas-publicas.tsx`), igual que `useUnidadesEmbarque` del operador. Las de
+ * medida son las de `useCatalogosPdfCargas`; las de peso, las de la relación
+ * COORDINACION_CARGA con nombre de peso que convierte la calculadora.
+ */
+export function unidadesPublicas(
+  medida: readonly UnidadPublica[] | undefined,
+  todas: readonly UnidadPublica[] | undefined,
+): UnidadesCalculadora {
+  const unidad = (u: UnidadPublica): Unidad[] => {
+    const value = u.codTipo;
+    if (typeof value !== "string" && typeof value !== "number") return [];
+    const nombre = u.label == null ? "" : String(u.label);
+    return [{ value, label: nombre, tipo_desc: nombre }];
+  };
+  return {
+    unidadesMedida: (medida ?? []).flatMap(unidad),
+    unidadesPeso: (todas ?? [])
+      .flatMap(unidad)
+      .filter((u) => PESOS.some((peso) => esNombre(u.tipo_desc, peso))),
+  };
 }
-
-/** CW de una fila de Producto con su unidad de medida. */
-export const cwConUnidad =
-  (unidades: readonly UnidadMedida[]) =>
-  (fila: Readonly<Record<string, string>>): number =>
-    calcularCw(fila, factorCm(unidades, fila.unidadMedida));

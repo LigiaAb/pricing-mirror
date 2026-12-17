@@ -83,6 +83,8 @@ Los componentes que se usan en otras pantallas no leen permisos solos: la pantal
   codTipoTransporte={codTipoTransporte}          // se busca su nombre (useNombreTransporte); cambia volumétrico y textos
   dimensiones={filasGuardadas}                   // opcional
   pesoInicial={peso} volumenInicial={volumen}    // opcional: totales escritos a mano
+  unidades={...} nombreTransporte={nombre}       // opcional: sin sesión (link público), no consulta catálogos privados
+  sinTotalesDirectos                             // opcional: solo filas (Producto del CTS)
   onAplicar={({ dimensiones, totales }) => ...}  // cada módulo decide dónde guardar
 />
 ```

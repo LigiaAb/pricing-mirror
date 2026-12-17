@@ -1,0 +1,845 @@
+diff --git a/src/features/embarques/v2/general/hooks/use-informacion-embarque.ts b/src/features/embarques/v2/general/hooks/use-informacion-embarque.ts
+index 436782c..cfcae14 100644
+--- a/src/features/embarques/v2/general/hooks/use-informacion-embarque.ts
++++ b/src/features/embarques/v2/general/hooks/use-informacion-embarque.ts
+@@ -124,12 +124,14 @@ export function useInformacionEmbarque(embarqueId: number | null, fechaInicio: s
+       entidadIdFacturacion: entidadIdClienteFacturacion,
+       contactoIdFacturacion: contactoIdCliente,
+       catalogos,
++      transporte: carta?.carta.transporte,
+       modificadosEntidad: {
+         shipper: entidadesPublicas.exportador._modificados,
+         consignatario: entidadesPublicas.consignatario._modificados,
+       },
+     }),
+     [
++      carta?.carta.transporte,
+       entidadIdCliente,
+       entidadIdClienteFacturacion,
+       contactoIdCliente,
+diff --git a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+index 25871c2..98b523e 100644
+--- a/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
++++ b/src/features/embarques/v2/instrucciones/hooks/use-carta-instrucciones.ts
+@@ -142,12 +142,14 @@ export function useCartaInstrucciones(embarqueId: number | null) {
+       entidadIdFacturacion: entidadIdClienteFacturacion,
+       contactoIdFacturacion: contactoIdCliente,
+       catalogos,
++      transporte: datos?.carta.transporte,
+       modificadosEntidad: {
+         shipper: entidadesPublicas.exportador._modificados,
+         consignatario: entidadesPublicas.consignatario._modificados,
+       },
+     }),
+     [
++      datos?.carta.transporte,
+       entidadIdCliente,
+       entidadIdClienteFacturacion,
+       contactoIdCliente,
+diff --git a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+index 33fc071..91e81e2 100644
+--- a/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
++++ b/src/features/embarques/v2/public/instrucciones/hooks/use-carta-cliente.ts
+@@ -122,12 +122,14 @@ export function useCartaCliente({
+       entidadIdFacturacion: publica.entidadIdClienteCoord,
+       contactoIdFacturacion: publica.contactoIdClienteCoord,
+       catalogos: publica.catalogos,
++      transporte: datos?.carta.transporte,
+       modificadosEntidad: {
+         shipper: publica.entidadesPublicas.exportador._modificados,
+         consignatario: publica.entidadesPublicas.consignatario._modificados,
+       },
+     }),
+     [
++      datos?.carta.transporte,
+       tokenReady,
+       cliInfo.entidad_id,
+       publica.entidadIdClienteCoord,
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+index 87d53d5..113ce60 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+@@ -11,7 +11,7 @@ import {
+   useState,
+ } from "react";
+ import { normalizeKeys } from "@/features/carta-instrucciones";
+-import { paises, paisesPublico, tipos } from "@/features/catalogos";
++import { paises, paisesPublico, relacionTipoPublico, tipos } from "@/features/catalogos";
+ import { useEntidadFallback } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-fallback";
+ import { useEntidadPublicCatalogos } from "@/features/embarques/components/public/secciones/entidad-public-form/use-entidad-public-catalogos";
+ import { useCatalogosPdfCargas } from "@/features/embarques/components/public/use-catalogos-pdf-cargas";
+@@ -32,7 +32,6 @@ import { DialogComponent } from "@/shared/components/dialog-component";
+ import {
+   alCambiarEntidad,
+   contactosDeLista,
+-  cwConUnidad,
+   detallesResueltos,
+   empresasDelGrupo,
+   entidadesDeRol,
+@@ -47,7 +46,9 @@ import {
+   type RolEntidad,
+   rellenoEntidad,
+   shipperPorDefecto,
++  unidadesPublicas,
+ } from "../../lib/instrucciones/catalogos";
++import { cwDeFila } from "../../lib/instrucciones/producto";
+ import type { PropsConCatalogos } from "./vista-instrucciones";
+ 
+ type JsonRecord = Record<string, unknown>;
+@@ -69,6 +70,8 @@ export type FuenteCatalogos = {
+    */
+   entidadIdFacturacion?: unknown;
+   contactoIdFacturacion?: unknown;
++  /** Nombre del transporte del embarque (`transporteDe`): calculadora de Producto. */
++  transporte?: string | undefined;
+   /** Catálogos de Detalles (`useCatalogosCartaPrivada`). */
+   catalogos: {
+     tipoPago?: readonly unknown[];
+@@ -429,10 +432,14 @@ function CatalogosFacturacion({ area, valores, children, rellenar }: PropsConCat
+   );
+ }
+ 
++/** Transporte para la calculadora: sin dato («—»), la calculadora calcula como AEREO y lo avisa. */
++const transporteCalculadora = (transporte: string | undefined) =>
++  transporte == null || transporte === "" || transporte === "—" ? null : transporte;
++
+ /** Producto en la vista del operador: unidades de la calculadora corporativa. */
+ function CatalogosProductoPrivado({ children }: PropsConCatalogos) {
+-  const { catalogos } = useContext(ContextoFuente);
+-  const { unidadesMedida } = useUnidadesEmbarque();
++  const { catalogos, transporte } = useContext(ContextoFuente);
++  const { unidadesMedida, unidadesPeso } = useUnidadesEmbarque();
+   const { data: paisesLista } = paises.useLista({});
+   const { data: regimen } = tipos.useLista({ tipo_tabla: "REGIMEN_ADUANAL" });
+   const opciones = useMemo(
+@@ -448,8 +455,11 @@ function CatalogosProductoPrivado({ children }: PropsConCatalogos) {
+     }),
+     [unidadesMedida, paisesLista, regimen, catalogos.embalaje],
+   );
+-  const cw = useMemo(() => cwConUnidad(unidadesMedida), [unidadesMedida]);
+-  return children({ opciones, cw });
++  const calculadora = useMemo(
++    () => ({ unidadesMedida, unidadesPeso, transporte: transporteCalculadora(transporte) }),
++    [unidadesMedida, unidadesPeso, transporte],
++  );
++  return children({ opciones, cw: (fila) => cwDeFila(fila, calculadora), calculadora });
+ }
+ 
+ /**
+@@ -457,15 +467,23 @@ function CatalogosProductoPrivado({ children }: PropsConCatalogos) {
+  * públicos (`useCatalogosPdfCargas` y `paisesPublico`, como `cargas-publicas.tsx`).
+  */
+ function CatalogosProductoPublico({ children }: PropsConCatalogos) {
+-  const { tokenReady } = useContext(ContextoFuente);
++  const { tokenReady, transporte } = useContext(ContextoFuente);
+   const { regimenAduanalCatalog, tipoEmbalajeCatalog, unidadMedidaCatalog } = useCatalogosPdfCargas(
+     { tokenReady },
+   );
++  // Todas las unidades de la carga (de ahí salen las de peso de la calculadora).
++  const { data: unidadesCarga } = relacionTipoPublico.useLista(
++    { tipo_tabla: "coordinacion_carga" },
++    { enabled: tokenReady },
++  );
+   const { data: paisesLista } = paisesPublico.useLista({}, { enabled: tokenReady });
+-  const unidadesMedida = useMemo(() => opcionesTipo(unidadMedidaCatalog), [unidadMedidaCatalog]);
++  const unidades = useMemo(
++    () => unidadesPublicas(unidadMedidaCatalog, unidadesCarga),
++    [unidadMedidaCatalog, unidadesCarga],
++  );
+   const opciones = useMemo(
+     () => ({
+-      unidadMedida: unidadesMedida,
++      unidadMedida: opcionesPorId(unidades.unidadesMedida),
+       paisOrigenId: opcionesDe(
+         paisesLista,
+         (p) => p.cod_pais,
+@@ -474,10 +492,13 @@ function CatalogosProductoPublico({ children }: PropsConCatalogos) {
+       tipoEmbalaje: opcionesTipo(tipoEmbalajeCatalog),
+       regimenAduanal: opcionesTipo(regimenAduanalCatalog),
+     }),
+-    [unidadesMedida, paisesLista, tipoEmbalajeCatalog, regimenAduanalCatalog],
++    [unidades, paisesLista, tipoEmbalajeCatalog, regimenAduanalCatalog],
++  );
++  const calculadora = useMemo(
++    () => ({ ...unidades, transporte: transporteCalculadora(transporte) }),
++    [unidades, transporte],
+   );
+-  const cw = useMemo(() => cwConUnidad(unidadesMedida), [unidadesMedida]);
+-  return children({ opciones, cw });
++  return children({ opciones, cw: (fila) => cwDeFila(fila, calculadora), calculadora });
+ }
+ 
+ function CatalogosProducto(props: PropsConCatalogos) {
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index 81feb11..83bf0d0 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -1,7 +1,7 @@
+ "use client";
+ 
+ import { Copy, Pencil, Plus, RefreshCw, Save, X } from "lucide-react";
+-import { type ReactNode, useState } from "react";
++import { useState } from "react";
+ import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Button } from "@/shared/components/ui/button";
+ import { cn } from "@/shared/lib/utils";
+@@ -284,10 +284,6 @@ export function FormularioArea({
+       </div>
+     );
+   };
+-  const dibujarClave = (clave: string, clase?: string) => {
+-    const campo = porClave.get(clave);
+-    return campo == null ? null : dibujarCampo(campo, clase);
+-  };
+ 
+   return (
+     <div className="flex flex-col gap-5">
+@@ -337,13 +333,9 @@ export function FormularioArea({
+               {grupo.titulo}
+             </legend>
+           ) : null}
+-          {grupo.disposicion === "calculadora" ? (
+-            <CamposCalculadora dibujar={dibujarClave} />
+-          ) : (
+-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+-              {grupo.campos.map((campo) => dibujarCampo(campo))}
+-            </div>
+-          )}
++          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
++            {grupo.campos.map((campo) => dibujarCampo(campo))}
++          </div>
+         </fieldset>
+       ))}
+       {editaAlguno && conGuardar ? (
+@@ -361,32 +353,3 @@ export function FormularioArea({
+     </div>
+   );
+ }
+-
+-/**
+- * Producto (`disposicion: "calculadora"`): mismo diseño que el ingreso de la
+- * calculadora de Cotización (`CalculadoraMedidas` de `pricing/shared`): bloque
+- * Volumen (unidad de medida y largo, ancho y alto) en la primera fila y, abajo,
+- * bloque Peso y Cantidad a todo el ancho.
+- */
+-function CamposCalculadora({ dibujar }: { dibujar: (clave: string, clase?: string) => ReactNode }) {
+-  return (
+-    <div className="rounded-lg border p-3">
+-      <div className="grid gap-3">
+-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(10.5rem,1fr)_minmax(0,2fr)]">
+-          <p className="text-sm font-medium sm:col-span-2">Volumen</p>
+-          {dibujar("unidadMedida", "min-w-0")}
+-          <div className="grid grid-cols-3 gap-2">
+-            {dibujar("largo", "min-w-0")}
+-            {dibujar("ancho", "min-w-0")}
+-            {dibujar("alto", "min-w-0")}
+-          </div>
+-        </div>
+-        <div className="grid grid-cols-2 gap-2">
+-          <p className="col-span-2 text-sm font-medium">Peso y bultos</p>
+-          {dibujar("pesoTotal", "min-w-0")}
+-          {dibujar("cantidad", "min-w-0")}
+-        </div>
+-      </div>
+-    </div>
+-  );
+-}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+index 8bc490c..eb1ad1a 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+@@ -2,6 +2,7 @@
+ 
+ import {
+   AlertTriangle,
++  Calculator,
+   CheckCircle2,
+   Eye,
+   Loader2,
+@@ -12,6 +13,7 @@ import {
+   Undo2,
+ } from "lucide-react";
+ import { useState } from "react";
++import { CalculadoraMedidas } from "@/features/pricing/shared";
+ import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import {
+   AlertDialog,
+@@ -43,7 +45,11 @@ import {
+ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/tooltip";
+ import { editaCampo } from "../../lib/instrucciones/areas";
+ import { faltantes, type ValoresArea } from "../../lib/instrucciones/estado";
+-import { calcularCw } from "../../lib/instrucciones/producto";
++import {
++  dimensionesDeFilas,
++  filasDesdeDimensiones,
++  totalesDeFilas,
++} from "../../lib/instrucciones/producto";
+ import type {
+   ActorInstrucciones,
+   AreaInstruccion,
+@@ -61,9 +67,11 @@ import { FormularioArea } from "./formulario-area";
+  *   - marca por fila: ✓ verde completa o ⚠ ámbar con el tooltip de lo que falta;
+  *   - columnas `area.filas.columnas` más el CW calculado, y su total (en
+  *     pantalla, «Peso de cobro / Chargeable weight», `ETIQUETA_CW`);
+- *   - diálogo «Agregar / Editar / Ver producto» con los campos del área
+- *     (`FormularioArea`, sin su «Guardar») y los totales como la calculadora de
+- *     Cotización: cantidad, peso y peso de cobro con lo que lo define;
++ *   - bultos, peso y medidas con la calculadora de embarques (`CalculadoraMedidas`,
++ *     la de Cotización): botón «Calculadora», una fila por producto
++ *     (`producto.ts`); el grupo `disposicion: "calculadora"` no va en el diálogo;
++ *   - diálogo «Editar / Ver producto» con los demás campos (Mercancía;
++ *     `FormularioArea`, sin su «Guardar») y los totales de la fila;
+  *   - lista temporal: agregar, editar o eliminar solo cambia la tabla en pantalla
+  *     (filas «Sin guardar»); la carta se guarda con el «Guardar» de la tabla
+  *     (`onGuardar`) y «Descartar cambios» vuelve a lo guardado (`filasGuardadas`).
+@@ -99,7 +107,15 @@ export function TablaFilasArea({
+   /** Opciones de los campos de la fila y CW con su unidad de medida (#385). Sin ellos, CW en cm. */
+   catalogos?: CatalogosArea | undefined;
+ }) {
+-  const cwDe = catalogos?.cw ?? ((fila: ValoresArea) => calcularCw(fila));
++  const cwDe = catalogos?.cw ?? (() => 0);
++  /** Grupo que se llena con la calculadora (Producto: bultos, peso y medidas). */
++  const grupoCalculadora = area.grupos.find((grupo) => grupo.disposicion === "calculadora");
++  const datosCalculadora = catalogos?.calculadora;
++  /** Diálogo de una fila: sin el grupo de la calculadora. */
++  const areaDialogo =
++    grupoCalculadora == null
++      ? area
++      : { ...area, grupos: area.grupos.filter((grupo) => grupo !== grupoCalculadora) };
+   /** Fila abierta en el diálogo: índice, o `"nueva"`. */
+   const [abierta, setAbierta] = useState<number | "nueva" | null>(null);
+   const [borrador, setBorrador] = useState<ValoresArea>({});
+@@ -113,7 +129,14 @@ export function TablaFilasArea({
+   });
+   const singular = area.filas?.singular ?? "fila";
+   const edita = campos.some((campo) => editaCampo(campo, actor, cartaCompletada));
+-  const cwTotal = filas.reduce((suma, fila) => suma + cwDe(fila), 0);
++  const editaMedidas = (grupoCalculadora?.campos ?? []).some((campo) =>
++    editaCampo(campo, actor, cartaCompletada),
++  );
++  // El total como el de la calculadora (suma y luego redondea), no la suma de cada fila.
++  const cwTotal =
++    datosCalculadora == null
++      ? filas.reduce((suma, fila) => suma + cwDe(fila), 0)
++      : totalesDeFilas(filas, datosCalculadora).valorCw;
+   const guardadas = new Set(filasGuardadas.map((fila) => JSON.stringify(fila)));
+   const esTemporal = (fila: ValoresArea) => !guardadas.has(JSON.stringify(fila));
+   const sinGuardar = JSON.stringify(filas) !== JSON.stringify(filasGuardadas);
+@@ -139,7 +162,31 @@ export function TablaFilasArea({
+   return (
+     <div className="flex flex-col gap-3">
+       <div className="flex flex-wrap items-center justify-between gap-2">
+-        {edita ? (
++        {grupoCalculadora ? (
++          <div className="flex flex-wrap items-center gap-2">
++            <CalculadoraMedidas
++              trigger={
++                <Button type="button" size="sm">
++                  <Calculator />
++                  Calculadora
++                </Button>
++              }
++              dimensiones={
++                datosCalculadora == null ? [] : dimensionesDeFilas(filas, datosCalculadora)
++              }
++              {...(datosCalculadora == null
++                ? {}
++                : {
++                    unidades: datosCalculadora,
++                    nombreTransporte: datosCalculadora.transporte,
++                  })}
++              sinTotalesDirectos
++              lectura={!editaMedidas}
++              onAplicar={({ dimensiones }) => onFilas(filasDesdeDimensiones(filas, dimensiones))}
++            />
++            {editaMedidas ? null : <SoloConsulta />}
++          </div>
++        ) : edita ? (
+           <Button type="button" size="sm" onClick={() => abrir("nueva")}>
+             <Plus />
+             Agregar {singular}
+@@ -188,7 +235,12 @@ export function TablaFilasArea({
+                   colSpan={columnas.length + 3}
+                   className="h-20 text-center text-muted-foreground"
+                 >
+-                  No hay {singular}s. {edita ? `Use «Agregar ${singular}».` : ""}
++                  No hay {singular}s.{" "}
++                  {grupoCalculadora && editaMedidas
++                    ? "Agréguelos con la «Calculadora»: una fila por producto."
++                    : edita && !grupoCalculadora
++                      ? `Use «Agregar ${singular}».`
++                      : ""}
+                 </TableCell>
+               </TableRow>
+             ) : (
+@@ -341,7 +393,7 @@ export function TablaFilasArea({
+             <DialogTitle>{titulo}</DialogTitle>
+           </DialogHeader>
+           <FormularioArea
+-            area={area}
++            area={areaDialogo}
+             actor={actor}
+             valores={borrador}
+             guardados={borrador}
+@@ -380,7 +432,7 @@ const positivo = (texto: string | undefined) => {
+ /**
+  * Totales de la fila abierta, como los de la calculadora de Cotización
+  * (`CalculadoraMedidas`): cantidad, peso y peso de cobro, con lo que lo define
+- * (el peso o el peso volumétrico, `calcularCw`).
++ * (el peso o el peso volumétrico, `cwDeFila`).
+  */
+ function TotalesFila({ fila, cw }: { fila: ValoresArea; cw: number }) {
+   const peso = Math.ceil(positivo(fila.pesoTotal));
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 6e7034d..05986cb 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -20,14 +20,14 @@ Aquí va lo que usan las dos vistas de la carta de instrucciones:
+ | Link del cliente (#385): ruta pública de v2 (`RUTA_PUBLICA_INSTRUCCIONES`), parámetro del token y URL de la respuesta; vencimiento según el back                                                                                                                                                                          | `shared/lib/instrucciones/link.ts`                             |
+ | Carta real (#385): carta guardada (`useDatosCartaPrivada` o `useDatosCartaPublica`) → valores por área, filas y encabezado (`cartaDesdeFuente`); un área → payload de `buildCartaJson` (`payloadDeArea`; las dos vistas mandan además la entidad relacionada, #533); «Completar» → la carta tal cual (`payloadCompletar`) | `shared/lib/instrucciones/carta-real.ts`                       |
+ | Vista base de las dos: encabezado, tabs y área activa con `EncabezadoPaso` (`VistaInstrucciones`)                                                                                                                                                                                                                         | `shared/components/instrucciones/vista-instrucciones.tsx`      |
+-| Catálogos (#385): opciones de los selects, filtro de entidades por rol, llenado automático (`autofill.ts` del módulo actual) y CW con la unidad de medida (`convertirLongitud`); origen de cada catálogo en el encabezado                                                                                                 | `shared/lib/instrucciones/catalogos.ts`                        |
++| Catálogos (#385): opciones de los selects, filtro de entidades por rol, llenado automático (`autofill.ts` del módulo actual) unidades de la calculadora en la vista del cliente (`unidadesPublicas`); origen de cada catálogo en el encabezado                                                                                                 | `shared/lib/instrucciones/catalogos.ts`                        |
+ | `CatalogosCarta` + `ProveedorCatalogos` (#385): catálogos de cada área (`ConCatalogos` de `VistaInstrucciones`) con endpoints privados (operador) o públicos con el token del link (cliente), según `apiMode`                                                                                                             | `shared/components/instrucciones/catalogos-carta.tsx`          |
+ | «Nuevo» sin pulsarlo, como el módulo actual (`nuevosEfectivos`): sin entidades del rol (`CatalogosArea.sinOpciones`), entidad nueva ya guardada (sin id, con datos) y contacto nuevo con entidad nueva                                                                                                                    | `shared/lib/instrucciones/estado.ts`                           |
+ | Encabezado: estado de la carta (solo operador), datos (Transporte con `transporteDe` de `carta-real.ts`; «Operación» solo si viene) y botones de acción                                                                                                                                                                   | `shared/components/instrucciones/encabezado-instrucciones.tsx` |
+ | Navegación: tabs laterales en web (`TabsAreas`, diseño del tracking); «Paso N de M» en el celular (`StepperMovil`)                                                                                                                                                                                                        | `shared/components/instrucciones/stepper-instrucciones.tsx`    |
+ | Formulario de un área: grupos de campos con `CampoPorTipo`; lo que el actor no edita sale con «Solo consulta» (`FormularioArea`)                                                                                                                                                                                          | `shared/components/instrucciones/formulario-area.tsx`          |
+ | Estado de cada área (`estadoArea`, `mensajeEstado`): completa, sin guardar, faltan campos o aún es Pre-Cliente, con lo que falta para el tooltip                                                                                                                                                                          | `shared/lib/instrucciones/estado.ts`                           |
+-| CW de una carga (`calcularCw`, misma regla que `computeCW` del módulo actual)                                                                                                                                                                                                                                             | `shared/lib/instrucciones/producto.ts`                         |
++| Producto ↔ calculadora de embarques: carga ↔ fila, aplicar filas y CW (cálculos de `pricing/shared`)                                                                                                                                                                                                                                           | `shared/lib/instrucciones/producto.ts`                         |
+ | Documentos de la carta (`DOCUMENTOS_CARTA`), qué ve cada actor (`documentosDe`), su marca (`estadoDocumentos`) y los del servidor (`subidosDesdeServidor`)                                                                                                                                                                | `shared/lib/instrucciones/documentos.ts`                       |
+ | Bitácora de cambios: entradas de ejemplo, solo el operador (`VE_BITACORA`, `bitacoraDe`)                                                                                                                                                                                                                                  | `shared/lib/instrucciones/bitacora.ts`                         |
+ | Bitácora: Sheet con filtro por área y, el operador, por quién; se abre desde el encabezado o desde cada área, solo el operador (`BitacoraSheet`)                                                                                                                                                                          | `shared/components/instrucciones/bitacora-sheet.tsx`           |
+@@ -86,9 +86,9 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ - `documentos`: área de documentos (tarjetas para subir PDF) en lugar de campos;
+ - `registro`: área de registro (Seguimiento): formulario de un registro nuevo e historial (`AreaRegistro`);
+ - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
+-  `columnas` las que salen en la tabla. Un grupo con `disposicion: "calculadora"` (Bultos, peso y medidas) se dibuja
+-  como el ingreso de la calculadora de Cotización (bloques Volumen y Peso y bultos) y el diálogo muestra los totales
+-  (cantidad, peso y «Peso de cobro / Chargeable weight», el CW).
++  `columnas` las que salen en la tabla. Un grupo con `disposicion: "calculadora"` (Bultos, peso y medidas) se llena
++  con la calculadora de Cotización (`CalculadoraMedidas`, botón «Calculadora»; una fila = un producto, `producto.ts`)
++  y no va en el diálogo; el diálogo muestra los totales (cantidad, peso y «Peso de cobro / Chargeable weight»).
+ 
+ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de `CampoEmbarque`
+ (`shared/lib/campos-embarque.ts`) y agrega:
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+index a6a4cf4..706690f 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+@@ -21,8 +21,8 @@
+  *     o una empresa de su grupo (relación GRUPO EMPRESA, `empresasDelGrupo`).
+  *   - Producto: unidad de medida de la calculadora corporativa
+  *     (`useUnidadesEmbarque`; en la vista del cliente, la de
+- *     `useCatalogosPdfCargas`), país, embalaje y régimen aduanal; el CW pasa las
+- *     medidas a cm con `convertirLongitud`.
++ *     `useCatalogosPdfCargas`, `unidadesPublicas`), país, embalaje y régimen
++ *     aduanal; el CW lo calcula la calculadora (`producto.ts`).
+  * Los catálogos de cada vista (privados o públicos) los consulta
+  * `CatalogosCarta` (`v2/shared/components/instrucciones/catalogos-carta.tsx`).
+  * ========================================================================== */
+@@ -43,9 +43,9 @@ import {
+   normalizeLabel,
+   resolveEntidadNombre,
+ } from "@/features/embarques/components/public/secciones/entidad-public-form/model";
+-import { convertirLongitud, NOMBRE_UNIDAD, normalizarNombre } from "@/features/pricing/shared";
++import { esNombre, NOMBRE_UNIDAD, type Unidad } from "@/features/pricing/shared";
+ import { SEPARADOR_CASILLAS } from "../../components/campos";
+-import { calcularCw } from "./producto";
++import type { UnidadesCalculadora } from "./producto";
+ import type { AlCambiarCampo, OpcionCatalogoCampo } from "./tipos";
+ 
+ type JsonRecord = Record<string, unknown>;
+@@ -351,23 +351,32 @@ export function maestroDeRelacionada(entidad: JsonRecord | null): JsonRecord | n
+   };
+ }
+ 
+-/** Unidad de medida de la calculadora (`useUnidadesEmbarque`). */
+-export type UnidadMedida = {
+-  value: string | number;
+-  label?: string | null;
+-  tipo_desc?: string | null;
+-};
++/** Unidad del catálogo público de relación de tipos (`relacionTipoPublico`). */
++type UnidadPublica = { codTipo?: unknown; label?: unknown };
+ 
+-/** Factor a cm de la unidad (`convertirLongitud` de la calculadora); 1 si no se reconoce. */
+-export function factorCm(unidades: readonly UnidadMedida[], codigo: string | undefined): number {
+-  const unidad = unidades.find((u) => String(u.value) === String(codigo ?? ""));
+-  const nombre = normalizarNombre(unidad?.tipo_desc ?? unidad?.label);
+-  const factor = convertirLongitud(1, nombre, NOMBRE_UNIDAD.CENTIMETROS);
+-  return factor > 0 ? factor : 1;
+-}
++const PESOS = [NOMBRE_UNIDAD.KILOGRAMOS, NOMBRE_UNIDAD.LIBRAS, NOMBRE_UNIDAD.TONELADAS];
+ 
+-/** CW de una fila de Producto con su unidad de medida. */
+-export const cwConUnidad =
+-  (unidades: readonly UnidadMedida[]) =>
+-  (fila: Readonly<Record<string, string>>): number =>
+-    calcularCw(fila, factorCm(unidades, fila.unidadMedida));
++/**
++ * Unidades de la calculadora en la vista del cliente (catálogo público, sin
++ * sesión). El valor es `cod_tipo` (lo que guarda `tipo_id_unidad_medida`, como
++ * `cargas-publicas.tsx`), igual que `useUnidadesEmbarque` del operador. Las de
++ * medida son las de `useCatalogosPdfCargas`; las de peso, las de la relación
++ * COORDINACION_CARGA con nombre de peso que convierte la calculadora.
++ */
++export function unidadesPublicas(
++  medida: readonly UnidadPublica[] | undefined,
++  todas: readonly UnidadPublica[] | undefined,
++): UnidadesCalculadora {
++  const unidad = (u: UnidadPublica): Unidad[] => {
++    const value = u.codTipo;
++    if (typeof value !== "string" && typeof value !== "number") return [];
++    const nombre = u.label == null ? "" : String(u.label);
++    return [{ value, label: nombre, tipo_desc: nombre }];
++  };
++  return {
++    unidadesMedida: (medida ?? []).flatMap(unidad),
++    unidadesPeso: (todas ?? [])
++      .flatMap(unidad)
++      .filter((u) => PESOS.some((peso) => esNombre(u.tipo_desc, peso))),
++  };
++}
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/producto.ts b/src/features/embarques/v2/shared/lib/instrucciones/producto.ts
+index a4bfaf5..db0e161 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/producto.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/producto.ts
+@@ -1,31 +1,131 @@
+ /* ==========================================================================
+- * CW DE UNA CARGA (MAQUETA)
++ * PRODUCTO DEL CTS ↔ CALCULADORA DE EMBARQUES
+  *
+- * Misma regla que `computeCW` y `computePesoVolumetrico` del módulo actual
+- * (lib/cargas-calculos.ts): CW = el mayor entre el peso y el peso
+- * volumétrico ((largo × alto × ancho × bultos) / 6000, en cm), cada uno
+- * redondeado hacia arriba (`iataRoundKg`). Las medidas se pasan a cm con
+- * `factorCm` (unidad de medida de la carga; sin unidad conocida, ya están en cm).
++ * Producto usa la calculadora corporativa (`CalculadoraMedidas` y sus cálculos
++ * de `pricing/shared`): cada producto (carga) es una fila de la calculadora.
++ * Aquí solo se traduce: carga → `DimensionCalculo` y filas aplicadas → cargas.
++ * Fórmulas, factores por transporte y redondeos son los de la calculadora.
++ *
++ * La carga guarda bultos (`cantidad`), medidas con su unidad y el peso total
++ * en kg (`pesoTotal`); en la calculadora es el peso unitario en kilogramos.
+  * ========================================================================== */
+ 
++import {
++  calcularTotalesMedidas,
++  crearDimension,
++  type DimensionCalculo,
++  esNombre,
++  NOMBRE_UNIDAD,
++  UNIDAD_DEFAULT,
++  type Unidad,
++} from "@/features/pricing/shared";
+ import type { ValoresArea } from "./estado";
+ 
+-const DIVISOR_VOLUMETRICO_CM = 6000;
++/** Unidades de la calculadora (las de la pantalla: catálogo privado o público). */
++export type UnidadesCalculadora = { unidadesMedida: Unidad[]; unidadesPeso: Unidad[] };
++
++/** Lo que la calculadora necesita para Producto: unidades y nombre del transporte. */
++export type DatosCalculadora = UnidadesCalculadora & { transporte: string | null };
++
++/** Claves de la carga que salen de la calculadora; las demás son de «Mercancía». */
++export const CLAVES_CALCULADORA = [
++  "cantidad",
++  "pesoTotal",
++  "unidadMedida",
++  "largo",
++  "alto",
++  "ancho",
++] as const;
++
++/** Kilogramos, si el catálogo aún no carga: la carga guarda el peso en kg. */
++const KILOGRAMOS: Unidad = {
++  value: UNIDAD_DEFAULT.PESO,
++  label: NOMBRE_UNIDAD.KILOGRAMOS,
++  tipo_desc: NOMBRE_UNIDAD.KILOGRAMOS,
++};
+ 
+-const numero = (texto: string | undefined) => {
++const positivo = (texto: string | undefined) => {
+   const valor = Number(texto);
+   return Number.isFinite(valor) && valor > 0 ? valor : 0;
+ };
+ 
+-export function calcularCw(carga: ValoresArea, factorCm = 1): number {
+-  const peso = Math.ceil(numero(carga.pesoTotal));
+-  const volumetrico = Math.ceil(
+-    (numero(carga.largo) *
+-      numero(carga.alto) *
+-      numero(carga.ancho) *
+-      factorCm ** 3 *
+-      numero(carga.cantidad)) /
+-      DIVISOR_VOLUMETRICO_CM,
+-  );
+-  return Math.max(peso, volumetrico);
++const unidadKg = (unidadesPeso: readonly Unidad[]) =>
++  unidadesPeso.find((u) => esNombre(u.tipo_desc ?? u.label, NOMBRE_UNIDAD.KILOGRAMOS)) ??
++  KILOGRAMOS;
++
++/** Id de la fila en la calculadora: la posición del producto + 1. */
++const idDe = (indice: number) => indice + 1;
++
++/** Un producto como fila de la calculadora. */
++export function dimensionDeFila(
++  fila: ValoresArea,
++  indice: number,
++  { unidadesMedida, unidadesPeso, transporte }: DatosCalculadora,
++): DimensionCalculo {
++  const cantidad = positivo(fila.cantidad) || 1;
++  return crearDimension({
++    id: idDe(indice),
++    cantidad,
++    largo: positivo(fila.largo),
++    ancho: positivo(fila.ancho),
++    alto: positivo(fila.alto),
++    pesoUnitario: positivo(fila.pesoTotal) / cantidad,
++    unidadMedida:
++      unidadesMedida.find((u) => String(u.value) === String(fila.unidadMedida ?? "")) ?? null,
++    unidadPeso: unidadKg(unidadesPeso),
++    transporte,
++  });
++}
++
++/** Los productos como filas de la calculadora. */
++export const dimensionesDeFilas = (filas: readonly ValoresArea[], datos: DatosCalculadora) =>
++  filas.map((fila, indice) => dimensionDeFila(fila, indice, datos));
++
++const texto = (valor: number) => (valor > 0 ? String(Math.round(valor * 100) / 100) : "");
++
++/** Campos de la carga con lo de una fila de la calculadora (peso total en kg). */
++function camposDeDimension(dimension: DimensionCalculo): ValoresArea {
++  const conMedidas = dimension.unidadMedida != null;
++  return {
++    cantidad: String(dimension.cantidad),
++    pesoTotal: texto(dimension.pesoTotalKg),
++    unidadMedida: conMedidas ? String(dimension.unidadMedida?.value ?? "") : "",
++    largo: conMedidas ? texto(dimension.largo) : "",
++    ancho: conMedidas ? texto(dimension.ancho) : "",
++    alto: conMedidas ? texto(dimension.alto) : "",
++  };
++}
++
++/**
++ * Productos después de «Aplicar» en la calculadora:
++ * - fila que sigue → su producto con las medidas aplicadas (conserva Mercancía);
++ * - fila quitada y fila nueva → la nueva ocupa el lugar de la quitada, en orden,
++ *   y conserva su Mercancía (corregir una medida = quitarla y agregarla de nuevo);
++ * - filas nuevas que sobran → productos nuevos al final;
++ * - filas quitadas que sobran → esos productos se quitan.
++ */
++export function filasDesdeDimensiones(
++  filas: readonly ValoresArea[],
++  dimensiones: readonly DimensionCalculo[],
++): ValoresArea[] {
++  const porId = new Map(dimensiones.map((d) => [String(d.id), d]));
++  const nuevas = dimensiones.filter((d) => {
++    const indice = Number(d.id) - 1;
++    return !(Number.isInteger(indice) && indice >= 0 && indice < filas.length);
++  });
++  const resultado: ValoresArea[] = [];
++  filas.forEach((fila, indice) => {
++    const dimension = porId.get(String(idDe(indice))) ?? nuevas.shift();
++    if (dimension) resultado.push({ ...fila, ...camposDeDimension(dimension) });
++  });
++  return [...resultado, ...nuevas.map(camposDeDimension)];
++}
++
++/** Peso de cobro (CW) de un producto, como una fila de la calculadora. */
++export function cwDeFila(fila: ValoresArea, datos: DatosCalculadora): number {
++  return calcularTotalesMedidas([dimensionDeFila(fila, 0, datos)], datos.transporte).valorCw;
+ }
++
++/** Totales de los productos, como los de la calculadora. */
++export const totalesDeFilas = (filas: readonly ValoresArea[], datos: DatosCalculadora) =>
++  calcularTotalesMedidas(dimensionesDeFilas(filas, datos), datos.transporte);
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index 1001fea..0a05b64 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -10,6 +10,7 @@
+ 
+ import type { LucideIcon } from "lucide-react";
+ import type { CampoEmbarque } from "../campos-embarque";
++import type { DatosCalculadora } from "./producto";
+ 
+ /** Quién ve la carta: el cliente (link) o el operador (pantalla interna). */
+ export type ActorInstrucciones = "cliente" | "operador";
+@@ -84,8 +85,8 @@ export type GrupoCamposInstruccion = {
+   /** Sin título = campos sueltos al inicio del área. */
+   titulo?: string;
+   /**
+-   * `calculadora`: bloques Volumen (unidad y medidas), Peso y Cantidad, como el
+-   * ingreso de la calculadora de Cotización (Producto). Sin ella, cuadrícula.
++   * `calculadora`: los campos salen de la calculadora de embarques
++   * (`CalculadoraMedidas`, una fila por producto): no van en el diálogo de la fila.
+    */
+   disposicion?: "calculadora";
+   campos: readonly CampoInstruccion[];
+@@ -196,6 +197,8 @@ export type CatalogosArea = {
+   opciones: OpcionesArea;
+   alCambiar?: AlCambiarCampo | undefined;
+   cw?: ((fila: Readonly<Record<string, string>>) => number) | undefined;
++  /** Producto: unidades y transporte de la calculadora de embarques (`producto.ts`). */
++  calculadora?: DatosCalculadora | undefined;
+   /** «Recargar» del área (`area.recargar`): vuelve a leer el origen de sus datos. */
+   recargar?: (() => void) | undefined;
+   /** «Agregar» junto al campo vacío (`campo.agregar`), por clave del campo. */
+diff --git a/src/features/pricing/shared/ARQUITECTURA.md b/src/features/pricing/shared/ARQUITECTURA.md
+index 8ed7a50..e66aca5 100644
+--- a/src/features/pricing/shared/ARQUITECTURA.md
++++ b/src/features/pricing/shared/ARQUITECTURA.md
+@@ -83,6 +83,8 @@ Los componentes que se usan en otras pantallas no leen permisos solos: la pantal
+   codTipoTransporte={codTipoTransporte}          // se busca su nombre (useNombreTransporte); cambia volumétrico y textos
+   dimensiones={filasGuardadas}                   // opcional
+   pesoInicial={peso} volumenInicial={volumen}    // opcional: totales escritos a mano
++  unidades={...} nombreTransporte={nombre}       // opcional: sin sesión (link público), no consulta catálogos privados
++  sinTotalesDirectos                             // opcional: solo filas (Producto del CTS)
+   onAplicar={({ dimensiones, totales }) => ...}  // cada módulo decide dónde guardar
+ />
+ ```
+diff --git a/src/features/pricing/shared/calculadora-embarque/components/calculadora-medidas.tsx b/src/features/pricing/shared/calculadora-embarque/components/calculadora-medidas.tsx
+index 6b5b0a4..b84c75a 100644
+--- a/src/features/pricing/shared/calculadora-embarque/components/calculadora-medidas.tsx
++++ b/src/features/pricing/shared/calculadora-embarque/components/calculadora-medidas.tsx
+@@ -34,6 +34,7 @@ import {
+   type Id,
+   numero,
+   recalcularDimension,
++  reconocerTransporte,
+   redondearArriba,
+   type TotalesMedidas,
+   type Unidad,
+@@ -84,6 +85,18 @@ export type CalculadoraMedidasProps = {
+ 
+   codTipoTransporte?: Id | null | undefined;
+ 
++  /*
++   * Para pantallas sin sesión (link público del cliente): unidades y nombre del
++   * transporte que la pantalla ya leyó con sus endpoints. Con ellos la
++   * calculadora no consulta los catálogos privados (un 401 cierra la sesión).
++   */
++  unidades?: { unidadesMedida: Unidad[]; unidadesPeso: Unidad[] } | undefined;
++  /** Nombre del transporte (nomTipo); en lugar de `codTipoTransporte`. */
++  nombreTransporte?: string | null | undefined;
++
++  /** Sin peso ni volumétrico escritos a mano: solo cuentan las filas (Producto del CTS). */
++  sinTotalesDirectos?: boolean | undefined;
++
+   lectura?: boolean | undefined;
+ 
+   /** Se llama al presionar "Aplicar"; cada módulo decide dónde guardar el resultado. */
+@@ -206,18 +219,34 @@ export function CalculadoraMedidas({
+ 
+   codTipoTransporte,
+ 
++  unidades,
++
++  nombreTransporte,
++
++  sinTotalesDirectos = false,
++
+   lectura = false,
+ 
+   onAplicar,
+ }: CalculadoraMedidasProps) {
+-  const { unidadesMedida, unidadesPeso } = useUnidadesEmbarque();
++  const unidadesCatalogo = useUnidadesEmbarque({ enabled: unidades == null });
++
++  const { unidadesMedida, unidadesPeso } = unidades ?? unidadesCatalogo;
+ 
+   /* Las conversiones deciden por el nombre del transporte, no por su código (#157). */
+-  const {
+-    nombre: transporte,
+-    reconocido: transporteReconocido,
+-    isLoading: cargandoTransporte,
+-  } = useNombreTransporte(codTipoTransporte);
++  const transporteCatalogo = useNombreTransporte(codTipoTransporte, {
++    enabled: nombreTransporte === undefined,
++  });
++
++  const transporte =
++    nombreTransporte === undefined ? transporteCatalogo.nombre : (nombreTransporte ?? null);
++
++  const transporteReconocido =
++    nombreTransporte === undefined
++      ? transporteCatalogo.reconocido
++      : reconocerTransporte(transporte) != null;
++
++  const cargandoTransporte = nombreTransporte === undefined && transporteCatalogo.isLoading;
+ 
+   /* ==========================================================================
+    * APERTURA (controlada o con trigger)
+@@ -520,7 +549,9 @@ export function CalculadoraMedidas({
+    */
+   const tieneTotalDirecto = numero(pesoDirecto) > 0 || numero(volumenDirecto) > 0;
+ 
+-  const puedeAplicar = items.length > 0 || tieneTotalDirecto;
++  /* Sin totales directos, se puede aplicar la lista vacía si antes había filas (se quitaron todas). */
++  const puedeAplicar =
++    items.length > 0 || tieneTotalDirecto || (sinTotalesDirectos && dimensiones.length > 0);
+ 
+   const aplicar = React.useCallback(() => {
+     if (!puedeAplicar) {
+@@ -894,7 +925,7 @@ export function CalculadoraMedidas({
+             <div className="space-y-1">
+               <p className="text-xs text-muted-foreground">{etiquetas.volumen}</p>
+ 
+-              {totalesFilas.volumenTotal > 0 ? (
++              {totalesFilas.volumenTotal > 0 || sinTotalesDirectos ? (
+                 <p className="text-lg font-semibold tabular-nums">
+                   {mostrarNumero(totalesFilas.volumenTotal)}
+                 </p>
+@@ -917,7 +948,7 @@ export function CalculadoraMedidas({
+             <div className="space-y-1">
+               <p className="text-xs text-muted-foreground">{etiquetas.peso}</p>
+ 
+-              {totalesFilas.pesoTotal > 0 ? (
++              {totalesFilas.pesoTotal > 0 || sinTotalesDirectos ? (
+                 <p className="text-lg font-semibold tabular-nums">
+                   {mostrarNumero(totalesFilas.pesoTotal)}
+                 </p>
+diff --git a/src/features/pricing/shared/calculadora-embarque/hooks/use-nombre-transporte.ts b/src/features/pricing/shared/calculadora-embarque/hooks/use-nombre-transporte.ts
+index f723e13..912b200 100644
+--- a/src/features/pricing/shared/calculadora-embarque/hooks/use-nombre-transporte.ts
++++ b/src/features/pricing/shared/calculadora-embarque/hooks/use-nombre-transporte.ts
+@@ -16,9 +16,14 @@ import { reconocerTransporte } from "../lib/calculos";
+  *
+  * `reconocido`: `false` si el código no está en el catálogo o su nombre no es
+  * AEREO / MARITIMO / TERRESTRE; la calculadora calcula como AEREO y lo avisa.
++ *
++ * `enabled: false` no consulta (catálogo privado; ver `useUnidadesEmbarque`).
+  */
+-export function useNombreTransporte(codTipoTransporte?: string | number | null) {
+-  const lista = tipos.useLista();
++export function useNombreTransporte(
++  codTipoTransporte?: string | number | null,
++  { enabled = true }: { enabled?: boolean | undefined } = {},
++) {
++  const lista = tipos.useLista(undefined, { enabled });
+ 
+   const nombre = React.useMemo(() => {
+     if (codTipoTransporte == null || codTipoTransporte === "") return null;
+diff --git a/src/features/pricing/shared/calculadora-embarque/hooks/use-unidades-embarque.ts b/src/features/pricing/shared/calculadora-embarque/hooks/use-unidades-embarque.ts
+index 94cda99..0278567 100644
+--- a/src/features/pricing/shared/calculadora-embarque/hooks/use-unidades-embarque.ts
++++ b/src/features/pricing/shared/calculadora-embarque/hooks/use-unidades-embarque.ts
+@@ -13,9 +13,12 @@ import { esUnidadEmbarque, normalizarUnidades } from "../lib/unidades";
+  * La calculadora las lee sola: no hace falta provider ni pasarlas por props.
+  * Usa la misma consulta y filtros que `useCatalogosPricing`, así que React
+  * Query no repite la llamada si la pantalla ya cargó los catálogos.
++ *
++ * `enabled: false` no consulta (catálogo privado): en vistas públicas, sin
++ * sesión, un 401 cierra la sesión global.
+  */
+-export function useUnidadesEmbarque() {
+-  const relaciones = relacionTipo.useLista({ cod_estado: 1 });
++export function useUnidadesEmbarque({ enabled = true }: { enabled?: boolean | undefined } = {}) {
++  const relaciones = relacionTipo.useLista({ cod_estado: 1 }, { enabled });
+ 
+   const data = relaciones.data as Array<Record<string, unknown>> | undefined;
+ 

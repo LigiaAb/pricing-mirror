@@ -122,12 +122,14 @@ export function useCartaCliente({
       entidadIdFacturacion: publica.entidadIdClienteCoord,
       contactoIdFacturacion: publica.contactoIdClienteCoord,
       catalogos: publica.catalogos,
+      transporte: datos?.carta.transporte,
       modificadosEntidad: {
         shipper: publica.entidadesPublicas.exportador._modificados,
         consignatario: publica.entidadesPublicas.consignatario._modificados,
       },
     }),
     [
+      datos?.carta.transporte,
       tokenReady,
       cliInfo.entidad_id,
       publica.entidadIdClienteCoord,
