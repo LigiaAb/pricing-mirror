@@ -15,6 +15,7 @@ Espejo parcial de `erp-web` (Next.js) y `backend_cloud` (Node.js) para trabajar 
 
 ## Reglas de desarrollo
 
+* **Alcance: solo nuestro proceso.** Lo que no es nuestro (ej. Gestión Aduanal en `coordinacion_embarque.js`, `entidad/`, otros módulos del back) **no se toca ni se revisa**: ni para corregirlo ni para "apagarlo igual". Esos archivos solo se abren para buscar una API o cómo consultar algo. Si hay duda de si algo es del proceso, preguntar antes de buscar.
 * **Selects buscables:**
   * Datos en memoria → `Combobox` (`@/shared/components/ui/combobox`; virtualiza +1000 ítems). En `pricing`, si guarda objeto completo → `ComboboxOpcion` (`@/features/pricing/shared`).
   * Búsqueda en servidor → `AsyncComboboxInput` (solo consulta al abrir; caché 30 s; máx. 100 opciones). Nunca envolver datos en memoria con este componente.
