@@ -6,6 +6,8 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 17/12/2026
 
+- **Embarques / Instrucciones** (`claude/17122026-work-embarques-instrucciones`) (#641, **bug**): se quitan los textos internos «(rubro 127)» bajo Documentos CROPA y «(rubro 12)» en Fechas, que veía el cliente; la condición sigue igual. Diff: `171226-1407-cl17122026-instrucciones-quitar-textos-internos-de-rubros-12.diff`.
+- **Embarques / Instrucciones / Facturación** (`claude/17122026-work-embarques-instrucciones`) (#641, **bug**): se quita el texto interno «El cliente o una empresa de su grupo (relación GRUPO EMPRESA)» que salía bajo «Empresa a facturar», también al cliente. Diff: `171226-1251-cl17122026-instrucciones-quitar-texto-interno-grupo-empresa.diff`.
 - **Pricing / Cotización** (`claude/17122026-work-pricing-cotizacion-spot`) (#656, **mejora**): al reabrir una versión, un Spot rechazado (flete o rubro) ya no se usa: vuelve el valor original y deja de marcarse SPOT. Diff: `171226-1408-cl17122026-cotizacion-spot-rechazado-usa-el-valor-original.diff`.
 - **Pricing / Cotización** (`claude/17122026-work-pricing-cotizacion-spot`) (#656, **bug**): en Due Carrier y Due Agent, el Spot de un rubro reemplaza el valor de la columna Venta (con «Original» debajo) en lugar de ir como número suelto junto a los botones. Diff: `171226-1248-cl17122026-cotizacion-spot-de-rubro-reemplaza-la-venta-en-su.diff`.
 - **Pricing / Cotización** (`claude/17122026-work-pricing-cotizacion-spot`) (#656, **bug**): ningún rubro con método Costo por porcentaje lleva Spot (misma regla que el flete); si un rubro con Spot pasa a ese método, el Spot no se aplica ni se guarda. Diff: `171226-1240-cl17122026-cotizacion-sin-spot-en-rubros-con-costo-por-porce.diff`.
