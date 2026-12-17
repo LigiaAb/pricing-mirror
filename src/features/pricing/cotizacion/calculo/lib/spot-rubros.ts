@@ -15,6 +15,38 @@ export type SpotsRubro = Record<string, number>;
 export type SpotsRubroGuardados = Record<string, number>;
 
 /**
+ * Spot rechazados de una versión guardada: factor `venta original / venta Spot` para
+ * volver al valor original (la venta guardada ya es la del Spot). `flete`: Spot de flete
+ * (`RUBRO_ID` nulo); `rubros`: `cod_rubro` → factor.
+ */
+export type SpotsRechazados = { flete: number | null; rubros: Record<string, number> };
+
+export type SpotDetalleVersion = {
+  cod_rubro: string | null;
+  cod_estado: string | number | null;
+  venta: number;
+  venta_original: number;
+};
+
+/** Factores de los Spot con estado rechazado; un Spot sin monto válido se deja como está. */
+export function spotsRechazadosVersion(
+  detalle: SpotDetalleVersion[],
+  codRechazado: string | number | null | undefined,
+): SpotsRechazados {
+  const rechazados: SpotsRechazados = { flete: null, rubros: {} };
+  if (codRechazado == null) return rechazados;
+
+  for (const spot of detalle) {
+    if (String(spot.cod_estado) !== String(codRechazado)) continue;
+    if (!(spot.venta > 0) || !Number.isFinite(spot.venta_original)) continue;
+    const factor = spot.venta_original / spot.venta;
+    if (spot.cod_rubro == null) rechazados.flete = factor;
+    else rechazados.rubros[spot.cod_rubro] = factor;
+  }
+  return rechazados;
+}
+
+/**
  * Acciones de Spot por rubro para las secciones (Due Carrier, Due Agent): `id` es el
  * `value` del rubro (`cod_rubro-cod_servicio`), el mismo de Totales.
  */
