@@ -15,31 +15,6 @@ export type SpotsRubro = Record<string, number>;
 export type SpotsRubroGuardados = Record<string, number>;
 
 /**
- * Spot rechazados de una versión guardada. Al rechazar, el back ya devolvió la venta
- * guardada al total original; aquí solo se deja de marcar SPOT. `flete`: Spot de flete
- * (`RUBRO_ID` nulo); `rubros`: `cod_rubro`.
- */
-export type SpotsRechazados = { flete: boolean; rubros: string[] };
-
-export type SpotDetalleVersion = {
-  cod_rubro: string | null;
-  cod_estado: string | number | null;
-};
-
-export function spotsRechazadosVersion(
-  detalle: SpotDetalleVersion[],
-  codRechazado: string | number | null | undefined,
-): SpotsRechazados {
-  const rechazados = detalle.filter(
-    (spot) => codRechazado != null && String(spot.cod_estado) === String(codRechazado),
-  );
-  return {
-    flete: rechazados.some((spot) => spot.cod_rubro == null),
-    rubros: rechazados.flatMap((spot) => (spot.cod_rubro == null ? [] : [spot.cod_rubro])),
-  };
-}
-
-/**
  * Acciones de Spot por rubro para las secciones (Due Carrier, Due Agent): `id` es el
  * `value` del rubro (`cod_rubro-cod_servicio`), el mismo de Totales.
  */

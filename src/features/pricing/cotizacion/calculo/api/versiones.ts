@@ -189,12 +189,6 @@ export async function obtenerSpotVersion(codCotizacionDetalle: Id) {
         spot.cod_rubro == null ? [] : [[String(spot.cod_rubro), Number(spot.venta_original ?? 0)]],
       ),
     ),
-
-    // Estado de cada Spot: uno rechazado ya no se marca (el back restauró el original).
-    spots_detalle: data.map((spot) => ({
-      cod_rubro: spot.cod_rubro == null ? null : String(spot.cod_rubro),
-      cod_estado: spot.cod_estado ?? null,
-    })),
   };
 }
 
