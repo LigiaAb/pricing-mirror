@@ -1,6 +1,5 @@
 import { esRubroDueAgent, esRubroDueCarrier } from "./clasificacion-rubros";
 import { RUBRO } from "./constantes";
-import type { SpotsRechazados } from "./spot-rubros";
 import type {
   DetalleTarifa,
   EntidadCatalogo,
@@ -266,11 +265,7 @@ export function normalizarRubrosGuardados({
   entidades,
   versionSpot = false,
   codigosFletes = [],
-  spotsRechazados,
 }: {
-  /** Spot rechazados: el rubro (o flete) vuelve a su venta original. */
-  spotsRechazados?: SpotsRechazados | undefined;
-
   rubros: RubroGuardado[];
 
   /** `es_spot` (ES_SPOT) de la versión abierta. */
@@ -347,15 +342,6 @@ export function normalizarRubrosGuardados({
     const servicioClasificacion =
       item.servicio_clasificacion ?? servicioCatalogo?.servicio_clasificacion ?? null;
 
-    const esFlete = esRubroGuardadoFlete(item, codigosFletes);
-    const ventaGuardada = item.venta ?? item.venta_rubro ?? item.precio_venta ?? 0;
-    const factorFleteRechazado = esFlete ? spotsRechazados?.flete : null;
-    const ventaOriginalRechazada = esFlete ? null : spotsRechazados?.rubros[String(codRubro ?? "")];
-    // Spot rechazado: rubro con su total original; flete con su tarifa original.
-    const venta =
-      ventaOriginalRechazada ??
-      (factorFleteRechazado == null ? ventaGuardada : Number(ventaGuardada) * factorFleteRechazado);
-
     const servicio = {
       cod_servicio: codServicio ?? null,
 
@@ -372,7 +358,7 @@ export function normalizarRubrosGuardados({
       entidad_nombre: entidadNombre,
 
       metodo: {
-        venta,
+        venta: item.venta ?? item.venta_rubro ?? item.precio_venta ?? 0,
 
         costo: item.costo ?? item.costo_rubro ?? item.precio_costo ?? 0,
 
@@ -423,7 +409,7 @@ export function normalizarRubrosGuardados({
 
       gruporubro_nombre: item.gruporubro_nombre ?? "",
 
-      es_tarifa_spot: versionSpot && esFlete && spotsRechazados?.flete == null,
+      es_tarifa_spot: versionSpot && esRubroGuardadoFlete(item, codigosFletes),
 
       /*
        * El legado conserva dos formas simultáneas:

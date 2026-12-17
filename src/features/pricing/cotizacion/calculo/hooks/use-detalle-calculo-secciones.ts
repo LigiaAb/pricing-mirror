@@ -102,7 +102,7 @@ export function useDetalleCalculoSecciones({
     return !esNueva;
   }, [versionActual, puedeAgregar]);
 
-  // Spot rechazados: la versión usa la venta original y ya no los marca como SPOT.
+  // Spot rechazados: el back ya restauró el total original; aquí ya no se marcan SPOT.
   const codRechazado = useEstadosCotizacion().estados?.RECHAZADO_GLOBAL;
   const spotsRechazados = React.useMemo(
     () =>
@@ -276,9 +276,10 @@ export function useDetalleCalculoSecciones({
     >,
 
     // El flete guardado es Spot solo si la versión tiene Spot de flete (no solo de rubros, #656).
-    versionSpot: versionActual?.es_spot === true && tieneSpotFlete(versionActual),
-
-    spotsRechazados,
+    versionSpot:
+      versionActual?.es_spot === true &&
+      tieneSpotFlete(versionActual) &&
+      spotsRechazados?.flete !== true,
 
     entidadSeleccionadaId: entidadEfectivaId,
 
@@ -529,9 +530,9 @@ export function useDetalleCalculoSecciones({
   const spotsRubroVersion = React.useMemo(() => {
     const guardados = versionActual ? spotsRubroGuardados(versionActual) : undefined;
     if (!guardados) return undefined;
-    // Un Spot rechazado ya no se marca: su rubro queda con la venta original.
+    // Un Spot rechazado ya no se marca (su venta guardada ya es la original).
     return Object.fromEntries(
-      Object.entries(guardados).filter(([codRubro]) => spotsRechazados?.rubros[codRubro] == null),
+      Object.entries(guardados).filter(([codRubro]) => !spotsRechazados?.rubros.includes(codRubro)),
     );
   }, [versionActual, spotsRechazados]);
 
