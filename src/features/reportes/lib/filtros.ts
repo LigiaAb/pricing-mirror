@@ -98,28 +98,29 @@ export function filtroUsuario(label = "Usuario", id = "cod_usuario"): FiltroRepo
  * (`busqueda-entidad-x-criterio`, CLIENTE y PRE-CLIENTE); `value` = ENTIDAD_ID.
  * `id` = nombre del parámetro que espera el endpoint (ej. `cod_cliente`).
  */
+/** Busca clientes en el servidor (todos, no solo activos) para el buscador de clientes. */
+export async function buscarClientes(texto: string): Promise<ComboboxOption[]> {
+  return (await buscarClientesTarifa(texto)).map((c) => ({
+    value: String(c.entidad_id),
+    label: c.entidad_nombre,
+  }));
+}
+
+/** Opciones base del buscador de clientes (se ven al abrir sin escribir): clientes activos. */
+export function useClientesActivos(): { opciones: ComboboxOption[]; cargando: boolean } {
+  const { data, isLoading } = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
+  const opciones = React.useMemo<ComboboxOption[]>(
+    () =>
+      ((data ?? []) as { entidad_id: string | number; entidad_nombre?: string | null }[]).map(
+        (c) => ({ value: String(c.entidad_id), label: c.entidad_nombre ?? "" }),
+      ),
+    [data],
+  );
+  return { opciones, cargando: isLoading };
+}
+
 export function filtroCliente(label = "Cliente", id = "cod_cliente"): FiltroReporte {
-  return {
-    id,
-    label,
-    buscar: async (texto) =>
-      (await buscarClientesTarifa(texto)).map((c) => ({
-        value: String(c.entidad_id),
-        label: c.entidad_nombre,
-      })),
-    // Opciones base del buscador (se ven al abrir sin escribir): clientes activos.
-    useOpciones: () => {
-      const { data, isLoading } = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
-      const opciones = React.useMemo<ComboboxOption[]>(
-        () =>
-          ((data ?? []) as { entidad_id: string | number; entidad_nombre?: string | null }[]).map(
-            (c) => ({ value: String(c.entidad_id), label: c.entidad_nombre ?? "" }),
-          ),
-        [data],
-      );
-      return { opciones, cargando: isLoading };
-    },
-  };
+  return { id, label, buscar: buscarClientes, useOpciones: useClientesActivos };
 }
 
 /**

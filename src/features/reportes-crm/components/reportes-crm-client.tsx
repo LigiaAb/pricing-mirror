@@ -25,7 +25,6 @@ import {
   puestos,
   tipos,
 } from "@/features/catalogos";
-import { useFetchEntidades } from "@/features/entidades";
 import { MensajeVacio, Panel, SectionHeader } from "@/features/pricing/shared";
 import { useContextoOperativoStore, usePermisosCategoria } from "@/features/shell";
 import {
@@ -128,10 +127,6 @@ export function ReportesCrmClient() {
     { enabled: campos.tipoActividad === true },
   );
   const catalogoEstados = estados.useLista({}, { enabled: campos.estado === true });
-  const clientes = useFetchEntidades(
-    { tipo_entidad: "CLIENTE", cod_estado: 1 },
-    { enabled: campos.cliente === true },
-  );
 
   const consultaCalendario =
     vista === "calendario" && asText(usuario?.cod_usuario)
@@ -594,7 +589,6 @@ export function ReportesCrmClient() {
           )}
           {vista === "seguimiento" && (
             <ReporteSeguimientoCliente
-              clientes={clientes.data ?? []}
               clienteId={clienteId}
               setClienteId={(cliente) => {
                 setClienteId(cliente);
