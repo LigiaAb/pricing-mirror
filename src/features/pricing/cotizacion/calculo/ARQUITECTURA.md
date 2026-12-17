@@ -199,8 +199,8 @@ una fila de `TARIFA_SPOT` por rubro (`cod_rubro`, montos en venta / venta origin
 el Spot de flete. La versión se activa sola solo si todos los Spot superan al original. `ES_SPOT` marca cualquier Spot;
 el flete guardado solo se marca Spot si la versión tiene fila de flete (`tiene_spot_flete`, `api/versiones.ts`). Al reabrir,
 `spots_rubro` (`cod_rubro` → venta original) marca los rubros con `marcarSpotsGuardados`. Un Spot con estado RECHAZADO
-(`spots_detalle`, `spotsRechazadosVersion`) no se marca y su rubro o flete vuelve a la venta original (venta guardada ×
-original / Spot, en `normalizarRubrosGuardados`).
+(`spots_detalle`, `spotsRechazadosVersion`) no se marca y vuelve a la venta original en `normalizarRubrosGuardados`: el rubro
+con su total original (`VENTA_ORIGINAL`); el flete con venta guardada × tarifa original / tarifa Spot (de flete solo se guardan tarifas).
 
 ## Pendientes conocidos
 

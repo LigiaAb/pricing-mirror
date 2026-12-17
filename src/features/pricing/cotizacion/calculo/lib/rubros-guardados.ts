@@ -348,10 +348,13 @@ export function normalizarRubrosGuardados({
       item.servicio_clasificacion ?? servicioCatalogo?.servicio_clasificacion ?? null;
 
     const esFlete = esRubroGuardadoFlete(item, codigosFletes);
-    const factorRechazo = esFlete
-      ? spotsRechazados?.flete
-      : spotsRechazados?.rubros[String(codRubro ?? "")];
     const ventaGuardada = item.venta ?? item.venta_rubro ?? item.precio_venta ?? 0;
+    const factorFleteRechazado = esFlete ? spotsRechazados?.flete : null;
+    const ventaOriginalRechazada = esFlete ? null : spotsRechazados?.rubros[String(codRubro ?? "")];
+    // Spot rechazado: rubro con su total original; flete con su tarifa original.
+    const venta =
+      ventaOriginalRechazada ??
+      (factorFleteRechazado == null ? ventaGuardada : Number(ventaGuardada) * factorFleteRechazado);
 
     const servicio = {
       cod_servicio: codServicio ?? null,
@@ -369,7 +372,7 @@ export function normalizarRubrosGuardados({
       entidad_nombre: entidadNombre,
 
       metodo: {
-        venta: factorRechazo == null ? ventaGuardada : Number(ventaGuardada) * factorRechazo,
+        venta,
 
         costo: item.costo ?? item.costo_rubro ?? item.precio_costo ?? 0,
 

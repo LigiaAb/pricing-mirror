@@ -15,9 +15,10 @@ export type SpotsRubro = Record<string, number>;
 export type SpotsRubroGuardados = Record<string, number>;
 
 /**
- * Spot rechazados de una versión guardada: factor `venta original / venta Spot` para
- * volver al valor original (la venta guardada ya es la del Spot). `flete`: Spot de flete
- * (`RUBRO_ID` nulo); `rubros`: `cod_rubro` → factor.
+ * Spot rechazados de una versión guardada (la venta guardada ya es la del Spot):
+ * - `rubros`: `cod_rubro` → venta original (`TARIFASPOT_VENTA_ORIGINAL`, el total original).
+ * - `flete`: factor `tarifa original / tarifa Spot`; del flete `TARIFA_SPOT` guarda tarifas
+ *   por unidad y el total Spot, no el total original.
  */
 export type SpotsRechazados = { flete: number | null; rubros: Record<string, number> };
 
@@ -28,7 +29,7 @@ export type SpotDetalleVersion = {
   venta_original: number;
 };
 
-/** Factores de los Spot con estado rechazado; un Spot sin monto válido se deja como está. */
+/** Spot con estado rechazado; uno sin monto válido se deja como está. */
 export function spotsRechazadosVersion(
   detalle: SpotDetalleVersion[],
   codRechazado: string | number | null | undefined,
@@ -38,10 +39,9 @@ export function spotsRechazadosVersion(
 
   for (const spot of detalle) {
     if (String(spot.cod_estado) !== String(codRechazado)) continue;
-    if (!(spot.venta > 0) || !Number.isFinite(spot.venta_original)) continue;
-    const factor = spot.venta_original / spot.venta;
-    if (spot.cod_rubro == null) rechazados.flete = factor;
-    else rechazados.rubros[spot.cod_rubro] = factor;
+    if (!Number.isFinite(spot.venta_original)) continue;
+    if (spot.cod_rubro != null) rechazados.rubros[spot.cod_rubro] = spot.venta_original;
+    else if (spot.venta > 0) rechazados.flete = spot.venta_original / spot.venta;
   }
   return rechazados;
 }
