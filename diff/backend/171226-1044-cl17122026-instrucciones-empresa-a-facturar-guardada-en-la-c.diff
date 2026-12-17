@@ -1,0 +1,63 @@
+diff --git a/app/controllers/admon/embarques/coordinacion_link_carta_instrucciones.js b/app/controllers/admon/embarques/coordinacion_link_carta_instrucciones.js
+index 7dfe1a0..340da95 100644
+--- a/app/controllers/admon/embarques/coordinacion_link_carta_instrucciones.js
++++ b/app/controllers/admon/embarques/coordinacion_link_carta_instrucciones.js
+@@ -189,6 +189,47 @@ async function link_id_privado(campos) {
+     return fila ? fila.LINK_ID : null;
+ }
+ 
++/**
++ * Empresa a facturar elegida en la carta (Facturacion, #641): `carta_facturacion.cliente.entidad_id`
++ * del json del usuario pasa a `JSON_ATRIBUTOS_OPCIONALES.entidad_id_facturacion` de la coordinacion
++ * de la cotizacion del link (`LLAVE`). Conserva las demas claves del json. Sin empresa elegida no
++ * cambia nada (vacia = el cliente de la coordinacion). Un error no detiene el guardado de la carta.
++ */
++async function guardar_empresa_facturacion(link_id, json_data_usuario) {
++    try {
++        const lista = json_data_usuario?.json_data?.["lista-coordinacion"];
++        const entidad_id = lista?.carta_facturacion?.cliente?.entidad_id;
++        if (entidad_id === undefined || entidad_id === null || `${entidad_id}`.trim() === "") return;
++        const link = await azureSqlClient("LINK_PUBLICO")
++            .where("LINK_ID", link_id)
++            .select("LLAVE")
++            .first();
++        if (!link || !link.LLAVE) return;
++        const coordinaciones = await azureSqlClient("COORDINACION")
++            .where("COTIZACIONCABECERA_ID", link.LLAVE)
++            .select("EMBARQUE_ID", "JSON_ATRIBUTOS_OPCIONALES");
++        const valor = Number(entidad_id) || entidad_id;
++        for (const coordinacion of coordinaciones) {
++            let json = {};
++            try {
++                json = JSON.parse(coordinacion.JSON_ATRIBUTOS_OPCIONALES || "{}");
++            } catch (error) {
++                json = {};
++            }
++            if (!json || typeof json !== "object" || Array.isArray(json)) json = {};
++            if (`${json.entidad_id_facturacion ?? ""}` === `${valor}`) continue;
++            json.entidad_id_facturacion = valor;
++            await azureSqlClient("COORDINACION")
++                .where("EMBARQUE_ID", coordinacion.EMBARQUE_ID)
++                .update({ JSON_ATRIBUTOS_OPCIONALES: JSON.stringify(json) });
++            console_log("Empresa a facturar actualizada", coordinacion.EMBARQUE_ID, valor);
++        }
++    } catch (error) {
++        console_log("Error al guardar la empresa a facturar");
++        console_log(error);
++    }
++}
++
+ module.exports.actualiza_json_carta_instrucciones = async (campos, accesoPublico, opciones = {}) => {
+     if('json_data' in campos){
+         //const cod_llave = global.data_publica.LLAVE;
+@@ -229,6 +270,10 @@ module.exports.actualiza_json_carta_instrucciones = async (campos, accesoPublico
+           return {"success" : false, "cod_mensaje" : 1032,  "error" : e.toString()};
+         });
+ 
++        if(resultado.success){
++            await guardar_empresa_facturacion(link_id, campos.json_data_usuario);
++        }
++
+         if(campos.cod_estado == 83){
+             await notificacion_carta_instrucciones_cts(link_id)
+         }
