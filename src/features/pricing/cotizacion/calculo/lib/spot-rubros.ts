@@ -21,8 +21,8 @@ export type SpotsRubroGuardados = Record<string, number>;
 export type AccionesSpotRubro = {
   puede: (id: string) => boolean;
   tiene: (id: string) => boolean;
-  /** Venta Spot aplicada (sin impuesto), o `null` si el rubro no tiene Spot. */
-  ventaSpot: (id: string) => number | null;
+  /** Venta Spot aplicada y su original (sin impuesto), o `null` si el rubro no tiene Spot. */
+  ventaSpot: (id: string) => { venta: number; original: number | null } | null;
   abrir: (id: string) => void;
   quitar: (id: string) => void;
 };

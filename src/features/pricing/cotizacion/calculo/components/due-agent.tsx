@@ -31,7 +31,7 @@ import {
 } from "../lib/rubros-manuales";
 import type { AccionesSpotRubro } from "../lib/spot-rubros";
 import { buscarMoneda, formatNumero, getSimboloMoneda } from "../lib/utils";
-import { BotonSpotRubro } from "./boton-spot-rubro";
+import { BotonSpotRubro, VentaSpotRubro } from "./boton-spot-rubro";
 import { Detalles } from "./utils";
 
 type DueAgentController = ReturnType<typeof useRubrosDueAgent>;
@@ -386,6 +386,8 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
 
                     const simbolo = getSimboloMoneda(monedas, metodo?.cod_moneda_venta);
 
+                    const ventaSpot = spotRubro?.ventaSpot(item.value) ?? null;
+
                     const codServicio = getCodServicioDueCarrier(item);
 
                     return (
@@ -460,7 +462,7 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
                         {/* TIPO */}
 
                         <TableCell>
-                          {item.es_tarifa_spot || spotRubro?.tiene(item.value) ? (
+                          {item.es_tarifa_spot || ventaSpot != null ? (
                             <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
                               SPOT
                             </span>
@@ -484,7 +486,13 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
                         {/* VENTA */}
 
                         <TableCell className="min-w-[190px] text-right">
-                          {manual && !lectura ? (
+                          {ventaSpot != null ? (
+                            <VentaSpotRubro
+                              simbolo={simbolo}
+                              venta={ventaSpot.venta}
+                              original={ventaSpot.original}
+                            />
+                          ) : manual && !lectura ? (
                             esMetodoCostoPorcentaje(item) ? (
                               <div className="ml-auto grid max-w-[220px] gap-1">
                                 <span className="text-left text-xs text-muted-foreground">

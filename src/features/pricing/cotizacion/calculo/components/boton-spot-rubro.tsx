@@ -12,24 +12,16 @@ type Props = {
 };
 
 /**
- * Spot por rubro (#656) en cada fila de las secciones de valores: valor Spot aplicado,
- * quitar y agregar/cambiar. No aplica al flete (tiene su propio Spot) ni al IVA.
+ * Spot por rubro (#656) en cada fila de las secciones de valores: quitar y agregar/cambiar. No aplica al flete (tiene su propio Spot) ni al IVA.
  */
 export function BotonSpotRubro({ id, acciones }: Props) {
   if (!acciones?.puede(id)) return null;
 
   const tiene = acciones.tiene(id);
-  const ventaSpot = acciones.ventaSpot(id);
   const titulo = tiene ? "Cambiar tarifa SPOT" : "Agregar tarifa SPOT";
 
   return (
     <>
-      {ventaSpot == null ? null : (
-        <span className="whitespace-nowrap text-xs font-medium text-primary">
-          {formatNumero(ventaSpot)}
-        </span>
-      )}
-
       {tiene ? (
         <Button
           type="button"
@@ -56,5 +48,29 @@ export function BotonSpotRubro({ id, acciones }: Props) {
         <span className="sr-only">{titulo}</span>
       </Button>
     </>
+  );
+}
+
+/** Venta de un rubro con Spot (#656): el valor Spot reemplaza la venta y abajo va el original. */
+export function VentaSpotRubro({
+  simbolo,
+  venta,
+  original,
+}: {
+  simbolo: string;
+  venta: number;
+  original?: number | string | null | undefined;
+}) {
+  return (
+    <div className="grid justify-items-end gap-0.5">
+      <span className="font-medium tabular-nums">
+        {simbolo} {formatNumero(venta)}
+      </span>
+      {original == null ? null : (
+        <span className="text-xs text-muted-foreground tabular-nums">
+          Original: {simbolo} {formatNumero(original)}
+        </span>
+      )}
+    </div>
   );
 }
