@@ -345,7 +345,6 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
           CLIENTE_EDITA,
           {
             documentosCropa: {
-              aplica: "Solo si algún gasto es de documentos CROPA (rubro 127)",
               condicion: "documentos-cropa",
               avisoVacio: {
                 titulo: "Seleccione los documentos que elaborará CROPA",
@@ -385,7 +384,6 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     icono: CalendarDays,
     ayuda: "Indica la fecha en que se realizará la recolección de tu carga.",
     soloOperador: false,
-    aplica: "Solo si algún gasto es de recolección (rubro 12)",
     condicion: "recoleccion",
     avisoSinGuardar: ["cliente"],
     grupos: [
