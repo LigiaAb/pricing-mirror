@@ -85,8 +85,8 @@ export type GrupoCamposInstruccion = {
   /** Sin título = campos sueltos al inicio del área. */
   titulo?: string;
   /**
-   * `calculadora`: los campos salen de la calculadora de embarques
-   * (`CalculadoraMedidas`, una fila por producto): no van en el diálogo de la fila.
+   * `calculadora`: los inputs de la calculadora de embarques de Cotización
+   * (`IngresoMedidas`: Volumen, Peso y Cantidad; `MedidasProducto`). Sin ella, cuadrícula.
    */
   disposicion?: "calculadora";
   campos: readonly CampoInstruccion[];

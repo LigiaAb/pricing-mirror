@@ -22,7 +22,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/components/ui/table";
-import { ComboboxOpcion } from "../../components/combobox-opcion";
 import { useNombreTransporte } from "../hooks/use-nombre-transporte";
 import { useUnidadesEmbarque } from "../hooks/use-unidades-embarque";
 import {
@@ -34,27 +33,13 @@ import {
   type Id,
   numero,
   recalcularDimension,
-  reconocerTransporte,
   redondearArriba,
   type TotalesMedidas,
   type Unidad,
 } from "../lib/calculos";
 import { UNIDAD_DEFAULT } from "../lib/constantes";
 import { obtenerEtiquetasCalculadora } from "../lib/etiquetas";
-
-type FormMedida = {
-  cantidad: string;
-
-  largo: string;
-  ancho: string;
-  alto: string;
-
-  pesoUnitario: string;
-
-  unidadMedida: Unidad | null;
-
-  unidadPeso: Unidad | null;
-};
+import { type FormMedida, IngresoMedidas, validarFormMedida } from "./ingreso-medidas";
 
 export type CalculadoraMedidasProps = {
   /*
@@ -84,18 +69,6 @@ export type CalculadoraMedidasProps = {
   volumenInicial?: number | string | null;
 
   codTipoTransporte?: Id | null | undefined;
-
-  /*
-   * Para pantallas sin sesión (link público del cliente): unidades y nombre del
-   * transporte que la pantalla ya leyó con sus endpoints. Con ellos la
-   * calculadora no consulta los catálogos privados (un 401 cierra la sesión).
-   */
-  unidades?: { unidadesMedida: Unidad[]; unidadesPeso: Unidad[] } | undefined;
-  /** Nombre del transporte (nomTipo); en lugar de `codTipoTransporte`. */
-  nombreTransporte?: string | null | undefined;
-
-  /** Sin peso ni volumétrico escritos a mano: solo cuentan las filas (Producto del CTS). */
-  sinTotalesDirectos?: boolean | undefined;
 
   lectura?: boolean | undefined;
 
@@ -148,53 +121,6 @@ function mostrarNumero(value: unknown) {
   return String(redondearArriba(result));
 }
 
-/** Nombre visible de una unidad (el mismo que mostraba el select nativo). */
-function textoUnidad(unidad: Unidad) {
-  return String(unidad.tipo_desc ?? unidad.label ?? unidad.value);
-}
-
-/*
- * Select buscable de unidades (#165): `ComboboxOpcion`, el estándar para opciones
- * en memoria. Muestra el mismo texto que el select nativo y devuelve la unidad
- * original del catálogo, así que el formulario y las filas no cambian.
- */
-function SelectUnidad({
-  id,
-  label,
-  value,
-  unidades,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: Unidad | null;
-  unidades: Unidad[];
-  onChange: (unidad: Unidad | null) => void;
-}) {
-  const opciones = React.useMemo(
-    () => unidades.map((unidad) => ({ value: unidad.value, label: textoUnidad(unidad) })),
-    [unidades],
-  );
-
-  return (
-    <ComboboxOpcion
-      id={id}
-      label={label}
-      value={value == null ? null : { value: value.value, label: textoUnidad(value) }}
-      onChange={(opcion) =>
-        onChange(
-          opcion == null
-            ? null
-            : (unidades.find((unidad) => String(unidad.value) === String(opcion.value)) ?? null),
-        )
-      }
-      options={opciones}
-      clearable={false}
-      portalled={false}
-    />
-  );
-}
-
 /* ==========================================================================
  * COMPONENTE
  * ========================================================================== */
@@ -219,34 +145,18 @@ export function CalculadoraMedidas({
 
   codTipoTransporte,
 
-  unidades,
-
-  nombreTransporte,
-
-  sinTotalesDirectos = false,
-
   lectura = false,
 
   onAplicar,
 }: CalculadoraMedidasProps) {
-  const unidadesCatalogo = useUnidadesEmbarque({ enabled: unidades == null });
-
-  const { unidadesMedida, unidadesPeso } = unidades ?? unidadesCatalogo;
+  const { unidadesMedida, unidadesPeso } = useUnidadesEmbarque();
 
   /* Las conversiones deciden por el nombre del transporte, no por su código (#157). */
-  const transporteCatalogo = useNombreTransporte(codTipoTransporte, {
-    enabled: nombreTransporte === undefined,
-  });
-
-  const transporte =
-    nombreTransporte === undefined ? transporteCatalogo.nombre : (nombreTransporte ?? null);
-
-  const transporteReconocido =
-    nombreTransporte === undefined
-      ? transporteCatalogo.reconocido
-      : reconocerTransporte(transporte) != null;
-
-  const cargandoTransporte = nombreTransporte === undefined && transporteCatalogo.isLoading;
+  const {
+    nombre: transporte,
+    reconocido: transporteReconocido,
+    isLoading: cargandoTransporte,
+  } = useNombreTransporte(codTipoTransporte);
 
   /* ==========================================================================
    * APERTURA (controlada o con trigger)
@@ -270,18 +180,6 @@ export function CalculadoraMedidas({
   /* ==========================================================================
    * ESTADO
    * ========================================================================== */
-
-  /* IDs únicos: permite varias calculadoras en la misma pantalla. */
-  const idBase = React.useId();
-  const ids = {
-    unidadMedida: `${idBase}-unidad-medida`,
-    largo: `${idBase}-largo`,
-    ancho: `${idBase}-ancho`,
-    alto: `${idBase}-alto`,
-    unidadPeso: `${idBase}-unidad-peso`,
-    pesoUnitario: `${idBase}-peso-unitario`,
-    cantidad: `${idBase}-cantidad`,
-  };
 
   const etiquetas = obtenerEtiquetasCalculadora(transporte);
 
@@ -409,21 +307,7 @@ export function CalculadoraMedidas({
    * VALIDACIÓN DE NUEVA FILA
    * ========================================================================== */
 
-  const medidas = [form.largo, form.ancho, form.alto];
-
-  const medidasLlenas = medidas.filter(Boolean).length;
-
-  const medidasCompletas = medidasLlenas === 3;
-
-  const medidasParciales = medidasLlenas > 0 && !medidasCompletas;
-
-  const pesoCompleto = Boolean(form.pesoUnitario);
-
-  const pesoParcial = pesoCompleto && !form.unidadPeso;
-
-  const medidasValidas = medidasCompletas && Boolean(form.unidadMedida);
-
-  const pesoValido = pesoCompleto && Boolean(form.unidadPeso);
+  const { medidasParciales, pesoParcial, medidasValidas, pesoValido } = validarFormMedida(form);
 
   /*
    * Para agregar UNA FILA:
@@ -549,9 +433,7 @@ export function CalculadoraMedidas({
    */
   const tieneTotalDirecto = numero(pesoDirecto) > 0 || numero(volumenDirecto) > 0;
 
-  /* Sin totales directos, se puede aplicar la lista vacía si antes había filas (se quitaron todas). */
-  const puedeAplicar =
-    items.length > 0 || tieneTotalDirecto || (sinTotalesDirectos && dimensiones.length > 0);
+  const puedeAplicar = items.length > 0 || tieneTotalDirecto;
 
   const aplicar = React.useCallback(() => {
     if (!puedeAplicar) {
@@ -631,189 +513,18 @@ export function CalculadoraMedidas({
           ================================================================= */}
 
           {!lectura ? (
-            <div className="rounded-lg border p-3">
-              <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
-                {/* VOLUMEN */}
-
-                <div className="grid grid-cols-[minmax(10.5rem,1fr)_minmax(0,2fr)] gap-2 lg:col-span-2">
-                  <p className="col-span-2 text-sm font-medium">Volumen</p>
-
-                  <div className="space-y-1">
-                    <label htmlFor={ids.unidadMedida} className="text-xs text-muted-foreground">
-                      Unidad de medida
-                    </label>
-
-                    <SelectUnidad
-                      id={ids.unidadMedida}
-                      label="Unidad de medida"
-                      value={form.unidadMedida}
-                      unidades={unidadesMedida}
-                      onChange={(unidad) =>
-                        setForm((prev) => ({
-                          ...prev,
-
-                          unidadMedida: unidad,
-                        }))
-                      }
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="space-y-1">
-                      <label htmlFor={ids.largo} className="text-xs text-muted-foreground">
-                        Largo
-                      </label>
-
-                      <Input
-                        id={ids.largo}
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={form.largo}
-                        onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                          setForm((prev) => ({
-                            ...prev,
-
-                            largo: event.target.value,
-                          }))
-                        }
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label htmlFor={ids.ancho} className="text-xs text-muted-foreground">
-                        Ancho
-                      </label>
-
-                      <Input
-                        id={ids.ancho}
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={form.ancho}
-                        onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                          setForm((prev) => ({
-                            ...prev,
-
-                            ancho: event.target.value,
-                          }))
-                        }
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label htmlFor={ids.alto} className="text-xs text-muted-foreground">
-                        Alto
-                      </label>
-
-                      <Input
-                        id={ids.alto}
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={form.alto}
-                        onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                          setForm((prev) => ({
-                            ...prev,
-
-                            alto: event.target.value,
-                          }))
-                        }
-                      />
-                    </div>
-                  </div>
-
-                  {medidasParciales ? (
-                    <p className="col-span-2 text-xs text-destructive">
-                      Debe ingresar largo, ancho y alto.
-                    </p>
-                  ) : null}
-                </div>
-
-                {/* PESO */}
-
-                <div className="grid grid-cols-[minmax(10.5rem,1fr)_minmax(0,1fr)] gap-2">
-                  <p className="col-span-2 text-sm font-medium">Peso</p>
-
-                  <div className="space-y-1">
-                    <label htmlFor={ids.unidadPeso} className="text-xs text-muted-foreground">
-                      Unidad de peso
-                    </label>
-
-                    <SelectUnidad
-                      id={ids.unidadPeso}
-                      label="Unidad de peso"
-                      value={form.unidadPeso}
-                      unidades={unidadesPeso}
-                      onChange={(unidad) =>
-                        setForm((prev) => ({
-                          ...prev,
-
-                          unidadPeso: unidad,
-                        }))
-                      }
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label htmlFor={ids.pesoUnitario} className="text-xs text-muted-foreground">
-                      Peso unitario
-                    </label>
-
-                    <Input
-                      id={ids.pesoUnitario}
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={form.pesoUnitario}
-                      onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                        setForm((prev) => ({
-                          ...prev,
-
-                          pesoUnitario: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-
-                  {pesoParcial ? (
-                    <p className="col-span-2 text-xs text-destructive">
-                      Debe seleccionar una unidad de peso.
-                    </p>
-                  ) : null}
-                </div>
-
-                {/* CANTIDAD / AGREGAR */}
-
-                <div className="flex flex-wrap items-end gap-2 lg:pt-7">
-                  <div className="w-20 space-y-1">
-                    <label htmlFor={ids.cantidad} className="text-xs text-muted-foreground">
-                      Cantidad
-                    </label>
-
-                    <Input
-                      id={ids.cantidad}
-                      type="number"
-                      min={1}
-                      step={1}
-                      value={form.cantidad}
-                      onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                        setForm((prev) => ({
-                          ...prev,
-
-                          cantidad: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-
-                  <Button type="button" disabled={!puedeAgregarFila} onClick={agregarFila}>
-                    <Plus className="size-4" />
-                    Agregar a cálculo
-                  </Button>
-                </div>
-              </div>
-            </div>
+            <IngresoMedidas
+              value={form}
+              onChange={setForm}
+              unidadesMedida={unidadesMedida}
+              unidadesPeso={unidadesPeso}
+              accion={
+                <Button type="button" disabled={!puedeAgregarFila} onClick={agregarFila}>
+                  <Plus className="size-4" />
+                  Agregar a cálculo
+                </Button>
+              }
+            />
           ) : null}
 
           {/* ================================================================
@@ -925,7 +636,7 @@ export function CalculadoraMedidas({
             <div className="space-y-1">
               <p className="text-xs text-muted-foreground">{etiquetas.volumen}</p>
 
-              {totalesFilas.volumenTotal > 0 || sinTotalesDirectos ? (
+              {totalesFilas.volumenTotal > 0 ? (
                 <p className="text-lg font-semibold tabular-nums">
                   {mostrarNumero(totalesFilas.volumenTotal)}
                 </p>
@@ -948,7 +659,7 @@ export function CalculadoraMedidas({
             <div className="space-y-1">
               <p className="text-xs text-muted-foreground">{etiquetas.peso}</p>
 
-              {totalesFilas.pesoTotal > 0 || sinTotalesDirectos ? (
+              {totalesFilas.pesoTotal > 0 ? (
                 <p className="text-lg font-semibold tabular-nums">
                   {mostrarNumero(totalesFilas.pesoTotal)}
                 </p>
