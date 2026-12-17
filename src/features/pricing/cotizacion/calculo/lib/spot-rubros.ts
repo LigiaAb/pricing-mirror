@@ -10,9 +10,52 @@ import type { MetodoTotal, RubroTotal } from "./totales-rubros-tipos";
  */
 export type SpotsRubro = Record<string, number>;
 
+/** Spot de rubros ya guardados en la versión: `cod_rubro` → venta original (con impuesto). */
+export type SpotsRubroGuardados = Record<string, number>;
+
 /** Solo rubros que no son flete (el flete tiene su propio Spot) y con venta calculada. */
 export function puedeTenerSpotRubro(item: RubroTotal) {
   return item.es_flete !== true && item.es_tarifa_spot !== true && getMetodo(item) != null;
+}
+
+/**
+ * Versión guardada: la venta guardada ya es la del Spot; se marca el rubro y se
+ * recupera su original de `TARIFA_SPOT`. Si se quitó el Spot (`quitados`), vuelve
+ * la venta original. `factorImpuesto` deja el original igual que la venta guardada.
+ */
+export function marcarSpotsGuardados({
+  lista,
+  guardados,
+  quitados,
+  factorImpuesto,
+}: {
+  lista: RubroTotal[];
+  guardados: SpotsRubroGuardados;
+  quitados: string[];
+  factorImpuesto: number;
+}): RubroTotal[] {
+  if (!Object.keys(guardados).length) return lista;
+
+  return lista.map((item) => {
+    const ventaOriginal = guardados[String(item.cod_rubro ?? "")];
+    const metodo = getMetodo(item);
+
+    if (ventaOriginal == null || !metodo || !puedeTenerSpotRubro(item)) return item;
+
+    const original = ventaOriginal / (factorImpuesto || 1);
+    const quitado = quitados.includes(String(item.value ?? ""));
+    const metodoMarcado: MetodoTotal = quitado
+      ? { ...metodo, venta: original }
+      : { ...metodo, original_venta: original };
+
+    return {
+      ...item,
+      ...(quitado ? {} : { es_spot_rubro: true }),
+      ...(item.servicio?.metodo
+        ? { servicio: { ...item.servicio, metodo: metodoMarcado } }
+        : { metodo: metodoMarcado }),
+    };
+  });
 }
 
 /**

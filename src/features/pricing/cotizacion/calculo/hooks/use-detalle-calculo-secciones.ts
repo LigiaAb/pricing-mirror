@@ -48,6 +48,19 @@ type Params = {
  * Secciones del cálculo de una versión (criterios → carrier → rubros → Due Agent / Due Carrier →
  * Scalling → porcentajes → totales). Parte de `DetalleCalculoCotizacion` (components/calculo-cotizacion.tsx).
  */
+/** `spots_rubro` lo agrega `listarVersionesConSpot` (#656): `cod_rubro` → venta original. */
+function spotsRubroGuardados(version: Record<string, unknown>): Record<string, number> | undefined {
+  const spot = version.cotizaciondetalle_json;
+  if (typeof spot !== "object" || spot === null || !("spots_rubro" in spot)) return undefined;
+  const mapa = spot.spots_rubro;
+  if (typeof mapa !== "object" || mapa === null) return undefined;
+  return Object.fromEntries(
+    Object.entries(mapa).filter((entrada): entrada is [string, number] =>
+      Number.isFinite(entrada[1]),
+    ),
+  );
+}
+
 /** `tiene_spot_flete` lo agrega `listarVersionesConSpot`; sin él (versiones previas) se asume flete. */
 function tieneSpotFlete(version: Record<string, unknown>) {
   const spot = version.cotizaciondetalle_json;
@@ -491,6 +504,12 @@ export function useDetalleCalculoSecciones({
     ],
   );
 
+  // Memo: un objeto nuevo en cada render volvería a calcular Totales sin fin.
+  const spotsRubroVersion = React.useMemo(
+    () => (versionActual ? spotsRubroGuardados(versionActual) : undefined),
+    [versionActual],
+  );
+
   const totales = useTotalesRubros({
     rubros: rubrosParaTotal,
 
@@ -504,6 +523,10 @@ export function useDetalleCalculoSecciones({
       versionActual != null &&
       versionActual.isNew !== true &&
       Number(versionActual.cod_cotizaciondetalle) !== 0,
+
+    spotsRubroGuardados: spotsRubroVersion,
+
+    claveVersion: `${cotizacion.cod_cotizacion_cabecera}-${versionActual?.cod_cotizaciondetalle ?? 0}`,
   });
 
   return {
