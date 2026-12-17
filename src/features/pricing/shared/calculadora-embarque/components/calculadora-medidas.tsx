@@ -601,10 +601,10 @@ export function CalculadoraMedidas({
 
           {!lectura ? (
             <div className="rounded-lg border p-3">
-              <div className="grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto]">
+              <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
                 {/* VOLUMEN */}
 
-                <div className="grid grid-cols-[minmax(10.5rem,1fr)_minmax(0,2fr)] gap-2">
+                <div className="grid grid-cols-[minmax(10.5rem,1fr)_minmax(0,2fr)] gap-2 lg:col-span-2">
                   <p className="col-span-2 text-sm font-medium">Volumen</p>
 
                   <div className="space-y-1">

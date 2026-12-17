@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 17/12/2026
 
+- **Pricing / Shared / Calculadora + Embarques / Instrucciones / Producto** (`claude/17122026-work-pricing-shared`) (#644, **mejora**): el bloque Volumen ocupa toda la primera fila (largo, ancho y alto más anchos) y Peso baja a una segunda fila a todo el ancho; en Cotizaciones, Cantidad y «Agregar a cálculo» quedan al final de esa fila. Diff: `171226-1045-cl17122026-calculadora-volumen-en-la-primera-fila-y-peso-aba.diff`.
 - **Embarques v2 / Instrucciones (CTS)** (`claude/17122026-work-embarques-instrucciones`) (#641, **mejora**): Producto con el diseño de la calculadora de Cotización (Volumen / Peso y bultos) y totales; `CW` → «Peso de cobro / Chargeable weight»; Fechas sin hora, desde el día siguiente; Facturación elige la empresa (cliente o relación GRUPO EMPRESA, ya no el shipper) y se guarda en `carta_facturacion.cliente.entidad_id`. Sin cambio en el back. Diff: `171226-1036-cl17122026-instrucciones-producto-como-calculadora-peso-de-c.diff`.
 
 ## 16/12/2026

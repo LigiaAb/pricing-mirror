@@ -1,0 +1,37 @@
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index 724f758..81feb11 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -365,12 +365,13 @@ export function FormularioArea({
+ /**
+  * Producto (`disposicion: "calculadora"`): mismo diseño que el ingreso de la
+  * calculadora de Cotización (`CalculadoraMedidas` de `pricing/shared`): bloque
+- * Volumen (unidad de medida y largo, ancho y alto), bloque Peso y Cantidad.
++ * Volumen (unidad de medida y largo, ancho y alto) en la primera fila y, abajo,
++ * bloque Peso y Cantidad a todo el ancho.
+  */
+ function CamposCalculadora({ dibujar }: { dibujar: (clave: string, clase?: string) => ReactNode }) {
+   return (
+     <div className="rounded-lg border p-3">
+-      <div className="grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
++      <div className="grid gap-3">
+         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(10.5rem,1fr)_minmax(0,2fr)]">
+           <p className="text-sm font-medium sm:col-span-2">Volumen</p>
+           {dibujar("unidadMedida", "min-w-0")}
+diff --git a/src/features/pricing/shared/calculadora-embarque/components/calculadora-medidas.tsx b/src/features/pricing/shared/calculadora-embarque/components/calculadora-medidas.tsx
+index 9d83397..6b5b0a4 100644
+--- a/src/features/pricing/shared/calculadora-embarque/components/calculadora-medidas.tsx
++++ b/src/features/pricing/shared/calculadora-embarque/components/calculadora-medidas.tsx
+@@ -601,10 +601,10 @@ export function CalculadoraMedidas({
+ 
+           {!lectura ? (
+             <div className="rounded-lg border p-3">
+-              <div className="grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto]">
++              <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
+                 {/* VOLUMEN */}
+ 
+-                <div className="grid grid-cols-[minmax(10.5rem,1fr)_minmax(0,2fr)] gap-2">
++                <div className="grid grid-cols-[minmax(10.5rem,1fr)_minmax(0,2fr)] gap-2 lg:col-span-2">
+                   <p className="col-span-2 text-sm font-medium">Volumen</p>
+ 
+                   <div className="space-y-1">
