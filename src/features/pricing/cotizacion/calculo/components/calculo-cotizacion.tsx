@@ -5,15 +5,19 @@ import React from "react";
 
 import { Button } from "@/shared/components/ui/button";
 import { Loader } from "@/shared/components/ui/loader";
+import { useCatalogosCotizacion } from "../hooks/use-catalogos-cotizacion";
 import { useDetalleCalculoGuardado } from "../hooks/use-detalle-calculo-guardado";
 import { useDetalleCalculoSecciones } from "../hooks/use-detalle-calculo-secciones";
 import { useEstadosCalculo } from "../hooks/use-estados-cotizacion";
 import { usePdfCotizacion } from "../hooks/use-pdf-cotizacion";
 import { useVersionCotizacion } from "../hooks/use-version-cotizacion";
 import type { CalculoCotizacionProps as Props } from "../lib/calculo-cotizacion-tipos";
+import { getCodMonedaVenta, getMetodo } from "../lib/totales-rubros";
+import { getSimboloMoneda } from "../lib/utils";
 import { CarrierSelector } from "./carrier-selector";
 import { CriteriosForm } from "./criterios-form";
 import { DatosComplementariosCotizacion } from "./datos-complementarios-cotizacion";
+import { DialogoSpotRubro } from "./dialogo-spot-rubro";
 import { DueAgent } from "./due-agent";
 import { DueCarrier } from "./due-carrier";
 import { PdfCotizacionDialog } from "./pdf-cotizacion-dialog";
@@ -113,6 +117,8 @@ function DetalleCalculoCotizacion({
   versiones: ReturnType<typeof useVersionCotizacion>;
 }) {
   const versionActual = versiones.versionActual;
+
+  const monedasCatalogo = useCatalogosCotizacion().calculo.monedas;
 
   /* ==========================================================================
    * CRITERIOS → CARRIER → RUBROS → DUE AGENT / CARRIER → SCALLING → TOTAL
@@ -275,6 +281,7 @@ function DetalleCalculoCotizacion({
                   solicitarArchivoCostoFlete={fleteCostoPorcentaje}
                   archivoCostoFlete={carrier.archivoCostoFlete}
                   onArchivoCostoFleteChange={carrier.setArchivoCostoFlete}
+                  spotRubro={totales.accionesSpotRubro}
                 />
               </SeccionConLoader>
 
@@ -285,6 +292,7 @@ function DetalleCalculoCotizacion({
                   controller={dueAgent}
                   lectura={isReadOnly || entidadEfectivaId == null}
                   entidadNombre={entidadNombre}
+                  spotRubro={totales.accionesSpotRubro}
                 />
               </SeccionConLoader>
 
@@ -329,6 +337,24 @@ function DetalleCalculoCotizacion({
                 controller={totales}
                 lectura={isReadOnly || entidadEfectivaId == null}
               />
+
+              {/* Spot por rubro (#656): se abre desde Due Carrier / Due Agent. */}
+              {totales.rubroSpot ? (
+                <DialogoSpotRubro
+                  open
+                  onOpenChange={(open) => {
+                    if (!open) totales.cerrarSpotRubro();
+                  }}
+                  nombre={totales.rubroSpot.servicio?.nombre ?? totales.rubroSpot.nombre ?? ""}
+                  simbolo={getSimboloMoneda(monedasCatalogo, getCodMonedaVenta(totales.rubroSpot))}
+                  ventaOriginal={Number(
+                    getMetodo(totales.rubroSpot)?.original_venta ??
+                      getMetodo(totales.rubroSpot)?.venta ??
+                      0,
+                  )}
+                  onConfirm={totales.confirmarSpotRubro}
+                />
+              ) : null}
             </div>
           </div>
 

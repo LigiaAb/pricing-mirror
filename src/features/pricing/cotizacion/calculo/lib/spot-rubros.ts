@@ -1,3 +1,4 @@
+import { esMetodoCostoPorcentaje } from "./rubros-manuales";
 import { getMetodo } from "./totales-rubros-helpers";
 import type { MetodoTotal, RubroTotal } from "./totales-rubros-tipos";
 
@@ -13,9 +14,31 @@ export type SpotsRubro = Record<string, number>;
 /** Spot de rubros ya guardados en la versión: `cod_rubro` → venta original (con impuesto). */
 export type SpotsRubroGuardados = Record<string, number>;
 
-/** Solo rubros que no son flete (el flete tiene su propio Spot) y con venta calculada. */
+/**
+ * Acciones de Spot por rubro para las secciones (Due Carrier, Due Agent): `id` es el
+ * `value` del rubro (`cod_rubro-cod_servicio`), el mismo de Totales.
+ */
+export type AccionesSpotRubro = {
+  puede: (id: string) => boolean;
+  tiene: (id: string) => boolean;
+  /** Venta Spot aplicada (sin impuesto), o `null` si el rubro no tiene Spot. */
+  ventaSpot: (id: string) => number | null;
+  abrir: (id: string) => void;
+  quitar: (id: string) => void;
+};
+
+/**
+ * Solo rubros que no son flete (el flete tiene su propio Spot) y con venta calculada.
+ * Igual que el flete, un rubro con método Costo por porcentaje no lleva Spot: su venta
+ * ya sale del costo que se ingresa.
+ */
 export function puedeTenerSpotRubro(item: RubroTotal) {
-  return item.es_flete !== true && item.es_tarifa_spot !== true && getMetodo(item) != null;
+  return (
+    item.es_flete !== true &&
+    item.es_tarifa_spot !== true &&
+    getMetodo(item) != null &&
+    !esMetodoCostoPorcentaje(item)
+  );
 }
 
 /**

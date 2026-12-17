@@ -1,0 +1,537 @@
+diff --git a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+index a9715f3..918b72c 100644
+--- a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
++++ b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+@@ -191,10 +191,10 @@ Las secciones 2 a 9 se conectan en `hooks/use-detalle-calculo-secciones.ts` y la
+ | 8   | Scalling          | `use-rubros-scalling`            | `scalling.ts`                                    | `scalling`                    |
+ | 8b  | Método Porcentaje | `use-porcentajes-rubros`         | `porcentajes-rubros.ts`                          | (Due Carrier / Due Agent)     |
+ | 9   | Totales           | `use-totales-rubros`             | `totales-rubros*.ts`, `agrupacion-rubros.ts`     | `totales-rubros`              |
+-| 9b  | Spot de rubros    | `use-totales-rubros`             | `spot-rubros.ts`                                 | `dialogo-spot-rubro`          |
++| 9b  | Spot de rubros    | `use-totales-rubros`             | `spot-rubros.ts`                                 | `boton-spot-rubro`, `dialogo-spot-rubro` |
+ | 10  | Guardar           | `use-guardar-version-cotizacion` | `guardar-version.ts`                             | `spot-documento-dialog`       |
+ 
+-**Spot de rubros (#656):** en TOTAL, cada rubro que no es flete puede llevar un valor Spot (`es_spot_rubro`). Al guardar va
++**Spot de rubros (#656):** en las secciones de valores (Due Carrier y Due Agent; TOTAL solo agrupa), cada rubro que no es flete puede llevar un valor Spot (`es_spot_rubro`). Al guardar va
+ una fila de `TARIFA_SPOT` por rubro (`cod_rubro`, montos en venta / venta original), con el mismo documento y motivo que
+ el Spot de flete. La versión se activa sola solo si todos los Spot superan al original. `ES_SPOT` marca cualquier Spot;
+ el flete guardado solo se marca Spot si la versión tiene fila de flete (`tiene_spot_flete`, `api/versiones.ts`). Al reabrir,
+diff --git a/src/features/pricing/cotizacion/calculo/components/boton-spot-rubro.tsx b/src/features/pricing/cotizacion/calculo/components/boton-spot-rubro.tsx
+new file mode 100644
+index 0000000..545ede5
+--- /dev/null
++++ b/src/features/pricing/cotizacion/calculo/components/boton-spot-rubro.tsx
+@@ -0,0 +1,60 @@
++"use client";
++
++import { Calculator, X } from "lucide-react";
++import { Button } from "@/shared/components/ui/button";
++import type { AccionesSpotRubro } from "../lib/spot-rubros";
++import { formatNumero } from "../lib/utils";
++
++type Props = {
++  /** `value` del rubro (`cod_rubro-cod_servicio`). */
++  id: string;
++  acciones?: AccionesSpotRubro | undefined;
++};
++
++/**
++ * Spot por rubro (#656) en cada fila de las secciones de valores: valor Spot aplicado,
++ * quitar y agregar/cambiar. No aplica al flete (tiene su propio Spot) ni al IVA.
++ */
++export function BotonSpotRubro({ id, acciones }: Props) {
++  if (!acciones?.puede(id)) return null;
++
++  const tiene = acciones.tiene(id);
++  const ventaSpot = acciones.ventaSpot(id);
++  const titulo = tiene ? "Cambiar tarifa SPOT" : "Agregar tarifa SPOT";
++
++  return (
++    <>
++      {ventaSpot == null ? null : (
++        <span className="whitespace-nowrap text-xs font-medium text-primary">
++          {formatNumero(ventaSpot)}
++        </span>
++      )}
++
++      {tiene ? (
++        <Button
++          type="button"
++          variant="ghost"
++          size="icon"
++          className="size-7 text-destructive hover:text-destructive"
++          title="Quitar tarifa SPOT"
++          onClick={() => acciones.quitar(id)}
++        >
++          <X className="size-4" />
++          <span className="sr-only">Quitar tarifa SPOT</span>
++        </Button>
++      ) : null}
++
++      <Button
++        type="button"
++        variant="ghost"
++        size="icon"
++        className="size-7"
++        title={titulo}
++        onClick={() => acciones.abrir(id)}
++      >
++        <Calculator className="size-4" />
++        <span className="sr-only">{titulo}</span>
++      </Button>
++    </>
++  );
++}
+diff --git a/src/features/pricing/cotizacion/calculo/components/calculo-cotizacion.tsx b/src/features/pricing/cotizacion/calculo/components/calculo-cotizacion.tsx
+index e38b811..5ec2b84 100644
+--- a/src/features/pricing/cotizacion/calculo/components/calculo-cotizacion.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/calculo-cotizacion.tsx
+@@ -5,15 +5,19 @@ import React from "react";
+ 
+ import { Button } from "@/shared/components/ui/button";
+ import { Loader } from "@/shared/components/ui/loader";
++import { useCatalogosCotizacion } from "../hooks/use-catalogos-cotizacion";
+ import { useDetalleCalculoGuardado } from "../hooks/use-detalle-calculo-guardado";
+ import { useDetalleCalculoSecciones } from "../hooks/use-detalle-calculo-secciones";
+ import { useEstadosCalculo } from "../hooks/use-estados-cotizacion";
+ import { usePdfCotizacion } from "../hooks/use-pdf-cotizacion";
+ import { useVersionCotizacion } from "../hooks/use-version-cotizacion";
+ import type { CalculoCotizacionProps as Props } from "../lib/calculo-cotizacion-tipos";
++import { getCodMonedaVenta, getMetodo } from "../lib/totales-rubros";
++import { getSimboloMoneda } from "../lib/utils";
+ import { CarrierSelector } from "./carrier-selector";
+ import { CriteriosForm } from "./criterios-form";
+ import { DatosComplementariosCotizacion } from "./datos-complementarios-cotizacion";
++import { DialogoSpotRubro } from "./dialogo-spot-rubro";
+ import { DueAgent } from "./due-agent";
+ import { DueCarrier } from "./due-carrier";
+ import { PdfCotizacionDialog } from "./pdf-cotizacion-dialog";
+@@ -114,6 +118,8 @@ function DetalleCalculoCotizacion({
+ }) {
+   const versionActual = versiones.versionActual;
+ 
++  const monedasCatalogo = useCatalogosCotizacion().calculo.monedas;
++
+   /* ==========================================================================
+    * CRITERIOS → CARRIER → RUBROS → DUE AGENT / CARRIER → SCALLING → TOTAL
+    * (hooks/use-detalle-calculo-secciones.ts)
+@@ -275,6 +281,7 @@ function DetalleCalculoCotizacion({
+                   solicitarArchivoCostoFlete={fleteCostoPorcentaje}
+                   archivoCostoFlete={carrier.archivoCostoFlete}
+                   onArchivoCostoFleteChange={carrier.setArchivoCostoFlete}
++                  spotRubro={totales.accionesSpotRubro}
+                 />
+               </SeccionConLoader>
+ 
+@@ -285,6 +292,7 @@ function DetalleCalculoCotizacion({
+                   controller={dueAgent}
+                   lectura={isReadOnly || entidadEfectivaId == null}
+                   entidadNombre={entidadNombre}
++                  spotRubro={totales.accionesSpotRubro}
+                 />
+               </SeccionConLoader>
+ 
+@@ -329,6 +337,24 @@ function DetalleCalculoCotizacion({
+                 controller={totales}
+                 lectura={isReadOnly || entidadEfectivaId == null}
+               />
++
++              {/* Spot por rubro (#656): se abre desde Due Carrier / Due Agent. */}
++              {totales.rubroSpot ? (
++                <DialogoSpotRubro
++                  open
++                  onOpenChange={(open) => {
++                    if (!open) totales.cerrarSpotRubro();
++                  }}
++                  nombre={totales.rubroSpot.servicio?.nombre ?? totales.rubroSpot.nombre ?? ""}
++                  simbolo={getSimboloMoneda(monedasCatalogo, getCodMonedaVenta(totales.rubroSpot))}
++                  ventaOriginal={Number(
++                    getMetodo(totales.rubroSpot)?.original_venta ??
++                      getMetodo(totales.rubroSpot)?.venta ??
++                      0,
++                  )}
++                  onConfirm={totales.confirmarSpotRubro}
++                />
++              ) : null}
+             </div>
+           </div>
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/components/due-agent.tsx b/src/features/pricing/cotizacion/calculo/components/due-agent.tsx
+index 8cf7e3d..7738acf 100644
+--- a/src/features/pricing/cotizacion/calculo/components/due-agent.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/due-agent.tsx
+@@ -29,7 +29,9 @@ import {
+   esMetodoCostoPorcentaje,
+   esRubroManual,
+ } from "../lib/rubros-manuales";
++import type { AccionesSpotRubro } from "../lib/spot-rubros";
+ import { buscarMoneda, formatNumero, getSimboloMoneda } from "../lib/utils";
++import { BotonSpotRubro } from "./boton-spot-rubro";
+ import { Detalles } from "./utils";
+ 
+ type DueAgentController = ReturnType<typeof useRubrosDueAgent>;
+@@ -40,6 +42,9 @@ type Props = {
+   lectura?: boolean;
+ 
+   entidadNombre?: string | null;
++
++  /** Spot por rubro (#656): mismo estado que Totales. */
++  spotRubro?: AccionesSpotRubro | undefined;
+ };
+ 
+ /* ==========================================================================
+@@ -136,7 +141,7 @@ function SelectorDueAgent({
+  * COMPONENTE
+  * ========================================================================== */
+ 
+-export function DueAgent({ controller, lectura = false, entidadNombre }: Props) {
++export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro }: Props) {
+   const { monedas, metodos } = useCatalogosCotizacion().calculo;
+   const {
+     rubros: rubrosDisponibles,
+@@ -424,21 +429,27 @@ export function DueAgent({ controller, lectura = false, entidadNombre }: Props)
+ 
+                         {!lectura ? (
+                           <TableCell>
+-                            {item.quitarBoton === true ? (
+-                              <Check className="size-4 text-muted-foreground" />
+-                            ) : (
+-                              <Button
+-                                type="button"
+-                                variant="ghost"
+-                                size="icon"
+-                                className="size-7 text-destructive hover:text-destructive"
+-                                onClick={() => toggleRubro(item)}
+-                              >
+-                                <X className="size-4" />
+-
+-                                <span className="sr-only">Quitar servicio</span>
+-                              </Button>
+-                            )}
++                            <div className="flex items-center gap-1">
++                              {item.quitarBoton === true ? (
++                                <Check className="size-4 text-muted-foreground" />
++                              ) : (
++                                <Button
++                                  type="button"
++                                  variant="ghost"
++                                  size="icon"
++                                  className="size-7 text-destructive hover:text-destructive"
++                                  onClick={() => toggleRubro(item)}
++                                >
++                                  <X className="size-4" />
++
++                                  <span className="sr-only">Quitar servicio</span>
++                                </Button>
++                              )}
++
++                              {item.es_flete ? null : (
++                                <BotonSpotRubro id={item.value} acciones={spotRubro} />
++                              )}
++                            </div>
+                           </TableCell>
+                         ) : null}
+ 
+@@ -449,7 +460,7 @@ export function DueAgent({ controller, lectura = false, entidadNombre }: Props)
+                         {/* TIPO */}
+ 
+                         <TableCell>
+-                          {item.es_tarifa_spot ? (
++                          {item.es_tarifa_spot || spotRubro?.tiene(item.value) ? (
+                             <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                               SPOT
+                             </span>
+diff --git a/src/features/pricing/cotizacion/calculo/components/due-carrier.tsx b/src/features/pricing/cotizacion/calculo/components/due-carrier.tsx
+index c95fe93..908d19a 100644
+--- a/src/features/pricing/cotizacion/calculo/components/due-carrier.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/due-carrier.tsx
+@@ -31,7 +31,9 @@ import {
+   esCoberturaMercaderia,
+   esMetodoCostoPorcentaje,
+ } from "../lib/rubros-manuales";
++import type { AccionesSpotRubro } from "../lib/spot-rubros";
+ import { formatNumero, getSimboloMoneda } from "../lib/utils";
++import { BotonSpotRubro } from "./boton-spot-rubro";
+ import { DialogoSpot } from "./dialogo-spot";
+ import { Detalles } from "./utils";
+ 
+@@ -71,6 +73,9 @@ type Props = {
+   archivoCostoFlete?: File | null;
+ 
+   onArchivoCostoFleteChange?: (archivo: File | null) => void;
++
++  /** Spot de los demás rubros (#656): mismo estado que Totales. */
++  spotRubro?: AccionesSpotRubro | undefined;
+ };
+ 
+ /* ==========================================================================
+@@ -96,6 +101,7 @@ export function DueCarrier({
+   solicitarArchivoCostoFlete = false,
+   archivoCostoFlete = null,
+   onArchivoCostoFleteChange,
++  spotRubro,
+ }: Props) {
+   const { monedas, metodos } = useCatalogosCotizacion().calculo;
+ 
+@@ -276,6 +282,13 @@ export function DueCarrier({
+                                     </span>
+                                   </Button>
+                                 ) : null}
++
++                                {item.es_flete ? null : (
++                                  <BotonSpotRubro
++                                    id={String(item.value ?? "")}
++                                    acciones={spotRubro}
++                                  />
++                                )}
+                               </div>
+                             </TableCell>
+                           )}
+@@ -289,7 +302,7 @@ export function DueCarrier({
+                           {/* TIPO */}
+ 
+                           <TableCell>
+-                            {item.es_tarifa_spot ? (
++                            {item.es_tarifa_spot || spotRubro?.tiene(String(item.value ?? "")) ? (
+                               <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                                 SPOT
+                               </span>
+diff --git a/src/features/pricing/cotizacion/calculo/components/totales-rubros.tsx b/src/features/pricing/cotizacion/calculo/components/totales-rubros.tsx
+index 009a07f..c3bfb34 100644
+--- a/src/features/pricing/cotizacion/calculo/components/totales-rubros.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/totales-rubros.tsx
+@@ -1,10 +1,8 @@
+ "use client";
+ 
+-import { Calculator, X } from "lucide-react";
+ import React from "react";
+-import { Button } from "@/shared/components/ui/button";
++
+ import type { useTotalesRubros } from "../hooks/use-totales-rubros";
+-import { puedeTenerSpotRubro } from "../lib/spot-rubros";
+ import {
+   construirDetalleMetodo,
+   getCodMonedaVenta,
+@@ -12,7 +10,6 @@ import {
+   type MetodoTotal,
+   type RubroTotal,
+ } from "../lib/totales-rubros";
+-import { DialogoSpotRubro } from "./dialogo-spot-rubro";
+ import { shortCell, ValorMoneda } from "./utils";
+ 
+ type TotalesRubrosController = ReturnType<typeof useTotalesRubros>;
+@@ -90,13 +87,8 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+     cambiarGrupo,
+     cambiarNombreGrupo,
+     cambiarTipoPago,
+-    aplicarSpotRubro,
+-    quitarSpotRubro,
+   } = controller;
+ 
+-  /* Rubro al que se le está pidiendo Spot (#656). */
+-  const [rubroSpot, setRubroSpot] = React.useState<RubroTotal | null>(null);
+-
+   /*
+    * =========================================================
+    * MONEDA
+@@ -245,57 +237,7 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+                     {/* VENTA */}
+ 
+                     <td className="px-3 py-2 text-right align-top">
+-                      <div className="flex items-center justify-end gap-1">
+-                        {item.es_spot_rubro ? (
+-                          <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+-                            SPOT
+-                          </span>
+-                        ) : null}
+-
+-                        {metodo?.venta ? (
+-                          <ValorMoneda simbolo={simbolo} valor={metodo.venta} />
+-                        ) : (
+-                          "—"
+-                        )}
+-
+-                        {!lectura && item.es_spot_rubro ? (
+-                          <Button
+-                            type="button"
+-                            variant="ghost"
+-                            size="icon"
+-                            className="size-7 text-destructive hover:text-destructive"
+-                            title="Quitar tarifa SPOT"
+-                            onClick={() => quitarSpotRubro(id)}
+-                          >
+-                            <X className="size-4" />
+-                            <span className="sr-only">Quitar tarifa SPOT</span>
+-                          </Button>
+-                        ) : null}
+-
+-                        {!lectura && puedeTenerSpotRubro(item) ? (
+-                          <Button
+-                            type="button"
+-                            variant="ghost"
+-                            size="icon"
+-                            className="size-7"
+-                            title={
+-                              item.es_spot_rubro ? "Cambiar tarifa SPOT" : "Agregar tarifa SPOT"
+-                            }
+-                            onClick={() => setRubroSpot(item)}
+-                          >
+-                            <Calculator className="size-4" />
+-                            <span className="sr-only">
+-                              {item.es_spot_rubro ? "Cambiar tarifa SPOT" : "Agregar tarifa SPOT"}
+-                            </span>
+-                          </Button>
+-                        ) : null}
+-                      </div>
+-
+-                      {item.es_spot_rubro && metodo?.original_venta != null ? (
+-                        <div className="text-xs text-muted-foreground">
+-                          Original: <ValorMoneda simbolo={simbolo} valor={metodo.original_venta} />
+-                        </div>
+-                      ) : null}
++                      {metodo?.venta ? <ValorMoneda simbolo={simbolo} valor={metodo.venta} /> : "—"}
+                     </td>
+ 
+                     {maritimoExpo ? (
+@@ -559,21 +501,6 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+           </table>
+         </div>
+       </section>
+-
+-      {rubroSpot ? (
+-        <DialogoSpotRubro
+-          open
+-          onOpenChange={(open) => {
+-            if (!open) setRubroSpot(null);
+-          }}
+-          nombre={rubroSpot.servicio?.nombre ?? rubroSpot.nombre ?? ""}
+-          simbolo={getSimboloMoneda(rubroSpot)}
+-          ventaOriginal={Number(
+-            getMetodo(rubroSpot)?.original_venta ?? getMetodo(rubroSpot)?.venta ?? 0,
+-          )}
+-          onConfirm={(valor) => aplicarSpotRubro(String(rubroSpot.value ?? ""), valor)}
+-        />
+-      ) : null}
+     </div>
+   );
+ }
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts b/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
+index bf307e9..759be27 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
+@@ -3,8 +3,10 @@
+ import React from "react";
+ import { TIPO_PAGO } from "../lib/constantes";
+ import {
++  type AccionesSpotRubro,
+   aplicarSpotsRubro,
+   marcarSpotsGuardados,
++  puedeTenerSpotRubro,
+   type SpotsRubro,
+   type SpotsRubroGuardados,
+ } from "../lib/spot-rubros";
+@@ -20,6 +22,7 @@ import {
+   type GruposPorRubro,
+   getFactorImpuestoRubros,
+   getLetraTipoPago,
++  getMetodo,
+   type Id,
+   IVA_DEFAULT,
+   type NombresGrupo,
+@@ -142,11 +145,14 @@ export function useTotalesRubros({
+   const [spotsRubro, setSpotsRubro] = React.useState<SpotsRubro>({});
+   // Spot guardados que se quitaron en esta edición (vuelve la venta original).
+   const [spotsQuitados, setSpotsQuitados] = React.useState<string[]>([]);
++  // Rubro con el diálogo de Spot abierto (desde Totales o desde su sección).
++  const [rubroSpotId, setRubroSpotId] = React.useState<string | null>(null);
+ 
+   // biome-ignore lint/correctness/useExhaustiveDependencies: se limpia al cambiar de versión o modo.
+   React.useEffect(() => {
+     setSpotsRubro({});
+     setSpotsQuitados([]);
++    setRubroSpotId(null);
+   }, [lectura, claveVersion]);
+ 
+   const listaElementos = React.useMemo(() => {
+@@ -173,6 +179,43 @@ export function useTotalesRubros({
+     setSpotsQuitados((prev) => (prev.includes(id) ? prev : [...prev, id]));
+   }, []);
+ 
++  /* Rubros que admiten Spot, por `value`: todos menos flete/IVA y con venta calculada. */
++  const rubrosConSpotPosible = React.useMemo(() => {
++    const mapa = new Map<string, RubroTotal>();
++
++    for (const item of listaElementos) {
++      if (puedeTenerSpotRubro(item)) mapa.set(String(item.value ?? ""), item);
++    }
++
++    return mapa;
++  }, [listaElementos]);
++
++  const rubroSpot = rubroSpotId == null ? null : (rubrosConSpotPosible.get(rubroSpotId) ?? null);
++
++  const cerrarSpotRubro = React.useCallback(() => setRubroSpotId(null), []);
++
++  const confirmarSpotRubro = React.useCallback(
++    (valor: number) => {
++      if (rubroSpotId != null) aplicarSpotRubro(rubroSpotId, valor);
++    },
++    [rubroSpotId, aplicarSpotRubro],
++  );
++
++  const accionesSpotRubro = React.useMemo<AccionesSpotRubro>(
++    () => ({
++      puede: (id) => rubrosConSpotPosible.has(id),
++      tiene: (id) => rubrosConSpotPosible.get(id)?.es_spot_rubro === true,
++      ventaSpot: (id) => {
++        const item = rubrosConSpotPosible.get(id);
++        const venta = item?.es_spot_rubro ? getMetodo(item)?.venta : null;
++        return venta == null ? null : Number(venta);
++      },
++      abrir: setRubroSpotId,
++      quitar: quitarSpotRubro,
++    }),
++    [rubrosConSpotPosible, quitarSpotRubro],
++  );
++
+   const estadoInicial = React.useMemo(
+     () =>
+       construirEstadoInicialTotales({
+@@ -512,6 +555,14 @@ export function useTotalesRubros({
+ 
+     quitarSpotRubro,
+ 
++    rubroSpot,
++
++    cerrarSpotRubro,
++
++    confirmarSpotRubro,
++
++    accionesSpotRubro,
++
+     elementosAgrupados,
+ 
+     totalPorMoneda,
+diff --git a/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts b/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
+index b7e95cd..564a41d 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
+@@ -13,6 +13,19 @@ export type SpotsRubro = Record<string, number>;
+ /** Spot de rubros ya guardados en la versión: `cod_rubro` → venta original (con impuesto). */
+ export type SpotsRubroGuardados = Record<string, number>;
+ 
++/**
++ * Acciones de Spot por rubro para las secciones (Due Carrier, Due Agent): `id` es el
++ * `value` del rubro (`cod_rubro-cod_servicio`), el mismo de Totales.
++ */
++export type AccionesSpotRubro = {
++  puede: (id: string) => boolean;
++  tiene: (id: string) => boolean;
++  /** Venta Spot aplicada (sin impuesto), o `null` si el rubro no tiene Spot. */
++  ventaSpot: (id: string) => number | null;
++  abrir: (id: string) => void;
++  quitar: (id: string) => void;
++};
++
+ /** Solo rubros que no son flete (el flete tiene su propio Spot) y con venta calculada. */
+ export function puedeTenerSpotRubro(item: RubroTotal) {
+   return item.es_flete !== true && item.es_tarifa_spot !== true && getMetodo(item) != null;
