@@ -365,12 +365,13 @@ export function FormularioArea({
 /**
  * Producto (`disposicion: "calculadora"`): mismo diseño que el ingreso de la
  * calculadora de Cotización (`CalculadoraMedidas` de `pricing/shared`): bloque
- * Volumen (unidad de medida y largo, ancho y alto), bloque Peso y Cantidad.
+ * Volumen (unidad de medida y largo, ancho y alto) en la primera fila y, abajo,
+ * bloque Peso y Cantidad a todo el ancho.
  */
 function CamposCalculadora({ dibujar }: { dibujar: (clave: string, clase?: string) => ReactNode }) {
   return (
     <div className="rounded-lg border p-3">
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid gap-3">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(10.5rem,1fr)_minmax(0,2fr)]">
           <p className="text-sm font-medium sm:col-span-2">Volumen</p>
           {dibujar("unidadMedida", "min-w-0")}
