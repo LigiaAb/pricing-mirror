@@ -12,6 +12,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { useState } from "react";
+import type { TotalesMedidas } from "@/features/pricing/shared";
 import { BannerInformativo } from "@/shared/components/banner-informativo";
 import {
   AlertDialog,
@@ -63,7 +64,8 @@ import { FormularioArea } from "./formulario-area";
  *     pantalla, «Peso de cobro / Chargeable weight», `ETIQUETA_CW`);
  *   - diálogo «Agregar / Editar / Ver producto» con los campos del área
  *     (`FormularioArea`, sin su «Guardar»; bultos, peso y medidas con los inputs
- *     de la calculadora de Cotización, `MedidasProducto`) y los totales de la fila;
+ *     de la calculadora de Cotización, `MedidasProducto`) y el peso de cobro de
+ *     la fila con su tipo (`PesoCobroFila`);
  *   - lista temporal: agregar, editar o eliminar solo cambia la tabla en pantalla
  *     (filas «Sin guardar»); la carta se guarda con el «Guardar» de la tabla
  *     (`onGuardar`) y «Descartar cambios» vuelve a lo guardado (`filasGuardadas`).
@@ -119,6 +121,9 @@ export function TablaFilasArea({
     datosCalculadora == null
       ? filas.reduce((suma, fila) => suma + cwDe(fila), 0)
       : totalesDeFilas(filas, datosCalculadora).valorCw;
+  /** Peso de cobro de la fila abierta, con el tipo que da la calculadora. */
+  const totalesBorrador =
+    datosCalculadora == null ? null : totalesDeFilas([borrador], datosCalculadora);
   const guardadas = new Set(filasGuardadas.map((fila) => JSON.stringify(fila)));
   const esTemporal = (fila: ValoresArea) => !guardadas.has(JSON.stringify(fila));
   const sinGuardar = JSON.stringify(filas) !== JSON.stringify(filasGuardadas);
@@ -359,7 +364,10 @@ export function TablaFilasArea({
             alCambiar={catalogos?.alCambiar}
             calculadora={datosCalculadora}
           />
-          <TotalesFila fila={borrador} cw={cwDe(borrador)} />
+          <PesoCobroFila
+            cw={totalesBorrador?.valorCw ?? cwDe(borrador)}
+            tipo={totalesBorrador?.tipo}
+          />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setAbierta(null)}>
               {edita ? "Cancelar" : "Cerrar"}
@@ -377,38 +385,24 @@ export function TablaFilasArea({
   );
 }
 
-/** Número positivo de un campo de la fila (0 si no lo es). */
-const positivo = (texto: string | undefined) => {
-  const valor = Number(texto);
-  return Number.isFinite(valor) && valor > 0 ? valor : 0;
+/** El tipo de cobro de la calculadora (`calcularTotalesMedidas`), como se muestra. */
+const TIPO_COBRO: Record<TotalesMedidas["tipo"], string> = {
+  KILOGRAMOS: "Por peso (kilogramos)",
+  "KILOS VOLUMETRICOS": "Por peso volumétrico",
+  "AUN NO SE HA CALCULADO": "Sin cálculo",
 };
 
 /**
- * Totales de la fila abierta, como los de la calculadora de Cotización
- * (`CalculadoraMedidas`): cantidad, peso y peso de cobro, con lo que lo define
- * (el peso o el peso volumétrico, `cwDeFila`).
+ * Peso de cobro de la fila abierta y su tipo, tal como los da la calculadora
+ * (`totalesDeFilas`): no se vuelve a comparar con el peso. Sin los datos de la
+ * calculadora, solo el CW.
  */
-function TotalesFila({ fila, cw }: { fila: ValoresArea; cw: number }) {
-  const peso = Math.ceil(positivo(fila.pesoTotal));
-  const tipo =
-    cw === 0 ? "Sin cálculo" : cw > peso ? "Por peso volumétrico" : "Por peso (kilogramos)";
+function PesoCobroFila({ cw, tipo }: { cw: number; tipo?: TotalesMedidas["tipo"] | undefined }) {
   return (
-    <div className="grid grid-cols-2 gap-3 rounded-lg border p-3 sm:grid-cols-3">
-      <div className="space-y-1">
-        <p className="text-xs text-muted-foreground">Cantidad total</p>
-        <p className="text-lg font-semibold tabular-nums">
-          {numero.format(positivo(fila.cantidad))}
-        </p>
-      </div>
-      <div className="space-y-1">
-        <p className="text-xs text-muted-foreground">Peso (kg)</p>
-        <p className="text-lg font-semibold tabular-nums">{numero.format(peso)}</p>
-      </div>
-      <div className="col-span-2 space-y-1 sm:col-span-1">
-        <p className="text-xs text-muted-foreground">{ETIQUETA_CW} (kg)</p>
-        <p className="text-xl font-semibold tabular-nums">{numero.format(cw)}</p>
-        <p className="text-xs text-muted-foreground">{tipo}</p>
-      </div>
+    <div className="space-y-1 rounded-lg border p-3">
+      <p className="text-xs text-muted-foreground">{ETIQUETA_CW} (kg)</p>
+      <p className="text-xl font-semibold tabular-nums">{numero.format(cw)}</p>
+      {tipo ? <p className="text-xs text-muted-foreground">{TIPO_COBRO[tipo]}</p> : null}
     </div>
   );
 }
