@@ -33,7 +33,7 @@ import {
 } from "../lib/rubros-manuales";
 import type { AccionesSpotRubro } from "../lib/spot-rubros";
 import { formatNumero, getSimboloMoneda } from "../lib/utils";
-import { BotonSpotRubro } from "./boton-spot-rubro";
+import { BotonSpotRubro, VentaSpotRubro } from "./boton-spot-rubro";
 import { DialogoSpot } from "./dialogo-spot";
 import { Detalles } from "./utils";
 
@@ -198,6 +198,8 @@ export function DueCarrier({
 
                       const simbolo = getSimboloMoneda(monedas, getCodMonedaDueCarrier(item));
 
+                      const ventaSpot = spotRubro?.ventaSpot(String(item.value ?? "")) ?? null;
+
                       return (
                         <TableRow
                           key={
@@ -302,7 +304,7 @@ export function DueCarrier({
                           {/* TIPO */}
 
                           <TableCell>
-                            {item.es_tarifa_spot || spotRubro?.tiene(String(item.value ?? "")) ? (
+                            {item.es_tarifa_spot || ventaSpot != null ? (
                               <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
                                 SPOT
                               </span>
@@ -326,7 +328,13 @@ export function DueCarrier({
                           {/* VENTA */}
 
                           <TableCell className="min-w-[150px] text-right">
-                            {esMetodoCostoPorcentaje(item) && !lectura ? (
+                            {ventaSpot != null ? (
+                              <VentaSpotRubro
+                                simbolo={simbolo}
+                                venta={ventaSpot.venta}
+                                original={ventaSpot.original}
+                              />
+                            ) : esMetodoCostoPorcentaje(item) && !lectura ? (
                               <div className="ml-auto grid max-w-[140px] gap-1">
                                 <span className="text-left text-xs text-muted-foreground">
                                   Costo

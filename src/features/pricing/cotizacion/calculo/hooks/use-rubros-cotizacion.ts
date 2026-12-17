@@ -1,16 +1,14 @@
 "use client";
 
 import React from "react";
-
 import type { RubroCalculo } from "../api/calculo-cotizacion";
-
 import { procesarRubrosCalculados } from "../lib/procesar-rubros-calculados";
-
 import {
   normalizarRubrosGuardados,
   type RubroGuardado,
   separarRubrosGuardados,
 } from "../lib/rubros-guardados";
+import type { SpotsRechazados } from "../lib/spot-rubros";
 
 import type { Id } from "../lib/tipos";
 import { useCatalogosCotizacion } from "./use-catalogos-cotizacion";
@@ -43,6 +41,9 @@ type Props = {
   /** `es_spot` (ES_SPOT) de la versión abierta: marca el flete guardado como SPOT. */
   versionSpot?: boolean;
 
+  /** Spot rechazados de la versión abierta: vuelven a su venta original. */
+  spotsRechazados?: SpotsRechazados | undefined;
+
   /** Define el texto del detalle de flete (ver lib/detalle-flete.ts). */
   codTipoTransporte?: Id | null;
 };
@@ -65,6 +66,8 @@ export function useRubrosCotizacion({
   rubrosGuardados = [],
 
   versionSpot = false,
+
+  spotsRechazados,
 
   codTipoTransporte,
 }: Props) {
@@ -99,6 +102,8 @@ export function useRubrosCotizacion({
       versionSpot,
 
       codigosFletes,
+
+      spotsRechazados,
     });
 
     return separarRubrosGuardados(normalizados);
@@ -111,6 +116,7 @@ export function useRubrosCotizacion({
     entidades,
     versionSpot,
     codigosFletes,
+    spotsRechazados,
   ]);
 
   const rubrosCalculo = React.useMemo(() => {
