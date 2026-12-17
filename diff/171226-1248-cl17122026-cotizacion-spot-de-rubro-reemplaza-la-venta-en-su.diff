@@ -1,0 +1,185 @@
+diff --git a/src/features/pricing/cotizacion/calculo/components/boton-spot-rubro.tsx b/src/features/pricing/cotizacion/calculo/components/boton-spot-rubro.tsx
+index 545ede5..370a159 100644
+--- a/src/features/pricing/cotizacion/calculo/components/boton-spot-rubro.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/boton-spot-rubro.tsx
+@@ -12,24 +12,16 @@ type Props = {
+ };
+ 
+ /**
+- * Spot por rubro (#656) en cada fila de las secciones de valores: valor Spot aplicado,
+- * quitar y agregar/cambiar. No aplica al flete (tiene su propio Spot) ni al IVA.
++ * Spot por rubro (#656) en cada fila de las secciones de valores: quitar y agregar/cambiar. No aplica al flete (tiene su propio Spot) ni al IVA.
+  */
+ export function BotonSpotRubro({ id, acciones }: Props) {
+   if (!acciones?.puede(id)) return null;
+ 
+   const tiene = acciones.tiene(id);
+-  const ventaSpot = acciones.ventaSpot(id);
+   const titulo = tiene ? "Cambiar tarifa SPOT" : "Agregar tarifa SPOT";
+ 
+   return (
+     <>
+-      {ventaSpot == null ? null : (
+-        <span className="whitespace-nowrap text-xs font-medium text-primary">
+-          {formatNumero(ventaSpot)}
+-        </span>
+-      )}
+-
+       {tiene ? (
+         <Button
+           type="button"
+@@ -58,3 +50,27 @@ export function BotonSpotRubro({ id, acciones }: Props) {
+     </>
+   );
+ }
++
++/** Venta de un rubro con Spot (#656): el valor Spot reemplaza la venta y abajo va el original. */
++export function VentaSpotRubro({
++  simbolo,
++  venta,
++  original,
++}: {
++  simbolo: string;
++  venta: number;
++  original?: number | string | null | undefined;
++}) {
++  return (
++    <div className="grid justify-items-end gap-0.5">
++      <span className="font-medium tabular-nums">
++        {simbolo} {formatNumero(venta)}
++      </span>
++      {original == null ? null : (
++        <span className="text-xs text-muted-foreground tabular-nums">
++          Original: {simbolo} {formatNumero(original)}
++        </span>
++      )}
++    </div>
++  );
++}
+diff --git a/src/features/pricing/cotizacion/calculo/components/due-agent.tsx b/src/features/pricing/cotizacion/calculo/components/due-agent.tsx
+index 7738acf..f681d64 100644
+--- a/src/features/pricing/cotizacion/calculo/components/due-agent.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/due-agent.tsx
+@@ -31,7 +31,7 @@ import {
+ } from "../lib/rubros-manuales";
+ import type { AccionesSpotRubro } from "../lib/spot-rubros";
+ import { buscarMoneda, formatNumero, getSimboloMoneda } from "../lib/utils";
+-import { BotonSpotRubro } from "./boton-spot-rubro";
++import { BotonSpotRubro, VentaSpotRubro } from "./boton-spot-rubro";
+ import { Detalles } from "./utils";
+ 
+ type DueAgentController = ReturnType<typeof useRubrosDueAgent>;
+@@ -386,6 +386,8 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
+ 
+                     const simbolo = getSimboloMoneda(monedas, metodo?.cod_moneda_venta);
+ 
++                    const ventaSpot = spotRubro?.ventaSpot(item.value) ?? null;
++
+                     const codServicio = getCodServicioDueCarrier(item);
+ 
+                     return (
+@@ -460,7 +462,7 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
+                         {/* TIPO */}
+ 
+                         <TableCell>
+-                          {item.es_tarifa_spot || spotRubro?.tiene(item.value) ? (
++                          {item.es_tarifa_spot || ventaSpot != null ? (
+                             <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                               SPOT
+                             </span>
+@@ -484,7 +486,13 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
+                         {/* VENTA */}
+ 
+                         <TableCell className="min-w-[190px] text-right">
+-                          {manual && !lectura ? (
++                          {ventaSpot != null ? (
++                            <VentaSpotRubro
++                              simbolo={simbolo}
++                              venta={ventaSpot.venta}
++                              original={ventaSpot.original}
++                            />
++                          ) : manual && !lectura ? (
+                             esMetodoCostoPorcentaje(item) ? (
+                               <div className="ml-auto grid max-w-[220px] gap-1">
+                                 <span className="text-left text-xs text-muted-foreground">
+diff --git a/src/features/pricing/cotizacion/calculo/components/due-carrier.tsx b/src/features/pricing/cotizacion/calculo/components/due-carrier.tsx
+index 908d19a..fd8e6c8 100644
+--- a/src/features/pricing/cotizacion/calculo/components/due-carrier.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/due-carrier.tsx
+@@ -33,7 +33,7 @@ import {
+ } from "../lib/rubros-manuales";
+ import type { AccionesSpotRubro } from "../lib/spot-rubros";
+ import { formatNumero, getSimboloMoneda } from "../lib/utils";
+-import { BotonSpotRubro } from "./boton-spot-rubro";
++import { BotonSpotRubro, VentaSpotRubro } from "./boton-spot-rubro";
+ import { DialogoSpot } from "./dialogo-spot";
+ import { Detalles } from "./utils";
+ 
+@@ -198,6 +198,8 @@ export function DueCarrier({
+ 
+                       const simbolo = getSimboloMoneda(monedas, getCodMonedaDueCarrier(item));
+ 
++                      const ventaSpot = spotRubro?.ventaSpot(String(item.value ?? "")) ?? null;
++
+                       return (
+                         <TableRow
+                           key={
+@@ -302,7 +304,7 @@ export function DueCarrier({
+                           {/* TIPO */}
+ 
+                           <TableCell>
+-                            {item.es_tarifa_spot || spotRubro?.tiene(String(item.value ?? "")) ? (
++                            {item.es_tarifa_spot || ventaSpot != null ? (
+                               <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                                 SPOT
+                               </span>
+@@ -326,7 +328,13 @@ export function DueCarrier({
+                           {/* VENTA */}
+ 
+                           <TableCell className="min-w-[150px] text-right">
+-                            {esMetodoCostoPorcentaje(item) && !lectura ? (
++                            {ventaSpot != null ? (
++                              <VentaSpotRubro
++                                simbolo={simbolo}
++                                venta={ventaSpot.venta}
++                                original={ventaSpot.original}
++                              />
++                            ) : esMetodoCostoPorcentaje(item) && !lectura ? (
+                               <div className="ml-auto grid max-w-[140px] gap-1">
+                                 <span className="text-left text-xs text-muted-foreground">
+                                   Costo
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts b/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
+index 759be27..6e67164 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
+@@ -207,8 +207,13 @@ export function useTotalesRubros({
+       tiene: (id) => rubrosConSpotPosible.get(id)?.es_spot_rubro === true,
+       ventaSpot: (id) => {
+         const item = rubrosConSpotPosible.get(id);
+-        const venta = item?.es_spot_rubro ? getMetodo(item)?.venta : null;
+-        return venta == null ? null : Number(venta);
++        const metodo = item?.es_spot_rubro ? getMetodo(item) : null;
++        if (metodo?.venta == null) return null;
++        const original = metodo.original_venta;
++        return {
++          venta: Number(metodo.venta),
++          original: original == null ? null : Number(original),
++        };
+       },
+       abrir: setRubroSpotId,
+       quitar: quitarSpotRubro,
+diff --git a/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts b/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
+index c503f2c..e03b0ea 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
+@@ -21,8 +21,8 @@ export type SpotsRubroGuardados = Record<string, number>;
+ export type AccionesSpotRubro = {
+   puede: (id: string) => boolean;
+   tiene: (id: string) => boolean;
+-  /** Venta Spot aplicada (sin impuesto), o `null` si el rubro no tiene Spot. */
+-  ventaSpot: (id: string) => number | null;
++  /** Venta Spot aplicada y su original (sin impuesto), o `null` si el rubro no tiene Spot. */
++  ventaSpot: (id: string) => { venta: number; original: number | null } | null;
+   abrir: (id: string) => void;
+   quitar: (id: string) => void;
+ };

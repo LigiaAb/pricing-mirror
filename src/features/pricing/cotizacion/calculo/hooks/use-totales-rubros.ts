@@ -207,8 +207,13 @@ export function useTotalesRubros({
       tiene: (id) => rubrosConSpotPosible.get(id)?.es_spot_rubro === true,
       ventaSpot: (id) => {
         const item = rubrosConSpotPosible.get(id);
-        const venta = item?.es_spot_rubro ? getMetodo(item)?.venta : null;
-        return venta == null ? null : Number(venta);
+        const metodo = item?.es_spot_rubro ? getMetodo(item) : null;
+        if (metodo?.venta == null) return null;
+        const original = metodo.original_venta;
+        return {
+          venta: Number(metodo.venta),
+          original: original == null ? null : Number(original),
+        };
       },
       abrir: setRubroSpotId,
       quitar: quitarSpotRubro,
