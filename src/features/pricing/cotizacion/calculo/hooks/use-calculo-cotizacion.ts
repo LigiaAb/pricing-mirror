@@ -10,7 +10,8 @@ import {
   useCalcularTarifaScalling,
 } from "../api/calculo-cotizacion";
 import { COD_ENTIDAD_DUE_AGENT, RUBRO, TIPO_CALCULO } from "../lib/constantes";
-import { obtenerCriteriosParaFlete, tieneEquipoSeleccionado } from "../lib/criterios-cotizacion";
+// EQUIPOS EN PAUSA: import { obtenerCriteriosParaFlete, tieneEquipoSeleccionado } from "../lib/criterios-cotizacion";
+import { obtenerCriteriosParaFlete } from "../lib/criterios-cotizacion";
 import type { Id } from "../lib/tipos";
 import { buscarMoneda, crearKeyCriterios } from "../lib/utils";
 import { useCatalogosCotizacion } from "./use-catalogos-cotizacion";
@@ -248,9 +249,11 @@ export function useCalculoCotizacion({ filtros, criterios, plantilla, isReadOnly
       requestKey?: string;
     }) => {
       /*
-       * Igual al Grid actual, salvo con equipo: se calcula aunque el CW sea 0.
+       * Igual al Grid actual.
+       * EQUIPOS EN PAUSA: con equipo se calculaba aunque el CW fuera 0:
+       * if (!criteriosActuales.valor_cw && !tieneEquipoSeleccionado(criteriosActuales)) {
        */
-      if (!criteriosActuales.valor_cw && !tieneEquipoSeleccionado(criteriosActuales)) {
+      if (!criteriosActuales.valor_cw) {
         return [];
       }
 

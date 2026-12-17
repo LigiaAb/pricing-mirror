@@ -89,6 +89,9 @@ const INPUTS_NO_VISIBLES = new Set([
 
   "categoria_transporte",
 
+  // EQUIPOS EN PAUSA (solo activo en Tarifas; se pidió en Embarques): quitar esta línea para volver a mostrarlo.
+  "cod_equipo",
+
   "valor_dueagent",
 
   "valor_kilos",
@@ -295,7 +298,7 @@ export function CriteriosForm({
   onCalcular,
 }: Props) {
   /*
-   * catalogos: opciones por campo ({ cod_equipo: [...], cod_commodity: [...] }),
+   * catalogos: opciones por campo ({ cod_commodity: [...] }; cod_equipo en pausa),
    * vienen de useCatalogosCotizacion().criterios.
    */
   const { criterios: catalogos } = useCatalogosCotizacion();

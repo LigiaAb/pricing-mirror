@@ -205,8 +205,9 @@ el Spot rechazado (`spots_detalle`, `spotsRechazadosVersion`) ya no se marca.
 
 ## Pendientes conocidos
 
-- `criterios` ya trae `cod_commodity` y `cod_equipo` (equipos operativos, `useEquiposOperativos` de pricing/shared); con un
-  equipo elegido se calcula aunque peso y volumen sean 0 (`tieneEquipoSeleccionado`; el back cobra 1 equipo en el método 103).
+- `criterios` trae `cod_commodity`. **Equipos en pausa** (comentado con `EQUIPOS EN PAUSA`, front y back `tarifa.js`): el
+  criterio `cod_equipo` (opciones de `useEquiposOperativos`, cálculo con CW 0 vía `tieneEquipoSeleccionado`, back que filtra por
+  equipo y cobra 1 en el método 103) solo sigue activo en Tarifas; se pidió en Embarques. `cod_equipo` va en `INPUTS_NO_VISIBLES`.
   `calculo.criterios` sigue llegando vacío (marcado con `TODO` en `use-catalogos-cotizacion.tsx`).
 - Las reglas especiales del formulario que dependen de otros valores (por ejemplo: ciudad obligatoria solo si es
   TERRESTRE, países filtrados para terrestre) siguen en `hooks/use-formulario-cotizacion-reglas.ts`

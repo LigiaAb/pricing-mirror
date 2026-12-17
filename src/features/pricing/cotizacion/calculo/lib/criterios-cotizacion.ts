@@ -62,7 +62,7 @@ export function normalizarBooleanCriterio(value: unknown): boolean {
  * Actualmente solo existe una conversión de catálogo
  * explícita en el comportamiento legado:
  *
- * cod_commodity / cod_equipo:
+ * cod_commodity (cod_equipo en pausa, comentado):
  *   { value, label } -> value
  *
  * Además:
@@ -76,7 +76,8 @@ export function normalizarBooleanCriterio(value: unknown): boolean {
 export function prepararCriteriosCalculo(valores: ValoresCriterios): ValoresCriterios {
   const commodity = valores.cod_commodity;
 
-  const equipo = valores.cod_equipo;
+  // EQUIPOS EN PAUSA (solo activo en Tarifas; se pidió en Embarques).
+  // const equipo = valores.cod_equipo;
 
   const categoriaTransporte = valores.categoria_transporte;
 
@@ -85,9 +86,10 @@ export function prepararCriteriosCalculo(valores: ValoresCriterios): ValoresCrit
 
     cod_commodity: esCatalogOption(commodity) ? commodity.value : commodity,
 
-    ...(equipo === undefined
-      ? {}
-      : { cod_equipo: esCatalogOption(equipo) ? equipo.value : equipo }),
+    // EQUIPOS EN PAUSA:
+    // ...(equipo === undefined
+    //   ? {}
+    //   : { cod_equipo: esCatalogOption(equipo) ? equipo.value : equipo }),
 
     categoria_transporte: String(categoriaTransporte ?? "") === "0" ? null : categoriaTransporte,
 
@@ -96,20 +98,20 @@ export function prepararCriteriosCalculo(valores: ValoresCriterios): ValoresCrit
 }
 
 /* ==========================================================================
- * EQUIPO SELECCIONADO
+ * EQUIPO SELECCIONADO (EN PAUSA: solo activo en Tarifas; se pidió en Embarques)
  * ========================================================================== */
 
-/**
- * true si el criterio cod_equipo tiene un equipo elegido (opción o valor).
- * Con equipo se puede calcular aunque peso y volumen (CW) sean 0: el método
- * Equipo cobra por equipo, no por peso.
- */
-export function tieneEquipoSeleccionado(criterios: ValoresCriterios): boolean {
-  const equipo = criterios.cod_equipo;
-  const valor = esCatalogOption(equipo) ? equipo.value : equipo;
-
-  return valor != null && valor !== "" && Number(valor) !== 0;
-}
+// /**
+//  * true si el criterio cod_equipo tiene un equipo elegido (opción o valor).
+//  * Con equipo se puede calcular aunque peso y volumen (CW) sean 0: el método
+//  * Equipo cobra por equipo, no por peso.
+//  */
+// export function tieneEquipoSeleccionado(criterios: ValoresCriterios): boolean {
+//   const equipo = criterios.cod_equipo;
+//   const valor = esCatalogOption(equipo) ? equipo.value : equipo;
+//
+//   return valor != null && valor !== "" && Number(valor) !== 0;
+// }
 
 /* ==========================================================================
  * CRITERIOS QUE AFECTAN LA BÚSQUEDA DE FLETE
