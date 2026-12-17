@@ -1,7 +1,7 @@
 "use client";
 
 import { Copy, Pencil, Plus, RefreshCw, Save, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { BannerInformativo } from "@/shared/components/banner-informativo";
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils";
@@ -284,10 +284,6 @@ export function FormularioArea({
       </div>
     );
   };
-  const dibujarClave = (clave: string, clase?: string) => {
-    const campo = porClave.get(clave);
-    return campo == null ? null : dibujarCampo(campo, clase);
-  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -337,13 +333,9 @@ export function FormularioArea({
               {grupo.titulo}
             </legend>
           ) : null}
-          {grupo.disposicion === "calculadora" ? (
-            <CamposCalculadora dibujar={dibujarClave} />
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {grupo.campos.map((campo) => dibujarCampo(campo))}
-            </div>
-          )}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {grupo.campos.map((campo) => dibujarCampo(campo))}
+          </div>
         </fieldset>
       ))}
       {editaAlguno && conGuardar ? (
@@ -358,35 +350,6 @@ export function FormularioArea({
           </Button>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-/**
- * Producto (`disposicion: "calculadora"`): mismo diseño que el ingreso de la
- * calculadora de Cotización (`CalculadoraMedidas` de `pricing/shared`): bloque
- * Volumen (unidad de medida y largo, ancho y alto) en la primera fila y, abajo,
- * bloque Peso y Cantidad a todo el ancho.
- */
-function CamposCalculadora({ dibujar }: { dibujar: (clave: string, clase?: string) => ReactNode }) {
-  return (
-    <div className="rounded-lg border p-3">
-      <div className="grid gap-3">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(10.5rem,1fr)_minmax(0,2fr)]">
-          <p className="text-sm font-medium sm:col-span-2">Volumen</p>
-          {dibujar("unidadMedida", "min-w-0")}
-          <div className="grid grid-cols-3 gap-2">
-            {dibujar("largo", "min-w-0")}
-            {dibujar("ancho", "min-w-0")}
-            {dibujar("alto", "min-w-0")}
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <p className="col-span-2 text-sm font-medium">Peso y bultos</p>
-          {dibujar("pesoTotal", "min-w-0")}
-          {dibujar("cantidad", "min-w-0")}
-        </div>
-      </div>
     </div>
   );
 }

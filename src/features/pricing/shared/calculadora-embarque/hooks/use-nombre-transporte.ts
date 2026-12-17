@@ -16,9 +16,14 @@ import { reconocerTransporte } from "../lib/calculos";
  *
  * `reconocido`: `false` si el código no está en el catálogo o su nombre no es
  * AEREO / MARITIMO / TERRESTRE; la calculadora calcula como AEREO y lo avisa.
+ *
+ * `enabled: false` no consulta (catálogo privado; ver `useUnidadesEmbarque`).
  */
-export function useNombreTransporte(codTipoTransporte?: string | number | null) {
-  const lista = tipos.useLista();
+export function useNombreTransporte(
+  codTipoTransporte?: string | number | null,
+  { enabled = true }: { enabled?: boolean | undefined } = {},
+) {
+  const lista = tipos.useLista(undefined, { enabled });
 
   const nombre = React.useMemo(() => {
     if (codTipoTransporte == null || codTipoTransporte === "") return null;

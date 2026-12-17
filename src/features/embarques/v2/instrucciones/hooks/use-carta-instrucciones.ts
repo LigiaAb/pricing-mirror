@@ -142,12 +142,14 @@ export function useCartaInstrucciones(embarqueId: number | null) {
       entidadIdFacturacion: entidadIdClienteFacturacion,
       contactoIdFacturacion: contactoIdCliente,
       catalogos,
+      transporte: datos?.carta.transporte,
       modificadosEntidad: {
         shipper: entidadesPublicas.exportador._modificados,
         consignatario: entidadesPublicas.consignatario._modificados,
       },
     }),
     [
+      datos?.carta.transporte,
       entidadIdCliente,
       entidadIdClienteFacturacion,
       contactoIdCliente,

@@ -34,6 +34,7 @@ import {
   type Id,
   numero,
   recalcularDimension,
+  reconocerTransporte,
   redondearArriba,
   type TotalesMedidas,
   type Unidad,
@@ -83,6 +84,18 @@ export type CalculadoraMedidasProps = {
   volumenInicial?: number | string | null;
 
   codTipoTransporte?: Id | null | undefined;
+
+  /*
+   * Para pantallas sin sesión (link público del cliente): unidades y nombre del
+   * transporte que la pantalla ya leyó con sus endpoints. Con ellos la
+   * calculadora no consulta los catálogos privados (un 401 cierra la sesión).
+   */
+  unidades?: { unidadesMedida: Unidad[]; unidadesPeso: Unidad[] } | undefined;
+  /** Nombre del transporte (nomTipo); en lugar de `codTipoTransporte`. */
+  nombreTransporte?: string | null | undefined;
+
+  /** Sin peso ni volumétrico escritos a mano: solo cuentan las filas (Producto del CTS). */
+  sinTotalesDirectos?: boolean | undefined;
 
   lectura?: boolean | undefined;
 
@@ -206,18 +219,34 @@ export function CalculadoraMedidas({
 
   codTipoTransporte,
 
+  unidades,
+
+  nombreTransporte,
+
+  sinTotalesDirectos = false,
+
   lectura = false,
 
   onAplicar,
 }: CalculadoraMedidasProps) {
-  const { unidadesMedida, unidadesPeso } = useUnidadesEmbarque();
+  const unidadesCatalogo = useUnidadesEmbarque({ enabled: unidades == null });
+
+  const { unidadesMedida, unidadesPeso } = unidades ?? unidadesCatalogo;
 
   /* Las conversiones deciden por el nombre del transporte, no por su código (#157). */
-  const {
-    nombre: transporte,
-    reconocido: transporteReconocido,
-    isLoading: cargandoTransporte,
-  } = useNombreTransporte(codTipoTransporte);
+  const transporteCatalogo = useNombreTransporte(codTipoTransporte, {
+    enabled: nombreTransporte === undefined,
+  });
+
+  const transporte =
+    nombreTransporte === undefined ? transporteCatalogo.nombre : (nombreTransporte ?? null);
+
+  const transporteReconocido =
+    nombreTransporte === undefined
+      ? transporteCatalogo.reconocido
+      : reconocerTransporte(transporte) != null;
+
+  const cargandoTransporte = nombreTransporte === undefined && transporteCatalogo.isLoading;
 
   /* ==========================================================================
    * APERTURA (controlada o con trigger)
@@ -520,7 +549,9 @@ export function CalculadoraMedidas({
    */
   const tieneTotalDirecto = numero(pesoDirecto) > 0 || numero(volumenDirecto) > 0;
 
-  const puedeAplicar = items.length > 0 || tieneTotalDirecto;
+  /* Sin totales directos, se puede aplicar la lista vacía si antes había filas (se quitaron todas). */
+  const puedeAplicar =
+    items.length > 0 || tieneTotalDirecto || (sinTotalesDirectos && dimensiones.length > 0);
 
   const aplicar = React.useCallback(() => {
     if (!puedeAplicar) {
@@ -894,7 +925,7 @@ export function CalculadoraMedidas({
             <div className="space-y-1">
               <p className="text-xs text-muted-foreground">{etiquetas.volumen}</p>
 
-              {totalesFilas.volumenTotal > 0 ? (
+              {totalesFilas.volumenTotal > 0 || sinTotalesDirectos ? (
                 <p className="text-lg font-semibold tabular-nums">
                   {mostrarNumero(totalesFilas.volumenTotal)}
                 </p>
@@ -917,7 +948,7 @@ export function CalculadoraMedidas({
             <div className="space-y-1">
               <p className="text-xs text-muted-foreground">{etiquetas.peso}</p>
 
-              {totalesFilas.pesoTotal > 0 ? (
+              {totalesFilas.pesoTotal > 0 || sinTotalesDirectos ? (
                 <p className="text-lg font-semibold tabular-nums">
                   {mostrarNumero(totalesFilas.pesoTotal)}
                 </p>

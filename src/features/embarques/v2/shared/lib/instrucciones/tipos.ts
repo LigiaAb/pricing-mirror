@@ -10,6 +10,7 @@
 
 import type { LucideIcon } from "lucide-react";
 import type { CampoEmbarque } from "../campos-embarque";
+import type { DatosCalculadora } from "./producto";
 
 /** Quién ve la carta: el cliente (link) o el operador (pantalla interna). */
 export type ActorInstrucciones = "cliente" | "operador";
@@ -84,8 +85,8 @@ export type GrupoCamposInstruccion = {
   /** Sin título = campos sueltos al inicio del área. */
   titulo?: string;
   /**
-   * `calculadora`: bloques Volumen (unidad y medidas), Peso y Cantidad, como el
-   * ingreso de la calculadora de Cotización (Producto). Sin ella, cuadrícula.
+   * `calculadora`: los campos salen de la calculadora de embarques
+   * (`CalculadoraMedidas`, una fila por producto): no van en el diálogo de la fila.
    */
   disposicion?: "calculadora";
   campos: readonly CampoInstruccion[];
@@ -196,6 +197,8 @@ export type CatalogosArea = {
   opciones: OpcionesArea;
   alCambiar?: AlCambiarCampo | undefined;
   cw?: ((fila: Readonly<Record<string, string>>) => number) | undefined;
+  /** Producto: unidades y transporte de la calculadora de embarques (`producto.ts`). */
+  calculadora?: DatosCalculadora | undefined;
   /** «Recargar» del área (`area.recargar`): vuelve a leer el origen de sus datos. */
   recargar?: (() => void) | undefined;
   /** «Agregar» junto al campo vacío (`campo.agregar`), por clave del campo. */

@@ -124,12 +124,14 @@ export function useInformacionEmbarque(embarqueId: number | null, fechaInicio: s
       entidadIdFacturacion: entidadIdClienteFacturacion,
       contactoIdFacturacion: contactoIdCliente,
       catalogos,
+      transporte: carta?.carta.transporte,
       modificadosEntidad: {
         shipper: entidadesPublicas.exportador._modificados,
         consignatario: entidadesPublicas.consignatario._modificados,
       },
     }),
     [
+      carta?.carta.transporte,
       entidadIdCliente,
       entidadIdClienteFacturacion,
       contactoIdCliente,

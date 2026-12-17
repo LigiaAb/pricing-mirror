@@ -2,6 +2,7 @@
 
 import {
   AlertTriangle,
+  Calculator,
   CheckCircle2,
   Eye,
   Loader2,
@@ -12,6 +13,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { useState } from "react";
+import { CalculadoraMedidas } from "@/features/pricing/shared";
 import { BannerInformativo } from "@/shared/components/banner-informativo";
 import {
   AlertDialog,
@@ -43,7 +45,11 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/tooltip";
 import { editaCampo } from "../../lib/instrucciones/areas";
 import { faltantes, type ValoresArea } from "../../lib/instrucciones/estado";
-import { calcularCw } from "../../lib/instrucciones/producto";
+import {
+  dimensionesDeFilas,
+  filasDesdeDimensiones,
+  totalesDeFilas,
+} from "../../lib/instrucciones/producto";
 import type {
   ActorInstrucciones,
   AreaInstruccion,
@@ -61,9 +67,11 @@ import { FormularioArea } from "./formulario-area";
  *   - marca por fila: ✓ verde completa o ⚠ ámbar con el tooltip de lo que falta;
  *   - columnas `area.filas.columnas` más el CW calculado, y su total (en
  *     pantalla, «Peso de cobro / Chargeable weight», `ETIQUETA_CW`);
- *   - diálogo «Agregar / Editar / Ver producto» con los campos del área
- *     (`FormularioArea`, sin su «Guardar») y los totales como la calculadora de
- *     Cotización: cantidad, peso y peso de cobro con lo que lo define;
+ *   - bultos, peso y medidas con la calculadora de embarques (`CalculadoraMedidas`,
+ *     la de Cotización): botón «Calculadora», una fila por producto
+ *     (`producto.ts`); el grupo `disposicion: "calculadora"` no va en el diálogo;
+ *   - diálogo «Editar / Ver producto» con los demás campos (Mercancía;
+ *     `FormularioArea`, sin su «Guardar») y los totales de la fila;
  *   - lista temporal: agregar, editar o eliminar solo cambia la tabla en pantalla
  *     (filas «Sin guardar»); la carta se guarda con el «Guardar» de la tabla
  *     (`onGuardar`) y «Descartar cambios» vuelve a lo guardado (`filasGuardadas`).
@@ -99,7 +107,15 @@ export function TablaFilasArea({
   /** Opciones de los campos de la fila y CW con su unidad de medida (#385). Sin ellos, CW en cm. */
   catalogos?: CatalogosArea | undefined;
 }) {
-  const cwDe = catalogos?.cw ?? ((fila: ValoresArea) => calcularCw(fila));
+  const cwDe = catalogos?.cw ?? (() => 0);
+  /** Grupo que se llena con la calculadora (Producto: bultos, peso y medidas). */
+  const grupoCalculadora = area.grupos.find((grupo) => grupo.disposicion === "calculadora");
+  const datosCalculadora = catalogos?.calculadora;
+  /** Diálogo de una fila: sin el grupo de la calculadora. */
+  const areaDialogo =
+    grupoCalculadora == null
+      ? area
+      : { ...area, grupos: area.grupos.filter((grupo) => grupo !== grupoCalculadora) };
   /** Fila abierta en el diálogo: índice, o `"nueva"`. */
   const [abierta, setAbierta] = useState<number | "nueva" | null>(null);
   const [borrador, setBorrador] = useState<ValoresArea>({});
@@ -113,7 +129,14 @@ export function TablaFilasArea({
   });
   const singular = area.filas?.singular ?? "fila";
   const edita = campos.some((campo) => editaCampo(campo, actor, cartaCompletada));
-  const cwTotal = filas.reduce((suma, fila) => suma + cwDe(fila), 0);
+  const editaMedidas = (grupoCalculadora?.campos ?? []).some((campo) =>
+    editaCampo(campo, actor, cartaCompletada),
+  );
+  // El total como el de la calculadora (suma y luego redondea), no la suma de cada fila.
+  const cwTotal =
+    datosCalculadora == null
+      ? filas.reduce((suma, fila) => suma + cwDe(fila), 0)
+      : totalesDeFilas(filas, datosCalculadora).valorCw;
   const guardadas = new Set(filasGuardadas.map((fila) => JSON.stringify(fila)));
   const esTemporal = (fila: ValoresArea) => !guardadas.has(JSON.stringify(fila));
   const sinGuardar = JSON.stringify(filas) !== JSON.stringify(filasGuardadas);
@@ -139,7 +162,31 @@ export function TablaFilasArea({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {edita ? (
+        {grupoCalculadora ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <CalculadoraMedidas
+              trigger={
+                <Button type="button" size="sm">
+                  <Calculator />
+                  Calculadora
+                </Button>
+              }
+              dimensiones={
+                datosCalculadora == null ? [] : dimensionesDeFilas(filas, datosCalculadora)
+              }
+              {...(datosCalculadora == null
+                ? {}
+                : {
+                    unidades: datosCalculadora,
+                    nombreTransporte: datosCalculadora.transporte,
+                  })}
+              sinTotalesDirectos
+              lectura={!editaMedidas}
+              onAplicar={({ dimensiones }) => onFilas(filasDesdeDimensiones(filas, dimensiones))}
+            />
+            {editaMedidas ? null : <SoloConsulta />}
+          </div>
+        ) : edita ? (
           <Button type="button" size="sm" onClick={() => abrir("nueva")}>
             <Plus />
             Agregar {singular}
@@ -188,7 +235,12 @@ export function TablaFilasArea({
                   colSpan={columnas.length + 3}
                   className="h-20 text-center text-muted-foreground"
                 >
-                  No hay {singular}s. {edita ? `Use «Agregar ${singular}».` : ""}
+                  No hay {singular}s.{" "}
+                  {grupoCalculadora && editaMedidas
+                    ? "Agréguelos con la «Calculadora»: una fila por producto."
+                    : edita && !grupoCalculadora
+                      ? `Use «Agregar ${singular}».`
+                      : ""}
                 </TableCell>
               </TableRow>
             ) : (
@@ -341,7 +393,7 @@ export function TablaFilasArea({
             <DialogTitle>{titulo}</DialogTitle>
           </DialogHeader>
           <FormularioArea
-            area={area}
+            area={areaDialogo}
             actor={actor}
             valores={borrador}
             guardados={borrador}
@@ -380,7 +432,7 @@ const positivo = (texto: string | undefined) => {
 /**
  * Totales de la fila abierta, como los de la calculadora de Cotización
  * (`CalculadoraMedidas`): cantidad, peso y peso de cobro, con lo que lo define
- * (el peso o el peso volumétrico, `calcularCw`).
+ * (el peso o el peso volumétrico, `cwDeFila`).
  */
 function TotalesFila({ fila, cw }: { fila: ValoresArea; cw: number }) {
   const peso = Math.ceil(positivo(fila.pesoTotal));
