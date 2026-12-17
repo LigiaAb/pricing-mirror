@@ -6,6 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 17/12/2026
 
+- **Embarques v2 / Instrucciones (CTS)** (`claude/17122026-work-embarques-instrucciones`) (#641, **mejora**): la empresa a facturar elegida en la carta se guarda en la coordinación (`JSON_ATRIBUTOS_OPCIONALES.entidad_id_facturacion`) al guardar la carta (operador o cliente), conservando las demás claves; coordinación por la cotización del link. Diff: `171226-1044-cl17122026-instrucciones-empresa-a-facturar-guardada-en-la-c.diff` (front: solo `ARQUITECTURA.md`) y `backend/` (mismo nombre).
 - **Embarques v2 / Instrucciones (CTS)** (`claude/17122026-work-embarques-instrucciones`) (#641, **mejora**): Producto con el diseño de la calculadora de Cotización (Volumen / Peso y bultos) y totales; `CW` → «Peso de cobro / Chargeable weight»; Fechas sin hora, desde el día siguiente; Facturación elige la empresa (cliente o relación GRUPO EMPRESA, ya no el shipper) y se guarda en `carta_facturacion.cliente.entidad_id`. Sin cambio en el back. Diff: `171226-1036-cl17122026-instrucciones-producto-como-calculadora-peso-de-c.diff`.
 
 ## 16/12/2026

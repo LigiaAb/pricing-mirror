@@ -1,0 +1,15 @@
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index 9445bab..6e7034d 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -68,7 +68,9 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+   el cliente, como `facturacion-publica.tsx`, o una empresa de su grupo (relación GRUPO EMPRESA,
+   `empresasDelGrupo`; en el cliente sale de la relación, `maestroDeRelacionada`, porque el maestro público da solo
+   la ficha del dueño del link). Ya no se toma del shipper (reemplaza #475). La empresa se guarda en
+-  `carta_facturacion.cliente.entidad_id` (vacía = el cliente); los datos no se editan en la carta.
++  `carta_facturacion.cliente.entidad_id` (vacía = el cliente) y el back la copia a la coordinación
++  (`JSON_ATRIBUTOS_OPCIONALES.entidad_id_facturacion`, `actualiza_json_carta_instrucciones`); los datos no se editan
++  en la carta.
+   «Recargar» los vuelve a leer y «Agregar» (`campo.agregar`) abre el alta de NIT, dirección fiscal o contacto en el
+   maestro (`CatalogosFacturacion`);
+ - `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);
