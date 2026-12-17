@@ -1,0 +1,46 @@
+diff --git a/app/controllers/tarifas/tarifa_spot.js b/app/controllers/tarifas/tarifa_spot.js
+index 646a74f..0126011 100644
+--- a/app/controllers/tarifas/tarifa_spot.js
++++ b/app/controllers/tarifas/tarifa_spot.js
+@@ -75,6 +75,33 @@ const restaurar_original_spot = async (trx, spot) => {
+     return 1;
+ }
+ 
++/*
++ * Rechazar un Spot rechaza la versión completa (#656): los demás Spot de la versión pasan a
++ * rechazado (cada uno vuelve a su total original) y la versión queda en el estado rechazado.
++ * Solo UPDATE, dentro de la misma transacción.
++ */
++const rechazar_version_spot = async (trx, spot, campos) => {
++    const otros = await trx("TARIFA_SPOT")
++        .where('COTIZACIONDETALLE_ID', `${spot.COTIZACIONDETALLE_ID}`)
++        .whereNot('TARIFASPOT_ID', `${spot.TARIFASPOT_ID}`)
++        .where(function () {
++            this.whereNull('ESTADO_ID').orWhereNot('ESTADO_ID', `${campos.cod_estado}`);
++        });
++    for (const otro of otros) {
++        await trx("TARIFA_SPOT")
++            .where('TARIFASPOT_ID', `${otro.TARIFASPOT_ID}`)
++            .update({
++                ESTADO_ID: campos.cod_estado,
++                TARIFASPOT_USUARIO_AUTORIZA_ID: campos.cod_usuario_autoriza_tarifaspot,
++                ...(await fecha_autoriza_spot(campos, false)),
++            });
++        await restaurar_original_spot(trx, otro);
++    }
++    await trx("COTIZACION_DETALLE")
++        .where('COTIZACIONDETALLE_ID', `${spot.COTIZACIONDETALLE_ID}`)
++        .update({ ESTADO_ID: campos.cod_estado });
++}
++
+ module.exports.getlista_tarifa_spot = async (campos) => {
+     const estructuraConsulta =  azureSqlClient({TS:"TARIFA_SPOT"})
+ 
+@@ -197,6 +224,7 @@ module.exports.actualizar_tarifa_spot = async (campos) => {
+             if (previo && await es_estado_rechazado(trx, campos.cod_estado) && !(await es_estado_rechazado(trx, previo.ESTADO_ID))) {
+                 const actual = await trx("TARIFA_SPOT").where('TARIFASPOT_ID', `${campos.cod_tarifa_spot}`).first();
+                 await restaurar_original_spot(trx, actual);
++                await rechazar_version_spot(trx, actual, campos);
+             }
+             })
+             .then(() => {
