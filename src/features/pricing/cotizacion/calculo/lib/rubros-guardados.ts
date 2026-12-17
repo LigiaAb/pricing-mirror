@@ -1,5 +1,6 @@
 import { esRubroDueAgent, esRubroDueCarrier } from "./clasificacion-rubros";
 import { RUBRO } from "./constantes";
+import type { SpotsRechazados } from "./spot-rubros";
 import type {
   DetalleTarifa,
   EntidadCatalogo,
@@ -265,7 +266,11 @@ export function normalizarRubrosGuardados({
   entidades,
   versionSpot = false,
   codigosFletes = [],
+  spotsRechazados,
 }: {
+  /** Spot rechazados: el rubro (o flete) vuelve a su venta original. */
+  spotsRechazados?: SpotsRechazados | undefined;
+
   rubros: RubroGuardado[];
 
   /** `es_spot` (ES_SPOT) de la versión abierta. */
@@ -342,6 +347,12 @@ export function normalizarRubrosGuardados({
     const servicioClasificacion =
       item.servicio_clasificacion ?? servicioCatalogo?.servicio_clasificacion ?? null;
 
+    const esFlete = esRubroGuardadoFlete(item, codigosFletes);
+    const factorRechazo = esFlete
+      ? spotsRechazados?.flete
+      : spotsRechazados?.rubros[String(codRubro ?? "")];
+    const ventaGuardada = item.venta ?? item.venta_rubro ?? item.precio_venta ?? 0;
+
     const servicio = {
       cod_servicio: codServicio ?? null,
 
@@ -358,7 +369,7 @@ export function normalizarRubrosGuardados({
       entidad_nombre: entidadNombre,
 
       metodo: {
-        venta: item.venta ?? item.venta_rubro ?? item.precio_venta ?? 0,
+        venta: factorRechazo == null ? ventaGuardada : Number(ventaGuardada) * factorRechazo,
 
         costo: item.costo ?? item.costo_rubro ?? item.precio_costo ?? 0,
 
@@ -409,7 +420,7 @@ export function normalizarRubrosGuardados({
 
       gruporubro_nombre: item.gruporubro_nombre ?? "",
 
-      es_tarifa_spot: versionSpot && esRubroGuardadoFlete(item, codigosFletes),
+      es_tarifa_spot: versionSpot && esFlete && spotsRechazados?.flete == null,
 
       /*
        * El legado conserva dos formas simultáneas:

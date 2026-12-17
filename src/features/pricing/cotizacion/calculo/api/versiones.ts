@@ -49,6 +49,7 @@ export const spotVersionSchema = z
     cod_estado: zId.nullable().optional(),
     /** `RUBRO_ID`: `null` = Spot de flete (#654). */
     cod_rubro: zId.nullable().optional(),
+    venta: z.union([z.string(), z.number()]).nullable().optional(),
     venta_original: z.union([z.string(), z.number()]).nullable().optional(),
   })
   .passthrough();
@@ -189,6 +190,14 @@ export async function obtenerSpotVersion(codCotizacionDetalle: Id) {
         spot.cod_rubro == null ? [] : [[String(spot.cod_rubro), Number(spot.venta_original ?? 0)]],
       ),
     ),
+
+    // Estado y montos de cada Spot: si se rechazó, la versión usa el valor original.
+    spots_detalle: data.map((spot) => ({
+      cod_rubro: spot.cod_rubro == null ? null : String(spot.cod_rubro),
+      cod_estado: spot.cod_estado ?? null,
+      venta: Number(spot.venta ?? 0),
+      venta_original: Number(spot.venta_original ?? 0),
+    })),
   };
 }
 
