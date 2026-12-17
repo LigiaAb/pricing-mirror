@@ -20,11 +20,14 @@ import {
   construirDimensionesPayload,
   construirPayloadVersion,
   construirSpotPayload,
+  construirSpotRubroPayload,
   type DimensionIngresada,
   esSpotMayorAlOriginal,
   obtenerRubroSpot,
+  obtenerSpotsRubro,
+  obtenerSpotsVersion,
   type RubroGuardar,
-  requiereDocumentoSpot,
+  requiereDocumentoSpots,
 } from "../lib/guardar-version";
 
 import type { Id } from "../lib/tipos";
@@ -105,15 +108,15 @@ function validarAntesDeGuardar({
     };
   }
 
-  const rubroSpot = obtenerRubroSpot(rubros);
+  const spots = obtenerSpotsVersion(rubros);
   const { ACTIVO, INACTIVO, AUTORIZADO } = estados;
   const estadosCompletos =
-    ACTIVO != null && INACTIVO != null && (rubroSpot == null || AUTORIZADO != null);
+    ACTIVO != null && INACTIVO != null && (!spots.length || AUTORIZADO != null);
 
   if (
     estadosCompletos &&
-    requiereDocumentoSpot({
-      rubroSpot,
+    requiereDocumentoSpots({
+      spots,
       archivo: archivoSpot ?? null,
     })
   ) {
@@ -156,10 +159,12 @@ async function persistirVersion({
   }
 
   const rubroSpot = obtenerRubroSpot(rubros);
+  const spotsRubro = obtenerSpotsRubro(rubros);
+  const spots = obtenerSpotsVersion(rubros);
   const { ACTIVO, INACTIVO, AUTORIZADO } = estados;
 
   // Comprueba los códigos antes de insertar el detalle para evitar un guardado parcial.
-  if (ACTIVO == null || INACTIVO == null || (rubroSpot && AUTORIZADO == null)) {
+  if (ACTIVO == null || INACTIVO == null || (spots.length && AUTORIZADO == null)) {
     throw new Error("Faltan códigos de estado para guardar esta versión.");
   }
 
@@ -169,7 +174,8 @@ async function persistirVersion({
     version: versionActual,
     codCotizacionCabecera,
     codEstadoInactivo: INACTIVO,
-    tieneSpot: rubroSpot != null,
+    // ES_SPOT marca la versión con cualquier Spot (flete o rubros) para pedir autorización.
+    tieneSpot: spots.length > 0,
   });
 
   const codCotizacionDetalle = await insertarCotizacionDetalle(reqBody);
@@ -199,6 +205,28 @@ async function persistirVersion({
         codTarifaSpot,
         archivo: archivoSpot,
       });
+    }
+  }
+
+  // 2b. SPOT DE RUBROS (#656): una fila por rubro, con el mismo documento y motivo.
+
+  if (AUTORIZADO != null) {
+    for (const spotRubro of spotsRubro) {
+      const codTarifaSpot = await insertarTarifaSpot(
+        construirSpotRubroPayload({
+          rubroSpot: spotRubro,
+          codUsuario: codUsuario ?? null,
+          codCotizacionDetalle,
+          codEstadoActivo: ACTIVO,
+          codEstadoAutorizado: AUTORIZADO,
+          reasonCode: reasonCodeSpot ?? null,
+          descripcion: descripcionSpot ?? null,
+        }),
+      );
+
+      if (archivoSpot && !esSpotMayorAlOriginal(spotRubro)) {
+        await cargarArchivoTarifaSpot({ codTarifaSpot, archivo: archivoSpot });
+      }
     }
   }
 
@@ -281,7 +309,8 @@ async function persistirVersion({
 
   // 8. ACTIVAR
 
-  const activar = !rubroSpot || esSpotMayorAlOriginal(rubroSpot);
+  // Se activa sola si no hay Spot o si todos (flete y rubros) superan al original.
+  const activar = spots.every((spot) => esSpotMayorAlOriginal(spot));
 
   if (activar) {
     await activarCotizacionDetalle({

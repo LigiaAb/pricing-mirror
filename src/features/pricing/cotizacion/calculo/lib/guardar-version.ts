@@ -1,8 +1,7 @@
 import { addDays } from "date-fns";
-
+import type { InsertarSpotPayload } from "../api/spot";
 import { obtenerOrdenGrupoDefault } from "./agrupacion-rubros";
 import { UNIDAD_DEFAULT } from "./constantes";
-
 import type { Id } from "./tipos";
 
 export type RubroGuardar = {
@@ -13,6 +12,13 @@ export type RubroGuardar = {
   es_flete?: boolean | null;
 
   es_tarifa_spot?: boolean | null;
+
+  /** Spot de un rubro distinto al flete (#656). */
+  es_spot_rubro?: boolean | null;
+
+  cod_rubro?: Id | null;
+
+  costo_rubro?: string | number | null;
 
   venta_rubro?: string | number | null;
 
@@ -75,6 +81,28 @@ export function obtenerRubroSpot(rubros: RubroGuardar[]) {
   return rubros.find((rubro) => rubro.es_tarifa_spot === true) ?? null;
 }
 
+/** Spots de rubros distintos al flete (#656): una fila de `TARIFA_SPOT` por rubro. */
+export function obtenerSpotsRubro(rubros: RubroGuardar[]) {
+  return rubros.filter((rubro) => rubro.es_spot_rubro === true);
+}
+
+/** Todos los Spot de la versión: el de flete (si hay) y los de rubros. */
+export function obtenerSpotsVersion(rubros: RubroGuardar[]) {
+  const flete = obtenerRubroSpot(rubros);
+  return [...(flete ? [flete] : []), ...obtenerSpotsRubro(rubros)];
+}
+
+/** El documento se pide si algún Spot (flete o rubro) no supera al original. */
+export function requiereDocumentoSpots({
+  spots,
+  archivo,
+}: {
+  spots: RubroGuardar[];
+  archivo: File | null;
+}) {
+  return !archivo && spots.some((spot) => !esSpotMayorAlOriginal(spot));
+}
+
 export function esSpotMayorAlOriginal(rubro: RubroGuardar | null) {
   if (!rubro) {
     return true;
@@ -89,20 +117,6 @@ export function esSpotMayorAlOriginal(rubro: RubroGuardar | null) {
   return Number(rubro.venta_rubro) > Number(rubro.original_venta);
 }
 
-export function requiereDocumentoSpot({
-  rubroSpot,
-  archivo,
-}: {
-  rubroSpot: RubroGuardar | null;
-
-  archivo: File | null;
-}) {
-  if (!rubroSpot) {
-    return false;
-  }
-
-  return !archivo && !esSpotMayorAlOriginal(rubroSpot);
-}
 export function construirPayloadVersion({
   version,
   codCotizacionCabecera,
@@ -398,6 +412,36 @@ export function construirCriteriosPayload({
       })
   );
 }
+/**
+ * Spot de rubro (#656): a diferencia del flete se guardan montos, no tarifa por unidad.
+ * `TARIFASPOT_FLETE` queda vacío y `cod_rubro` identifica el rubro.
+ */
+export function construirSpotRubroPayload({
+  rubroSpot,
+  codUsuario,
+  codCotizacionDetalle,
+  codEstadoActivo,
+  codEstadoAutorizado,
+  reasonCode,
+  descripcion,
+}: Parameters<typeof construirSpotPayload>[0]) {
+  return {
+    venta: rubroSpot.venta_rubro ?? null,
+    costo: rubroSpot.costo_rubro ?? null,
+    url_documento: null,
+    cod_usuario_tarifaspot: codUsuario ?? null,
+    cod_usuario_autoriza_tarifaspot: null,
+    cod_estado: esSpotMayorAlOriginal(rubroSpot) ? codEstadoAutorizado : codEstadoActivo,
+    venta_original: rubroSpot.original_venta ?? 0,
+    // El Spot de rubro solo cambia la venta: el costo original es el mismo.
+    costo_original: rubroSpot.costo_rubro ?? 0,
+    reason_code: reasonCode ?? null,
+    jusificacion: descripcion ?? "",
+    cod_cotizaciondetalle: codCotizacionDetalle,
+    cod_rubro: rubroSpot.cod_rubro ?? null,
+  } satisfies InsertarSpotPayload;
+}
+
 export function construirSpotPayload({
   rubroSpot,
   codUsuario,

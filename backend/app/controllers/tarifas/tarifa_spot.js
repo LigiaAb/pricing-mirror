@@ -2,6 +2,20 @@ const { crear_coordinacion_cotizacion } = require("../admon/embarques/coordinaci
 const { recuperaAcualizaCorrelativoTabla } = require("../admon/obtienerCorrelativoGlobal")
 const { insertar_tarifa_bitacora } = require("./tarifa_bitacora")
 const moment = require("moment");
+const { fcropa_fecha_hora_actual } = require("../../middlewares/middleware_fecha");
+
+// Estado "autorizado" de la tarifa Spot (el mismo que usan los reportes).
+const ESTADO_SPOT_AUTORIZADO = 81;
+
+// RUBRO_ID NULL = spot de flete (todas las filas previas). Con valor = spot de ese rubro.
+const fecha_autoriza_spot = async (campos, al_insertar) => {
+    const usuario = campos.cod_usuario_autoriza_tarifaspot;
+    const tiene_usuario = usuario != null && `${usuario}` !== "";
+    const autorizado_al_crear = al_insertar && `${campos.cod_estado}` === `${ESTADO_SPOT_AUTORIZADO}`;
+    return tiene_usuario || autorizado_al_crear
+        ? { TARIFASPOT_FECHA_AUTORIZA: await fcropa_fecha_hora_actual() }
+        : {};
+}
 
 module.exports.getlista_tarifa_spot = async (campos) => {
     const estructuraConsulta =  azureSqlClient({TS:"TARIFA_SPOT"})
@@ -18,6 +32,13 @@ module.exports.getlista_tarifa_spot = async (campos) => {
     if(('cod_estado' in campos)){
         estructuraConsulta.where('TS.ESTADO_ID',`${campos.cod_estado}`)
     }
+    if(('cod_rubro' in campos)){
+        if(campos.cod_rubro == null || `${campos.cod_rubro}` === "" || `${campos.cod_rubro}` === "null"){
+            estructuraConsulta.whereNull('TS.RUBRO_ID')
+        }else{
+            estructuraConsulta.where('TS.RUBRO_ID',`${campos.cod_rubro}`)
+        }
+    }
 
     const data = await estructuraConsulta.select(
         "TARIFASPOT_ID AS COD_TARIFA_SPOT",
@@ -32,7 +53,9 @@ module.exports.getlista_tarifa_spot = async (campos) => {
         "TARIFASPOT_COSTO_ORIGINAL AS COSTO_ORIGINAL" ,
         "TARIFASPOT_FLETE AS FLETE",
         "TARIFASPOT_REASON_CODE AS REASON_CODE" ,
-        "TARIFASPOT_JUSTIFICACION AS JUSIFICACION"
+        "TARIFASPOT_JUSTIFICACION AS JUSIFICACION",
+        "RUBRO_ID AS COD_RUBRO",
+        "TARIFASPOT_FECHA_AUTORIZA AS FECHA_AUTORIZA"
     )
     return data;
 }
@@ -56,6 +79,8 @@ module.exports.insertar_tarifa_spot = async (campos) => {
                 TARIFASPOT_REASON_CODE: campos.reason_code,
                 TARIFASPOT_JUSTIFICACION: campos.jusificacion,
                 ESTADO_ID: campos.cod_estado ,
+                RUBRO_ID: campos.cod_rubro ?? null,
+                ...(await fecha_autoriza_spot(campos, true)),
             })
             .returning("TARIFASPOT_ID")
             .then(async (tarifa) => {
@@ -102,6 +127,8 @@ module.exports.actualizar_tarifa_spot = async (campos) => {
                 TARIFASPOT_REASON_CODE: campos.reason_code,
                 TARIFASPOT_JUSTIFICACION: campos.jusificacion,
                 ESTADO_ID: campos.cod_estado ,
+                ...(('cod_rubro' in campos) ? { RUBRO_ID: campos.cod_rubro ?? null } : {}),
+                ...(await fecha_autoriza_spot(campos, false)),
             })
             .then((tarifa) => {
                 console.log('Tarifa Spot actualizada', campos.cod_tarifa_spot);

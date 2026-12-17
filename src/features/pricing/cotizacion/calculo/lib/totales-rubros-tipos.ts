@@ -57,6 +57,8 @@ export type RubroTotal = {
 
   es_tarifa_spot?: boolean | null;
   es_flete?: boolean | null;
+  /** Spot de un rubro distinto al flete (ver lib/spot-rubros.ts). */
+  es_spot_rubro?: boolean | null;
 
   entidad_id?: Id | null;
 
@@ -136,6 +138,8 @@ export type RubroAgrupadoPayload = {
 
   es_tarifa_spot?: boolean | null;
   es_flete?: boolean | null;
+  /** Spot de un rubro distinto al flete: se guarda en `TARIFA_SPOT` con `cod_rubro`. */
+  es_spot_rubro?: boolean | null;
 
   original_venta?: string | number | null;
 

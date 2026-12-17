@@ -21,6 +21,8 @@ export type FilaTarifaSpot = TarifaSpotFila & {
   solicitante: string;
   autorizador: string;
   reason_code_nombre: string;
+  /** «Flete» o el nombre del rubro del Spot (`cod_rubro`, #656). */
+  rubro_nombre: string;
   /** Se completa al abrir el detalle (rubro SPOT guardado en la versión). */
   original?: OriginalSpot | null;
 };
@@ -66,6 +68,10 @@ export const TablaTarifasSpot = React.memo(function TablaTarifasSpot({
       {
         accessorKey: "version",
         header: ({ column }) => <DataTableColumnHeader column={column} title="Versión" />,
+      },
+      {
+        accessorKey: "rubro_nombre",
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Rubro" />,
       },
       {
         accessorKey: "venta",

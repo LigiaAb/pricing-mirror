@@ -30,6 +30,10 @@ export const tarifaSpotAutorizacionSchema = z
     flete: z.union([z.string(), z.number()]).nullable().optional(),
     reason_code: zId.nullable().optional(),
     jusificacion: z.string().nullable().optional(),
+    /** `RUBRO_ID`: `null` = spot de flete; con valor = spot de ese rubro. */
+    cod_rubro: zId.nullable().optional(),
+    /** `TARIFASPOT_FECHA_AUTORIZA`: hora de Guatemala al autorizar o rechazar. */
+    fecha_autoriza: z.string().nullable().optional(),
   })
   .passthrough();
 
@@ -123,13 +127,16 @@ export function useAutorizarTarifaSpot() {
       payload,
       codCotizacionCabecera,
       codCotizacionDetalle,
+      activar = true,
     }: {
       payload: Record<string, unknown>;
       codCotizacionCabecera: Id;
       codCotizacionDetalle: Id;
+      /** `false` si la versión aún tiene otros Spot sin autorizar (flete y rubros, #656). */
+      activar?: boolean | undefined;
     }) => {
       await http.post("/api/appweb/actualizar-tarifa-spot", payload);
-      await activarCotizacionDetalle({ codCotizacionCabecera, codCotizacionDetalle });
+      if (activar) await activarCotizacionDetalle({ codCotizacionCabecera, codCotizacionDetalle });
     },
     meta: { successMessage: "Tarifa spot autorizada" },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: AUTORIZACION_SPOT_KEY }),

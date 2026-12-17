@@ -1,0 +1,238 @@
+diff --git a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+index d7c67e3..a9715f3 100644
+--- a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
++++ b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+@@ -197,7 +197,8 @@ Las secciones 2 a 9 se conectan en `hooks/use-detalle-calculo-secciones.ts` y la
+ **Spot de rubros (#656):** en TOTAL, cada rubro que no es flete puede llevar un valor Spot (`es_spot_rubro`). Al guardar va
+ una fila de `TARIFA_SPOT` por rubro (`cod_rubro`, montos en venta / venta original), con el mismo documento y motivo que
+ el Spot de flete. La versión se activa sola solo si todos los Spot superan al original. `ES_SPOT` marca cualquier Spot;
+-el flete guardado solo se marca Spot si la versión tiene fila de flete (`tiene_spot_flete`, `api/versiones.ts`).
++el flete guardado solo se marca Spot si la versión tiene fila de flete (`tiene_spot_flete`, `api/versiones.ts`). Al reabrir,
++`spots_rubro` (`cod_rubro` → venta original) marca los rubros con `marcarSpotsGuardados`.
+ 
+ ## Pendientes conocidos
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/api/versiones.ts b/src/features/pricing/cotizacion/calculo/api/versiones.ts
+index 8f01bd3..2dc6d4d 100644
+--- a/src/features/pricing/cotizacion/calculo/api/versiones.ts
++++ b/src/features/pricing/cotizacion/calculo/api/versiones.ts
+@@ -49,6 +49,7 @@ export const spotVersionSchema = z
+     cod_estado: zId.nullable().optional(),
+     /** `RUBRO_ID`: `null` = Spot de flete (#654). */
+     cod_rubro: zId.nullable().optional(),
++    venta_original: z.union([z.string(), z.number()]).nullable().optional(),
+   })
+   .passthrough();
+ 
+@@ -182,6 +183,12 @@ export async function obtenerSpotVersion(codCotizacionDetalle: Id) {
+     ...primero,
+     estados: data.map((spot) => spot.cod_estado ?? null),
+     tiene_spot_flete: data.some((spot) => spot.cod_rubro == null),
++    // Spot de rubros: `cod_rubro` → venta original, para marcarlos al reabrir la versión.
++    spots_rubro: Object.fromEntries(
++      data.flatMap((spot) =>
++        spot.cod_rubro == null ? [] : [[String(spot.cod_rubro), Number(spot.venta_original ?? 0)]],
++      ),
++    ),
+   };
+ }
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts b/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
+index b0593be..3627aae 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
+@@ -48,6 +48,19 @@ type Params = {
+  * Secciones del cálculo de una versión (criterios → carrier → rubros → Due Agent / Due Carrier →
+  * Scalling → porcentajes → totales). Parte de `DetalleCalculoCotizacion` (components/calculo-cotizacion.tsx).
+  */
++/** `spots_rubro` lo agrega `listarVersionesConSpot` (#656): `cod_rubro` → venta original. */
++function spotsRubroGuardados(version: Record<string, unknown>): Record<string, number> | undefined {
++  const spot = version.cotizaciondetalle_json;
++  if (typeof spot !== "object" || spot === null || !("spots_rubro" in spot)) return undefined;
++  const mapa = spot.spots_rubro;
++  if (typeof mapa !== "object" || mapa === null) return undefined;
++  return Object.fromEntries(
++    Object.entries(mapa).filter((entrada): entrada is [string, number] =>
++      Number.isFinite(entrada[1]),
++    ),
++  );
++}
++
+ /** `tiene_spot_flete` lo agrega `listarVersionesConSpot`; sin él (versiones previas) se asume flete. */
+ function tieneSpotFlete(version: Record<string, unknown>) {
+   const spot = version.cotizaciondetalle_json;
+@@ -491,6 +504,12 @@ export function useDetalleCalculoSecciones({
+     ],
+   );
+ 
++  // Memo: un objeto nuevo en cada render volvería a calcular Totales sin fin.
++  const spotsRubroVersion = React.useMemo(
++    () => (versionActual ? spotsRubroGuardados(versionActual) : undefined),
++    [versionActual],
++  );
++
+   const totales = useTotalesRubros({
+     rubros: rubrosParaTotal,
+ 
+@@ -504,6 +523,10 @@ export function useDetalleCalculoSecciones({
+       versionActual != null &&
+       versionActual.isNew !== true &&
+       Number(versionActual.cod_cotizaciondetalle) !== 0,
++
++    spotsRubroGuardados: spotsRubroVersion,
++
++    claveVersion: `${cotizacion.cod_cotizacion_cabecera}-${versionActual?.cod_cotizaciondetalle ?? 0}`,
+   });
+ 
+   return {
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts b/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
+index d134bb7..47944bc 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
+@@ -2,7 +2,12 @@
+ 
+ import React from "react";
+ import { TIPO_PAGO } from "../lib/constantes";
+-import { aplicarSpotsRubro, type SpotsRubro } from "../lib/spot-rubros";
++import {
++  aplicarSpotsRubro,
++  marcarSpotsGuardados,
++  type SpotsRubro,
++  type SpotsRubroGuardados,
++} from "../lib/spot-rubros";
+ import {
+   calcularTotalesPorMoneda,
+   construirElementosAgrupados,
+@@ -41,11 +46,19 @@ type Props = {
+   /** Versión guardada: en marítimo expo sus ventas ya traen el impuesto (#539). */
+   versionGuardada?: boolean | undefined;
+ 
++  /** Spot de rubros guardados en la versión abierta (#656). */
++  spotsRubroGuardados?: SpotsRubroGuardados | undefined;
++
++  /** Cambia con la versión abierta: limpia los Spot de rubros en edición. */
++  claveVersion?: string | undefined;
++
+   onRubrosAgrupados?: (rubros: ReturnType<typeof construirPayloadRubrosAgrupados>) => void;
+ };
+ 
+ const SIN_RUBROS: RubroTotal[] = [];
+ 
++const SIN_SPOTS_GUARDADOS: SpotsRubroGuardados = {};
++
+ const NOOP_RUBROS_AGRUPADOS: NonNullable<Props["onRubrosAgrupados"]> = () => {};
+ 
+ function crearFirmaEstadoInicial({
+@@ -78,6 +91,8 @@ export function useTotalesRubros({
+   entidad,
+   lectura = false,
+   versionGuardada = false,
++  spotsRubroGuardados = SIN_SPOTS_GUARDADOS,
++  claveVersion,
+   onRubrosAgrupados = NOOP_RUBROS_AGRUPADOS,
+ }: Props) {
+   const {
+@@ -124,19 +139,29 @@ export function useTotalesRubros({
+ 
+   /* Spot de rubros distintos al flete (#656): solo en edición. */
+   const [spotsRubro, setSpotsRubro] = React.useState<SpotsRubro>({});
++  // Spot guardados que se quitaron en esta edición (vuelve la venta original).
++  const [spotsQuitados, setSpotsQuitados] = React.useState<string[]>([]);
+ 
++  // biome-ignore lint/correctness/useExhaustiveDependencies: se limpia al cambiar de versión o modo.
+   React.useEffect(() => {
+-    if (lectura) setSpotsRubro({});
+-  }, [lectura]);
+-
+-  const listaElementos = React.useMemo(
+-    () => (lectura ? listaBase : aplicarSpotsRubro(listaBase, spotsRubro)),
+-    [lectura, listaBase, spotsRubro],
+-  );
++    setSpotsRubro({});
++    setSpotsQuitados([]);
++  }, [lectura, claveVersion]);
++
++  const listaElementos = React.useMemo(() => {
++    const marcada = marcarSpotsGuardados({
++      lista: listaBase,
++      guardados: spotsRubroGuardados,
++      quitados: lectura ? [] : spotsQuitados,
++      factorImpuesto,
++    });
++    return lectura ? marcada : aplicarSpotsRubro(marcada, spotsRubro);
++  }, [lectura, listaBase, spotsRubroGuardados, spotsQuitados, factorImpuesto, spotsRubro]);
+ 
+   const aplicarSpotRubro = React.useCallback((id: string, valor: number) => {
+     if (!Number.isFinite(valor) || valor <= 0) return;
+     setSpotsRubro((prev) => ({ ...prev, [id]: valor }));
++    setSpotsQuitados((prev) => prev.filter((item) => item !== id));
+   }, []);
+ 
+   const quitarSpotRubro = React.useCallback((id: string) => {
+@@ -144,6 +169,7 @@ export function useTotalesRubros({
+       const { [id]: _quitado, ...resto } = prev;
+       return resto;
+     });
++    setSpotsQuitados((prev) => (prev.includes(id) ? prev : [...prev, id]));
+   }, []);
+ 
+   const estadoInicial = React.useMemo(
+diff --git a/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts b/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
+index ea82a92..b7e95cd 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
+@@ -10,11 +10,54 @@ import type { MetodoTotal, RubroTotal } from "./totales-rubros-tipos";
+  */
+ export type SpotsRubro = Record<string, number>;
+ 
++/** Spot de rubros ya guardados en la versión: `cod_rubro` → venta original (con impuesto). */
++export type SpotsRubroGuardados = Record<string, number>;
++
+ /** Solo rubros que no son flete (el flete tiene su propio Spot) y con venta calculada. */
+ export function puedeTenerSpotRubro(item: RubroTotal) {
+   return item.es_flete !== true && item.es_tarifa_spot !== true && getMetodo(item) != null;
+ }
+ 
++/**
++ * Versión guardada: la venta guardada ya es la del Spot; se marca el rubro y se
++ * recupera su original de `TARIFA_SPOT`. Si se quitó el Spot (`quitados`), vuelve
++ * la venta original. `factorImpuesto` deja el original igual que la venta guardada.
++ */
++export function marcarSpotsGuardados({
++  lista,
++  guardados,
++  quitados,
++  factorImpuesto,
++}: {
++  lista: RubroTotal[];
++  guardados: SpotsRubroGuardados;
++  quitados: string[];
++  factorImpuesto: number;
++}): RubroTotal[] {
++  if (!Object.keys(guardados).length) return lista;
++
++  return lista.map((item) => {
++    const ventaOriginal = guardados[String(item.cod_rubro ?? "")];
++    const metodo = getMetodo(item);
++
++    if (ventaOriginal == null || !metodo || !puedeTenerSpotRubro(item)) return item;
++
++    const original = ventaOriginal / (factorImpuesto || 1);
++    const quitado = quitados.includes(String(item.value ?? ""));
++    const metodoMarcado: MetodoTotal = quitado
++      ? { ...metodo, venta: original }
++      : { ...metodo, original_venta: original };
++
++    return {
++      ...item,
++      ...(quitado ? {} : { es_spot_rubro: true }),
++      ...(item.servicio?.metodo
++        ? { servicio: { ...item.servicio, metodo: metodoMarcado } }
++        : { metodo: metodoMarcado }),
++    };
++  });
++}
++
+ /**
+  * Reemplaza la venta de los rubros con Spot y conserva la original en
+  * `original_venta`, igual que el Spot de flete, para que el payload y la

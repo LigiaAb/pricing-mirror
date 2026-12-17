@@ -3,6 +3,12 @@
 import React from "react";
 import { TIPO_PAGO } from "../lib/constantes";
 import {
+  aplicarSpotsRubro,
+  marcarSpotsGuardados,
+  type SpotsRubro,
+  type SpotsRubroGuardados,
+} from "../lib/spot-rubros";
+import {
   calcularTotalesPorMoneda,
   construirElementosAgrupados,
   construirEstadoInicialTotales,
@@ -40,10 +46,18 @@ type Props = {
   /** Versión guardada: en marítimo expo sus ventas ya traen el impuesto (#539). */
   versionGuardada?: boolean | undefined;
 
+  /** Spot de rubros guardados en la versión abierta (#656). */
+  spotsRubroGuardados?: SpotsRubroGuardados | undefined;
+
+  /** Cambia con la versión abierta: limpia los Spot de rubros en edición. */
+  claveVersion?: string | undefined;
+
   onRubrosAgrupados?: (rubros: ReturnType<typeof construirPayloadRubrosAgrupados>) => void;
 };
 
 const SIN_RUBROS: RubroTotal[] = [];
+
+const SIN_SPOTS_GUARDADOS: SpotsRubroGuardados = {};
 
 const NOOP_RUBROS_AGRUPADOS: NonNullable<Props["onRubrosAgrupados"]> = () => {};
 
@@ -77,6 +91,8 @@ export function useTotalesRubros({
   entidad,
   lectura = false,
   versionGuardada = false,
+  spotsRubroGuardados = SIN_SPOTS_GUARDADOS,
+  claveVersion,
   onRubrosAgrupados = NOOP_RUBROS_AGRUPADOS,
 }: Props) {
   const {
@@ -110,7 +126,7 @@ export function useTotalesRubros({
 
   const rubrosIvaEnCalculo = maritimoExpo ? SIN_RUBROS : rubrosIvaSeparados;
 
-  const listaElementos = React.useMemo(
+  const listaBase = React.useMemo(
     () =>
       construirListaElementos({
         // Una versión guardada ya trae la venta con el impuesto.
@@ -121,6 +137,41 @@ export function useTotalesRubros({
       }),
     [rubrosSinIva, codTipoPago, versionGuardada, factorImpuesto],
   );
+
+  /* Spot de rubros distintos al flete (#656): solo en edición. */
+  const [spotsRubro, setSpotsRubro] = React.useState<SpotsRubro>({});
+  // Spot guardados que se quitaron en esta edición (vuelve la venta original).
+  const [spotsQuitados, setSpotsQuitados] = React.useState<string[]>([]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: se limpia al cambiar de versión o modo.
+  React.useEffect(() => {
+    setSpotsRubro({});
+    setSpotsQuitados([]);
+  }, [lectura, claveVersion]);
+
+  const listaElementos = React.useMemo(() => {
+    const marcada = marcarSpotsGuardados({
+      lista: listaBase,
+      guardados: spotsRubroGuardados,
+      quitados: lectura ? [] : spotsQuitados,
+      factorImpuesto,
+    });
+    return lectura ? marcada : aplicarSpotsRubro(marcada, spotsRubro);
+  }, [lectura, listaBase, spotsRubroGuardados, spotsQuitados, factorImpuesto, spotsRubro]);
+
+  const aplicarSpotRubro = React.useCallback((id: string, valor: number) => {
+    if (!Number.isFinite(valor) || valor <= 0) return;
+    setSpotsRubro((prev) => ({ ...prev, [id]: valor }));
+    setSpotsQuitados((prev) => prev.filter((item) => item !== id));
+  }, []);
+
+  const quitarSpotRubro = React.useCallback((id: string) => {
+    setSpotsRubro((prev) => {
+      const { [id]: _quitado, ...resto } = prev;
+      return resto;
+    });
+    setSpotsQuitados((prev) => (prev.includes(id) ? prev : [...prev, id]));
+  }, []);
 
   const estadoInicial = React.useMemo(
     () =>
@@ -456,6 +507,10 @@ export function useTotalesRubros({
 
   return {
     listaElementos,
+
+    aplicarSpotRubro,
+
+    quitarSpotRubro,
 
     elementosAgrupados,
 
