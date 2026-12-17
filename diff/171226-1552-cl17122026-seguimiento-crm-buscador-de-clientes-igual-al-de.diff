@@ -1,0 +1,180 @@
+diff --git a/src/features/reportes-crm/components/reporte-seguimiento-cliente.tsx b/src/features/reportes-crm/components/reporte-seguimiento-cliente.tsx
+index a5eeff2..71528c1 100644
+--- a/src/features/reportes-crm/components/reporte-seguimiento-cliente.tsx
++++ b/src/features/reportes-crm/components/reporte-seguimiento-cliente.tsx
+@@ -1,14 +1,14 @@
+ "use client";
+ 
+-import { useMemo } from "react";
++import { useMemo, useState } from "react";
+ import type { HistorialActividad } from "@/features/actividades";
++import { CampoBusqueda } from "@/features/reportes/components/campos";
++import { buscarClientes, useClientesActivos } from "@/features/reportes/lib/filtros";
+ import { DataTable } from "@/shared/components/data-table/data-table";
+ import { Button } from "@/shared/components/ui/button";
+-import { Combobox } from "@/shared/components/ui/combobox";
+-import { Field, FieldLabel } from "@/shared/components/ui/field";
++import type { ComboboxOption } from "@/shared/components/ui/combobox";
+ import { formatearFechaHora } from "@/shared/lib/date";
+ import type { ColumnDef } from "@/shared/lib/tanstack-table";
+-import { BotonLimpiar } from "./boton-limpiar";
+ 
+ const columnasHistorial: ColumnDef<HistorialActividad>[] = [
+   { accessorKey: "nombre_cenco", header: "Departamento" },
+@@ -24,7 +24,6 @@ const columnasHistorial: ColumnDef<HistorialActividad>[] = [
+ ];
+ 
+ interface ReporteSeguimientoClienteProps {
+-  clientes: Array<{ entidad_id: string | number; entidad_nombre: string }>;
+   clienteId: string;
+   setClienteId: (value: string) => void;
+   onGenerar: () => void;
+@@ -38,7 +37,6 @@ interface ReporteSeguimientoClienteProps {
+ }
+ 
+ export function ReporteSeguimientoCliente({
+-  clientes,
+   clienteId,
+   setClienteId,
+   onGenerar,
+@@ -65,35 +63,28 @@ export function ReporteSeguimientoCliente({
+         ),
+     [ccId, empresaId, empresaNombre, filas],
+   );
+-  // Miles de clientes: se memoizan las opciones (el Combobox virtualiza más de 1000).
+-  const opcionesClientes = useMemo(
+-    () =>
+-      clientes.map((cliente) => ({
+-        value: String(cliente.entidad_id),
+-        label: cliente.entidad_nombre,
+-      })),
+-    [clientes],
+-  );
++  // Como en Reportes: clientes activos al abrir y búsqueda en servidor (todos) al escribir.
++  const opcionesBase = useClientesActivos().opciones;
++  const [opcionElegida, setOpcionElegida] = useState<ComboboxOption | null>(null);
++  // Si el padre limpia el cliente (ej. al cambiar de reporte), el select también se limpia.
++  const cliente = clienteId && opcionElegida?.value === clienteId ? opcionElegida : null;
+   return (
+     <div className="space-y-3">
+       <div className="flex max-w-md items-end gap-2">
+-        <Field className="min-w-0 flex-1">
+-          <FieldLabel htmlFor="reportes-crm-cliente">Cliente</FieldLabel>
+-          <div className="relative w-full">
+-            <Combobox
+-              id="reportes-crm-cliente"
+-              value={clienteId}
+-              onChange={setClienteId}
+-              options={opcionesClientes}
+-              placeholder="Selecciona un cliente"
+-              searchPlaceholder="Buscar cliente..."
+-              popoverClassName="z-[9999]"
+-              className={clienteId ? "pr-16" : undefined}
+-              clearable
+-            />
+-            {clienteId ? <BotonLimpiar label="Cliente" onClick={() => setClienteId("")} /> : null}
+-          </div>
+-        </Field>
++        <div className="min-w-0 flex-1">
++          <CampoBusqueda
++            id="reportes-crm-cliente"
++            label="Cliente"
++            value={cliente}
++            onChange={(opcion) => {
++              setOpcionElegida(opcion);
++              setClienteId(opcion?.value ?? "");
++            }}
++            buscar={buscarClientes}
++            opcionesBase={opcionesBase}
++            placeholder="Selecciona un cliente"
++          />
++        </div>
+         <Button type="button" onClick={onGenerar} disabled={!clienteId}>
+           Generar reporte
+         </Button>
+diff --git a/src/features/reportes-crm/components/reportes-crm-client.tsx b/src/features/reportes-crm/components/reportes-crm-client.tsx
+index 4aaabd7..93220d1 100644
+--- a/src/features/reportes-crm/components/reportes-crm-client.tsx
++++ b/src/features/reportes-crm/components/reportes-crm-client.tsx
+@@ -25,7 +25,6 @@ import {
+   puestos,
+   tipos,
+ } from "@/features/catalogos";
+-import { useFetchEntidades } from "@/features/entidades";
+ import { MensajeVacio, Panel, SectionHeader } from "@/features/pricing/shared";
+ import { useContextoOperativoStore, usePermisosCategoria } from "@/features/shell";
+ import {
+@@ -128,10 +127,6 @@ export function ReportesCrmClient() {
+     { enabled: campos.tipoActividad === true },
+   );
+   const catalogoEstados = estados.useLista({}, { enabled: campos.estado === true });
+-  const clientes = useFetchEntidades(
+-    { tipo_entidad: "CLIENTE", cod_estado: 1 },
+-    { enabled: campos.cliente === true },
+-  );
+ 
+   const consultaCalendario =
+     vista === "calendario" && asText(usuario?.cod_usuario)
+@@ -594,7 +589,6 @@ export function ReportesCrmClient() {
+           )}
+           {vista === "seguimiento" && (
+             <ReporteSeguimientoCliente
+-              clientes={clientes.data ?? []}
+               clienteId={clienteId}
+               setClienteId={(cliente) => {
+                 setClienteId(cliente);
+diff --git a/src/features/reportes/lib/filtros.ts b/src/features/reportes/lib/filtros.ts
+index 4b61ed3..0b4f076 100644
+--- a/src/features/reportes/lib/filtros.ts
++++ b/src/features/reportes/lib/filtros.ts
+@@ -98,28 +98,29 @@ export function filtroUsuario(label = "Usuario", id = "cod_usuario"): FiltroRepo
+  * (`busqueda-entidad-x-criterio`, CLIENTE y PRE-CLIENTE); `value` = ENTIDAD_ID.
+  * `id` = nombre del parámetro que espera el endpoint (ej. `cod_cliente`).
+  */
++/** Busca clientes en el servidor (todos, no solo activos) para el buscador de clientes. */
++export async function buscarClientes(texto: string): Promise<ComboboxOption[]> {
++  return (await buscarClientesTarifa(texto)).map((c) => ({
++    value: String(c.entidad_id),
++    label: c.entidad_nombre,
++  }));
++}
++
++/** Opciones base del buscador de clientes (se ven al abrir sin escribir): clientes activos. */
++export function useClientesActivos(): { opciones: ComboboxOption[]; cargando: boolean } {
++  const { data, isLoading } = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
++  const opciones = React.useMemo<ComboboxOption[]>(
++    () =>
++      ((data ?? []) as { entidad_id: string | number; entidad_nombre?: string | null }[]).map(
++        (c) => ({ value: String(c.entidad_id), label: c.entidad_nombre ?? "" }),
++      ),
++    [data],
++  );
++  return { opciones, cargando: isLoading };
++}
++
+ export function filtroCliente(label = "Cliente", id = "cod_cliente"): FiltroReporte {
+-  return {
+-    id,
+-    label,
+-    buscar: async (texto) =>
+-      (await buscarClientesTarifa(texto)).map((c) => ({
+-        value: String(c.entidad_id),
+-        label: c.entidad_nombre,
+-      })),
+-    // Opciones base del buscador (se ven al abrir sin escribir): clientes activos.
+-    useOpciones: () => {
+-      const { data, isLoading } = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
+-      const opciones = React.useMemo<ComboboxOption[]>(
+-        () =>
+-          ((data ?? []) as { entidad_id: string | number; entidad_nombre?: string | null }[]).map(
+-            (c) => ({ value: String(c.entidad_id), label: c.entidad_nombre ?? "" }),
+-          ),
+-        [data],
+-      );
+-      return { opciones, cargando: isLoading };
+-    },
+-  };
++  return { id, label, buscar: buscarClientes, useOpciones: useClientesActivos };
+ }
+ 
+ /**
