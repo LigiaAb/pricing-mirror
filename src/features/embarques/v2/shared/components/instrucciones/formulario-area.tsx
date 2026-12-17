@@ -12,6 +12,7 @@ import {
   nuevosEfectivos,
   type ValoresArea,
 } from "../../lib/instrucciones/estado";
+import type { DatosCalculadora } from "../../lib/instrucciones/producto";
 import type {
   ActorInstrucciones,
   AlCambiarCampo,
@@ -24,6 +25,7 @@ import type {
 import type { CampoGestion, TipoCampo } from "../../lib/interacciones";
 import { CampoPorTipo } from "../campos";
 import { Pendiente, SoloConsulta } from "../utils";
+import { MedidasProducto } from "./medidas-producto";
 
 /* ==========================================================================
  * FORMULARIO DE UN ÁREA DE LA CARTA (MAQUETA)
@@ -99,6 +101,7 @@ export function FormularioArea({
   agregar = {},
   alBoton,
   sinOpciones,
+  calculadora,
 }: {
   area: AreaInstruccion;
   actor: ActorInstrucciones;
@@ -138,6 +141,8 @@ export function FormularioArea({
   alBoton?: ((campo: string, boton: BotonCampo["icono"], valor: string) => void) | undefined;
   /** Selectores con «Nuevo» sin opciones que ofrecer: pasan solos a «Nuevo» (`CatalogosArea`). */
   sinOpciones?: readonly string[] | undefined;
+  /** Producto: unidades y transporte de los inputs de la calculadora (`disposicion: "calculadora"`). */
+  calculadora?: DatosCalculadora | undefined;
 }) {
   /** Sube al reemplazar valores desde fuera (Nuevo, Cancelar, Copiar): los campos se vuelven a montar. */
   const [version, setVersion] = useState(0);
@@ -333,9 +338,18 @@ export function FormularioArea({
               {grupo.titulo}
             </legend>
           ) : null}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {grupo.campos.map((campo) => dibujarCampo(campo))}
-          </div>
+          {grupo.disposicion === "calculadora" && calculadora ? (
+            <MedidasProducto
+              valores={valores}
+              onValores={onValores}
+              datos={calculadora}
+              lectura={!grupo.campos.some((campo) => editaCampo(campo, actor, cartaCompletada))}
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {grupo.campos.map((campo) => dibujarCampo(campo))}
+            </div>
+          )}
         </fieldset>
       ))}
       {editaAlguno && conGuardar ? (

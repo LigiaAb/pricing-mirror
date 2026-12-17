@@ -66,6 +66,11 @@ export {
   CalculadoraMedidas,
   type CalculadoraMedidasProps,
 } from "./calculadora-embarque/components/calculadora-medidas";
+export {
+  type FormMedida,
+  IngresoMedidas,
+  validarFormMedida,
+} from "./calculadora-embarque/components/ingreso-medidas";
 export { useNombreTransporte } from "./calculadora-embarque/hooks/use-nombre-transporte";
 export { useUnidadesEmbarque } from "./calculadora-embarque/hooks/use-unidades-embarque";
 export {

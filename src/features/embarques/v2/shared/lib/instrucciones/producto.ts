@@ -1,9 +1,9 @@
 /* ==========================================================================
  * PRODUCTO DEL CTS ↔ CALCULADORA DE EMBARQUES
  *
- * Producto usa la calculadora corporativa (`CalculadoraMedidas` y sus cálculos
- * de `pricing/shared`): cada producto (carga) es una fila de la calculadora.
- * Aquí solo se traduce: carga → `DimensionCalculo` y filas aplicadas → cargas.
+ * Producto usa los inputs de la calculadora corporativa (`IngresoMedidas` de
+ * `pricing/shared`) dentro de su formulario, y sus cálculos para el CW. Aquí
+ * solo se traduce: carga ↔ inputs (`FormMedida`) y carga → `DimensionCalculo`.
  * Fórmulas, factores por transporte y redondeos son los de la calculadora.
  *
  * La carga guarda bultos (`cantidad`), medidas con su unidad y el peso total
@@ -15,6 +15,7 @@ import {
   crearDimension,
   type DimensionCalculo,
   esNombre,
+  type FormMedida,
   NOMBRE_UNIDAD,
   UNIDAD_DEFAULT,
   type Unidad,
@@ -26,16 +27,6 @@ export type UnidadesCalculadora = { unidadesMedida: Unidad[]; unidadesPeso: Unid
 
 /** Lo que la calculadora necesita para Producto: unidades y nombre del transporte. */
 export type DatosCalculadora = UnidadesCalculadora & { transporte: string | null };
-
-/** Claves de la carga que salen de la calculadora; las demás son de «Mercancía». */
-export const CLAVES_CALCULADORA = [
-  "cantidad",
-  "pesoTotal",
-  "unidadMedida",
-  "largo",
-  "alto",
-  "ancho",
-] as const;
 
 /** Kilogramos, si el catálogo aún no carga: la carga guarda el peso en kg. */
 const KILOGRAMOS: Unidad = {
@@ -77,48 +68,50 @@ export function dimensionDeFila(
   });
 }
 
-/** Los productos como filas de la calculadora. */
-export const dimensionesDeFilas = (filas: readonly ValoresArea[], datos: DatosCalculadora) =>
-  filas.map((fila, indice) => dimensionDeFila(fila, indice, datos));
-
 const texto = (valor: number) => (valor > 0 ? String(Math.round(valor * 100) / 100) : "");
 
-/** Campos de la carga con lo de una fila de la calculadora (peso total en kg). */
-function camposDeDimension(dimension: DimensionCalculo): ValoresArea {
-  const conMedidas = dimension.unidadMedida != null;
+/** Los inputs de la calculadora con los datos del producto (peso unitario en kg). */
+export function formDeFila(
+  fila: ValoresArea,
+  { unidadesMedida, unidadesPeso }: UnidadesCalculadora,
+): FormMedida {
+  const cantidad = positivo(fila.cantidad) || 1;
+  const peso = positivo(fila.pesoTotal);
   return {
-    cantidad: String(dimension.cantidad),
-    pesoTotal: texto(dimension.pesoTotalKg),
-    unidadMedida: conMedidas ? String(dimension.unidadMedida?.value ?? "") : "",
-    largo: conMedidas ? texto(dimension.largo) : "",
-    ancho: conMedidas ? texto(dimension.ancho) : "",
-    alto: conMedidas ? texto(dimension.alto) : "",
+    cantidad: fila.cantidad || "1",
+    largo: fila.largo ?? "",
+    ancho: fila.ancho ?? "",
+    alto: fila.alto ?? "",
+    pesoUnitario: peso > 0 ? String(Math.round((peso / cantidad) * 10000) / 10000) : "",
+    unidadMedida:
+      unidadesMedida.find((u) => String(u.value) === String(fila.unidadMedida ?? "")) ??
+      unidadesMedida.find((u) => Number(u.value) === UNIDAD_DEFAULT.MEDIDA) ??
+      null,
+    unidadPeso: unidadKg(unidadesPeso),
   };
 }
 
-/**
- * Productos después de «Aplicar» en la calculadora:
- * - fila que sigue → su producto con las medidas aplicadas (conserva Mercancía);
- * - fila quitada y fila nueva → la nueva ocupa el lugar de la quitada, en orden,
- *   y conserva su Mercancía (corregir una medida = quitarla y agregarla de nuevo);
- * - filas nuevas que sobran → productos nuevos al final;
- * - filas quitadas que sobran → esos productos se quitan.
- */
-export function filasDesdeDimensiones(
-  filas: readonly ValoresArea[],
-  dimensiones: readonly DimensionCalculo[],
-): ValoresArea[] {
-  const porId = new Map(dimensiones.map((d) => [String(d.id), d]));
-  const nuevas = dimensiones.filter((d) => {
-    const indice = Number(d.id) - 1;
-    return !(Number.isInteger(indice) && indice >= 0 && indice < filas.length);
+/** Campos del producto con lo escrito en los inputs: el peso se guarda total y en kg. */
+export function camposDeForm(form: FormMedida, transporte: string | null): ValoresArea {
+  const dimension = crearDimension({
+    id: 0,
+    cantidad: positivo(form.cantidad) || 1,
+    largo: 0,
+    ancho: 0,
+    alto: 0,
+    pesoUnitario: positivo(form.pesoUnitario),
+    unidadMedida: null,
+    unidadPeso: form.unidadPeso,
+    transporte,
   });
-  const resultado: ValoresArea[] = [];
-  filas.forEach((fila, indice) => {
-    const dimension = porId.get(String(idDe(indice))) ?? nuevas.shift();
-    if (dimension) resultado.push({ ...fila, ...camposDeDimension(dimension) });
-  });
-  return [...resultado, ...nuevas.map(camposDeDimension)];
+  return {
+    cantidad: form.cantidad,
+    largo: form.largo,
+    ancho: form.ancho,
+    alto: form.alto,
+    unidadMedida: form.unidadMedida == null ? "" : String(form.unidadMedida.value),
+    pesoTotal: texto(dimension.pesoTotalKg),
+  };
 }
 
 /** Peso de cobro (CW) de un producto, como una fila de la calculadora. */
@@ -128,4 +121,7 @@ export function cwDeFila(fila: ValoresArea, datos: DatosCalculadora): number {
 
 /** Totales de los productos, como los de la calculadora. */
 export const totalesDeFilas = (filas: readonly ValoresArea[], datos: DatosCalculadora) =>
-  calcularTotalesMedidas(dimensionesDeFilas(filas, datos), datos.transporte);
+  calcularTotalesMedidas(
+    filas.map((fila, indice) => dimensionDeFila(fila, indice, datos)),
+    datos.transporte,
+  );

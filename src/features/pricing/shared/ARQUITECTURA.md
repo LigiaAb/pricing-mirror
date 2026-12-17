@@ -74,6 +74,9 @@ Los componentes que se usan en otras pantallas no leen permisos solos: la pantal
 
 ## Calculadora de embarques
 
+Los inputs (Volumen, Peso y Cantidad, con sus avisos) son `IngresoMedidas` (`components/ingreso-medidas.tsx`): los usa
+la calculadora y Producto del CTS (embarques v2), así el diseño se cambia en un solo lugar.
+
 `CalculadoraMedidas` funciona en cualquier pantalla, dentro o fuera de cualquier provider: lee sus unidades con
 `useUnidadesEmbarque()` (no se pasan catálogos por props) y devuelve el resultado en `onAplicar`.
 
@@ -83,8 +86,6 @@ Los componentes que se usan en otras pantallas no leen permisos solos: la pantal
   codTipoTransporte={codTipoTransporte}          // se busca su nombre (useNombreTransporte); cambia volumétrico y textos
   dimensiones={filasGuardadas}                   // opcional
   pesoInicial={peso} volumenInicial={volumen}    // opcional: totales escritos a mano
-  unidades={...} nombreTransporte={nombre}       // opcional: sin sesión (link público), no consulta catálogos privados
-  sinTotalesDirectos                             // opcional: solo filas (Producto del CTS)
   onAplicar={({ dimensiones, totales }) => ...}  // cada módulo decide dónde guardar
 />
 ```
