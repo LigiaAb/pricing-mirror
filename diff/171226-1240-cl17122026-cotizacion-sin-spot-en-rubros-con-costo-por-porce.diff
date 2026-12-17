@@ -1,0 +1,30 @@
+diff --git a/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts b/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
+index 564a41d..c503f2c 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
+@@ -1,3 +1,4 @@
++import { esMetodoCostoPorcentaje } from "./rubros-manuales";
+ import { getMetodo } from "./totales-rubros-helpers";
+ import type { MetodoTotal, RubroTotal } from "./totales-rubros-tipos";
+ 
+@@ -26,9 +27,18 @@ export type AccionesSpotRubro = {
+   quitar: (id: string) => void;
+ };
+ 
+-/** Solo rubros que no son flete (el flete tiene su propio Spot) y con venta calculada. */
++/**
++ * Solo rubros que no son flete (el flete tiene su propio Spot) y con venta calculada.
++ * Igual que el flete, un rubro con método Costo por porcentaje no lleva Spot: su venta
++ * ya sale del costo que se ingresa.
++ */
+ export function puedeTenerSpotRubro(item: RubroTotal) {
+-  return item.es_flete !== true && item.es_tarifa_spot !== true && getMetodo(item) != null;
++  return (
++    item.es_flete !== true &&
++    item.es_tarifa_spot !== true &&
++    getMetodo(item) != null &&
++    !esMetodoCostoPorcentaje(item)
++  );
+ }
+ 
+ /**
