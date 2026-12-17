@@ -185,6 +185,7 @@ export function construirElementosAgrupados({
   gruposIngresadosSegunRubro,
   tipoPagoSeleccionado,
   letraTipoPagoDefault,
+  codigosFletes = [],
 }: {
   listaElementos: RubroTotal[];
 
@@ -193,10 +194,23 @@ export function construirElementosAgrupados({
   tipoPagoSeleccionado: TipoPagoPorRubro;
 
   letraTipoPagoDefault: "P" | "C";
+
+  /**
+   * Rubros de flete del catálogo: los rubros de una versión guardada no traen
+   * `es_flete` (misma regla que `esRubroGuardadoFlete`).
+   */
+  codigosFletes?: ReadonlyArray<{ cod_rubro?: Id | null }> | undefined;
 }): ElementoAgrupado[] {
   const salida: ElementoAgrupado[] = [];
 
   const gruposMap = new Map<string, ElementoAgrupado>();
+
+  /*
+   * Rubros por grupo y si alguno es flete (#657):
+   * el flete agrupado ya no es "tarifa xx con CW yy",
+   * así que ese grupo va sin detalle.
+   */
+  const composicionGrupos = new Map<string, { rubros: number; tieneFlete: boolean }>();
 
   for (const item of listaElementos) {
     const rubroId = String(item.value ?? "");
@@ -230,6 +244,16 @@ export function construirElementosAgrupados({
      * grupo + moneda + P/C
      */
     const key = `${idDeGrupo}__${codMoneda}__${tipoPago}`;
+
+    const composicion = composicionGrupos.get(key) ?? { rubros: 0, tieneFlete: false };
+
+    composicionGrupos.set(key, {
+      rubros: composicion.rubros + 1,
+      tieneFlete:
+        composicion.tieneFlete ||
+        item.es_flete === true ||
+        codigosFletes.some((flete) => String(flete.cod_rubro) === String(item.cod_rubro)),
+    });
 
     const existente = gruposMap.get(key);
 
@@ -268,6 +292,14 @@ export function construirElementosAgrupados({
     metodoGrupo.venta = Number(metodoGrupo.venta ?? 0) + venta;
 
     metodoGrupo.detalles = [...(metodoGrupo.detalles ?? []), ...(metodo?.detalles ?? [])];
+  }
+
+  for (const [key, composicion] of composicionGrupos) {
+    const metodoGrupo = getMetodo(gruposMap.get(key));
+
+    if (metodoGrupo && composicion.tieneFlete && composicion.rubros > 1) {
+      metodoGrupo.detalles = [];
+    }
   }
 
   /*
