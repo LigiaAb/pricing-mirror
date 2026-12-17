@@ -24,6 +24,7 @@ import { OPCION_PERMISOS, usePermisosPricing } from "@/features/pricing/shared";
 import { useCatalogosTarifas, useReferenciaEstable } from "@/features/pricing/tarifas";
 import { useContextoOperativoStore } from "@/features/shell";
 import { Button } from "@/shared/components/ui/button";
+import { formatearFechaHora, quitarZonaHoraria } from "@/shared/lib/date";
 import { encodeId } from "@/shared/lib/sqids";
 import { useAuthStore } from "@/shared/stores/auth-store";
 import {
@@ -206,6 +207,18 @@ export function AutorizarTarifaSpot() {
     [nombresUsuarios],
   );
 
+  // Spot de rubro (#656): `cod_rubro` con valor; sin él es el Spot de flete.
+  const nombreRubro = React.useCallback(
+    (codRubro: unknown) =>
+      codRubro == null || codRubro === ""
+        ? "Flete"
+        : String(
+            catalogos.rubros.find((rubro) => mismoId(rubro.cod_rubro, codRubro))?.nombre ??
+              codRubro,
+          ),
+    [catalogos.rubros],
+  );
+
   const estadoSpot = React.useCallback(
     (fila: Fila): EstadoSpot => {
       if (mismoId(fila.cod_estado, estados.autorizado)) return "autorizada";
@@ -255,6 +268,7 @@ export function AutorizarTarifaSpot() {
             reason_code_nombre:
               etiqueta(reasonCodes, merged.reason_code) ||
               (merged.reason_code == null ? "" : String(merged.reason_code)),
+            rubro_nombre: nombreRubro(merged.cod_rubro),
           } as Fila,
         ];
       })
@@ -277,6 +291,7 @@ export function AutorizarTarifaSpot() {
     catalogosFormulario,
     nombreUsuario,
     reasonCodes,
+    nombreRubro,
   ]);
   // Misma referencia mientras el contenido no cambie (recargas que traen lo mismo).
   const data = useReferenciaEstable(dataCalculada);
@@ -303,9 +318,13 @@ export function AutorizarTarifaSpot() {
     setPdfUrl(null);
     setEstadoPdf(row.url_documento ? "cargando" : null);
 
+    // El Spot de rubro (#656) guarda montos: no usa CW ni el flete original de la versión.
+    const esRubro = row.cod_rubro != null && row.cod_rubro !== "";
     const [cw, original, documento] = await Promise.allSettled([
-      obtenerCwSpot(row.cod_cotizacion_cabecera as Id, row.cod_cotizaciondetalle),
-      obtenerOriginalSpot(row.cod_cotizaciondetalle),
+      esRubro
+        ? Promise.resolve(null)
+        : obtenerCwSpot(row.cod_cotizacion_cabecera as Id, row.cod_cotizaciondetalle),
+      esRubro ? Promise.resolve(null) : obtenerOriginalSpot(row.cod_cotizaciondetalle),
       row.url_documento ? recuperarArchivoPdf(row.url_documento) : Promise.resolve(null),
     ]);
 
@@ -358,6 +377,16 @@ export function AutorizarTarifaSpot() {
       ? seleccionada.original.minimo
       : null;
   const tieneOriginal = Number(seleccionada?.venta_original ?? 0) !== 0;
+  const esSpotRubro = seleccionada?.cod_rubro != null && seleccionada.cod_rubro !== "";
+  // Autorizar activa la versión solo si ya no le quedan otros Spot sin autorizar (#656).
+  const quedanSpotsPendientes =
+    seleccionada != null &&
+    (consulta.data?.tarifas ?? []).some(
+      (tarifa) =>
+        mismoId(tarifa.cod_cotizaciondetalle, seleccionada.cod_cotizaciondetalle) &&
+        !mismoId(tarifa.cod_tarifa_spot, seleccionada.cod_tarifa_spot) &&
+        !mismoId(tarifa.cod_estado, estados.autorizado),
+    );
   const cerrar = () => {
     seleccionRef.current = null;
     setSeleccionada(null);
@@ -406,23 +435,38 @@ export function AutorizarTarifaSpot() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
                   <p className="mb-3 text-sm font-semibold text-primary">Nuevos valores</p>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <Resumen label="Nueva tarifa" value={monto(seleccionada.venta)} />
-                    <Resumen
-                      label="Nuevo valor"
-                      value={monto(
-                        Number(seleccionada.flete) ||
-                          (seleccionada.cw == null
-                            ? null
-                            : Number(seleccionada.venta ?? 0) * Number(seleccionada.cw)),
-                      )}
-                    />
-                  </div>
+                  {esSpotRubro ? (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Resumen label="Rubro" value={seleccionada.rubro_nombre || "—"} />
+                      <Resumen label="Nuevo valor" value={monto(seleccionada.venta)} />
+                    </div>
+                  ) : (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Resumen label="Nueva tarifa" value={monto(seleccionada.venta)} />
+                      <Resumen
+                        label="Nuevo valor"
+                        value={monto(
+                          Number(seleccionada.flete) ||
+                            (seleccionada.cw == null
+                              ? null
+                              : Number(seleccionada.venta ?? 0) * Number(seleccionada.cw)),
+                        )}
+                      />
+                    </div>
+                  )}
                 </div>
                 <div className="rounded-lg border p-4">
                   <p className="mb-3 text-sm font-semibold">Valores originales</p>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {minimoOriginal != null ? (
+                    {esSpotRubro ? (
+                      <>
+                        <Resumen label="Rubro" value={seleccionada.rubro_nombre || "—"} />
+                        <Resumen
+                          label="Valor original"
+                          value={monto(seleccionada.venta_original)}
+                        />
+                      </>
+                    ) : minimoOriginal != null ? (
                       <>
                         <Resumen label="Mínimo original" value={monto(minimoOriginal)} />
                         <Resumen label="Valor original" value={monto(minimoOriginal)} />
@@ -451,6 +495,14 @@ export function AutorizarTarifaSpot() {
               <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
                 <Resumen label="Reason code" value={seleccionada.reason_code_nombre || "—"} />
                 <Resumen label="Justificación" value={seleccionada.jusificacion || "—"} />
+                <Resumen
+                  label="Fecha de autorización"
+                  value={
+                    seleccionada.fecha_autoriza
+                      ? formatearFechaHora(quitarZonaHoraria(seleccionada.fecha_autoriza))
+                      : "—"
+                  }
+                />
               </div>
 
               <div className="rounded-lg border p-4">
@@ -478,6 +530,7 @@ export function AutorizarTarifaSpot() {
                           payload: payloadEstado(seleccionada, estados.autorizado),
                           codCotizacionCabecera: seleccionada.cod_cotizacion_cabecera as Id,
                           codCotizacionDetalle: seleccionada.cod_cotizaciondetalle,
+                          activar: !quedanSpotsPendientes,
                         })
                         .then(cerrar)
                     }

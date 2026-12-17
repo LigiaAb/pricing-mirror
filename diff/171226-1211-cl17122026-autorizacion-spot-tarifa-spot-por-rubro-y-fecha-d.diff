@@ -1,0 +1,56 @@
+diff --git a/src/features/pricing/autorizacion-spot/api/autorizacion-spot.ts b/src/features/pricing/autorizacion-spot/api/autorizacion-spot.ts
+index 99c15ee..158f685 100644
+--- a/src/features/pricing/autorizacion-spot/api/autorizacion-spot.ts
++++ b/src/features/pricing/autorizacion-spot/api/autorizacion-spot.ts
+@@ -30,6 +30,10 @@ export const tarifaSpotAutorizacionSchema = z
+     flete: z.union([z.string(), z.number()]).nullable().optional(),
+     reason_code: zId.nullable().optional(),
+     jusificacion: z.string().nullable().optional(),
++    /** `RUBRO_ID`: `null` = spot de flete; con valor = spot de ese rubro. */
++    cod_rubro: zId.nullable().optional(),
++    /** `TARIFASPOT_FECHA_AUTORIZA`: hora de Guatemala al autorizar o rechazar. */
++    fecha_autoriza: z.string().nullable().optional(),
+   })
+   .passthrough();
+ 
+diff --git a/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx b/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
+index a17b67e..baa50ef 100644
+--- a/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
++++ b/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
+@@ -24,6 +24,7 @@ import { OPCION_PERMISOS, usePermisosPricing } from "@/features/pricing/shared";
+ import { useCatalogosTarifas, useReferenciaEstable } from "@/features/pricing/tarifas";
+ import { useContextoOperativoStore } from "@/features/shell";
+ import { Button } from "@/shared/components/ui/button";
++import { formatearFechaHora, quitarZonaHoraria } from "@/shared/lib/date";
+ import { encodeId } from "@/shared/lib/sqids";
+ import { useAuthStore } from "@/shared/stores/auth-store";
+ import {
+@@ -451,6 +452,14 @@ export function AutorizarTarifaSpot() {
+               <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
+                 <Resumen label="Reason code" value={seleccionada.reason_code_nombre || "—"} />
+                 <Resumen label="Justificación" value={seleccionada.jusificacion || "—"} />
++                <Resumen
++                  label="Fecha de autorización"
++                  value={
++                    seleccionada.fecha_autoriza
++                      ? formatearFechaHora(quitarZonaHoraria(seleccionada.fecha_autoriza))
++                      : "—"
++                  }
++                />
+               </div>
+ 
+               <div className="rounded-lg border p-4">
+diff --git a/src/features/pricing/cotizacion/calculo/api/spot.ts b/src/features/pricing/cotizacion/calculo/api/spot.ts
+index f85951b..1f30ac8 100644
+--- a/src/features/pricing/cotizacion/calculo/api/spot.ts
++++ b/src/features/pricing/cotizacion/calculo/api/spot.ts
+@@ -36,6 +36,9 @@ export type InsertarSpotPayload = {
+   jusificacion: string;
+ 
+   cod_cotizaciondetalle: Id;
++
++  /** `RUBRO_ID`: omitir o `null` para el spot de flete. */
++  cod_rubro?: Id | null | undefined;
+ };
+ 
+ export async function insertarTarifaSpot(payload: InsertarSpotPayload) {

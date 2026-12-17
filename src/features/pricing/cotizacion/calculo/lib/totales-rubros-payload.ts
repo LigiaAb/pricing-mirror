@@ -210,6 +210,8 @@ export function construirPayloadRubrosAgrupados({
 
       es_tarifa_spot: item.es_tarifa_spot ?? null,
 
+      es_spot_rubro: item.es_spot_rubro ?? null,
+
       es_flete: item.es_flete ?? null,
 
       // Valor original: el del SPOT si lo trae; si no, el propio del rubro. Con el mismo
