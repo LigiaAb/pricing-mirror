@@ -1,0 +1,12 @@
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index a51ddc2..bbe201e 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -290,7 +290,6 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+             obligatorio: false,
+             ...CLIENTE_EDITA,
+             origen: "maestro-entidades",
+-            aplica: "El cliente o una empresa de su grupo (relación GRUPO EMPRESA)",
+           },
+           ...camposDe(CAMPOS_FACTURACION, ["cliente"], DEL_MAESTRO),
+         ],

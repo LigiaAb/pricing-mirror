@@ -290,7 +290,6 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
             obligatorio: false,
             ...CLIENTE_EDITA,
             origen: "maestro-entidades",
-            aplica: "El cliente o una empresa de su grupo (relación GRUPO EMPRESA)",
           },
           ...camposDe(CAMPOS_FACTURACION, ["cliente"], DEL_MAESTRO),
         ],
