@@ -24,6 +24,7 @@ import { OPCION_PERMISOS, usePermisosPricing } from "@/features/pricing/shared";
 import { useCatalogosTarifas, useReferenciaEstable } from "@/features/pricing/tarifas";
 import { useContextoOperativoStore } from "@/features/shell";
 import { Button } from "@/shared/components/ui/button";
+import { formatearFechaHora, quitarZonaHoraria } from "@/shared/lib/date";
 import { encodeId } from "@/shared/lib/sqids";
 import { useAuthStore } from "@/shared/stores/auth-store";
 import {
@@ -451,6 +452,14 @@ export function AutorizarTarifaSpot() {
               <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
                 <Resumen label="Reason code" value={seleccionada.reason_code_nombre || "—"} />
                 <Resumen label="Justificación" value={seleccionada.jusificacion || "—"} />
+                <Resumen
+                  label="Fecha de autorización"
+                  value={
+                    seleccionada.fecha_autoriza
+                      ? formatearFechaHora(quitarZonaHoraria(seleccionada.fecha_autoriza))
+                      : "—"
+                  }
+                />
               </div>
 
               <div className="rounded-lg border p-4">

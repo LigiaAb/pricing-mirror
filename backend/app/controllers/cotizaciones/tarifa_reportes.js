@@ -374,7 +374,8 @@ module.exports.report_realizacion_de_precio = async (campos) => {
         const spot_query = azureSqlClient({ TS: "TARIFA_SPOT" })
             .select(azureSqlClient.raw('1'))
             .whereColumn('TS.COTIZACIONDETALLE_ID', 'CD.COTIZACIONDETALLE_ID')
-            .where('TS.ESTADO_ID', 81 );
+            .where('TS.ESTADO_ID', 81 )
+            .whereNull('TS.RUBRO_ID'); // solo spots de flete
 
         // Cotizaciones sin spot
         const by_user_original_query = confirmadas_query.clone()
@@ -684,7 +685,7 @@ const consultaKpiRealizacionDePrecio = (campos) => {
 
   const confirmada = "E.ESTADO_DESCRIPCION = 'CONFIRMADO'";
   const spotActivo = (condicion) =>
-    `EXISTS (SELECT 1 FROM TARIFA_SPOT TS WHERE TS.COTIZACIONDETALLE_ID = CD.COTIZACIONDETALLE_ID AND TS.ESTADO_ID = 81${condicion})`;
+    `EXISTS (SELECT 1 FROM TARIFA_SPOT TS WHERE TS.COTIZACIONDETALLE_ID = CD.COTIZACIONDETALLE_ID AND TS.ESTADO_ID = 81 AND TS.RUBRO_ID IS NULL${condicion})`;
 
   const consulta = azureSqlClient({ CC: "COTIZACION_CABECERA" })
     .join({ CD: "COTIZACION_DETALLE" }, function () {

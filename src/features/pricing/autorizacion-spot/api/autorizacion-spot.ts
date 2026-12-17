@@ -30,6 +30,10 @@ export const tarifaSpotAutorizacionSchema = z
     flete: z.union([z.string(), z.number()]).nullable().optional(),
     reason_code: zId.nullable().optional(),
     jusificacion: z.string().nullable().optional(),
+    /** `RUBRO_ID`: `null` = spot de flete; con valor = spot de ese rubro. */
+    cod_rubro: zId.nullable().optional(),
+    /** `TARIFASPOT_FECHA_AUTORIZA`: hora de Guatemala al autorizar o rechazar. */
+    fecha_autoriza: z.string().nullable().optional(),
   })
   .passthrough();
 

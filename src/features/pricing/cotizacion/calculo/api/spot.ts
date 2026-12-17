@@ -36,6 +36,9 @@ export type InsertarSpotPayload = {
   jusificacion: string;
 
   cod_cotizaciondetalle: Id;
+
+  /** `RUBRO_ID`: omitir o `null` para el spot de flete. */
+  cod_rubro?: Id | null | undefined;
 };
 
 export async function insertarTarifaSpot(payload: InsertarSpotPayload) {
