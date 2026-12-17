@@ -48,6 +48,15 @@ type Params = {
  * Secciones del cálculo de una versión (criterios → carrier → rubros → Due Agent / Due Carrier →
  * Scalling → porcentajes → totales). Parte de `DetalleCalculoCotizacion` (components/calculo-cotizacion.tsx).
  */
+/** `tiene_spot_flete` lo agrega `listarVersionesConSpot`; sin él (versiones previas) se asume flete. */
+function tieneSpotFlete(version: Record<string, unknown>) {
+  const spot = version.cotizaciondetalle_json;
+  return (
+    !(typeof spot === "object" && spot !== null && "tiene_spot_flete" in spot) ||
+    spot.tiene_spot_flete !== false
+  );
+}
+
 export function useDetalleCalculoSecciones({
   cotizacion,
   plantillaSeleccionada,
@@ -234,7 +243,8 @@ export function useDetalleCalculoSecciones({
       Parameters<typeof useRubrosCotizacion>[0]["rubrosGuardados"]
     >,
 
-    versionSpot: versionActual?.es_spot === true,
+    // El flete guardado es Spot solo si la versión tiene Spot de flete (no solo de rubros, #656).
+    versionSpot: versionActual?.es_spot === true && tieneSpotFlete(versionActual),
 
     entidadSeleccionadaId: entidadEfectivaId,
 

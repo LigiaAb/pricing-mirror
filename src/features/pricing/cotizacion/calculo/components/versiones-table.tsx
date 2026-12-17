@@ -38,6 +38,8 @@ type Version = {
 
   cotizaciondetalle_json?: {
     cod_estado?: Id | null;
+    /** Estado de cada Spot de la versión (flete y rubros, #656). */
+    estados?: Array<Id | null> | null;
   } | null;
 
   [key: string]: unknown;
@@ -123,6 +125,12 @@ function getEstadoLabel({
   return codEstado == null ? "—" : (nombres.get(String(codEstado)) ?? String(codEstado));
 }
 
+/** Estados de los Spot de la versión; sin lista (versiones previas), el del único Spot. */
+function estadosSpot(version: Version) {
+  const spot = version.cotizaciondetalle_json;
+  return spot?.estados?.length ? spot.estados : [spot?.cod_estado ?? null];
+}
+
 function configurarVersion(
   version: Version,
   cotizacion: Props["cotizacion"],
@@ -133,10 +141,11 @@ function configurarVersion(
   const activa = estados.ACTIVO != null && codigo === String(estados.ACTIVO);
   const inactiva = estados.INACTIVO != null && codigo === String(estados.INACTIVO);
   // La autorización Spot se lee del detalle, no del estado de la fila ni de la cabecera.
+  // Con varios Spot (flete y rubros, #656) todos deben estar autorizados.
   const spotAutorizado =
     !version.es_spot ||
     (estados.AUTORIZADO != null &&
-      String(version.cotizaciondetalle_json?.cod_estado) === String(estados.AUTORIZADO));
+      estadosSpot(version).every((estado) => String(estado) === String(estados.AUTORIZADO)));
   const tipoPago = Number(cotizacion.cod_tipo_pago);
   const tieneEstacion = Boolean(cotizacion.entidad_id_estacion);
   const versionValida =
@@ -183,14 +192,20 @@ function getEstadoSpot({
     return "—";
   }
 
-  const estado = version.cotizaciondetalle_json?.cod_estado;
+  const estadosVersion = estadosSpot(version).map(String);
 
-  if (estados.AUTORIZADO != null && String(estado) === String(estados.AUTORIZADO)) {
-    return "Autorizado";
+  if (
+    estados.RECHAZADO_GLOBAL != null &&
+    estadosVersion.includes(String(estados.RECHAZADO_GLOBAL))
+  ) {
+    return "Rechazado";
   }
 
-  if (estados.RECHAZADO_GLOBAL != null && String(estado) === String(estados.RECHAZADO_GLOBAL)) {
-    return "Rechazado";
+  if (
+    estados.AUTORIZADO != null &&
+    estadosVersion.every((estado) => estado === String(estados.AUTORIZADO))
+  ) {
+    return "Autorizado";
   }
 
   return "Pendiente";

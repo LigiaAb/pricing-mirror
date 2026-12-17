@@ -127,13 +127,16 @@ export function useAutorizarTarifaSpot() {
       payload,
       codCotizacionCabecera,
       codCotizacionDetalle,
+      activar = true,
     }: {
       payload: Record<string, unknown>;
       codCotizacionCabecera: Id;
       codCotizacionDetalle: Id;
+      /** `false` si la versión aún tiene otros Spot sin autorizar (flete y rubros, #656). */
+      activar?: boolean | undefined;
     }) => {
       await http.post("/api/appweb/actualizar-tarifa-spot", payload);
-      await activarCotizacionDetalle({ codCotizacionCabecera, codCotizacionDetalle });
+      if (activar) await activarCotizacionDetalle({ codCotizacionCabecera, codCotizacionDetalle });
     },
     meta: { successMessage: "Tarifa spot autorizada" },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: AUTORIZACION_SPOT_KEY }),

@@ -1,0 +1,904 @@
+diff --git a/src/features/pricing/autorizacion-spot/api/autorizacion-spot.ts b/src/features/pricing/autorizacion-spot/api/autorizacion-spot.ts
+index 158f685..13d69f8 100644
+--- a/src/features/pricing/autorizacion-spot/api/autorizacion-spot.ts
++++ b/src/features/pricing/autorizacion-spot/api/autorizacion-spot.ts
+@@ -127,13 +127,16 @@ export function useAutorizarTarifaSpot() {
+       payload,
+       codCotizacionCabecera,
+       codCotizacionDetalle,
++      activar = true,
+     }: {
+       payload: Record<string, unknown>;
+       codCotizacionCabecera: Id;
+       codCotizacionDetalle: Id;
++      /** `false` si la versión aún tiene otros Spot sin autorizar (flete y rubros, #656). */
++      activar?: boolean | undefined;
+     }) => {
+       await http.post("/api/appweb/actualizar-tarifa-spot", payload);
+-      await activarCotizacionDetalle({ codCotizacionCabecera, codCotizacionDetalle });
++      if (activar) await activarCotizacionDetalle({ codCotizacionCabecera, codCotizacionDetalle });
+     },
+     meta: { successMessage: "Tarifa spot autorizada" },
+     onSuccess: () => queryClient.invalidateQueries({ queryKey: AUTORIZACION_SPOT_KEY }),
+diff --git a/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx b/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
+index baa50ef..f9f79e7 100644
+--- a/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
++++ b/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
+@@ -207,6 +207,18 @@ export function AutorizarTarifaSpot() {
+     [nombresUsuarios],
+   );
+ 
++  // Spot de rubro (#656): `cod_rubro` con valor; sin él es el Spot de flete.
++  const nombreRubro = React.useCallback(
++    (codRubro: unknown) =>
++      codRubro == null || codRubro === ""
++        ? "Flete"
++        : String(
++            catalogos.rubros.find((rubro) => mismoId(rubro.cod_rubro, codRubro))?.nombre ??
++              codRubro,
++          ),
++    [catalogos.rubros],
++  );
++
+   const estadoSpot = React.useCallback(
+     (fila: Fila): EstadoSpot => {
+       if (mismoId(fila.cod_estado, estados.autorizado)) return "autorizada";
+@@ -256,6 +268,7 @@ export function AutorizarTarifaSpot() {
+             reason_code_nombre:
+               etiqueta(reasonCodes, merged.reason_code) ||
+               (merged.reason_code == null ? "" : String(merged.reason_code)),
++            rubro_nombre: nombreRubro(merged.cod_rubro),
+           } as Fila,
+         ];
+       })
+@@ -278,6 +291,7 @@ export function AutorizarTarifaSpot() {
+     catalogosFormulario,
+     nombreUsuario,
+     reasonCodes,
++    nombreRubro,
+   ]);
+   // Misma referencia mientras el contenido no cambie (recargas que traen lo mismo).
+   const data = useReferenciaEstable(dataCalculada);
+@@ -304,9 +318,13 @@ export function AutorizarTarifaSpot() {
+     setPdfUrl(null);
+     setEstadoPdf(row.url_documento ? "cargando" : null);
+ 
++    // El Spot de rubro (#656) guarda montos: no usa CW ni el flete original de la versión.
++    const esRubro = row.cod_rubro != null && row.cod_rubro !== "";
+     const [cw, original, documento] = await Promise.allSettled([
+-      obtenerCwSpot(row.cod_cotizacion_cabecera as Id, row.cod_cotizaciondetalle),
+-      obtenerOriginalSpot(row.cod_cotizaciondetalle),
++      esRubro
++        ? Promise.resolve(null)
++        : obtenerCwSpot(row.cod_cotizacion_cabecera as Id, row.cod_cotizaciondetalle),
++      esRubro ? Promise.resolve(null) : obtenerOriginalSpot(row.cod_cotizaciondetalle),
+       row.url_documento ? recuperarArchivoPdf(row.url_documento) : Promise.resolve(null),
+     ]);
+ 
+@@ -359,6 +377,16 @@ export function AutorizarTarifaSpot() {
+       ? seleccionada.original.minimo
+       : null;
+   const tieneOriginal = Number(seleccionada?.venta_original ?? 0) !== 0;
++  const esSpotRubro = seleccionada?.cod_rubro != null && seleccionada.cod_rubro !== "";
++  // Autorizar activa la versión solo si ya no le quedan otros Spot sin autorizar (#656).
++  const quedanSpotsPendientes =
++    seleccionada != null &&
++    (consulta.data?.tarifas ?? []).some(
++      (tarifa) =>
++        mismoId(tarifa.cod_cotizaciondetalle, seleccionada.cod_cotizaciondetalle) &&
++        !mismoId(tarifa.cod_tarifa_spot, seleccionada.cod_tarifa_spot) &&
++        !mismoId(tarifa.cod_estado, estados.autorizado),
++    );
+   const cerrar = () => {
+     seleccionRef.current = null;
+     setSeleccionada(null);
+@@ -407,23 +435,38 @@ export function AutorizarTarifaSpot() {
+               <div className="grid gap-3 sm:grid-cols-2">
+                 <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
+                   <p className="mb-3 text-sm font-semibold text-primary">Nuevos valores</p>
+-                  <div className="grid gap-2 sm:grid-cols-2">
+-                    <Resumen label="Nueva tarifa" value={monto(seleccionada.venta)} />
+-                    <Resumen
+-                      label="Nuevo valor"
+-                      value={monto(
+-                        Number(seleccionada.flete) ||
+-                          (seleccionada.cw == null
+-                            ? null
+-                            : Number(seleccionada.venta ?? 0) * Number(seleccionada.cw)),
+-                      )}
+-                    />
+-                  </div>
++                  {esSpotRubro ? (
++                    <div className="grid gap-2 sm:grid-cols-2">
++                      <Resumen label="Rubro" value={seleccionada.rubro_nombre || "—"} />
++                      <Resumen label="Nuevo valor" value={monto(seleccionada.venta)} />
++                    </div>
++                  ) : (
++                    <div className="grid gap-2 sm:grid-cols-2">
++                      <Resumen label="Nueva tarifa" value={monto(seleccionada.venta)} />
++                      <Resumen
++                        label="Nuevo valor"
++                        value={monto(
++                          Number(seleccionada.flete) ||
++                            (seleccionada.cw == null
++                              ? null
++                              : Number(seleccionada.venta ?? 0) * Number(seleccionada.cw)),
++                        )}
++                      />
++                    </div>
++                  )}
+                 </div>
+                 <div className="rounded-lg border p-4">
+                   <p className="mb-3 text-sm font-semibold">Valores originales</p>
+                   <div className="grid gap-2 sm:grid-cols-2">
+-                    {minimoOriginal != null ? (
++                    {esSpotRubro ? (
++                      <>
++                        <Resumen label="Rubro" value={seleccionada.rubro_nombre || "—"} />
++                        <Resumen
++                          label="Valor original"
++                          value={monto(seleccionada.venta_original)}
++                        />
++                      </>
++                    ) : minimoOriginal != null ? (
+                       <>
+                         <Resumen label="Mínimo original" value={monto(minimoOriginal)} />
+                         <Resumen label="Valor original" value={monto(minimoOriginal)} />
+@@ -487,6 +530,7 @@ export function AutorizarTarifaSpot() {
+                           payload: payloadEstado(seleccionada, estados.autorizado),
+                           codCotizacionCabecera: seleccionada.cod_cotizacion_cabecera as Id,
+                           codCotizacionDetalle: seleccionada.cod_cotizaciondetalle,
++                          activar: !quedanSpotsPendientes,
+                         })
+                         .then(cerrar)
+                     }
+diff --git a/src/features/pricing/autorizacion-spot/components/tabla-tarifas-spot.tsx b/src/features/pricing/autorizacion-spot/components/tabla-tarifas-spot.tsx
+index 94b9c43..611641b 100644
+--- a/src/features/pricing/autorizacion-spot/components/tabla-tarifas-spot.tsx
++++ b/src/features/pricing/autorizacion-spot/components/tabla-tarifas-spot.tsx
+@@ -21,6 +21,8 @@ export type FilaTarifaSpot = TarifaSpotFila & {
+   solicitante: string;
+   autorizador: string;
+   reason_code_nombre: string;
++  /** «Flete» o el nombre del rubro del Spot (`cod_rubro`, #656). */
++  rubro_nombre: string;
+   /** Se completa al abrir el detalle (rubro SPOT guardado en la versión). */
+   original?: OriginalSpot | null;
+ };
+@@ -67,6 +69,10 @@ export const TablaTarifasSpot = React.memo(function TablaTarifasSpot({
+         accessorKey: "version",
+         header: ({ column }) => <DataTableColumnHeader column={column} title="Versión" />,
+       },
++      {
++        accessorKey: "rubro_nombre",
++        header: ({ column }) => <DataTableColumnHeader column={column} title="Rubro" />,
++      },
+       {
+         accessorKey: "venta",
+         header: ({ column }) => <DataTableColumnHeader column={column} title="Tarifa" />,
+diff --git a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+index a0acf8b..d7c67e3 100644
+--- a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
++++ b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+@@ -191,8 +191,14 @@ Las secciones 2 a 9 se conectan en `hooks/use-detalle-calculo-secciones.ts` y la
+ | 8   | Scalling          | `use-rubros-scalling`            | `scalling.ts`                                    | `scalling`                    |
+ | 8b  | Método Porcentaje | `use-porcentajes-rubros`         | `porcentajes-rubros.ts`                          | (Due Carrier / Due Agent)     |
+ | 9   | Totales           | `use-totales-rubros`             | `totales-rubros*.ts`, `agrupacion-rubros.ts`     | `totales-rubros`              |
++| 9b  | Spot de rubros    | `use-totales-rubros`             | `spot-rubros.ts`                                 | `dialogo-spot-rubro`          |
+ | 10  | Guardar           | `use-guardar-version-cotizacion` | `guardar-version.ts`                             | `spot-documento-dialog`       |
+ 
++**Spot de rubros (#656):** en TOTAL, cada rubro que no es flete puede llevar un valor Spot (`es_spot_rubro`). Al guardar va
++una fila de `TARIFA_SPOT` por rubro (`cod_rubro`, montos en venta / venta original), con el mismo documento y motivo que
++el Spot de flete. La versión se activa sola solo si todos los Spot superan al original. `ES_SPOT` marca cualquier Spot;
++el flete guardado solo se marca Spot si la versión tiene fila de flete (`tiene_spot_flete`, `api/versiones.ts`).
++
+ ## Pendientes conocidos
+ 
+ - `criterios` ya trae `cod_commodity` y `cod_equipo` (equipos operativos, `useEquiposOperativos` de pricing/shared); con un
+diff --git a/src/features/pricing/cotizacion/calculo/api/versiones.ts b/src/features/pricing/cotizacion/calculo/api/versiones.ts
+index 12b18ea..8f01bd3 100644
+--- a/src/features/pricing/cotizacion/calculo/api/versiones.ts
++++ b/src/features/pricing/cotizacion/calculo/api/versiones.ts
+@@ -47,6 +47,8 @@ export type VersionCotizacion = z.infer<typeof versionCotizacionSchema>;
+ export const spotVersionSchema = z
+   .object({
+     cod_estado: zId.nullable().optional(),
++    /** `RUBRO_ID`: `null` = Spot de flete (#654). */
++    cod_rubro: zId.nullable().optional(),
+   })
+   .passthrough();
+ 
+@@ -172,7 +174,15 @@ export async function obtenerSpotVersion(codCotizacionDetalle: Id) {
+     "lista-tarifa-spot",
+   );
+ 
+-  return data[0] ?? null;
++  const [primero] = data;
++  if (!primero) return null;
++
++  // Una versión puede tener varios Spot: el de flete y los de rubros (#656).
++  return {
++    ...primero,
++    estados: data.map((spot) => spot.cod_estado ?? null),
++    tiene_spot_flete: data.some((spot) => spot.cod_rubro == null),
++  };
+ }
+ 
+ export async function listarVersionesConSpot(codCotizacionCabecera: Id) {
+diff --git a/src/features/pricing/cotizacion/calculo/components/dialogo-spot-rubro.tsx b/src/features/pricing/cotizacion/calculo/components/dialogo-spot-rubro.tsx
+new file mode 100644
+index 0000000..e2c18b2
+--- /dev/null
++++ b/src/features/pricing/cotizacion/calculo/components/dialogo-spot-rubro.tsx
+@@ -0,0 +1,89 @@
++"use client";
++
++import React from "react";
++import { Button } from "@/shared/components/ui/button";
++import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
++import { Input } from "@/shared/components/ui/input";
++import { formatNumero } from "../lib/utils";
++
++/** Spot de un rubro distinto al flete (#656): reemplaza el valor de venta del rubro. */
++export function DialogoSpotRubro({
++  open,
++  onOpenChange,
++  nombre,
++  simbolo,
++  ventaOriginal,
++  onConfirm,
++}: {
++  open: boolean;
++  onOpenChange: (value: boolean) => void;
++  nombre: string;
++  simbolo: string;
++  ventaOriginal: number;
++  onConfirm: (valor: number) => void;
++}) {
++  const [valor, setValor] = React.useState("");
++
++  React.useEffect(() => {
++    if (open) setValor("");
++  }, [open]);
++
++  const valorSpot = Number(valor || 0);
++  const valido = Number.isFinite(valorSpot) && valorSpot > 0;
++  const requiereAutorizacion = valido && !(valorSpot > ventaOriginal);
++
++  return (
++    <Dialog open={open} onOpenChange={onOpenChange}>
++      <DialogContent className="sm:max-w-md">
++        <DialogHeader>
++          <DialogTitle>Tarifa SPOT de rubro</DialogTitle>
++          <p className="text-sm text-muted-foreground">{nombre}</p>
++        </DialogHeader>
++
++        <div className="space-y-4">
++          <div className="rounded-md border p-3">
++            <p className="text-xs text-muted-foreground">Valor actual</p>
++            <p className="font-mono font-medium tabular-nums">
++              {simbolo} {formatNumero(ventaOriginal)}
++            </p>
++          </div>
++
++          <div className="space-y-1">
++            <label htmlFor="valor-spot-rubro" className="text-sm font-medium">
++              Valor SPOT
++            </label>
++            <Input
++              id="valor-spot-rubro"
++              value={valor}
++              inputMode="decimal"
++              placeholder="0.00"
++              onChange={(event) => setValor(event.target.value.replace(/[^0-9.]/g, ""))}
++            />
++            {requiereAutorizacion ? (
++              <p className="text-xs text-amber-600">
++                No supera el valor actual: al guardar se pedirá el documento y la versión quedará
++                pendiente de autorización.
++              </p>
++            ) : null}
++          </div>
++
++          <div className="flex justify-end gap-2">
++            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
++              Cancelar
++            </Button>
++            <Button
++              type="button"
++              disabled={!valido}
++              onClick={() => {
++                onConfirm(valorSpot);
++                onOpenChange(false);
++              }}
++            >
++              Aplicar
++            </Button>
++          </div>
++        </div>
++      </DialogContent>
++    </Dialog>
++  );
++}
+diff --git a/src/features/pricing/cotizacion/calculo/components/totales-rubros.tsx b/src/features/pricing/cotizacion/calculo/components/totales-rubros.tsx
+index c3bfb34..009a07f 100644
+--- a/src/features/pricing/cotizacion/calculo/components/totales-rubros.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/totales-rubros.tsx
+@@ -1,8 +1,10 @@
+ "use client";
+ 
++import { Calculator, X } from "lucide-react";
+ import React from "react";
+-
++import { Button } from "@/shared/components/ui/button";
+ import type { useTotalesRubros } from "../hooks/use-totales-rubros";
++import { puedeTenerSpotRubro } from "../lib/spot-rubros";
+ import {
+   construirDetalleMetodo,
+   getCodMonedaVenta,
+@@ -10,6 +12,7 @@ import {
+   type MetodoTotal,
+   type RubroTotal,
+ } from "../lib/totales-rubros";
++import { DialogoSpotRubro } from "./dialogo-spot-rubro";
+ import { shortCell, ValorMoneda } from "./utils";
+ 
+ type TotalesRubrosController = ReturnType<typeof useTotalesRubros>;
+@@ -87,8 +90,13 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+     cambiarGrupo,
+     cambiarNombreGrupo,
+     cambiarTipoPago,
++    aplicarSpotRubro,
++    quitarSpotRubro,
+   } = controller;
+ 
++  /* Rubro al que se le está pidiendo Spot (#656). */
++  const [rubroSpot, setRubroSpot] = React.useState<RubroTotal | null>(null);
++
+   /*
+    * =========================================================
+    * MONEDA
+@@ -237,7 +245,57 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+                     {/* VENTA */}
+ 
+                     <td className="px-3 py-2 text-right align-top">
+-                      {metodo?.venta ? <ValorMoneda simbolo={simbolo} valor={metodo.venta} /> : "—"}
++                      <div className="flex items-center justify-end gap-1">
++                        {item.es_spot_rubro ? (
++                          <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
++                            SPOT
++                          </span>
++                        ) : null}
++
++                        {metodo?.venta ? (
++                          <ValorMoneda simbolo={simbolo} valor={metodo.venta} />
++                        ) : (
++                          "—"
++                        )}
++
++                        {!lectura && item.es_spot_rubro ? (
++                          <Button
++                            type="button"
++                            variant="ghost"
++                            size="icon"
++                            className="size-7 text-destructive hover:text-destructive"
++                            title="Quitar tarifa SPOT"
++                            onClick={() => quitarSpotRubro(id)}
++                          >
++                            <X className="size-4" />
++                            <span className="sr-only">Quitar tarifa SPOT</span>
++                          </Button>
++                        ) : null}
++
++                        {!lectura && puedeTenerSpotRubro(item) ? (
++                          <Button
++                            type="button"
++                            variant="ghost"
++                            size="icon"
++                            className="size-7"
++                            title={
++                              item.es_spot_rubro ? "Cambiar tarifa SPOT" : "Agregar tarifa SPOT"
++                            }
++                            onClick={() => setRubroSpot(item)}
++                          >
++                            <Calculator className="size-4" />
++                            <span className="sr-only">
++                              {item.es_spot_rubro ? "Cambiar tarifa SPOT" : "Agregar tarifa SPOT"}
++                            </span>
++                          </Button>
++                        ) : null}
++                      </div>
++
++                      {item.es_spot_rubro && metodo?.original_venta != null ? (
++                        <div className="text-xs text-muted-foreground">
++                          Original: <ValorMoneda simbolo={simbolo} valor={metodo.original_venta} />
++                        </div>
++                      ) : null}
+                     </td>
+ 
+                     {maritimoExpo ? (
+@@ -501,6 +559,21 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
+           </table>
+         </div>
+       </section>
++
++      {rubroSpot ? (
++        <DialogoSpotRubro
++          open
++          onOpenChange={(open) => {
++            if (!open) setRubroSpot(null);
++          }}
++          nombre={rubroSpot.servicio?.nombre ?? rubroSpot.nombre ?? ""}
++          simbolo={getSimboloMoneda(rubroSpot)}
++          ventaOriginal={Number(
++            getMetodo(rubroSpot)?.original_venta ?? getMetodo(rubroSpot)?.venta ?? 0,
++          )}
++          onConfirm={(valor) => aplicarSpotRubro(String(rubroSpot.value ?? ""), valor)}
++        />
++      ) : null}
+     </div>
+   );
+ }
+diff --git a/src/features/pricing/cotizacion/calculo/components/versiones-table.tsx b/src/features/pricing/cotizacion/calculo/components/versiones-table.tsx
+index 818ee89..342025d 100644
+--- a/src/features/pricing/cotizacion/calculo/components/versiones-table.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/versiones-table.tsx
+@@ -38,6 +38,8 @@ type Version = {
+ 
+   cotizaciondetalle_json?: {
+     cod_estado?: Id | null;
++    /** Estado de cada Spot de la versión (flete y rubros, #656). */
++    estados?: Array<Id | null> | null;
+   } | null;
+ 
+   [key: string]: unknown;
+@@ -123,6 +125,12 @@ function getEstadoLabel({
+   return codEstado == null ? "—" : (nombres.get(String(codEstado)) ?? String(codEstado));
+ }
+ 
++/** Estados de los Spot de la versión; sin lista (versiones previas), el del único Spot. */
++function estadosSpot(version: Version) {
++  const spot = version.cotizaciondetalle_json;
++  return spot?.estados?.length ? spot.estados : [spot?.cod_estado ?? null];
++}
++
+ function configurarVersion(
+   version: Version,
+   cotizacion: Props["cotizacion"],
+@@ -133,10 +141,11 @@ function configurarVersion(
+   const activa = estados.ACTIVO != null && codigo === String(estados.ACTIVO);
+   const inactiva = estados.INACTIVO != null && codigo === String(estados.INACTIVO);
+   // La autorización Spot se lee del detalle, no del estado de la fila ni de la cabecera.
++  // Con varios Spot (flete y rubros, #656) todos deben estar autorizados.
+   const spotAutorizado =
+     !version.es_spot ||
+     (estados.AUTORIZADO != null &&
+-      String(version.cotizaciondetalle_json?.cod_estado) === String(estados.AUTORIZADO));
++      estadosSpot(version).every((estado) => String(estado) === String(estados.AUTORIZADO)));
+   const tipoPago = Number(cotizacion.cod_tipo_pago);
+   const tieneEstacion = Boolean(cotizacion.entidad_id_estacion);
+   const versionValida =
+@@ -183,14 +192,20 @@ function getEstadoSpot({
+     return "—";
+   }
+ 
+-  const estado = version.cotizaciondetalle_json?.cod_estado;
++  const estadosVersion = estadosSpot(version).map(String);
+ 
+-  if (estados.AUTORIZADO != null && String(estado) === String(estados.AUTORIZADO)) {
+-    return "Autorizado";
++  if (
++    estados.RECHAZADO_GLOBAL != null &&
++    estadosVersion.includes(String(estados.RECHAZADO_GLOBAL))
++  ) {
++    return "Rechazado";
+   }
+ 
+-  if (estados.RECHAZADO_GLOBAL != null && String(estado) === String(estados.RECHAZADO_GLOBAL)) {
+-    return "Rechazado";
++  if (
++    estados.AUTORIZADO != null &&
++    estadosVersion.every((estado) => estado === String(estados.AUTORIZADO))
++  ) {
++    return "Autorizado";
+   }
+ 
+   return "Pendiente";
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts b/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
+index 51a55c2..b0593be 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
+@@ -48,6 +48,15 @@ type Params = {
+  * Secciones del cálculo de una versión (criterios → carrier → rubros → Due Agent / Due Carrier →
+  * Scalling → porcentajes → totales). Parte de `DetalleCalculoCotizacion` (components/calculo-cotizacion.tsx).
+  */
++/** `tiene_spot_flete` lo agrega `listarVersionesConSpot`; sin él (versiones previas) se asume flete. */
++function tieneSpotFlete(version: Record<string, unknown>) {
++  const spot = version.cotizaciondetalle_json;
++  return (
++    !(typeof spot === "object" && spot !== null && "tiene_spot_flete" in spot) ||
++    spot.tiene_spot_flete !== false
++  );
++}
++
+ export function useDetalleCalculoSecciones({
+   cotizacion,
+   plantillaSeleccionada,
+@@ -234,7 +243,8 @@ export function useDetalleCalculoSecciones({
+       Parameters<typeof useRubrosCotizacion>[0]["rubrosGuardados"]
+     >,
+ 
+-    versionSpot: versionActual?.es_spot === true,
++    // El flete guardado es Spot solo si la versión tiene Spot de flete (no solo de rubros, #656).
++    versionSpot: versionActual?.es_spot === true && tieneSpotFlete(versionActual),
+ 
+     entidadSeleccionadaId: entidadEfectivaId,
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-guardar-version-cotizacion.ts b/src/features/pricing/cotizacion/calculo/hooks/use-guardar-version-cotizacion.ts
+index 5207ee6..69f2f8f 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-guardar-version-cotizacion.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-guardar-version-cotizacion.ts
+@@ -20,11 +20,14 @@ import {
+   construirDimensionesPayload,
+   construirPayloadVersion,
+   construirSpotPayload,
++  construirSpotRubroPayload,
+   type DimensionIngresada,
+   esSpotMayorAlOriginal,
+   obtenerRubroSpot,
++  obtenerSpotsRubro,
++  obtenerSpotsVersion,
+   type RubroGuardar,
+-  requiereDocumentoSpot,
++  requiereDocumentoSpots,
+ } from "../lib/guardar-version";
+ 
+ import type { Id } from "../lib/tipos";
+@@ -105,15 +108,15 @@ function validarAntesDeGuardar({
+     };
+   }
+ 
+-  const rubroSpot = obtenerRubroSpot(rubros);
++  const spots = obtenerSpotsVersion(rubros);
+   const { ACTIVO, INACTIVO, AUTORIZADO } = estados;
+   const estadosCompletos =
+-    ACTIVO != null && INACTIVO != null && (rubroSpot == null || AUTORIZADO != null);
++    ACTIVO != null && INACTIVO != null && (!spots.length || AUTORIZADO != null);
+ 
+   if (
+     estadosCompletos &&
+-    requiereDocumentoSpot({
+-      rubroSpot,
++    requiereDocumentoSpots({
++      spots,
+       archivo: archivoSpot ?? null,
+     })
+   ) {
+@@ -156,10 +159,12 @@ async function persistirVersion({
+   }
+ 
+   const rubroSpot = obtenerRubroSpot(rubros);
++  const spotsRubro = obtenerSpotsRubro(rubros);
++  const spots = obtenerSpotsVersion(rubros);
+   const { ACTIVO, INACTIVO, AUTORIZADO } = estados;
+ 
+   // Comprueba los códigos antes de insertar el detalle para evitar un guardado parcial.
+-  if (ACTIVO == null || INACTIVO == null || (rubroSpot && AUTORIZADO == null)) {
++  if (ACTIVO == null || INACTIVO == null || (spots.length && AUTORIZADO == null)) {
+     throw new Error("Faltan códigos de estado para guardar esta versión.");
+   }
+ 
+@@ -169,7 +174,8 @@ async function persistirVersion({
+     version: versionActual,
+     codCotizacionCabecera,
+     codEstadoInactivo: INACTIVO,
+-    tieneSpot: rubroSpot != null,
++    // ES_SPOT marca la versión con cualquier Spot (flete o rubros) para pedir autorización.
++    tieneSpot: spots.length > 0,
+   });
+ 
+   const codCotizacionDetalle = await insertarCotizacionDetalle(reqBody);
+@@ -202,6 +208,28 @@ async function persistirVersion({
+     }
+   }
+ 
++  // 2b. SPOT DE RUBROS (#656): una fila por rubro, con el mismo documento y motivo.
++
++  if (AUTORIZADO != null) {
++    for (const spotRubro of spotsRubro) {
++      const codTarifaSpot = await insertarTarifaSpot(
++        construirSpotRubroPayload({
++          rubroSpot: spotRubro,
++          codUsuario: codUsuario ?? null,
++          codCotizacionDetalle,
++          codEstadoActivo: ACTIVO,
++          codEstadoAutorizado: AUTORIZADO,
++          reasonCode: reasonCodeSpot ?? null,
++          descripcion: descripcionSpot ?? null,
++        }),
++      );
++
++      if (archivoSpot && !esSpotMayorAlOriginal(spotRubro)) {
++        await cargarArchivoTarifaSpot({ codTarifaSpot, archivo: archivoSpot });
++      }
++    }
++  }
++
+   // 3. RUBROS
+ 
+   const grupos = agruparRubrosParaGuardar({
+@@ -281,7 +309,8 @@ async function persistirVersion({
+ 
+   // 8. ACTIVAR
+ 
+-  const activar = !rubroSpot || esSpotMayorAlOriginal(rubroSpot);
++  // Se activa sola si no hay Spot o si todos (flete y rubros) superan al original.
++  const activar = spots.every((spot) => esSpotMayorAlOriginal(spot));
+ 
+   if (activar) {
+     await activarCotizacionDetalle({
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts b/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
+index 03aa619..d134bb7 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
+@@ -2,6 +2,7 @@
+ 
+ import React from "react";
+ import { TIPO_PAGO } from "../lib/constantes";
++import { aplicarSpotsRubro, type SpotsRubro } from "../lib/spot-rubros";
+ import {
+   calcularTotalesPorMoneda,
+   construirElementosAgrupados,
+@@ -109,7 +110,7 @@ export function useTotalesRubros({
+ 
+   const rubrosIvaEnCalculo = maritimoExpo ? SIN_RUBROS : rubrosIvaSeparados;
+ 
+-  const listaElementos = React.useMemo(
++  const listaBase = React.useMemo(
+     () =>
+       construirListaElementos({
+         // Una versión guardada ya trae la venta con el impuesto.
+@@ -121,6 +122,30 @@ export function useTotalesRubros({
+     [rubrosSinIva, codTipoPago, versionGuardada, factorImpuesto],
+   );
+ 
++  /* Spot de rubros distintos al flete (#656): solo en edición. */
++  const [spotsRubro, setSpotsRubro] = React.useState<SpotsRubro>({});
++
++  React.useEffect(() => {
++    if (lectura) setSpotsRubro({});
++  }, [lectura]);
++
++  const listaElementos = React.useMemo(
++    () => (lectura ? listaBase : aplicarSpotsRubro(listaBase, spotsRubro)),
++    [lectura, listaBase, spotsRubro],
++  );
++
++  const aplicarSpotRubro = React.useCallback((id: string, valor: number) => {
++    if (!Number.isFinite(valor) || valor <= 0) return;
++    setSpotsRubro((prev) => ({ ...prev, [id]: valor }));
++  }, []);
++
++  const quitarSpotRubro = React.useCallback((id: string) => {
++    setSpotsRubro((prev) => {
++      const { [id]: _quitado, ...resto } = prev;
++      return resto;
++    });
++  }, []);
++
+   const estadoInicial = React.useMemo(
+     () =>
+       construirEstadoInicialTotales({
+@@ -449,6 +474,10 @@ export function useTotalesRubros({
+   return {
+     listaElementos,
+ 
++    aplicarSpotRubro,
++
++    quitarSpotRubro,
++
+     elementosAgrupados,
+ 
+     totalPorMoneda,
+diff --git a/src/features/pricing/cotizacion/calculo/lib/guardar-version.ts b/src/features/pricing/cotizacion/calculo/lib/guardar-version.ts
+index f0a9308..9fa5a3f 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/guardar-version.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/guardar-version.ts
+@@ -1,8 +1,7 @@
+ import { addDays } from "date-fns";
+-
++import type { InsertarSpotPayload } from "../api/spot";
+ import { obtenerOrdenGrupoDefault } from "./agrupacion-rubros";
+ import { UNIDAD_DEFAULT } from "./constantes";
+-
+ import type { Id } from "./tipos";
+ 
+ export type RubroGuardar = {
+@@ -14,6 +13,13 @@ export type RubroGuardar = {
+ 
+   es_tarifa_spot?: boolean | null;
+ 
++  /** Spot de un rubro distinto al flete (#656). */
++  es_spot_rubro?: boolean | null;
++
++  cod_rubro?: Id | null;
++
++  costo_rubro?: string | number | null;
++
+   venta_rubro?: string | number | null;
+ 
+   original_venta?: string | number | null;
+@@ -75,6 +81,28 @@ export function obtenerRubroSpot(rubros: RubroGuardar[]) {
+   return rubros.find((rubro) => rubro.es_tarifa_spot === true) ?? null;
+ }
+ 
++/** Spots de rubros distintos al flete (#656): una fila de `TARIFA_SPOT` por rubro. */
++export function obtenerSpotsRubro(rubros: RubroGuardar[]) {
++  return rubros.filter((rubro) => rubro.es_spot_rubro === true);
++}
++
++/** Todos los Spot de la versión: el de flete (si hay) y los de rubros. */
++export function obtenerSpotsVersion(rubros: RubroGuardar[]) {
++  const flete = obtenerRubroSpot(rubros);
++  return [...(flete ? [flete] : []), ...obtenerSpotsRubro(rubros)];
++}
++
++/** El documento se pide si algún Spot (flete o rubro) no supera al original. */
++export function requiereDocumentoSpots({
++  spots,
++  archivo,
++}: {
++  spots: RubroGuardar[];
++  archivo: File | null;
++}) {
++  return !archivo && spots.some((spot) => !esSpotMayorAlOriginal(spot));
++}
++
+ export function esSpotMayorAlOriginal(rubro: RubroGuardar | null) {
+   if (!rubro) {
+     return true;
+@@ -89,20 +117,6 @@ export function esSpotMayorAlOriginal(rubro: RubroGuardar | null) {
+   return Number(rubro.venta_rubro) > Number(rubro.original_venta);
+ }
+ 
+-export function requiereDocumentoSpot({
+-  rubroSpot,
+-  archivo,
+-}: {
+-  rubroSpot: RubroGuardar | null;
+-
+-  archivo: File | null;
+-}) {
+-  if (!rubroSpot) {
+-    return false;
+-  }
+-
+-  return !archivo && !esSpotMayorAlOriginal(rubroSpot);
+-}
+ export function construirPayloadVersion({
+   version,
+   codCotizacionCabecera,
+@@ -398,6 +412,36 @@ export function construirCriteriosPayload({
+       })
+   );
+ }
++/**
++ * Spot de rubro (#656): a diferencia del flete se guardan montos, no tarifa por unidad.
++ * `TARIFASPOT_FLETE` queda vacío y `cod_rubro` identifica el rubro.
++ */
++export function construirSpotRubroPayload({
++  rubroSpot,
++  codUsuario,
++  codCotizacionDetalle,
++  codEstadoActivo,
++  codEstadoAutorizado,
++  reasonCode,
++  descripcion,
++}: Parameters<typeof construirSpotPayload>[0]) {
++  return {
++    venta: rubroSpot.venta_rubro ?? null,
++    costo: rubroSpot.costo_rubro ?? null,
++    url_documento: null,
++    cod_usuario_tarifaspot: codUsuario ?? null,
++    cod_usuario_autoriza_tarifaspot: null,
++    cod_estado: esSpotMayorAlOriginal(rubroSpot) ? codEstadoAutorizado : codEstadoActivo,
++    venta_original: rubroSpot.original_venta ?? 0,
++    // El Spot de rubro solo cambia la venta: el costo original es el mismo.
++    costo_original: rubroSpot.costo_rubro ?? 0,
++    reason_code: reasonCode ?? null,
++    jusificacion: descripcion ?? "",
++    cod_cotizaciondetalle: codCotizacionDetalle,
++    cod_rubro: rubroSpot.cod_rubro ?? null,
++  } satisfies InsertarSpotPayload;
++}
++
+ export function construirSpotPayload({
+   rubroSpot,
+   codUsuario,
+diff --git a/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts b/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
+new file mode 100644
+index 0000000..ea82a92
+--- /dev/null
++++ b/src/features/pricing/cotizacion/calculo/lib/spot-rubros.ts
+@@ -0,0 +1,46 @@
++import { getMetodo } from "./totales-rubros-helpers";
++import type { MetodoTotal, RubroTotal } from "./totales-rubros-tipos";
++
++/**
++ * Spot de rubros distintos al flete (#656). Se guarda en `TARIFA_SPOT` con `RUBRO_ID`;
++ * el spot de flete sigue su propio flujo (`es_tarifa_spot`, Due Carrier).
++ *
++ * Clave: `value` del rubro en Totales. Valor: venta Spot (sin impuesto, igual que
++ * `metodo.venta`).
++ */
++export type SpotsRubro = Record<string, number>;
++
++/** Solo rubros que no son flete (el flete tiene su propio Spot) y con venta calculada. */
++export function puedeTenerSpotRubro(item: RubroTotal) {
++  return item.es_flete !== true && item.es_tarifa_spot !== true && getMetodo(item) != null;
++}
++
++/**
++ * Reemplaza la venta de los rubros con Spot y conserva la original en
++ * `original_venta`, igual que el Spot de flete, para que el payload y la
++ * comparación «mayor al original» no cambien.
++ */
++export function aplicarSpotsRubro(lista: RubroTotal[], spots: SpotsRubro): RubroTotal[] {
++  if (!Object.keys(spots).length) return lista;
++
++  return lista.map((item) => {
++    const valor = spots[String(item.value ?? "")];
++    const metodo = getMetodo(item);
++
++    if (valor == null || !metodo || !puedeTenerSpotRubro(item)) return item;
++
++    const metodoSpot: MetodoTotal = {
++      ...metodo,
++      venta: valor,
++      original_venta: metodo.original_venta ?? metodo.venta ?? null,
++    };
++
++    return {
++      ...item,
++      es_spot_rubro: true,
++      ...(item.servicio?.metodo
++        ? { servicio: { ...item.servicio, metodo: metodoSpot } }
++        : { metodo: metodoSpot }),
++    };
++  });
++}
+diff --git a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-payload.ts b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-payload.ts
+index fa71a23..77c66d4 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-payload.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-payload.ts
+@@ -210,6 +210,8 @@ export function construirPayloadRubrosAgrupados({
+ 
+       es_tarifa_spot: item.es_tarifa_spot ?? null,
+ 
++      es_spot_rubro: item.es_spot_rubro ?? null,
++
+       es_flete: item.es_flete ?? null,
+ 
+       // Valor original: el del SPOT si lo trae; si no, el propio del rubro. Con el mismo
+diff --git a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-tipos.ts b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-tipos.ts
+index fbdb2f4..e3a25e9 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-tipos.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-tipos.ts
+@@ -57,6 +57,8 @@ export type RubroTotal = {
+ 
+   es_tarifa_spot?: boolean | null;
+   es_flete?: boolean | null;
++  /** Spot de un rubro distinto al flete (ver lib/spot-rubros.ts). */
++  es_spot_rubro?: boolean | null;
+ 
+   entidad_id?: Id | null;
+ 
+@@ -136,6 +138,8 @@ export type RubroAgrupadoPayload = {
+ 
+   es_tarifa_spot?: boolean | null;
+   es_flete?: boolean | null;
++  /** Spot de un rubro distinto al flete: se guarda en `TARIFA_SPOT` con `cod_rubro`. */
++  es_spot_rubro?: boolean | null;
+ 
+   original_venta?: string | number | null;
+ 

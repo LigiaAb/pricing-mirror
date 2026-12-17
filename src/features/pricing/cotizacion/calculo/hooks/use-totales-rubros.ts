@@ -2,6 +2,7 @@
 
 import React from "react";
 import { TIPO_PAGO } from "../lib/constantes";
+import { aplicarSpotsRubro, type SpotsRubro } from "../lib/spot-rubros";
 import {
   calcularTotalesPorMoneda,
   construirElementosAgrupados,
@@ -109,7 +110,7 @@ export function useTotalesRubros({
 
   const rubrosIvaEnCalculo = maritimoExpo ? SIN_RUBROS : rubrosIvaSeparados;
 
-  const listaElementos = React.useMemo(
+  const listaBase = React.useMemo(
     () =>
       construirListaElementos({
         // Una versión guardada ya trae la venta con el impuesto.
@@ -120,6 +121,30 @@ export function useTotalesRubros({
       }),
     [rubrosSinIva, codTipoPago, versionGuardada, factorImpuesto],
   );
+
+  /* Spot de rubros distintos al flete (#656): solo en edición. */
+  const [spotsRubro, setSpotsRubro] = React.useState<SpotsRubro>({});
+
+  React.useEffect(() => {
+    if (lectura) setSpotsRubro({});
+  }, [lectura]);
+
+  const listaElementos = React.useMemo(
+    () => (lectura ? listaBase : aplicarSpotsRubro(listaBase, spotsRubro)),
+    [lectura, listaBase, spotsRubro],
+  );
+
+  const aplicarSpotRubro = React.useCallback((id: string, valor: number) => {
+    if (!Number.isFinite(valor) || valor <= 0) return;
+    setSpotsRubro((prev) => ({ ...prev, [id]: valor }));
+  }, []);
+
+  const quitarSpotRubro = React.useCallback((id: string) => {
+    setSpotsRubro((prev) => {
+      const { [id]: _quitado, ...resto } = prev;
+      return resto;
+    });
+  }, []);
 
   const estadoInicial = React.useMemo(
     () =>
@@ -448,6 +473,10 @@ export function useTotalesRubros({
 
   return {
     listaElementos,
+
+    aplicarSpotRubro,
+
+    quitarSpotRubro,
 
     elementosAgrupados,
 

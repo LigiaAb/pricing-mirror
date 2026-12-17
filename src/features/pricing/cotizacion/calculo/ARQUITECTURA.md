@@ -191,7 +191,13 @@ Las secciones 2 a 9 se conectan en `hooks/use-detalle-calculo-secciones.ts` y la
 | 8   | Scalling          | `use-rubros-scalling`            | `scalling.ts`                                    | `scalling`                    |
 | 8b  | Método Porcentaje | `use-porcentajes-rubros`         | `porcentajes-rubros.ts`                          | (Due Carrier / Due Agent)     |
 | 9   | Totales           | `use-totales-rubros`             | `totales-rubros*.ts`, `agrupacion-rubros.ts`     | `totales-rubros`              |
+| 9b  | Spot de rubros    | `use-totales-rubros`             | `spot-rubros.ts`                                 | `dialogo-spot-rubro`          |
 | 10  | Guardar           | `use-guardar-version-cotizacion` | `guardar-version.ts`                             | `spot-documento-dialog`       |
+
+**Spot de rubros (#656):** en TOTAL, cada rubro que no es flete puede llevar un valor Spot (`es_spot_rubro`). Al guardar va
+una fila de `TARIFA_SPOT` por rubro (`cod_rubro`, montos en venta / venta original), con el mismo documento y motivo que
+el Spot de flete. La versión se activa sola solo si todos los Spot superan al original. `ES_SPOT` marca cualquier Spot;
+el flete guardado solo se marca Spot si la versión tiene fila de flete (`tiene_spot_flete`, `api/versiones.ts`).
 
 ## Pendientes conocidos
 
