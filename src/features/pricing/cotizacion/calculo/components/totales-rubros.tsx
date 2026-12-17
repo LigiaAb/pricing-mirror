@@ -1,10 +1,8 @@
 "use client";
 
-import { Calculator, X } from "lucide-react";
 import React from "react";
-import { Button } from "@/shared/components/ui/button";
+
 import type { useTotalesRubros } from "../hooks/use-totales-rubros";
-import { puedeTenerSpotRubro } from "../lib/spot-rubros";
 import {
   construirDetalleMetodo,
   getCodMonedaVenta,
@@ -12,7 +10,6 @@ import {
   type MetodoTotal,
   type RubroTotal,
 } from "../lib/totales-rubros";
-import { DialogoSpotRubro } from "./dialogo-spot-rubro";
 import { shortCell, ValorMoneda } from "./utils";
 
 type TotalesRubrosController = ReturnType<typeof useTotalesRubros>;
@@ -90,12 +87,7 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
     cambiarGrupo,
     cambiarNombreGrupo,
     cambiarTipoPago,
-    aplicarSpotRubro,
-    quitarSpotRubro,
   } = controller;
-
-  /* Rubro al que se le está pidiendo Spot (#656). */
-  const [rubroSpot, setRubroSpot] = React.useState<RubroTotal | null>(null);
 
   /*
    * =========================================================
@@ -245,57 +237,7 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
                     {/* VENTA */}
 
                     <td className="px-3 py-2 text-right align-top">
-                      <div className="flex items-center justify-end gap-1">
-                        {item.es_spot_rubro ? (
-                          <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                            SPOT
-                          </span>
-                        ) : null}
-
-                        {metodo?.venta ? (
-                          <ValorMoneda simbolo={simbolo} valor={metodo.venta} />
-                        ) : (
-                          "—"
-                        )}
-
-                        {!lectura && item.es_spot_rubro ? (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7 text-destructive hover:text-destructive"
-                            title="Quitar tarifa SPOT"
-                            onClick={() => quitarSpotRubro(id)}
-                          >
-                            <X className="size-4" />
-                            <span className="sr-only">Quitar tarifa SPOT</span>
-                          </Button>
-                        ) : null}
-
-                        {!lectura && puedeTenerSpotRubro(item) ? (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7"
-                            title={
-                              item.es_spot_rubro ? "Cambiar tarifa SPOT" : "Agregar tarifa SPOT"
-                            }
-                            onClick={() => setRubroSpot(item)}
-                          >
-                            <Calculator className="size-4" />
-                            <span className="sr-only">
-                              {item.es_spot_rubro ? "Cambiar tarifa SPOT" : "Agregar tarifa SPOT"}
-                            </span>
-                          </Button>
-                        ) : null}
-                      </div>
-
-                      {item.es_spot_rubro && metodo?.original_venta != null ? (
-                        <div className="text-xs text-muted-foreground">
-                          Original: <ValorMoneda simbolo={simbolo} valor={metodo.original_venta} />
-                        </div>
-                      ) : null}
+                      {metodo?.venta ? <ValorMoneda simbolo={simbolo} valor={metodo.venta} /> : "—"}
                     </td>
 
                     {maritimoExpo ? (
@@ -559,21 +501,6 @@ export function TotalesRubros({ controller, lectura = false }: Props) {
           </table>
         </div>
       </section>
-
-      {rubroSpot ? (
-        <DialogoSpotRubro
-          open
-          onOpenChange={(open) => {
-            if (!open) setRubroSpot(null);
-          }}
-          nombre={rubroSpot.servicio?.nombre ?? rubroSpot.nombre ?? ""}
-          simbolo={getSimboloMoneda(rubroSpot)}
-          ventaOriginal={Number(
-            getMetodo(rubroSpot)?.original_venta ?? getMetodo(rubroSpot)?.venta ?? 0,
-          )}
-          onConfirm={(valor) => aplicarSpotRubro(String(rubroSpot.value ?? ""), valor)}
-        />
-      ) : null}
     </div>
   );
 }

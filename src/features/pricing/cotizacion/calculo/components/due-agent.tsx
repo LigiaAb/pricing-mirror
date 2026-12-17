@@ -29,7 +29,9 @@ import {
   esMetodoCostoPorcentaje,
   esRubroManual,
 } from "../lib/rubros-manuales";
+import type { AccionesSpotRubro } from "../lib/spot-rubros";
 import { buscarMoneda, formatNumero, getSimboloMoneda } from "../lib/utils";
+import { BotonSpotRubro } from "./boton-spot-rubro";
 import { Detalles } from "./utils";
 
 type DueAgentController = ReturnType<typeof useRubrosDueAgent>;
@@ -40,6 +42,9 @@ type Props = {
   lectura?: boolean;
 
   entidadNombre?: string | null;
+
+  /** Spot por rubro (#656): mismo estado que Totales. */
+  spotRubro?: AccionesSpotRubro | undefined;
 };
 
 /* ==========================================================================
@@ -136,7 +141,7 @@ function SelectorDueAgent({
  * COMPONENTE
  * ========================================================================== */
 
-export function DueAgent({ controller, lectura = false, entidadNombre }: Props) {
+export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro }: Props) {
   const { monedas, metodos } = useCatalogosCotizacion().calculo;
   const {
     rubros: rubrosDisponibles,
@@ -424,21 +429,27 @@ export function DueAgent({ controller, lectura = false, entidadNombre }: Props) 
 
                         {!lectura ? (
                           <TableCell>
-                            {item.quitarBoton === true ? (
-                              <Check className="size-4 text-muted-foreground" />
-                            ) : (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="size-7 text-destructive hover:text-destructive"
-                                onClick={() => toggleRubro(item)}
-                              >
-                                <X className="size-4" />
+                            <div className="flex items-center gap-1">
+                              {item.quitarBoton === true ? (
+                                <Check className="size-4 text-muted-foreground" />
+                              ) : (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="size-7 text-destructive hover:text-destructive"
+                                  onClick={() => toggleRubro(item)}
+                                >
+                                  <X className="size-4" />
 
-                                <span className="sr-only">Quitar servicio</span>
-                              </Button>
-                            )}
+                                  <span className="sr-only">Quitar servicio</span>
+                                </Button>
+                              )}
+
+                              {item.es_flete ? null : (
+                                <BotonSpotRubro id={item.value} acciones={spotRubro} />
+                              )}
+                            </div>
                           </TableCell>
                         ) : null}
 
@@ -449,7 +460,7 @@ export function DueAgent({ controller, lectura = false, entidadNombre }: Props) 
                         {/* TIPO */}
 
                         <TableCell>
-                          {item.es_tarifa_spot ? (
+                          {item.es_tarifa_spot || spotRubro?.tiene(item.value) ? (
                             <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
                               SPOT
                             </span>

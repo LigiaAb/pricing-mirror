@@ -3,8 +3,10 @@
 import React from "react";
 import { TIPO_PAGO } from "../lib/constantes";
 import {
+  type AccionesSpotRubro,
   aplicarSpotsRubro,
   marcarSpotsGuardados,
+  puedeTenerSpotRubro,
   type SpotsRubro,
   type SpotsRubroGuardados,
 } from "../lib/spot-rubros";
@@ -20,6 +22,7 @@ import {
   type GruposPorRubro,
   getFactorImpuestoRubros,
   getLetraTipoPago,
+  getMetodo,
   type Id,
   IVA_DEFAULT,
   type NombresGrupo,
@@ -142,11 +145,14 @@ export function useTotalesRubros({
   const [spotsRubro, setSpotsRubro] = React.useState<SpotsRubro>({});
   // Spot guardados que se quitaron en esta edición (vuelve la venta original).
   const [spotsQuitados, setSpotsQuitados] = React.useState<string[]>([]);
+  // Rubro con el diálogo de Spot abierto (desde Totales o desde su sección).
+  const [rubroSpotId, setRubroSpotId] = React.useState<string | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: se limpia al cambiar de versión o modo.
   React.useEffect(() => {
     setSpotsRubro({});
     setSpotsQuitados([]);
+    setRubroSpotId(null);
   }, [lectura, claveVersion]);
 
   const listaElementos = React.useMemo(() => {
@@ -172,6 +178,43 @@ export function useTotalesRubros({
     });
     setSpotsQuitados((prev) => (prev.includes(id) ? prev : [...prev, id]));
   }, []);
+
+  /* Rubros que admiten Spot, por `value`: todos menos flete/IVA y con venta calculada. */
+  const rubrosConSpotPosible = React.useMemo(() => {
+    const mapa = new Map<string, RubroTotal>();
+
+    for (const item of listaElementos) {
+      if (puedeTenerSpotRubro(item)) mapa.set(String(item.value ?? ""), item);
+    }
+
+    return mapa;
+  }, [listaElementos]);
+
+  const rubroSpot = rubroSpotId == null ? null : (rubrosConSpotPosible.get(rubroSpotId) ?? null);
+
+  const cerrarSpotRubro = React.useCallback(() => setRubroSpotId(null), []);
+
+  const confirmarSpotRubro = React.useCallback(
+    (valor: number) => {
+      if (rubroSpotId != null) aplicarSpotRubro(rubroSpotId, valor);
+    },
+    [rubroSpotId, aplicarSpotRubro],
+  );
+
+  const accionesSpotRubro = React.useMemo<AccionesSpotRubro>(
+    () => ({
+      puede: (id) => rubrosConSpotPosible.has(id),
+      tiene: (id) => rubrosConSpotPosible.get(id)?.es_spot_rubro === true,
+      ventaSpot: (id) => {
+        const item = rubrosConSpotPosible.get(id);
+        const venta = item?.es_spot_rubro ? getMetodo(item)?.venta : null;
+        return venta == null ? null : Number(venta);
+      },
+      abrir: setRubroSpotId,
+      quitar: quitarSpotRubro,
+    }),
+    [rubrosConSpotPosible, quitarSpotRubro],
+  );
 
   const estadoInicial = React.useMemo(
     () =>
@@ -511,6 +554,14 @@ export function useTotalesRubros({
     aplicarSpotRubro,
 
     quitarSpotRubro,
+
+    rubroSpot,
+
+    cerrarSpotRubro,
+
+    confirmarSpotRubro,
+
+    accionesSpotRubro,
 
     elementosAgrupados,
 

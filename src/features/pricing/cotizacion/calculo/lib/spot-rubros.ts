@@ -13,6 +13,19 @@ export type SpotsRubro = Record<string, number>;
 /** Spot de rubros ya guardados en la versión: `cod_rubro` → venta original (con impuesto). */
 export type SpotsRubroGuardados = Record<string, number>;
 
+/**
+ * Acciones de Spot por rubro para las secciones (Due Carrier, Due Agent): `id` es el
+ * `value` del rubro (`cod_rubro-cod_servicio`), el mismo de Totales.
+ */
+export type AccionesSpotRubro = {
+  puede: (id: string) => boolean;
+  tiene: (id: string) => boolean;
+  /** Venta Spot aplicada (sin impuesto), o `null` si el rubro no tiene Spot. */
+  ventaSpot: (id: string) => number | null;
+  abrir: (id: string) => void;
+  quitar: (id: string) => void;
+};
+
 /** Solo rubros que no son flete (el flete tiene su propio Spot) y con venta calculada. */
 export function puedeTenerSpotRubro(item: RubroTotal) {
   return item.es_flete !== true && item.es_tarifa_spot !== true && getMetodo(item) != null;

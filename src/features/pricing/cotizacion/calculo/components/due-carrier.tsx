@@ -31,7 +31,9 @@ import {
   esCoberturaMercaderia,
   esMetodoCostoPorcentaje,
 } from "../lib/rubros-manuales";
+import type { AccionesSpotRubro } from "../lib/spot-rubros";
 import { formatNumero, getSimboloMoneda } from "../lib/utils";
+import { BotonSpotRubro } from "./boton-spot-rubro";
 import { DialogoSpot } from "./dialogo-spot";
 import { Detalles } from "./utils";
 
@@ -71,6 +73,9 @@ type Props = {
   archivoCostoFlete?: File | null;
 
   onArchivoCostoFleteChange?: (archivo: File | null) => void;
+
+  /** Spot de los demás rubros (#656): mismo estado que Totales. */
+  spotRubro?: AccionesSpotRubro | undefined;
 };
 
 /* ==========================================================================
@@ -96,6 +101,7 @@ export function DueCarrier({
   solicitarArchivoCostoFlete = false,
   archivoCostoFlete = null,
   onArchivoCostoFleteChange,
+  spotRubro,
 }: Props) {
   const { monedas, metodos } = useCatalogosCotizacion().calculo;
 
@@ -276,6 +282,13 @@ export function DueCarrier({
                                     </span>
                                   </Button>
                                 ) : null}
+
+                                {item.es_flete ? null : (
+                                  <BotonSpotRubro
+                                    id={String(item.value ?? "")}
+                                    acciones={spotRubro}
+                                  />
+                                )}
                               </div>
                             </TableCell>
                           )}
@@ -289,7 +302,7 @@ export function DueCarrier({
                           {/* TIPO */}
 
                           <TableCell>
-                            {item.es_tarifa_spot ? (
+                            {item.es_tarifa_spot || spotRubro?.tiene(String(item.value ?? "")) ? (
                               <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
                                 SPOT
                               </span>
