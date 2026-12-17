@@ -84,6 +84,7 @@ export function resolverEstadosCalculo(catalogo: unknown): EstadosCalculoCotizac
     VENCIDO == null
   )
     return null;
+  const spotRechazado = RECHAZADO_GLOBAL ?? rechazadoGlobal(catalogo);
   return {
     ACTIVO,
     INACTIVO,
@@ -92,8 +93,22 @@ export function resolverEstadosCalculo(catalogo: unknown): EstadosCalculoCotizac
     CONFIRMADO,
     RECHAZADO,
     VENCIDO,
-    ...(RECHAZADO_GLOBAL == null ? {} : { RECHAZADO_GLOBAL }),
+    ...(spotRechazado == null ? {} : { RECHAZADO_GLOBAL: spotRechazado }),
   };
+}
+
+/**
+ * Estado con que se rechaza un Spot: «RECHAZADO» de tipo GLOBAL, el mismo que usa
+ * Autorización Spot (#656). Se usa si el catálogo no tiene un estado «RECHAZADO_GLOBAL».
+ */
+function rechazadoGlobal(catalogo: unknown): Id | undefined {
+  const fila = getCatalogArray(catalogo).find(
+    (item) =>
+      normalizarTexto(item.estado_desc) === "RECHAZADO" &&
+      normalizarTexto(item.nom_tipo) === "GLOBAL",
+  );
+  const id = fila?.cod_estado ?? fila?.value;
+  return typeof id === "string" || typeof id === "number" ? id : undefined;
 }
 
 export type CotizacionParaVersion = {
