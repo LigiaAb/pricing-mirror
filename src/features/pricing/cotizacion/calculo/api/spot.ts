@@ -48,7 +48,18 @@ export async function insertarTarifaSpot(payload: InsertarSpotPayload) {
   const source =
     response && typeof response === "object" && "data" in response ? response.data : response;
 
+  // El back responde 200 con `success: false` si el insert falla: se corta el guardado.
+  if (source && typeof source === "object" && "success" in source && source.success === false) {
+    const detalle = "error" in source ? source.error : "mensaje" in source ? source.mensaje : null;
+    throw new Error(`No se pudo guardar la tarifa Spot${detalle ? `: ${String(detalle)}` : "."}`);
+  }
+
   return spotInsertadoSchema.parse(source).cod_tarifa_spot;
+}
+
+/** Deshace un Spot insertado cuando falla el guardado de la versión. */
+export async function eliminarTarifaSpot(codTarifaSpot: Id) {
+  await http.post("/api/appweb/eliminar-tarifa-spot", { cod_tarifa_spot: codTarifaSpot });
 }
 
 export async function cargarArchivoTarifaSpot({

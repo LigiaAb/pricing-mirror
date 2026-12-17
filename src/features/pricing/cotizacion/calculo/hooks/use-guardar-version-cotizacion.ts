@@ -4,6 +4,7 @@ import { mutationOptions, useMutation } from "@tanstack/react-query";
 
 import {
   activarCotizacionDetalle,
+  eliminarCotizacionDetalle,
   generarPdfCotizacionDetalle,
   insertarCotizacionDetalle,
   insertarCriterioCotizacion,
@@ -12,7 +13,7 @@ import {
   insertarRubroCotizacion,
 } from "../api/cotizacion-detalle";
 
-import { cargarArchivoTarifaSpot, insertarTarifaSpot } from "../api/spot";
+import { cargarArchivoTarifaSpot, eliminarTarifaSpot, insertarTarifaSpot } from "../api/spot";
 
 import {
   agruparRubrosParaGuardar,
@@ -184,50 +185,66 @@ async function persistirVersion({
     throw new Error("El servidor no devolvió el código de la versión guardada.");
   }
 
-  // 2. SPOT
+  /*
+   * Si falla un Spot, se deshace lo insertado (Spot y versión) para no dejar una versión
+   * a medias: al reintentar se duplicaría la versión.
+   */
+  const spotsInsertados: Id[] = [];
 
-  if (rubroSpot && AUTORIZADO != null) {
-    const spotPayload = construirSpotPayload({
-      rubroSpot,
-      codUsuario: codUsuario ?? null,
-      codCotizacionDetalle,
-      codEstadoActivo: ACTIVO,
-      codEstadoAutorizado: AUTORIZADO,
-      reasonCode: reasonCodeSpot ?? null,
-      descripcion: descripcionSpot ?? null,
-    });
+  try {
+    // 2. SPOT
 
-    const codTarifaSpot = await insertarTarifaSpot(spotPayload);
-
-    // El documento solo se adjunta cuando el SPOT lo exige (no supera al original).
-    if (archivoSpot && !esSpotMayorAlOriginal(rubroSpot)) {
-      await cargarArchivoTarifaSpot({
-        codTarifaSpot,
-        archivo: archivoSpot,
+    if (rubroSpot && AUTORIZADO != null) {
+      const spotPayload = construirSpotPayload({
+        rubroSpot,
+        codUsuario: codUsuario ?? null,
+        codCotizacionDetalle,
+        codEstadoActivo: ACTIVO,
+        codEstadoAutorizado: AUTORIZADO,
+        reasonCode: reasonCodeSpot ?? null,
+        descripcion: descripcionSpot ?? null,
       });
-    }
-  }
 
-  // 2b. SPOT DE RUBROS (#656): una fila por rubro, con el mismo documento y motivo.
+      const codTarifaSpot = await insertarTarifaSpot(spotPayload);
+      spotsInsertados.push(codTarifaSpot);
 
-  if (AUTORIZADO != null) {
-    for (const spotRubro of spotsRubro) {
-      const codTarifaSpot = await insertarTarifaSpot(
-        construirSpotRubroPayload({
-          rubroSpot: spotRubro,
-          codUsuario: codUsuario ?? null,
-          codCotizacionDetalle,
-          codEstadoActivo: ACTIVO,
-          codEstadoAutorizado: AUTORIZADO,
-          reasonCode: reasonCodeSpot ?? null,
-          descripcion: descripcionSpot ?? null,
-        }),
-      );
-
-      if (archivoSpot && !esSpotMayorAlOriginal(spotRubro)) {
-        await cargarArchivoTarifaSpot({ codTarifaSpot, archivo: archivoSpot });
+      // El documento solo se adjunta cuando el SPOT lo exige (no supera al original).
+      if (archivoSpot && !esSpotMayorAlOriginal(rubroSpot)) {
+        await cargarArchivoTarifaSpot({
+          codTarifaSpot,
+          archivo: archivoSpot,
+        });
       }
     }
+
+    // 2b. SPOT DE RUBROS (#656): una fila por rubro, con el mismo documento y motivo.
+
+    if (AUTORIZADO != null) {
+      for (const spotRubro of spotsRubro) {
+        const codTarifaSpot = await insertarTarifaSpot(
+          construirSpotRubroPayload({
+            rubroSpot: spotRubro,
+            codUsuario: codUsuario ?? null,
+            codCotizacionDetalle,
+            codEstadoActivo: ACTIVO,
+            codEstadoAutorizado: AUTORIZADO,
+            reasonCode: reasonCodeSpot ?? null,
+            descripcion: descripcionSpot ?? null,
+          }),
+        );
+        spotsInsertados.push(codTarifaSpot);
+
+        if (archivoSpot && !esSpotMayorAlOriginal(spotRubro)) {
+          await cargarArchivoTarifaSpot({ codTarifaSpot, archivo: archivoSpot });
+        }
+      }
+    }
+  } catch (error) {
+    for (const codTarifaSpot of spotsInsertados) {
+      await eliminarTarifaSpot(codTarifaSpot).catch(() => undefined);
+    }
+    await eliminarCotizacionDetalle(codCotizacionDetalle).catch(() => undefined);
+    throw error;
   }
 
   // 3. RUBROS
