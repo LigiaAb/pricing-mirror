@@ -470,6 +470,8 @@ export function construirSpotPayload({
   return {
     venta: rubroSpot.rate_venta,
     ...(rubroSpot.venta_rubro != null ? { flete: rubroSpot.venta_rubro } : {}),
+    // Total original del flete (mismo impuesto que `flete`): al rechazar, el back lo restaura.
+    flete_original: rubroSpot.original_venta ?? null,
     costo: rubroSpot.rate_costo,
 
     url_documento: null,

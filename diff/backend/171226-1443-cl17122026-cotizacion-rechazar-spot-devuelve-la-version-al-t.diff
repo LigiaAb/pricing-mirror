@@ -1,0 +1,118 @@
+diff --git a/app/controllers/tarifas/tarifa_spot.js b/app/controllers/tarifas/tarifa_spot.js
+index 52c1220..646a74f 100644
+--- a/app/controllers/tarifas/tarifa_spot.js
++++ b/app/controllers/tarifas/tarifa_spot.js
+@@ -17,6 +17,64 @@ const fecha_autoriza_spot = async (campos, al_insertar) => {
+         : {};
+ }
+ 
++// Mismo criterio de flete que el catálogo del front y cotizacion_documentosj (#657).
++const es_rubro_flete_sql = "(R.ES_FLETE = 1 OR UPPER(R.RUBRO_NOMBRE) LIKE '%FLETE%')";
++
++const es_estado_rechazado = async (trx, cod_estado) => {
++    if (cod_estado == null || `${cod_estado}` === "") return false;
++    const estado = await trx("ESTADO").where("ESTADO_ID", `${cod_estado}`).first("ESTADO_DESCRIPCION");
++    return `${estado?.ESTADO_DESCRIPCION ?? ""}`.trim().toUpperCase() === "RECHAZADO";
++}
++
++/*
++ * Spot rechazado: la versión vuelve del total Spot al total original en COTIZACION_DETALLE_RUBRO
++ * (venta del rubro y total de su grupo). Rubro: TARIFASPOT_VENTA -> TARIFASPOT_VENTA_ORIGINAL.
++ * Flete (RUBRO_ID NULL): TARIFASPOT_FLETE -> TARIFASPOT_FLETE_ORIGINAL. El IVA no lleva Spot.
++ */
++const restaurar_original_spot = async (trx, spot) => {
++    const es_flete = spot.RUBRO_ID == null;
++    const total_spot = Number(es_flete ? spot.TARIFASPOT_FLETE : spot.TARIFASPOT_VENTA);
++    const total_original = Number(es_flete ? spot.TARIFASPOT_FLETE_ORIGINAL : spot.TARIFASPOT_VENTA_ORIGINAL);
++    if (spot.TARIFASPOT_FLETE_ORIGINAL == null && es_flete) return 0; // Spot de flete previo: sin total original.
++    if (!Number.isFinite(total_spot) || !Number.isFinite(total_original)) return 0;
++
++    const consulta = trx({ CDR: "COTIZACION_DETALLE_RUBRO" })
++        .leftJoin({ R: "RUBRO" }, function () {
++            this.on('R.RUBRO_ID', '=', 'CDR.RUBRO_ID');
++        })
++        .where('CDR.COTIZACIONDETALLE_ID', `${spot.COTIZACIONDETALLE_ID}`)
++        .whereRaw('ABS(CDR.COTDETRUB_VENTA_RUBRO - ?) < 0.0001', [total_spot]);
++    if (es_flete) consulta.whereRaw(es_rubro_flete_sql);
++    else consulta.where('CDR.RUBRO_ID', `${spot.RUBRO_ID}`);
++
++    const filas = await consulta.select(
++        'CDR.COTDETRUB_ID', 'CDR.GRUPORUBRO_NOMBRE', 'CDR.MONEDA_VENTA_ID', 'CDR.TIPO_PAGO_ID',
++        'CDR.COTDETRUB_VENTA_RUBRO', 'CDR.COTDETRUB_VENTA_GRUPO'
++    );
++    const fila = filas[0];
++    if (!fila) return 0;
++
++    const diferencia = total_original - Number(fila.COTDETRUB_VENTA_RUBRO);
++    const sin_grupo = Math.abs(Number(fila.COTDETRUB_VENTA_GRUPO) - Number(fila.COTDETRUB_VENTA_RUBRO)) < 0.0001;
++
++    await trx("COTIZACION_DETALLE_RUBRO")
++        .where('COTDETRUB_ID', `${fila.COTDETRUB_ID}`)
++        .update({ COTDETRUB_VENTA_RUBRO: total_original, ...(sin_grupo ? { COTDETRUB_VENTA_GRUPO: total_original } : {}) });
++
++    if (!sin_grupo) {
++        // Cada fila del grupo (mismo nombre, moneda y tipo de pago) guarda el total del grupo.
++        const grupo = trx("COTIZACION_DETALLE_RUBRO")
++            .where('COTIZACIONDETALLE_ID', `${spot.COTIZACIONDETALLE_ID}`)
++            .where('GRUPORUBRO_NOMBRE', fila.GRUPORUBRO_NOMBRE);
++        if (fila.MONEDA_VENTA_ID == null) grupo.whereNull('MONEDA_VENTA_ID');
++        else grupo.where('MONEDA_VENTA_ID', `${fila.MONEDA_VENTA_ID}`);
++        if (fila.TIPO_PAGO_ID == null) grupo.whereNull('TIPO_PAGO_ID');
++        else grupo.where('TIPO_PAGO_ID', `${fila.TIPO_PAGO_ID}`);
++        await grupo.update({ COTDETRUB_VENTA_GRUPO: trx.raw('COTDETRUB_VENTA_GRUPO + ?', [diferencia]) });
++    }
++    return 1;
++}
++
+ module.exports.getlista_tarifa_spot = async (campos) => {
+     const estructuraConsulta =  azureSqlClient({TS:"TARIFA_SPOT"})
+ 
+@@ -52,6 +110,7 @@ module.exports.getlista_tarifa_spot = async (campos) => {
+         "TARIFASPOT_VENTA_ORIGINAL AS VENTA_ORIGINAL" ,
+         "TARIFASPOT_COSTO_ORIGINAL AS COSTO_ORIGINAL" ,
+         "TARIFASPOT_FLETE AS FLETE",
++        "TARIFASPOT_FLETE_ORIGINAL AS FLETE_ORIGINAL",
+         "TARIFASPOT_REASON_CODE AS REASON_CODE" ,
+         "TARIFASPOT_JUSTIFICACION AS JUSIFICACION",
+         "RUBRO_ID AS COD_RUBRO",
+@@ -76,6 +135,7 @@ module.exports.insertar_tarifa_spot = async (campos) => {
+                 TARIFASPOT_VENTA_ORIGINAL: campos.venta_original,
+                 TARIFASPOT_COSTO_ORIGINAL: campos.costo_original,
+                 TARIFASPOT_FLETE: campos.flete,
++                ...(('flete_original' in campos) ? { TARIFASPOT_FLETE_ORIGINAL: campos.flete_original } : {}),
+                 TARIFASPOT_REASON_CODE: campos.reason_code,
+                 TARIFASPOT_JUSTIFICACION: campos.jusificacion,
+                 ESTADO_ID: campos.cod_estado ,
+@@ -112,7 +172,9 @@ module.exports.insertar_tarifa_spot = async (campos) => {
+ module.exports.actualizar_tarifa_spot = async (campos) => {
+     if(('cod_tarifa_spot' in campos) && ('cod_cotizaciondetalle' in campos) && ('venta' in campos) && ('costo' in campos) && ('cod_estado' in campos)){
+         try {
+-            let dataActualiza = await azureSqlClient("TARIFA_SPOT")
++            let dataActualiza = await azureSqlClient.transaction(async (trx) => {
++            const previo = await trx("TARIFA_SPOT").where('TARIFASPOT_ID', `${campos.cod_tarifa_spot}`).first();
++            await trx("TARIFA_SPOT")
+             .where('TARIFASPOT_ID', `${campos.cod_tarifa_spot}`)
+             .update({
+                 COTIZACIONDETALLE_ID: campos.cod_cotizaciondetalle ,
+@@ -124,13 +186,20 @@ module.exports.actualizar_tarifa_spot = async (campos) => {
+                 TARIFASPOT_VENTA_ORIGINAL: campos.venta_original,
+                 TARIFASPOT_COSTO_ORIGINAL: campos.costo_original,
+                 TARIFASPOT_FLETE: campos.flete,
++                ...(('flete_original' in campos) ? { TARIFASPOT_FLETE_ORIGINAL: campos.flete_original } : {}),
+                 TARIFASPOT_REASON_CODE: campos.reason_code,
+                 TARIFASPOT_JUSTIFICACION: campos.jusificacion,
+                 ESTADO_ID: campos.cod_estado ,
+                 ...(('cod_rubro' in campos) ? { RUBRO_ID: campos.cod_rubro ?? null } : {}),
+                 ...(await fecha_autoriza_spot(campos, false)),
++            });
++            // Al pasar a rechazado (una sola vez), la versión vuelve al total original.
++            if (previo && await es_estado_rechazado(trx, campos.cod_estado) && !(await es_estado_rechazado(trx, previo.ESTADO_ID))) {
++                const actual = await trx("TARIFA_SPOT").where('TARIFASPOT_ID', `${campos.cod_tarifa_spot}`).first();
++                await restaurar_original_spot(trx, actual);
++            }
+             })
+-            .then((tarifa) => {
++            .then(() => {
+                 console.log('Tarifa Spot actualizada', campos.cod_tarifa_spot);
+                 return {'success' : true,
+                     "cod_mensaje" : 1031,

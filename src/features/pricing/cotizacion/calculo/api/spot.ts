@@ -14,6 +14,8 @@ const spotInsertadoSchema = z
 export type InsertarSpotPayload = {
   venta?: unknown;
   flete?: string | number | null;
+  /** `TARIFASPOT_FLETE_ORIGINAL`: total original del flete (al rechazar, el back lo restaura). */
+  flete_original?: unknown;
   costo?: unknown;
 
   url_documento: null;
