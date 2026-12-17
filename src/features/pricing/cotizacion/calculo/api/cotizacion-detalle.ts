@@ -38,6 +38,13 @@ export async function insertarCotizacionDetalle(payload: Record<string, unknown>
   return parsed.cod_cotizaciondetalle;
 }
 
+/** Deshace una versión recién insertada cuando falla un paso posterior del guardado. */
+export async function eliminarCotizacionDetalle(codCotizacionDetalle: Id) {
+  await http.post("/api/appweb/eliminar-cotizacion-detalle", {
+    cod_cotizaciondetalle: codCotizacionDetalle,
+  });
+}
+
 export async function insertarRubroCotizacion(payload: Record<string, unknown>) {
   await http.post("/api/appweb/insertar-cotizacion-detalle-rubro", payload);
 }
