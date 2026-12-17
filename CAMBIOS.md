@@ -4,6 +4,10 @@ Registro para dar seguimiento a lo hecho en el módulo **pricing**. Entradas nue
 Cada entrada: rama · módulo/submódulo · qué y por qué · diff generado (si aplica). **Máximo 2–3 líneas**; el detalle va
 en el comentario del issue. Solo la semana actual: lo anterior está en `docs/cambios/AAAA-MM.md`.
 
+## 17/12/2026
+
+- **Embarques v2 / Instrucciones (CTS)** (`claude/17122026-work-embarques-instrucciones`) (#641, **mejora**): Producto con el diseño de la calculadora de Cotización (Volumen / Peso y bultos) y totales; `CW` → «Peso de cobro / Chargeable weight»; Fechas sin hora, desde el día siguiente; Facturación elige la empresa (cliente o relación GRUPO EMPRESA, ya no el shipper) y se guarda en `carta_facturacion.cliente.entidad_id`. Sin cambio en el back. Diff: `171226-1036-cl17122026-instrucciones-producto-como-calculadora-peso-de-c.diff`.
+
 ## 16/12/2026
 
 - **Reglas / Alcance** (`claude/16122026-work-embarques-general`) (#640, **mejora**): `CLAUDE.md` agrega la regla de alcance: lo que no es de nuestro proceso (Gestión Aduanal, `entidad/`, etc.) no se toca ni se revisa; solo se abre para buscar una API o cómo consultar algo. Sin diff.

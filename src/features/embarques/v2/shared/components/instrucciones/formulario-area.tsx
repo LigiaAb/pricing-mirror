@@ -1,7 +1,7 @@
 "use client";
 
 import { Copy, Pencil, Plus, RefreshCw, Save, X } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { BannerInformativo } from "@/shared/components/banner-informativo";
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils";
@@ -202,6 +202,93 @@ export function FormularioArea({
       : [],
   );
 
+  /** Un campo con sus botones y avisos; `clase` reemplaza el ancho de la cuadrícula. */
+  const dibujarCampo = (campo: CampoInstruccion, clase?: string) => {
+    // Condición que la carta no cumple: el campo no va.
+    if (!campoVisible(campo, condiciones)) return null;
+    const permiso = editaCampo(campo, actor, cartaCompletada);
+    const habilitado = campo.requiere == null || activo(campo.requiere);
+    const editable =
+      permiso && habilitado && !nuevos.includes(campo.key) && !enNuevo.fijos.includes(campo.key);
+    const conNuevo =
+      campo.nuevo === true && permiso && habilitado && !enNuevo.fijos.includes(campo.key);
+    const conAgregar = campo.agregar?.includes(actor) === true && !valores[campo.key];
+    return (
+      <div
+        key={campo.key}
+        className={cn(
+          "flex flex-col gap-1",
+          clase ?? (ANCHO_DOBLE.includes(campo.tipo ?? "texto") && "sm:col-span-2 lg:col-span-3"),
+          // Sin selector elegido: se ve que aún no se puede llenar.
+          permiso && !habilitado && "opacity-50",
+        )}
+      >
+        <div className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <CampoPorTipo
+              key={version}
+              id={`${area.id}-${campo.key}`}
+              campo={aCampoGestion(campo)}
+              soloLectura={!editable}
+              valor={valores[campo.key]}
+              opcionesCatalogo={opciones[campo.key]}
+              onCambio={(valor) => {
+                const parche = alCambiar?.(campo.key, valor, valores);
+                if (parche == null) onValores({ ...valores, [campo.key]: valor });
+                else reemplazar({ [campo.key]: valor, ...parche });
+              }}
+            />
+          </div>
+          {conNuevo ? (
+            <Button type="button" variant="outline" onClick={() => alternarNuevo(campo.key)}>
+              {nuevos.includes(campo.key) ? <X /> : <Plus />}
+              {nuevos.includes(campo.key) ? "Cancelar" : "Nuevo"}
+            </Button>
+          ) : null}
+          {conAgregar ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={agregar[campo.key] == null}
+              onClick={agregar[campo.key]}
+            >
+              <Plus />
+              Agregar
+            </Button>
+          ) : null}
+          {permiso
+            ? campo.botones?.map((boton) =>
+                boton.conValor && !valores[campo.key] ? null : (
+                  <Button
+                    key={boton.etiqueta}
+                    type="button"
+                    variant="outline"
+                    disabled={alBoton == null}
+                    onClick={() => alBoton?.(campo.key, boton.icono, valores[campo.key] ?? "")}
+                  >
+                    {boton.icono === "nuevo" ? <Plus /> : <Pencil />}
+                    {boton.etiqueta}
+                  </Button>
+                ),
+              )
+            : null}
+        </div>
+        {(permiso || !editaAlguno) && campo.aplica == null ? null : (
+          <div className="flex flex-wrap items-center gap-2">
+            {permiso || !editaAlguno ? null : <SoloConsulta />}
+            {campo.aplica ? (
+              <span className="text-xs text-muted-foreground">{campo.aplica}</span>
+            ) : null}
+          </div>
+        )}
+      </div>
+    );
+  };
+  const dibujarClave = (clave: string, clase?: string) => {
+    const campo = porClave.get(clave);
+    return campo == null ? null : dibujarCampo(campo, clase);
+  };
+
   return (
     <div className="flex flex-col gap-5">
       <BannerInformativo
@@ -250,98 +337,13 @@ export function FormularioArea({
               {grupo.titulo}
             </legend>
           ) : null}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {grupo.campos.map((campo) => {
-              // Condición que la carta no cumple: el campo no va.
-              if (!campoVisible(campo, condiciones)) return null;
-              const permiso = editaCampo(campo, actor, cartaCompletada);
-              const habilitado = campo.requiere == null || activo(campo.requiere);
-              const editable =
-                permiso &&
-                habilitado &&
-                !nuevos.includes(campo.key) &&
-                !enNuevo.fijos.includes(campo.key);
-              const conNuevo =
-                campo.nuevo === true && permiso && habilitado && !enNuevo.fijos.includes(campo.key);
-              const conAgregar = campo.agregar?.includes(actor) === true && !valores[campo.key];
-              return (
-                <div
-                  key={campo.key}
-                  className={cn(
-                    "flex flex-col gap-1",
-                    ANCHO_DOBLE.includes(campo.tipo ?? "texto") && "sm:col-span-2 lg:col-span-3",
-                    // Sin selector elegido: se ve que aún no se puede llenar.
-                    permiso && !habilitado && "opacity-50",
-                  )}
-                >
-                  <div className="flex items-end gap-2">
-                    <div className="min-w-0 flex-1">
-                      <CampoPorTipo
-                        key={version}
-                        id={`${area.id}-${campo.key}`}
-                        campo={aCampoGestion(campo)}
-                        soloLectura={!editable}
-                        valor={valores[campo.key]}
-                        opcionesCatalogo={opciones[campo.key]}
-                        onCambio={(valor) => {
-                          const parche = alCambiar?.(campo.key, valor, valores);
-                          if (parche == null) onValores({ ...valores, [campo.key]: valor });
-                          else reemplazar({ [campo.key]: valor, ...parche });
-                        }}
-                      />
-                    </div>
-                    {conNuevo ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => alternarNuevo(campo.key)}
-                      >
-                        {nuevos.includes(campo.key) ? <X /> : <Plus />}
-                        {nuevos.includes(campo.key) ? "Cancelar" : "Nuevo"}
-                      </Button>
-                    ) : null}
-                    {conAgregar ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={agregar[campo.key] == null}
-                        onClick={agregar[campo.key]}
-                      >
-                        <Plus />
-                        Agregar
-                      </Button>
-                    ) : null}
-                    {permiso
-                      ? campo.botones?.map((boton) =>
-                          boton.conValor && !valores[campo.key] ? null : (
-                            <Button
-                              key={boton.etiqueta}
-                              type="button"
-                              variant="outline"
-                              disabled={alBoton == null}
-                              onClick={() =>
-                                alBoton?.(campo.key, boton.icono, valores[campo.key] ?? "")
-                              }
-                            >
-                              {boton.icono === "nuevo" ? <Plus /> : <Pencil />}
-                              {boton.etiqueta}
-                            </Button>
-                          ),
-                        )
-                      : null}
-                  </div>
-                  {(permiso || !editaAlguno) && campo.aplica == null ? null : (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {permiso || !editaAlguno ? null : <SoloConsulta />}
-                      {campo.aplica ? (
-                        <span className="text-xs text-muted-foreground">{campo.aplica}</span>
-                      ) : null}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          {grupo.disposicion === "calculadora" ? (
+            <CamposCalculadora dibujar={dibujarClave} />
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {grupo.campos.map((campo) => dibujarCampo(campo))}
+            </div>
+          )}
         </fieldset>
       ))}
       {editaAlguno && conGuardar ? (
@@ -356,6 +358,34 @@ export function FormularioArea({
           </Button>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Producto (`disposicion: "calculadora"`): mismo diseño que el ingreso de la
+ * calculadora de Cotización (`CalculadoraMedidas` de `pricing/shared`): bloque
+ * Volumen (unidad de medida y largo, ancho y alto), bloque Peso y Cantidad.
+ */
+function CamposCalculadora({ dibujar }: { dibujar: (clave: string, clase?: string) => ReactNode }) {
+  return (
+    <div className="rounded-lg border p-3">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(10.5rem,1fr)_minmax(0,2fr)]">
+          <p className="text-sm font-medium sm:col-span-2">Volumen</p>
+          {dibujar("unidadMedida", "min-w-0")}
+          <div className="grid grid-cols-3 gap-2">
+            {dibujar("largo", "min-w-0")}
+            {dibujar("ancho", "min-w-0")}
+            {dibujar("alto", "min-w-0")}
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <p className="col-span-2 text-sm font-medium">Peso y bultos</p>
+          {dibujar("pesoTotal", "min-w-0")}
+          {dibujar("cantidad", "min-w-0")}
+        </div>
+      </div>
     </div>
   );
 }

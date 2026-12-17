@@ -49,7 +49,7 @@ import type {
   AreaInstruccion,
   CatalogosArea,
 } from "../../lib/instrucciones/tipos";
-import { Dato, SoloConsulta } from "../utils";
+import { SoloConsulta } from "../utils";
 import { FormularioArea } from "./formulario-area";
 
 /* ==========================================================================
@@ -59,15 +59,20 @@ import { FormularioArea } from "./formulario-area";
  *   - «Agregar producto» y, por fila, Editar y Eliminar (o «Ver» si el actor
  *     no edita); Eliminar pide confirmación (`cargas-publicas-eliminar-dialog`);
  *   - marca por fila: ✓ verde completa o ⚠ ámbar con el tooltip de lo que falta;
- *   - columnas `area.filas.columnas` más el CW calculado, y «CW total»;
+ *   - columnas `area.filas.columnas` más el CW calculado, y su total (en
+ *     pantalla, «Peso de cobro / Chargeable weight», `ETIQUETA_CW`);
  *   - diálogo «Agregar / Editar / Ver producto» con los campos del área
- *     (`FormularioArea`, sin su «Guardar») y el CW;
+ *     (`FormularioArea`, sin su «Guardar») y los totales como la calculadora de
+ *     Cotización: cantidad, peso y peso de cobro con lo que lo define;
  *   - lista temporal: agregar, editar o eliminar solo cambia la tabla en pantalla
  *     (filas «Sin guardar»); la carta se guarda con el «Guardar» de la tabla
  *     (`onGuardar`) y «Descartar cambios» vuelve a lo guardado (`filasGuardadas`).
  * ========================================================================== */
 
 const numero = new Intl.NumberFormat("es-GT", { maximumFractionDigits: 2 });
+
+/** Etiqueta del CW en pantalla. */
+const ETIQUETA_CW = "Peso de cobro / Chargeable weight";
 
 export function TablaFilasArea({
   area,
@@ -143,7 +148,8 @@ export function TablaFilasArea({
           <SoloConsulta />
         )}
         <span className="text-sm text-muted-foreground">
-          CW total: <strong className="text-foreground">{numero.format(cwTotal)} kg</strong>
+          {ETIQUETA_CW} total:{" "}
+          <strong className="text-foreground">{numero.format(cwTotal)} kg</strong>
         </span>
       </div>
 
@@ -172,7 +178,7 @@ export function TablaFilasArea({
                   {campo.label}
                 </TableHead>
               ))}
-              <TableHead className="text-right">CW (kg)</TableHead>
+              <TableHead className="text-right">{ETIQUETA_CW} (kg)</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -347,9 +353,7 @@ export function TablaFilasArea({
             opciones={catalogos?.opciones}
             alCambiar={catalogos?.alCambiar}
           />
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <Dato label="CW" valor={`${numero.format(cwDe(borrador))} kg`} />
-          </div>
+          <TotalesFila fila={borrador} cw={cwDe(borrador)} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setAbierta(null)}>
               {edita ? "Cancelar" : "Cerrar"}
@@ -363,6 +367,42 @@ export function TablaFilasArea({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/** Número positivo de un campo de la fila (0 si no lo es). */
+const positivo = (texto: string | undefined) => {
+  const valor = Number(texto);
+  return Number.isFinite(valor) && valor > 0 ? valor : 0;
+};
+
+/**
+ * Totales de la fila abierta, como los de la calculadora de Cotización
+ * (`CalculadoraMedidas`): cantidad, peso y peso de cobro, con lo que lo define
+ * (el peso o el peso volumétrico, `calcularCw`).
+ */
+function TotalesFila({ fila, cw }: { fila: ValoresArea; cw: number }) {
+  const peso = Math.ceil(positivo(fila.pesoTotal));
+  const tipo =
+    cw === 0 ? "Sin cálculo" : cw > peso ? "Por peso volumétrico" : "Por peso (kilogramos)";
+  return (
+    <div className="grid grid-cols-2 gap-3 rounded-lg border p-3 sm:grid-cols-3">
+      <div className="space-y-1">
+        <p className="text-xs text-muted-foreground">Cantidad total</p>
+        <p className="text-lg font-semibold tabular-nums">
+          {numero.format(positivo(fila.cantidad))}
+        </p>
+      </div>
+      <div className="space-y-1">
+        <p className="text-xs text-muted-foreground">Peso (kg)</p>
+        <p className="text-lg font-semibold tabular-nums">{numero.format(peso)}</p>
+      </div>
+      <div className="col-span-2 space-y-1 sm:col-span-1">
+        <p className="text-xs text-muted-foreground">{ETIQUETA_CW} (kg)</p>
+        <p className="text-xl font-semibold tabular-nums">{numero.format(cw)}</p>
+        <p className="text-xs text-muted-foreground">{tipo}</p>
+      </div>
     </div>
   );
 }

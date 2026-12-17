@@ -436,7 +436,9 @@ export function CampoFecha({
       : conHora && hora === ""
         ? "Indique la hora."
         : valido(fecha, hora) == null && minimo != null
-          ? `Debe ser a partir del ${format(minimo, conHora ? "PPP p" : "PPP", { locale: es })} (mínimo ${minimoHoras} h desde ahora).`
+          ? conHora
+            ? `Debe ser a partir del ${format(minimo, "PPP p", { locale: es })} (mínimo ${minimoHoras} h desde ahora).`
+            : `Debe ser a partir del ${format(startOfDay(minimo), "PPP", { locale: es })}.`
           : null;
   const [abierto, setAbierto] = useState(false);
   const puedeLimpiar = fecha !== undefined && !soloLectura;

@@ -64,16 +64,18 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
 - `grupos`: grupos de campos (`titulo` opcional).
 - `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
 - `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador). Facturación muestra el
-  maestro de la entidad cliente (`recuperar-datos-entidad`, `facturacionDelMaestro`), como `facturacion-publica.tsx`,
-  salvo con un shipper elegido en el área Shipper: entonces sus datos (`facturacionDelShipper`, #475; la dirección
-  fiscal sale de su maestro, solo en el operador: el maestro público siempre da la ficha del dueño del link);
-  «Recargar» lo vuelve a leer y «Agregar» (`campo.agregar`) abre el alta de NIT, dirección fiscal o contacto en el
-  maestro (`CatalogosFacturacion`). Nadie la edita en la carta;
+  maestro (`recuperar-datos-entidad`, `facturacionDelMaestro`) de la empresa a facturar (`entidad_facturacion`):
+  el cliente, como `facturacion-publica.tsx`, o una empresa de su grupo (relación GRUPO EMPRESA,
+  `empresasDelGrupo`; en el cliente sale de la relación, `maestroDeRelacionada`, porque el maestro público da solo
+  la ficha del dueño del link). Ya no se toma del shipper (reemplaza #475). La empresa se guarda en
+  `carta_facturacion.cliente.entidad_id` (vacía = el cliente); los datos no se editan en la carta.
+  «Recargar» los vuelve a leer y «Agregar» (`campo.agregar`) abre el alta de NIT, dirección fiscal o contacto en el
+  maestro (`CatalogosFacturacion`);
 - `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);
 - `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
   (Detalles y Fechas: el cliente);
-  En Fechas, la fecha y hora de recolección (`minimoHoras: 24`) debe ser al menos 24 h desde ahora, sin máximo, y sin
-  hora no se acepta: `CampoFecha` avisa el valor vacío (el área queda incompleta) y muestra por qué. Como CRM, se guarda en hora
+  En Fechas, la fecha de recolección (sin hora, `minimoHoras: 24`) es a partir del día siguiente, sin máximo:
+  `CampoFecha` avisa el valor vacío (el área queda incompleta) y muestra por qué. Como CRM, se guarda en hora
   local sin zona («AAAA-MM-DDTHH:mm:ss») y al leer se quita la zona que agregue el back (`quitarZonaHoraria`), para
   que no se corra 6 h; las fechas sin hora usan el mismo formato;
   En Detalles, lo guardado como id (tipo de pago, carga, servicio; en el catálogo público de servicios se busca también
@@ -82,7 +84,9 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
 - `documentos`: área de documentos (tarjetas para subir PDF) en lugar de campos;
 - `registro`: área de registro (Seguimiento): formulario de un registro nuevo e historial (`AreaRegistro`);
 - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
-  `columnas` las que salen en la tabla.
+  `columnas` las que salen en la tabla. Un grupo con `disposicion: "calculadora"` (Bultos, peso y medidas) se dibuja
+  como el ingreso de la calculadora de Cotización (bloques Volumen y Peso y bultos) y el diálogo muestra los totales
+  (cantidad, peso y «Peso de cobro / Chargeable weight», el CW).
 
 Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de `CampoEmbarque`
 (`shared/lib/campos-embarque.ts`) y agrega:
