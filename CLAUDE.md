@@ -46,6 +46,12 @@ Formato de rama, título de commit, `diff:guardar` y `CAMBIOS.md`: `docs/FLUJO.m
 * **Sin preguntas al cierre:** no terminar la respuesta con preguntas ni opciones («¿quito también…?»). Lo que siga la misma lógica del pedido se hace en la misma iteración; si de verdad hace falta una decisión, preguntarla **antes** de hacer cambios.
 * **Commit y push en cada cambio**, sin esperar a que se pida (`git push -u origin <rama>`). Nunca force-push ni rebase sobre la rama remota.
 
+## Protocolo de Ejecución en Una Sola Pasada (Ahorro de Tokens)
+
+1. **Análisis previo obligatorio:** Antes de generar código o editar archivos, revisa toda la solicitud en busca de ambigüedades, riesgos o "locuras" inviables.
+2. **Todo de una vez:** Si hay dudas, riesgos o una alternativa mucho mejor, exponlos TODOS juntos en un solo bloque conciso y detente a esperar mi aprobación. No asumas nada para preguntarlo después.
+3. **Cierre seco:** Una vez que yo apruebe y apliques los cambios, entrega el resultado final y detente por completo. Está estrictamente prohibido hacer preguntas de seguimiento, sugerir mejoras adicionales o ofrecer pasos siguientes al final de la respuesta.
+
 ## Bloque de cierre de diffs (siempre, en cada respuesta final de una iteración)
 
 1. Tras aceptar el PR: `git pull` del espejo en `main`.
