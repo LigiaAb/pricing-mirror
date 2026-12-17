@@ -1,0 +1,98 @@
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts b/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
+index 03aa619..e9efbcf 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-totales-rubros.ts
+@@ -81,6 +81,7 @@ export function useTotalesRubros({
+ }: Props) {
+   const {
+     codRubroIVA,
++    codigosFletes,
+     calculo: { monedas },
+   } = useCatalogosCotizacion();
+ 
+@@ -230,8 +231,15 @@ export function useTotalesRubros({
+         gruposIngresadosSegunRubro,
+         tipoPagoSeleccionado,
+         letraTipoPagoDefault,
++        codigosFletes,
+       }),
+-    [listaElementos, gruposIngresadosSegunRubro, tipoPagoSeleccionado, letraTipoPagoDefault],
++    [
++      listaElementos,
++      gruposIngresadosSegunRubro,
++      tipoPagoSeleccionado,
++      letraTipoPagoDefault,
++      codigosFletes,
++    ],
+   );
+ 
+   /*
+diff --git a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-calculo.ts b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-calculo.ts
+index 39d2079..ced8411 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-calculo.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-calculo.ts
+@@ -185,6 +185,7 @@ export function construirElementosAgrupados({
+   gruposIngresadosSegunRubro,
+   tipoPagoSeleccionado,
+   letraTipoPagoDefault,
++  codigosFletes = [],
+ }: {
+   listaElementos: RubroTotal[];
+ 
+@@ -193,11 +194,24 @@ export function construirElementosAgrupados({
+   tipoPagoSeleccionado: TipoPagoPorRubro;
+ 
+   letraTipoPagoDefault: "P" | "C";
++
++  /**
++   * Rubros de flete del catálogo: los rubros de una versión guardada no traen
++   * `es_flete` (misma regla que `esRubroGuardadoFlete`).
++   */
++  codigosFletes?: ReadonlyArray<{ cod_rubro?: Id | null }> | undefined;
+ }): ElementoAgrupado[] {
+   const salida: ElementoAgrupado[] = [];
+ 
+   const gruposMap = new Map<string, ElementoAgrupado>();
+ 
++  /*
++   * Rubros por grupo y si alguno es flete (#657):
++   * el flete agrupado ya no es "tarifa xx con CW yy",
++   * así que ese grupo va sin detalle.
++   */
++  const composicionGrupos = new Map<string, { rubros: number; tieneFlete: boolean }>();
++
+   for (const item of listaElementos) {
+     const rubroId = String(item.value ?? "");
+ 
+@@ -231,6 +245,16 @@ export function construirElementosAgrupados({
+      */
+     const key = `${idDeGrupo}__${codMoneda}__${tipoPago}`;
+ 
++    const composicion = composicionGrupos.get(key) ?? { rubros: 0, tieneFlete: false };
++
++    composicionGrupos.set(key, {
++      rubros: composicion.rubros + 1,
++      tieneFlete:
++        composicion.tieneFlete ||
++        item.es_flete === true ||
++        codigosFletes.some((flete) => String(flete.cod_rubro) === String(item.cod_rubro)),
++    });
++
+     const existente = gruposMap.get(key);
+ 
+     if (!existente) {
+@@ -270,6 +294,14 @@ export function construirElementosAgrupados({
+     metodoGrupo.detalles = [...(metodoGrupo.detalles ?? []), ...(metodo?.detalles ?? [])];
+   }
+ 
++  for (const [key, composicion] of composicionGrupos) {
++    const metodoGrupo = getMetodo(gruposMap.get(key));
++
++    if (metodoGrupo && composicion.tieneFlete && composicion.rubros > 1) {
++      metodoGrupo.detalles = [];
++    }
++  }
++
+   /*
+    * Igual al legado:
+    * grupos primero,

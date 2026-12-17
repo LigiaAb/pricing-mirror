@@ -97,6 +97,7 @@ export function useTotalesRubros({
 }: Props) {
   const {
     codRubroIVA,
+    codigosFletes,
     calculo: { monedas },
   } = useCatalogosCotizacion();
 
@@ -281,8 +282,15 @@ export function useTotalesRubros({
         gruposIngresadosSegunRubro,
         tipoPagoSeleccionado,
         letraTipoPagoDefault,
+        codigosFletes,
       }),
-    [listaElementos, gruposIngresadosSegunRubro, tipoPagoSeleccionado, letraTipoPagoDefault],
+    [
+      listaElementos,
+      gruposIngresadosSegunRubro,
+      tipoPagoSeleccionado,
+      letraTipoPagoDefault,
+      codigosFletes,
+    ],
   );
 
   /*

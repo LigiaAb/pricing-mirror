@@ -354,6 +354,10 @@ module.exports.generar_pdf_cotizacion_detalle = async(campos, usuario = global.u
                 // 'CDR.COTDETRUB_VENTA_RUBRO as monto'
                 azureSqlClient.raw(`
                     SUM(CDR.COTDETRUB_VENTA_RUBRO) AS monto
+                `),
+                // Flete: ES_FLETE o nombre con FLETE (misma regla que el catálogo del front, #657)
+                azureSqlClient.raw(`
+                    MAX(CASE WHEN R.ES_FLETE = 1 OR UPPER(R.RUBRO_NOMBRE) LIKE '%FLETE%' THEN 1 ELSE 0 END) AS es_flete
                 `)
             )
             .groupBy(
@@ -670,6 +674,8 @@ async function generar_documento_idioma(data){
 
 function groupByRubro(items) {
   const grouped = {};
+  // Rubros por grupo y si alguno es flete (#657)
+  const composicion = {};
 
   for (const item of items) {
     const rubro = item.rubro;
@@ -686,13 +692,26 @@ function groupByRubro(items) {
         tipo_pago,
         monto: 0,
       };
+      composicion[rubro] = { rubros: 0, tiene_flete: false };
     }
+
+    composicion[rubro].rubros += 1;
+    if (Number(item.es_flete) === 1) composicion[rubro].tiene_flete = true;
 
     if(!!detalle){
         grouped[rubro].detalle_arr.push(detalle)
         grouped[rubro].detalle =  grouped[rubro].detalle_arr.join(", ")
     }
     grouped[rubro].monto += monto;
+  }
+
+  // Flete agrupado con otros rubros: el monto ya no es "tarifa xx con CW yy", va sin detalle.
+  // Cada rubro conserva su COTDETRUB_DETALLE; solo cambia el PDF.
+  for (const rubro of Object.keys(grouped)) {
+    if (composicion[rubro].tiene_flete && composicion[rubro].rubros > 1) {
+      grouped[rubro].detalle = "";
+      grouped[rubro].detalle_arr = [];
+    }
   }
 
   return Object.values(grouped);
