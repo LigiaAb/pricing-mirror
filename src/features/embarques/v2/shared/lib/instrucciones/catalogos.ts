@@ -16,9 +16,9 @@
  *     (`buildCatalogOptions`); incoterm y clasificación, el id. Lo guardado
  *     como id (o código de incoterm) se pasa al valor del select al cargar
  *     (`detallesResueltos`, como `buildInitValues` del módulo actual).
- *   - Facturación: siempre lo del maestro de la entidad cliente
- *     (`recuperar-datos-entidad`), como `facturacion-publica.tsx`
- *     (`facturacionDelMaestro`).
+ *   - Facturación: el maestro de la empresa a facturar (`recuperar-datos-entidad`,
+ *     `facturacionDelMaestro`): la entidad cliente, como `facturacion-publica.tsx`,
+ *     o una empresa de su grupo (relación GRUPO EMPRESA, `empresasDelGrupo`).
  *   - Producto: unidad de medida de la calculadora corporativa
  *     (`useUnidadesEmbarque`; en la vista del cliente, la de
  *     `useCatalogosPdfCargas`), país, embalaje y régimen aduanal; el CW pasa las
@@ -326,26 +326,28 @@ export function facturacionDelMaestro(
   };
 }
 
+/** Descripción de la relación de las empresas del grupo del cliente (`ENTIDAD_RELACION`). */
+export const RELACION_GRUPO_EMPRESA = "GRUPO EMPRESA";
+
+/** Entidades relacionadas al cliente como GRUPO EMPRESA (empresas a las que se puede facturar). */
+export const empresasDelGrupo = (entidades: readonly JsonRecord[]): JsonRecord[] =>
+  entidades.filter(
+    (entidad) => normalizeLabel(entidad.descripcion_tipo_relacion) === RELACION_GRUPO_EMPRESA,
+  );
+
 /**
- * Facturación con el shipper elegido: lo que muestra el área Shipper (nombre, NIT
- * y contacto elegido) y, de su maestro (`recuperar-datos-entidad`, solo en el
- * operador), la dirección fiscal y lo que el área aún no tenga. `null` sin shipper.
+ * Una entidad relacionada (`recupera-entidad-relacionada-informacion`, ya con
+ * sus identificaciones, direcciones y contactos) → forma de
+ * `recuperar-datos-entidad`, la que lee `facturacionDelMaestro`.
  */
-export function facturacionDelShipper(
-  shipper: Readonly<Record<string, string>> | undefined,
-  maestro: unknown,
-): Record<string, string> | null {
-  if (shipper == null || texto(shipper.entidad_id) === "") return null;
-  const base = facturacionDelMaestro(maestro, shipper.entidadcontacto_id);
-  const de = (valor: string | undefined, respaldo: string | undefined) =>
-    texto(valor) === "" ? texto(respaldo) : texto(valor);
+export function maestroDeRelacionada(entidad: JsonRecord | null): JsonRecord | null {
+  if (entidad == null) return null;
+  const lista = (valor: unknown) => (Array.isArray(valor) ? valor : []);
   return {
-    cliente: de(shipper.entidad_nombre, base?.cliente),
-    direccionFiscal: texto(base?.direccionFiscal),
-    clienteContacto: de(shipper.entidad_contacto_nombre, base?.clienteContacto),
-    clienteContactoEmail: de(shipper.entidad_contacto_email, base?.clienteContactoEmail),
-    clienteContactoTelefono: de(shipper.entidad_contacto_telefono, base?.clienteContactoTelefono),
-    numero: de(shipper.entidad_nit, base?.numero),
+    data_entidad: [entidad],
+    data_identificaciones: lista(entidad.data_identificaciones),
+    data_direcciones: lista(entidad.data_direcciones),
+    data_contactos: lista(entidad.data_contactos),
   };
 }
 

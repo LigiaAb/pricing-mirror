@@ -235,6 +235,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     grupos: [
       {
         titulo: "Bultos, peso y medidas",
+        // Como el ingreso de la calculadora de Cotización (`CalculadoraMedidas`).
+        disposicion: "calculadora",
         campos: camposDe(
           CAMPOS_PRODUCTO,
           ["cantidad", "pesoTotal", "unidadMedida", "largo", "alto", "ancho"],
@@ -272,12 +274,27 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     ayuda:
       "Tus datos de facturación ya están ingresados. Verifica que la información sea correcta.",
     soloOperador: false,
-    // Validado en #336: como `facturacion-publica.tsx`, siempre de solo lectura (refleja
+    // Validado en #336: como `facturacion-publica.tsx`, los datos son de solo lectura (reflejan
     // el maestro). El operador agrega lo que falte y recarga; aviso si es Pre-Cliente.
+    // La empresa a facturar se elige entre el cliente y su relación GRUPO EMPRESA.
     recargar: ["operador"],
     avisoPreCliente: true,
     grupos: [
-      { titulo: "Información", campos: camposDe(CAMPOS_FACTURACION, ["cliente"], DEL_MAESTRO) },
+      {
+        titulo: "Información",
+        campos: [
+          {
+            key: "entidad_facturacion",
+            label: "Empresa a facturar",
+            tipo: "catalogo",
+            obligatorio: false,
+            ...CLIENTE_EDITA,
+            origen: "maestro-entidades",
+            aplica: "El cliente o una empresa de su grupo (relación GRUPO EMPRESA)",
+          },
+          ...camposDe(CAMPOS_FACTURACION, ["cliente"], DEL_MAESTRO),
+        ],
+      },
       {
         titulo: "Dirección Fiscal",
         campos: camposDe(CAMPOS_FACTURACION, ["direccionFiscal"], DEL_MAESTRO, {
@@ -367,23 +384,23 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
     titulo: "Fechas",
     detalle: "Fecha de recolección",
     icono: CalendarDays,
-    ayuda: "Indica la fecha y hora en que se realizará la recolección de tu carga.",
+    ayuda: "Indica la fecha en que se realizará la recolección de tu carga.",
     soloOperador: false,
     aplica: "Solo si algún gasto es de recolección (rubro 12)",
     condicion: "recoleccion",
     avisoSinGuardar: ["cliente"],
     grupos: [
       {
-        // Como `fechas-publicas.tsx`, más la hora; el operador la edita mientras la carta no está Completada.
+        // Como `fechas-publicas.tsx` (solo fecha); el operador la edita mientras la carta no está Completada.
         campos: camposDe(
           CAMPOS_FECHAS,
           ["fecha_recoleccion"],
           { ...CLIENTE_EDITA, editaOperador: true },
           {
             fecha_recoleccion: {
-              label: "Fecha y hora de recolección",
-              tipo: "fecha-hora",
-              // Al menos 24 h desde ahora, sin máximo; sin hora no se acepta.
+              label: "Fecha de recolección",
+              tipo: "fecha",
+              // Sin hora; a partir del día siguiente, sin máximo.
               minimoHoras: 24,
               hastaCompletar: ["operador"],
             },

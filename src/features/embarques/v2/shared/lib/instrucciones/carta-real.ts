@@ -156,6 +156,11 @@ function seccionCarta(fuente: FuenteCarta, seccion: string): JsonRecord {
   return asRecord(fuente.cartaListaCoordinacionGuardada[seccion]);
 }
 
+/** Empresa a facturar guardada en la carta (`carta_facturacion.cliente.entidad_id`); vacía = el cliente. */
+function entidadFacturacionDe(fuente: FuenteCarta): string {
+  return texto(asRecord(seccionCarta(fuente, "carta_facturacion").cliente).entidad_id);
+}
+
 /* ------------------------------- Lectura -------------------------------- */
 
 /**
@@ -274,12 +279,13 @@ export function cartaDesdeFuente(
         telefono: texto(notificacion.telefono),
         telefonoEmergencia: texto(notificacion.telefonoEmergencia),
       },
-      // Facturación nunca parte de la carta: `construirFacturacionPublica` cae a
+      // Los datos de Facturación nunca parten de la carta: `construirFacturacionPublica` cae a
       // datos del exportador (`contactoExportador`, `nit`…), o sea, del shipper.
-      // Como `facturacion-publica.tsx`, solo el maestro de la entidad cliente
-      // (`CatalogosFacturacion` → `facturacionDelMaestro`), o el shipper elegido
-      // (`facturacionDelShipper`); sin ninguno, vacía.
+      // Salen del maestro de la empresa a facturar (`CatalogosFacturacion` →
+      // `facturacionDelMaestro`); de la carta solo la empresa elegida
+      // (`carta_facturacion.cliente.entidad_id`; vacía = el cliente).
       facturacion: {
+        entidad_facturacion: entidadFacturacionDe(fuente),
         cliente: "",
         direccionFiscal: "",
         clienteContacto: "",
@@ -605,8 +611,21 @@ export function payloadDeArea(
         },
       });
     }
+    case "facturacion": {
+      // Solo la empresa a facturar; los datos son de consulta (maestro).
+      const elegida = valores.entidad_facturacion ?? "";
+      if (elegida === "" || elegida === entidadFacturacionDe(fuente)) return null;
+      const previo = asRecord(seccionCarta(fuente, "carta_facturacion").cliente);
+      return buildCartaJson({
+        originals,
+        secciones: {
+          // Sin `_modificados` nuevos: el commit de la coordinación no toca el maestro.
+          facturacionMods: buildFacturacionMods({ ...previo, entidad_id: elegida }, null),
+        },
+      });
+    }
     default:
-      // Facturación es de consulta; las demás áreas aún no se guardan aquí.
+      // Las demás áreas aún no se guardan aquí.
       return null;
   }
 }

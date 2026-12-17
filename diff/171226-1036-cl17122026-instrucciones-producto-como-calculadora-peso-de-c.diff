@@ -1,0 +1,838 @@
+diff --git a/src/features/embarques/v2/shared/components/campos.tsx b/src/features/embarques/v2/shared/components/campos.tsx
+index c59b9e0..35d0e38 100644
+--- a/src/features/embarques/v2/shared/components/campos.tsx
++++ b/src/features/embarques/v2/shared/components/campos.tsx
+@@ -436,7 +436,9 @@ export function CampoFecha({
+       : conHora && hora === ""
+         ? "Indique la hora."
+         : valido(fecha, hora) == null && minimo != null
+-          ? `Debe ser a partir del ${format(minimo, conHora ? "PPP p" : "PPP", { locale: es })} (mínimo ${minimoHoras} h desde ahora).`
++          ? conHora
++            ? `Debe ser a partir del ${format(minimo, "PPP p", { locale: es })} (mínimo ${minimoHoras} h desde ahora).`
++            : `Debe ser a partir del ${format(startOfDay(minimo), "PPP", { locale: es })}.`
+           : null;
+   const [abierto, setAbierto] = useState(false);
+   const puedeLimpiar = fecha !== undefined && !soloLectura;
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+index 8cb9018..87d53d5 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/catalogos-carta.tsx
+@@ -34,9 +34,10 @@ import {
+   contactosDeLista,
+   cwConUnidad,
+   detallesResueltos,
++  empresasDelGrupo,
+   entidadesDeRol,
+   facturacionDelMaestro,
+-  facturacionDelShipper,
++  maestroDeRelacionada,
+   opcionesContactos,
+   opcionesDe,
+   opcionesEntidades,
+@@ -276,57 +277,106 @@ const COD_TIPO_CLIENTE = 3;
+ type DialogoFacturacion = "nit" | "direccion" | "contacto";
+ 
+ /**
+- * Facturación: con un shipper elegido en el área Shipper, sus datos (lo que
+- * muestra el área y, en el operador, su maestro con la dirección fiscal); sin
+- * shipper, el maestro de la entidad cliente (`recuperar-datos-entidad`), como
+- * `facturacion-publica.tsx`; en el operador, consultado con su `cod_tipo` (5 si
+- * es pre-cliente). El operador tiene «Recargar» y «Agregar» NIT, dirección
+- * fiscal y contacto en el maestro de la entidad mostrada, como
++ * Facturación: la empresa a facturar (`entidad_facturacion`) se elige entre la
++ * entidad cliente y las empresas de su grupo (relación GRUPO EMPRESA,
++ * `empresasDelGrupo`); vacía o sin grupo, el cliente. Ya no se toma del shipper.
++ * Sus datos salen del maestro (`recuperar-datos-entidad`), como
++ * `facturacion-publica.tsx`: en el operador, consultado con su `cod_tipo` (el
++ * cliente: 5 si es pre-cliente); en el cliente, el endpoint público da solo la
++ * ficha del dueño del link, así que una empresa del grupo sale de la relación
++ * (`maestroDeRelacionada`). El operador tiene «Recargar» y «Agregar» NIT,
++ * dirección fiscal y contacto en el maestro de la empresa mostrada, como
+  * `FacturacionSection` del módulo actual.
+  */
+-function CatalogosFacturacion({ area, children, rellenar, valoresCarta }: PropsConCatalogos) {
++function CatalogosFacturacion({ area, valores, children, rellenar }: PropsConCatalogos) {
+   const { apiMode, tokenReady, entidadIdCliente, entidadIdFacturacion, contactoIdFacturacion } =
+     useContext(ContextoFuente);
+   const privado = apiMode === "private";
+-  const shipper = valoresCarta?.shipper;
+-  const shipperId = shipper?.entidad_id ?? "";
+-  const conShipper = shipperId !== "";
+-  const entidadId = conShipper ? shipperId : (entidadIdFacturacion ?? entidadIdCliente);
+-  const hayEntidad = entidadId != null && entidadId !== "";
++  const idCliente = entidadIdFacturacion ?? entidadIdCliente;
++  const textoCliente = idCliente == null ? "" : String(idCliente);
++  const hayCliente = textoCliente !== "";
++
++  // Empresas del grupo: misma consulta de relaciones que el Consignatario.
++  const parametrosRelacion = {
++    entidad_id: entidadIdCliente,
++    cod_tipo: TIPO_ENTIDAD.cliente,
++    cod_estado: 1,
++  };
++  const relacionPrivada = useFetchDatosEntidadRelacionadaPrivado(parametrosRelacion, {
++    enabled: privado && Boolean(entidadIdCliente),
++  });
++  const relacionPublica = useFetchDatosEntidadRelacionadaPublico(parametrosRelacion, {
++    enabled: !privado && tokenReady && Boolean(entidadIdCliente),
++  });
++  const relacion = (privado ? relacionPrivada : relacionPublica).data;
++  const grupo = useMemo(
++    () => empresasDelGrupo((relacion?.data ?? []).map((e: JsonRecord) => normalizeKeys(e))),
++    [relacion],
++  );
++
++  const elegida = valores.entidad_facturacion ?? "";
++  const otraEmpresa = elegida !== "" && elegida !== textoCliente;
++  const empresa = otraEmpresa
++    ? (grupo.find((e) => String(e.entidad_id) === elegida) ?? null)
++    : null;
++  /** Empresa del grupo guardada pero las relaciones aún no llegan: no se llena nada. */
++  const esperando = otraEmpresa && relacion == null;
++  const entidadId = empresa == null ? textoCliente : elegida;
++  const hayEntidad = entidadId !== "";
+ 
+   const { data: clienteEntidades = [], isSuccess: clienteConsultado } = useFetchEntidades(
+-    { tipo_entidad: "CLIENTE", entidad_id: entidadId },
+-    { enabled: privado && hayEntidad && !conShipper },
++    { tipo_entidad: "CLIENTE", entidad_id: idCliente },
++    { enabled: privado && hayCliente },
+   );
+   // `string | number`: lo piden los formularios de entidades (NIT, dirección, contacto).
+-  const codTipoEntidad: unknown = clienteEntidades[0]?.cod_tipo;
+-  const codTipo: string | number = conShipper
+-    ? TIPO_ENTIDAD.shipper
+-    : typeof codTipoEntidad === "number" || typeof codTipoEntidad === "string"
++  const codTipoEntidad: unknown =
++    empresa == null ? clienteEntidades[0]?.cod_tipo : empresa.cod_tipo;
++  const codTipo: string | number =
++    typeof codTipoEntidad === "number" || typeof codTipoEntidad === "string"
+       ? codTipoEntidad
+-      : clienteConsultado && clienteEntidades.length === 0
++      : empresa == null && clienteConsultado && clienteEntidades.length === 0
+         ? COD_TIPO_PRE_CLIENTE
+         : COD_TIPO_CLIENTE;
+   const maestroPrivado = useFetchDatosEntidadPrivado(
+     { entidad_id: entidadId, cod_tipo: codTipo },
+-    { enabled: privado && hayEntidad && (conShipper || clienteConsultado) },
++    { enabled: privado && hayEntidad && !esperando && (empresa != null || clienteConsultado) },
+   );
+-  // El endpoint público da siempre la ficha del dueño del link (el cliente), sea
+-  // cual sea el id: con shipper, el cliente solo ve lo que muestra el área Shipper.
++  // El endpoint público da siempre la ficha del dueño del link (el cliente).
+   const maestroPublico = useFetchDatosEntidadPublico(
+-    { entidad_id: entidadId },
+-    { enabled: !privado && tokenReady && hayEntidad && !conShipper },
++    { entidad_id: textoCliente },
++    { enabled: !privado && tokenReady && hayCliente },
+   );
+-  const maestro: unknown = (privado ? maestroPrivado : maestroPublico).data;
++  const maestro: unknown = privado
++    ? maestroPrivado.data
++    : empresa == null
++      ? maestroPublico.data
++      : maestroDeRelacionada(empresa);
+ 
+-  // Lo del maestro (o del shipper) reemplaza lo de la carta, cada vez que cambia.
+-  const parche = useMemo(
+-    () =>
+-      conShipper
+-        ? facturacionDelShipper(shipper, maestro)
+-        : facturacionDelMaestro(maestro, contactoIdFacturacion),
+-    [conShipper, shipper, maestro, contactoIdFacturacion],
++  // Opciones: el cliente (nombre de su ficha) y las empresas del grupo.
++  const nombreCliente =
++    (privado
++      ? clienteEntidades[0]?.entidad_nombre
++      : facturacionDelMaestro(maestroPublico.data, null)?.cliente) ||
++    (empresa == null ? (facturacionDelMaestro(maestro, null)?.cliente ?? "") : "");
++  const opciones = useMemo(
++    () => ({
++      entidad_facturacion: opcionesDe(
++        [{ entidad_id: textoCliente, entidad_nombre: nombreCliente || "Cliente" }, ...grupo],
++        (e) => e.entidad_id,
++        (e) => e.entidad_nombre,
++      ),
++    }),
++    [textoCliente, nombreCliente, grupo],
+   );
++
++  // Lo del maestro reemplaza lo de la carta, cada vez que cambia. Sin empresa
++  // elegida, se elige el cliente (cuenta como guardado).
++  const parche = useMemo(() => {
++    if (esperando) return null;
++    const datos = facturacionDelMaestro(maestro, empresa == null ? contactoIdFacturacion : null);
++    if (elegida === "" && hayCliente) return { ...datos, entidad_facturacion: textoCliente };
++    return datos;
++  }, [esperando, maestro, empresa, contactoIdFacturacion, elegida, hayCliente, textoCliente]);
+   const llenado = useRef<string | null>(null);
+   useEffect(() => {
+     if (rellenar == null || parche == null) return;
+@@ -339,6 +389,7 @@ function CatalogosFacturacion({ area, children, rellenar, valoresCarta }: PropsC
+   const queryClient = useQueryClient();
+   const recargar = useCallback(() => {
+     void queryClient.invalidateQueries({ queryKey: ["datos-entidad"] });
++    void queryClient.invalidateQueries({ queryKey: ["datos-entidad-relacionada-privado"] });
+   }, [queryClient]);
+   const [dialogo, setDialogo] = useState<DialogoFacturacion | null>(null);
+   const cerrar = () => {
+@@ -346,12 +397,12 @@ function CatalogosFacturacion({ area, children, rellenar, valoresCarta }: PropsC
+     recargar();
+   };
+ 
+-  if (!privado || !hayEntidad) return children({ opciones: {} });
++  if (!privado || !hayEntidad) return children({ opciones });
+   const id = Number(entidadId);
+   return (
+     <>
+       {children({
+-        opciones: {},
++        opciones,
+         recargar,
+         agregar: {
+           numero: () => setDialogo("nit"),
+@@ -363,7 +414,7 @@ function CatalogosFacturacion({ area, children, rellenar, valoresCarta }: PropsC
+         <NuevaIdentificacionEntidad
+           entidadId={id}
+           codTipo={codTipo}
+-          codIdentificacion={conShipper ? NIT_COD_IDENTIFICACION.shipper : 3}
++          codIdentificacion={NIT_COD_IDENTIFICACION.cliente}
+           identificacion="NIT"
+           readOnly={false}
+         />
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+index accc96e..724f758 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/formulario-area.tsx
+@@ -1,7 +1,7 @@
+ "use client";
+ 
+ import { Copy, Pencil, Plus, RefreshCw, Save, X } from "lucide-react";
+-import { useState } from "react";
++import { type ReactNode, useState } from "react";
+ import { BannerInformativo } from "@/shared/components/banner-informativo";
+ import { Button } from "@/shared/components/ui/button";
+ import { cn } from "@/shared/lib/utils";
+@@ -202,6 +202,93 @@ export function FormularioArea({
+       : [],
+   );
+ 
++  /** Un campo con sus botones y avisos; `clase` reemplaza el ancho de la cuadrícula. */
++  const dibujarCampo = (campo: CampoInstruccion, clase?: string) => {
++    // Condición que la carta no cumple: el campo no va.
++    if (!campoVisible(campo, condiciones)) return null;
++    const permiso = editaCampo(campo, actor, cartaCompletada);
++    const habilitado = campo.requiere == null || activo(campo.requiere);
++    const editable =
++      permiso && habilitado && !nuevos.includes(campo.key) && !enNuevo.fijos.includes(campo.key);
++    const conNuevo =
++      campo.nuevo === true && permiso && habilitado && !enNuevo.fijos.includes(campo.key);
++    const conAgregar = campo.agregar?.includes(actor) === true && !valores[campo.key];
++    return (
++      <div
++        key={campo.key}
++        className={cn(
++          "flex flex-col gap-1",
++          clase ?? (ANCHO_DOBLE.includes(campo.tipo ?? "texto") && "sm:col-span-2 lg:col-span-3"),
++          // Sin selector elegido: se ve que aún no se puede llenar.
++          permiso && !habilitado && "opacity-50",
++        )}
++      >
++        <div className="flex items-end gap-2">
++          <div className="min-w-0 flex-1">
++            <CampoPorTipo
++              key={version}
++              id={`${area.id}-${campo.key}`}
++              campo={aCampoGestion(campo)}
++              soloLectura={!editable}
++              valor={valores[campo.key]}
++              opcionesCatalogo={opciones[campo.key]}
++              onCambio={(valor) => {
++                const parche = alCambiar?.(campo.key, valor, valores);
++                if (parche == null) onValores({ ...valores, [campo.key]: valor });
++                else reemplazar({ [campo.key]: valor, ...parche });
++              }}
++            />
++          </div>
++          {conNuevo ? (
++            <Button type="button" variant="outline" onClick={() => alternarNuevo(campo.key)}>
++              {nuevos.includes(campo.key) ? <X /> : <Plus />}
++              {nuevos.includes(campo.key) ? "Cancelar" : "Nuevo"}
++            </Button>
++          ) : null}
++          {conAgregar ? (
++            <Button
++              type="button"
++              variant="outline"
++              disabled={agregar[campo.key] == null}
++              onClick={agregar[campo.key]}
++            >
++              <Plus />
++              Agregar
++            </Button>
++          ) : null}
++          {permiso
++            ? campo.botones?.map((boton) =>
++                boton.conValor && !valores[campo.key] ? null : (
++                  <Button
++                    key={boton.etiqueta}
++                    type="button"
++                    variant="outline"
++                    disabled={alBoton == null}
++                    onClick={() => alBoton?.(campo.key, boton.icono, valores[campo.key] ?? "")}
++                  >
++                    {boton.icono === "nuevo" ? <Plus /> : <Pencil />}
++                    {boton.etiqueta}
++                  </Button>
++                ),
++              )
++            : null}
++        </div>
++        {(permiso || !editaAlguno) && campo.aplica == null ? null : (
++          <div className="flex flex-wrap items-center gap-2">
++            {permiso || !editaAlguno ? null : <SoloConsulta />}
++            {campo.aplica ? (
++              <span className="text-xs text-muted-foreground">{campo.aplica}</span>
++            ) : null}
++          </div>
++        )}
++      </div>
++    );
++  };
++  const dibujarClave = (clave: string, clase?: string) => {
++    const campo = porClave.get(clave);
++    return campo == null ? null : dibujarCampo(campo, clase);
++  };
++
+   return (
+     <div className="flex flex-col gap-5">
+       <BannerInformativo
+@@ -250,98 +337,13 @@ export function FormularioArea({
+               {grupo.titulo}
+             </legend>
+           ) : null}
+-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+-            {grupo.campos.map((campo) => {
+-              // Condición que la carta no cumple: el campo no va.
+-              if (!campoVisible(campo, condiciones)) return null;
+-              const permiso = editaCampo(campo, actor, cartaCompletada);
+-              const habilitado = campo.requiere == null || activo(campo.requiere);
+-              const editable =
+-                permiso &&
+-                habilitado &&
+-                !nuevos.includes(campo.key) &&
+-                !enNuevo.fijos.includes(campo.key);
+-              const conNuevo =
+-                campo.nuevo === true && permiso && habilitado && !enNuevo.fijos.includes(campo.key);
+-              const conAgregar = campo.agregar?.includes(actor) === true && !valores[campo.key];
+-              return (
+-                <div
+-                  key={campo.key}
+-                  className={cn(
+-                    "flex flex-col gap-1",
+-                    ANCHO_DOBLE.includes(campo.tipo ?? "texto") && "sm:col-span-2 lg:col-span-3",
+-                    // Sin selector elegido: se ve que aún no se puede llenar.
+-                    permiso && !habilitado && "opacity-50",
+-                  )}
+-                >
+-                  <div className="flex items-end gap-2">
+-                    <div className="min-w-0 flex-1">
+-                      <CampoPorTipo
+-                        key={version}
+-                        id={`${area.id}-${campo.key}`}
+-                        campo={aCampoGestion(campo)}
+-                        soloLectura={!editable}
+-                        valor={valores[campo.key]}
+-                        opcionesCatalogo={opciones[campo.key]}
+-                        onCambio={(valor) => {
+-                          const parche = alCambiar?.(campo.key, valor, valores);
+-                          if (parche == null) onValores({ ...valores, [campo.key]: valor });
+-                          else reemplazar({ [campo.key]: valor, ...parche });
+-                        }}
+-                      />
+-                    </div>
+-                    {conNuevo ? (
+-                      <Button
+-                        type="button"
+-                        variant="outline"
+-                        onClick={() => alternarNuevo(campo.key)}
+-                      >
+-                        {nuevos.includes(campo.key) ? <X /> : <Plus />}
+-                        {nuevos.includes(campo.key) ? "Cancelar" : "Nuevo"}
+-                      </Button>
+-                    ) : null}
+-                    {conAgregar ? (
+-                      <Button
+-                        type="button"
+-                        variant="outline"
+-                        disabled={agregar[campo.key] == null}
+-                        onClick={agregar[campo.key]}
+-                      >
+-                        <Plus />
+-                        Agregar
+-                      </Button>
+-                    ) : null}
+-                    {permiso
+-                      ? campo.botones?.map((boton) =>
+-                          boton.conValor && !valores[campo.key] ? null : (
+-                            <Button
+-                              key={boton.etiqueta}
+-                              type="button"
+-                              variant="outline"
+-                              disabled={alBoton == null}
+-                              onClick={() =>
+-                                alBoton?.(campo.key, boton.icono, valores[campo.key] ?? "")
+-                              }
+-                            >
+-                              {boton.icono === "nuevo" ? <Plus /> : <Pencil />}
+-                              {boton.etiqueta}
+-                            </Button>
+-                          ),
+-                        )
+-                      : null}
+-                  </div>
+-                  {(permiso || !editaAlguno) && campo.aplica == null ? null : (
+-                    <div className="flex flex-wrap items-center gap-2">
+-                      {permiso || !editaAlguno ? null : <SoloConsulta />}
+-                      {campo.aplica ? (
+-                        <span className="text-xs text-muted-foreground">{campo.aplica}</span>
+-                      ) : null}
+-                    </div>
+-                  )}
+-                </div>
+-              );
+-            })}
+-          </div>
++          {grupo.disposicion === "calculadora" ? (
++            <CamposCalculadora dibujar={dibujarClave} />
++          ) : (
++            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
++              {grupo.campos.map((campo) => dibujarCampo(campo))}
++            </div>
++          )}
+         </fieldset>
+       ))}
+       {editaAlguno && conGuardar ? (
+@@ -359,3 +361,31 @@ export function FormularioArea({
+     </div>
+   );
+ }
++
++/**
++ * Producto (`disposicion: "calculadora"`): mismo diseño que el ingreso de la
++ * calculadora de Cotización (`CalculadoraMedidas` de `pricing/shared`): bloque
++ * Volumen (unidad de medida y largo, ancho y alto), bloque Peso y Cantidad.
++ */
++function CamposCalculadora({ dibujar }: { dibujar: (clave: string, clase?: string) => ReactNode }) {
++  return (
++    <div className="rounded-lg border p-3">
++      <div className="grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
++        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(10.5rem,1fr)_minmax(0,2fr)]">
++          <p className="text-sm font-medium sm:col-span-2">Volumen</p>
++          {dibujar("unidadMedida", "min-w-0")}
++          <div className="grid grid-cols-3 gap-2">
++            {dibujar("largo", "min-w-0")}
++            {dibujar("ancho", "min-w-0")}
++            {dibujar("alto", "min-w-0")}
++          </div>
++        </div>
++        <div className="grid grid-cols-2 gap-2">
++          <p className="col-span-2 text-sm font-medium">Peso y bultos</p>
++          {dibujar("pesoTotal", "min-w-0")}
++          {dibujar("cantidad", "min-w-0")}
++        </div>
++      </div>
++    </div>
++  );
++}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+index 8b65727..8bc490c 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/tabla-filas-area.tsx
+@@ -49,7 +49,7 @@ import type {
+   AreaInstruccion,
+   CatalogosArea,
+ } from "../../lib/instrucciones/tipos";
+-import { Dato, SoloConsulta } from "../utils";
++import { SoloConsulta } from "../utils";
+ import { FormularioArea } from "./formulario-area";
+ 
+ /* ==========================================================================
+@@ -59,9 +59,11 @@ import { FormularioArea } from "./formulario-area";
+  *   - «Agregar producto» y, por fila, Editar y Eliminar (o «Ver» si el actor
+  *     no edita); Eliminar pide confirmación (`cargas-publicas-eliminar-dialog`);
+  *   - marca por fila: ✓ verde completa o ⚠ ámbar con el tooltip de lo que falta;
+- *   - columnas `area.filas.columnas` más el CW calculado, y «CW total»;
++ *   - columnas `area.filas.columnas` más el CW calculado, y su total (en
++ *     pantalla, «Peso de cobro / Chargeable weight», `ETIQUETA_CW`);
+  *   - diálogo «Agregar / Editar / Ver producto» con los campos del área
+- *     (`FormularioArea`, sin su «Guardar») y el CW;
++ *     (`FormularioArea`, sin su «Guardar») y los totales como la calculadora de
++ *     Cotización: cantidad, peso y peso de cobro con lo que lo define;
+  *   - lista temporal: agregar, editar o eliminar solo cambia la tabla en pantalla
+  *     (filas «Sin guardar»); la carta se guarda con el «Guardar» de la tabla
+  *     (`onGuardar`) y «Descartar cambios» vuelve a lo guardado (`filasGuardadas`).
+@@ -69,6 +71,9 @@ import { FormularioArea } from "./formulario-area";
+ 
+ const numero = new Intl.NumberFormat("es-GT", { maximumFractionDigits: 2 });
+ 
++/** Etiqueta del CW en pantalla. */
++const ETIQUETA_CW = "Peso de cobro / Chargeable weight";
++
+ export function TablaFilasArea({
+   area,
+   actor,
+@@ -143,7 +148,8 @@ export function TablaFilasArea({
+           <SoloConsulta />
+         )}
+         <span className="text-sm text-muted-foreground">
+-          CW total: <strong className="text-foreground">{numero.format(cwTotal)} kg</strong>
++          {ETIQUETA_CW} total:{" "}
++          <strong className="text-foreground">{numero.format(cwTotal)} kg</strong>
+         </span>
+       </div>
+ 
+@@ -172,7 +178,7 @@ export function TablaFilasArea({
+                   {campo.label}
+                 </TableHead>
+               ))}
+-              <TableHead className="text-right">CW (kg)</TableHead>
++              <TableHead className="text-right">{ETIQUETA_CW} (kg)</TableHead>
+             </TableRow>
+           </TableHeader>
+           <TableBody>
+@@ -347,9 +353,7 @@ export function TablaFilasArea({
+             opciones={catalogos?.opciones}
+             alCambiar={catalogos?.alCambiar}
+           />
+-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+-            <Dato label="CW" valor={`${numero.format(cwDe(borrador))} kg`} />
+-          </div>
++          <TotalesFila fila={borrador} cw={cwDe(borrador)} />
+           <DialogFooter>
+             <Button type="button" variant="outline" onClick={() => setAbierta(null)}>
+               {edita ? "Cancelar" : "Cerrar"}
+@@ -366,3 +370,39 @@ export function TablaFilasArea({
+     </div>
+   );
+ }
++
++/** Número positivo de un campo de la fila (0 si no lo es). */
++const positivo = (texto: string | undefined) => {
++  const valor = Number(texto);
++  return Number.isFinite(valor) && valor > 0 ? valor : 0;
++};
++
++/**
++ * Totales de la fila abierta, como los de la calculadora de Cotización
++ * (`CalculadoraMedidas`): cantidad, peso y peso de cobro, con lo que lo define
++ * (el peso o el peso volumétrico, `calcularCw`).
++ */
++function TotalesFila({ fila, cw }: { fila: ValoresArea; cw: number }) {
++  const peso = Math.ceil(positivo(fila.pesoTotal));
++  const tipo =
++    cw === 0 ? "Sin cálculo" : cw > peso ? "Por peso volumétrico" : "Por peso (kilogramos)";
++  return (
++    <div className="grid grid-cols-2 gap-3 rounded-lg border p-3 sm:grid-cols-3">
++      <div className="space-y-1">
++        <p className="text-xs text-muted-foreground">Cantidad total</p>
++        <p className="text-lg font-semibold tabular-nums">
++          {numero.format(positivo(fila.cantidad))}
++        </p>
++      </div>
++      <div className="space-y-1">
++        <p className="text-xs text-muted-foreground">Peso (kg)</p>
++        <p className="text-lg font-semibold tabular-nums">{numero.format(peso)}</p>
++      </div>
++      <div className="col-span-2 space-y-1 sm:col-span-1">
++        <p className="text-xs text-muted-foreground">{ETIQUETA_CW} (kg)</p>
++        <p className="text-xl font-semibold tabular-nums">{numero.format(cw)}</p>
++        <p className="text-xs text-muted-foreground">{tipo}</p>
++      </div>
++    </div>
++  );
++}
+diff --git a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+index cb21de6..e8fecde 100644
+--- a/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
++++ b/src/features/embarques/v2/shared/components/instrucciones/vista-instrucciones.tsx
+@@ -82,8 +82,6 @@ export type PropsConCatalogos = {
+    * actual); lo llenado cuenta como guardado. Referencia estable.
+    */
+   rellenar?: ((area: IdAreaInstruccion, parche: ValoresArea) => void) | undefined;
+-  /** Valores en pantalla de todas las áreas (Facturación lee el shipper elegido). */
+-  valoresCarta?: PorArea<ValoresArea> | undefined;
+ };
+ 
+ export function VistaInstrucciones({
+@@ -139,12 +137,7 @@ export function VistaInstrucciones({
+     dibujar: (catalogos: CatalogosArea | undefined) => React.ReactNode,
+   ) =>
+     ConCatalogos ? (
+-      <ConCatalogos
+-        area={area}
+-        valores={valores[area.id] ?? {}}
+-        rellenar={rellenar}
+-        valoresCarta={valores}
+-      >
++      <ConCatalogos area={area} valores={valores[area.id] ?? {}} rellenar={rellenar}>
+         {dibujar}
+       </ConCatalogos>
+     ) : (
+@@ -481,7 +474,6 @@ export function VistaInstrucciones({
+                     area={area}
+                     valores={valores[area.id] ?? {}}
+                     rellenar={rellenar}
+-                    valoresCarta={valores}
+                   >
+                     {() => null}
+                   </ConCatalogos>
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+index c41c040..9445bab 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
++++ b/src/features/embarques/v2/shared/lib/instrucciones/ARQUITECTURA.md
+@@ -64,16 +64,18 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ - `grupos`: grupos de campos (`titulo` opcional).
+ - `copiar`: botón que llena campos con los de otra área (Notificación: «Copiar de consignatario»).
+ - `recargar`: actores que ven el botón «Recargar» del área (Facturación: el operador). Facturación muestra el
+-  maestro de la entidad cliente (`recuperar-datos-entidad`, `facturacionDelMaestro`), como `facturacion-publica.tsx`,
+-  salvo con un shipper elegido en el área Shipper: entonces sus datos (`facturacionDelShipper`, #475; la dirección
+-  fiscal sale de su maestro, solo en el operador: el maestro público siempre da la ficha del dueño del link);
+-  «Recargar» lo vuelve a leer y «Agregar» (`campo.agregar`) abre el alta de NIT, dirección fiscal o contacto en el
+-  maestro (`CatalogosFacturacion`). Nadie la edita en la carta;
++  maestro (`recuperar-datos-entidad`, `facturacionDelMaestro`) de la empresa a facturar (`entidad_facturacion`):
++  el cliente, como `facturacion-publica.tsx`, o una empresa de su grupo (relación GRUPO EMPRESA,
++  `empresasDelGrupo`; en el cliente sale de la relación, `maestroDeRelacionada`, porque el maestro público da solo
++  la ficha del dueño del link). Ya no se toma del shipper (reemplaza #475). La empresa se guarda en
++  `carta_facturacion.cliente.entidad_id` (vacía = el cliente); los datos no se editan en la carta.
++  «Recargar» los vuelve a leer y «Agregar» (`campo.agregar`) abre el alta de NIT, dirección fiscal o contacto en el
++  maestro (`CatalogosFacturacion`);
+ - `avisoPreCliente`: aviso rojo «Pre-cliente pendiente» arriba del área en la vista del operador (Facturación);
+ - `avisoSinGuardar`: actores que ven el aviso azul «Aún no se ha guardado» mientras faltan campos o hay cambios
+   (Detalles y Fechas: el cliente);
+-  En Fechas, la fecha y hora de recolección (`minimoHoras: 24`) debe ser al menos 24 h desde ahora, sin máximo, y sin
+-  hora no se acepta: `CampoFecha` avisa el valor vacío (el área queda incompleta) y muestra por qué. Como CRM, se guarda en hora
++  En Fechas, la fecha de recolección (sin hora, `minimoHoras: 24`) es a partir del día siguiente, sin máximo:
++  `CampoFecha` avisa el valor vacío (el área queda incompleta) y muestra por qué. Como CRM, se guarda en hora
+   local sin zona («AAAA-MM-DDTHH:mm:ss») y al leer se quita la zona que agregue el back (`quitarZonaHoraria`), para
+   que no se corra 6 h; las fechas sin hora usan el mismo formato;
+   En Detalles, lo guardado como id (tipo de pago, carga, servicio; en el catálogo público de servicios se busca también
+@@ -82,7 +84,9 @@ Los campos de Shipper, Consignatario, Notificación, Facturación, Detalles y Fe
+ - `documentos`: área de documentos (tarjetas para subir PDF) en lugar de campos;
+ - `registro`: área de registro (Seguimiento): formulario de un registro nuevo e historial (`AreaRegistro`);
+ - `filas`: área de varias filas (Producto): los `grupos` son los campos de una fila, que se llenan en un diálogo, y
+-  `columnas` las que salen en la tabla.
++  `columnas` las que salen en la tabla. Un grupo con `disposicion: "calculadora"` (Bultos, peso y medidas) se dibuja
++  como el ingreso de la calculadora de Cotización (bloques Volumen y Peso y bultos) y el diálogo muestra los totales
++  (cantidad, peso y «Peso de cobro / Chargeable weight», el CW).
+ 
+ Cada campo (`CampoInstruccion`) reutiliza la clave, etiqueta, tipo y opciones de `CampoEmbarque`
+ (`shared/lib/campos-embarque.ts`) y agrega:
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+index d8dd667..a51ddc2 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/areas.ts
+@@ -235,6 +235,8 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     grupos: [
+       {
+         titulo: "Bultos, peso y medidas",
++        // Como el ingreso de la calculadora de Cotización (`CalculadoraMedidas`).
++        disposicion: "calculadora",
+         campos: camposDe(
+           CAMPOS_PRODUCTO,
+           ["cantidad", "pesoTotal", "unidadMedida", "largo", "alto", "ancho"],
+@@ -272,12 +274,27 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     ayuda:
+       "Tus datos de facturación ya están ingresados. Verifica que la información sea correcta.",
+     soloOperador: false,
+-    // Validado en #336: como `facturacion-publica.tsx`, siempre de solo lectura (refleja
++    // Validado en #336: como `facturacion-publica.tsx`, los datos son de solo lectura (reflejan
+     // el maestro). El operador agrega lo que falte y recarga; aviso si es Pre-Cliente.
++    // La empresa a facturar se elige entre el cliente y su relación GRUPO EMPRESA.
+     recargar: ["operador"],
+     avisoPreCliente: true,
+     grupos: [
+-      { titulo: "Información", campos: camposDe(CAMPOS_FACTURACION, ["cliente"], DEL_MAESTRO) },
++      {
++        titulo: "Información",
++        campos: [
++          {
++            key: "entidad_facturacion",
++            label: "Empresa a facturar",
++            tipo: "catalogo",
++            obligatorio: false,
++            ...CLIENTE_EDITA,
++            origen: "maestro-entidades",
++            aplica: "El cliente o una empresa de su grupo (relación GRUPO EMPRESA)",
++          },
++          ...camposDe(CAMPOS_FACTURACION, ["cliente"], DEL_MAESTRO),
++        ],
++      },
+       {
+         titulo: "Dirección Fiscal",
+         campos: camposDe(CAMPOS_FACTURACION, ["direccionFiscal"], DEL_MAESTRO, {
+@@ -367,23 +384,23 @@ export const AREAS_INSTRUCCIONES: readonly AreaInstruccion[] = [
+     titulo: "Fechas",
+     detalle: "Fecha de recolección",
+     icono: CalendarDays,
+-    ayuda: "Indica la fecha y hora en que se realizará la recolección de tu carga.",
++    ayuda: "Indica la fecha en que se realizará la recolección de tu carga.",
+     soloOperador: false,
+     aplica: "Solo si algún gasto es de recolección (rubro 12)",
+     condicion: "recoleccion",
+     avisoSinGuardar: ["cliente"],
+     grupos: [
+       {
+-        // Como `fechas-publicas.tsx`, más la hora; el operador la edita mientras la carta no está Completada.
++        // Como `fechas-publicas.tsx` (solo fecha); el operador la edita mientras la carta no está Completada.
+         campos: camposDe(
+           CAMPOS_FECHAS,
+           ["fecha_recoleccion"],
+           { ...CLIENTE_EDITA, editaOperador: true },
+           {
+             fecha_recoleccion: {
+-              label: "Fecha y hora de recolección",
+-              tipo: "fecha-hora",
+-              // Al menos 24 h desde ahora, sin máximo; sin hora no se acepta.
++              label: "Fecha de recolección",
++              tipo: "fecha",
++              // Sin hora; a partir del día siguiente, sin máximo.
+               minimoHoras: 24,
+               hastaCompletar: ["operador"],
+             },
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+index 54295a5..ba49d88 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/carta-real.ts
+@@ -156,6 +156,11 @@ function seccionCarta(fuente: FuenteCarta, seccion: string): JsonRecord {
+   return asRecord(fuente.cartaListaCoordinacionGuardada[seccion]);
+ }
+ 
++/** Empresa a facturar guardada en la carta (`carta_facturacion.cliente.entidad_id`); vacía = el cliente. */
++function entidadFacturacionDe(fuente: FuenteCarta): string {
++  return texto(asRecord(seccionCarta(fuente, "carta_facturacion").cliente).entidad_id);
++}
++
+ /* ------------------------------- Lectura -------------------------------- */
+ 
+ /**
+@@ -274,12 +279,13 @@ export function cartaDesdeFuente(
+         telefono: texto(notificacion.telefono),
+         telefonoEmergencia: texto(notificacion.telefonoEmergencia),
+       },
+-      // Facturación nunca parte de la carta: `construirFacturacionPublica` cae a
++      // Los datos de Facturación nunca parten de la carta: `construirFacturacionPublica` cae a
+       // datos del exportador (`contactoExportador`, `nit`…), o sea, del shipper.
+-      // Como `facturacion-publica.tsx`, solo el maestro de la entidad cliente
+-      // (`CatalogosFacturacion` → `facturacionDelMaestro`), o el shipper elegido
+-      // (`facturacionDelShipper`); sin ninguno, vacía.
++      // Salen del maestro de la empresa a facturar (`CatalogosFacturacion` →
++      // `facturacionDelMaestro`); de la carta solo la empresa elegida
++      // (`carta_facturacion.cliente.entidad_id`; vacía = el cliente).
+       facturacion: {
++        entidad_facturacion: entidadFacturacionDe(fuente),
+         cliente: "",
+         direccionFiscal: "",
+         clienteContacto: "",
+@@ -605,8 +611,21 @@ export function payloadDeArea(
+         },
+       });
+     }
++    case "facturacion": {
++      // Solo la empresa a facturar; los datos son de consulta (maestro).
++      const elegida = valores.entidad_facturacion ?? "";
++      if (elegida === "" || elegida === entidadFacturacionDe(fuente)) return null;
++      const previo = asRecord(seccionCarta(fuente, "carta_facturacion").cliente);
++      return buildCartaJson({
++        originals,
++        secciones: {
++          // Sin `_modificados` nuevos: el commit de la coordinación no toca el maestro.
++          facturacionMods: buildFacturacionMods({ ...previo, entidad_id: elegida }, null),
++        },
++      });
++    }
+     default:
+-      // Facturación es de consulta; las demás áreas aún no se guardan aquí.
++      // Las demás áreas aún no se guardan aquí.
+       return null;
+   }
+ }
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+index 66da792..a6a4cf4 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/catalogos.ts
+@@ -16,9 +16,9 @@
+  *     (`buildCatalogOptions`); incoterm y clasificación, el id. Lo guardado
+  *     como id (o código de incoterm) se pasa al valor del select al cargar
+  *     (`detallesResueltos`, como `buildInitValues` del módulo actual).
+- *   - Facturación: siempre lo del maestro de la entidad cliente
+- *     (`recuperar-datos-entidad`), como `facturacion-publica.tsx`
+- *     (`facturacionDelMaestro`).
++ *   - Facturación: el maestro de la empresa a facturar (`recuperar-datos-entidad`,
++ *     `facturacionDelMaestro`): la entidad cliente, como `facturacion-publica.tsx`,
++ *     o una empresa de su grupo (relación GRUPO EMPRESA, `empresasDelGrupo`).
+  *   - Producto: unidad de medida de la calculadora corporativa
+  *     (`useUnidadesEmbarque`; en la vista del cliente, la de
+  *     `useCatalogosPdfCargas`), país, embalaje y régimen aduanal; el CW pasa las
+@@ -326,26 +326,28 @@ export function facturacionDelMaestro(
+   };
+ }
+ 
++/** Descripción de la relación de las empresas del grupo del cliente (`ENTIDAD_RELACION`). */
++export const RELACION_GRUPO_EMPRESA = "GRUPO EMPRESA";
++
++/** Entidades relacionadas al cliente como GRUPO EMPRESA (empresas a las que se puede facturar). */
++export const empresasDelGrupo = (entidades: readonly JsonRecord[]): JsonRecord[] =>
++  entidades.filter(
++    (entidad) => normalizeLabel(entidad.descripcion_tipo_relacion) === RELACION_GRUPO_EMPRESA,
++  );
++
+ /**
+- * Facturación con el shipper elegido: lo que muestra el área Shipper (nombre, NIT
+- * y contacto elegido) y, de su maestro (`recuperar-datos-entidad`, solo en el
+- * operador), la dirección fiscal y lo que el área aún no tenga. `null` sin shipper.
++ * Una entidad relacionada (`recupera-entidad-relacionada-informacion`, ya con
++ * sus identificaciones, direcciones y contactos) → forma de
++ * `recuperar-datos-entidad`, la que lee `facturacionDelMaestro`.
+  */
+-export function facturacionDelShipper(
+-  shipper: Readonly<Record<string, string>> | undefined,
+-  maestro: unknown,
+-): Record<string, string> | null {
+-  if (shipper == null || texto(shipper.entidad_id) === "") return null;
+-  const base = facturacionDelMaestro(maestro, shipper.entidadcontacto_id);
+-  const de = (valor: string | undefined, respaldo: string | undefined) =>
+-    texto(valor) === "" ? texto(respaldo) : texto(valor);
++export function maestroDeRelacionada(entidad: JsonRecord | null): JsonRecord | null {
++  if (entidad == null) return null;
++  const lista = (valor: unknown) => (Array.isArray(valor) ? valor : []);
+   return {
+-    cliente: de(shipper.entidad_nombre, base?.cliente),
+-    direccionFiscal: texto(base?.direccionFiscal),
+-    clienteContacto: de(shipper.entidad_contacto_nombre, base?.clienteContacto),
+-    clienteContactoEmail: de(shipper.entidad_contacto_email, base?.clienteContactoEmail),
+-    clienteContactoTelefono: de(shipper.entidad_contacto_telefono, base?.clienteContactoTelefono),
+-    numero: de(shipper.entidad_nit, base?.numero),
++    data_entidad: [entidad],
++    data_identificaciones: lista(entidad.data_identificaciones),
++    data_direcciones: lista(entidad.data_direcciones),
++    data_contactos: lista(entidad.data_contactos),
+   };
+ }
+ 
+diff --git a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+index 5bb47a6..1001fea 100644
+--- a/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
++++ b/src/features/embarques/v2/shared/lib/instrucciones/tipos.ts
+@@ -83,6 +83,11 @@ export type CampoInstruccion = Omit<
+ export type GrupoCamposInstruccion = {
+   /** Sin título = campos sueltos al inicio del área. */
+   titulo?: string;
++  /**
++   * `calculadora`: bloques Volumen (unidad y medidas), Peso y Cantidad, como el
++   * ingreso de la calculadora de Cotización (Producto). Sin ella, cuadrícula.
++   */
++  disposicion?: "calculadora";
+   campos: readonly CampoInstruccion[];
+ };
+ 

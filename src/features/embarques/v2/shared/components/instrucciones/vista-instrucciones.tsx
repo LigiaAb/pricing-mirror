@@ -82,8 +82,6 @@ export type PropsConCatalogos = {
    * actual); lo llenado cuenta como guardado. Referencia estable.
    */
   rellenar?: ((area: IdAreaInstruccion, parche: ValoresArea) => void) | undefined;
-  /** Valores en pantalla de todas las áreas (Facturación lee el shipper elegido). */
-  valoresCarta?: PorArea<ValoresArea> | undefined;
 };
 
 export function VistaInstrucciones({
@@ -139,12 +137,7 @@ export function VistaInstrucciones({
     dibujar: (catalogos: CatalogosArea | undefined) => React.ReactNode,
   ) =>
     ConCatalogos ? (
-      <ConCatalogos
-        area={area}
-        valores={valores[area.id] ?? {}}
-        rellenar={rellenar}
-        valoresCarta={valores}
-      >
+      <ConCatalogos area={area} valores={valores[area.id] ?? {}} rellenar={rellenar}>
         {dibujar}
       </ConCatalogos>
     ) : (
@@ -481,7 +474,6 @@ export function VistaInstrucciones({
                     area={area}
                     valores={valores[area.id] ?? {}}
                     rellenar={rellenar}
-                    valoresCarta={valores}
                   >
                     {() => null}
                   </ConCatalogos>

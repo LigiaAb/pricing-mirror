@@ -83,6 +83,11 @@ export type CampoInstruccion = Omit<
 export type GrupoCamposInstruccion = {
   /** Sin título = campos sueltos al inicio del área. */
   titulo?: string;
+  /**
+   * `calculadora`: bloques Volumen (unidad y medidas), Peso y Cantidad, como el
+   * ingreso de la calculadora de Cotización (Producto). Sin ella, cuadrícula.
+   */
+  disposicion?: "calculadora";
   campos: readonly CampoInstruccion[];
 };
 
