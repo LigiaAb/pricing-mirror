@@ -141,6 +141,12 @@ export type RubroAgrupadoPayload = {
   /** Spot de un rubro distinto al flete: se guarda en `TARIFA_SPOT` con `cod_rubro`. */
   es_spot_rubro?: boolean | null;
 
+  /** `value` de la fila en Due Agent / Due Carrier: liga el archivo de respaldo (#653). */
+  clave_rubro?: string | null;
+
+  /** Método Costo por porcentaje: pide archivo de respaldo para guardar (#653). */
+  costo_porcentaje?: boolean | null;
+
   original_venta?: string | number | null;
 
   cod_moneda_costo?: Id | null;

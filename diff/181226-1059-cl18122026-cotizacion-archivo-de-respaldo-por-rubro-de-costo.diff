@@ -1,0 +1,1079 @@
+diff --git a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+index 8aba8a7..ace6482 100644
+--- a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
++++ b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+@@ -11,6 +11,7 @@ cotizacion/calculo/
+ │  ├─ rubros-manuales.ts← rubros con valor manual (ABIERTO / COBERTURA / COSTO_PORCENTAJE): qué rubro es manual,
+ │  │                      fórmula de cobertura y detalle "Sobre valor de factura". Compartido por Due Agent y Due
+ │  │                      Carrier (cualquiera puede traerlos); cada tabla solo decide cómo escribe el valor en su rubro
++│  ├─ archivos-costo-rubro.ts ← archivo de respaldo por rubro COSTO_PORCENTAJE (#653): clave por fila, faltantes
+ │  ├─ porcentajes-rubros.ts ← método PORCENTAJE: rubro = % (entero) de otro rubro (cod_rubro), con mínimos
+ │  ├─ catalogos.ts      ← normalización de catálogos a { value, label }
+ │  ├─ cabecera.ts       ← CAMPOS DE LA CABECERA (definición única)
+@@ -165,7 +166,17 @@ El cambio solo afecta lo que se calcula de ahora en adelante; las versiones guar
+ El costo del flete se escribe en Due Carrier (`useRubrosDueCarrier`, `onVentaFleteCostoPorcentajeChange`) y la venta
+ calculada pasa a `useCarrierFlete.cambiarVentaFleteCostoPorcentaje`, que espera `DEMORA_RECALCULO_COSTO_FLETE` ms
+ (`useDebouncedValue`) y la usa como `valor_flete` para volver a calcular Due Carrier y Due Agent. Ese flete pide un
+-archivo de respaldo (`carrier.archivoCostoFlete`, obligatorio para guardar; aún no se envía al backend) y no ofrece SPOT.
++archivo de respaldo como cualquier rubro Costo por porcentaje (ver abajo) y no ofrece SPOT.
++
++## Archivo de respaldo por rubro Costo por porcentaje (#653)
++
++Due Agent y Due Carrier (incluido el flete y Due Carrier desde Agent) tienen la columna «Archivo»
++(`components/celda-archivo-costo-rubro.tsx`): en edición, input obligatorio solo en los rubros COSTO_PORCENTAJE; en
++lectura, «Ver archivo» si la versión lo guardó. Estado en `hooks/use-archivos-costo-rubro.ts` (dentro de
++`useDetalleCalculoGuardado`), por `value` de la fila; el payload de rubros lleva `clave_rubro` y `costo_porcentaje`.
++Al guardar (`use-guardar-version-cotizacion.ts`), cada rubro insertado devuelve su `COTDETRUB_ID` y luego se sube
++su archivo (`api/documentos-costo-rubro.ts` → back `cargar_archivo_costo_rubro`, tabla `COTIZACION_DOCUMENTOS` con
++`COTDETRUB_ID`, tipo buscado por descripción 'COSTO DE RUBRO'). Una versión nueva vuelve a pedir los archivos.
+ 
+ ## Estados de versiones
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/api/cotizacion-detalle.ts b/src/features/pricing/cotizacion/calculo/api/cotizacion-detalle.ts
+index 4ae9c10..1689012 100644
+--- a/src/features/pricing/cotizacion/calculo/api/cotizacion-detalle.ts
++++ b/src/features/pricing/cotizacion/calculo/api/cotizacion-detalle.ts
+@@ -45,8 +45,23 @@ export async function eliminarCotizacionDetalle(codCotizacionDetalle: Id) {
+   });
+ }
+ 
++const rubroInsertadoSchema = z
++  .object({
++    cod_detallerubro: zId.nullable().optional(),
++  })
++  .passthrough();
++
++/** Devuelve el `COTDETRUB_ID` creado (para ligar el archivo de respaldo, #653). */
+ export async function insertarRubroCotizacion(payload: Record<string, unknown>) {
+-  await http.post("/api/appweb/insertar-cotizacion-detalle-rubro", payload);
++  const response = await http.post<unknown>(
++    "/api/appweb/insertar-cotizacion-detalle-rubro",
++    payload,
++  );
++  const source =
++    response && typeof response === "object" && "data" in response ? response.data : response;
++  const parsed = rubroInsertadoSchema.safeParse(source);
++
++  return parsed.success ? (parsed.data.cod_detallerubro ?? null) : null;
+ }
+ 
+ export async function insertarLegCotizacion(payload: Record<string, unknown>) {
+diff --git a/src/features/pricing/cotizacion/calculo/api/documentos-costo-rubro.ts b/src/features/pricing/cotizacion/calculo/api/documentos-costo-rubro.ts
+new file mode 100644
+index 0000000..78fb56a
+--- /dev/null
++++ b/src/features/pricing/cotizacion/calculo/api/documentos-costo-rubro.ts
+@@ -0,0 +1,146 @@
++import { queryOptions, useQuery } from "@tanstack/react-query";
++import { z } from "zod";
++
++import { CACHE_DYNAMIC } from "@/shared/api/cache";
++import { http } from "@/shared/api/client";
++import { parseEnvelope } from "@/shared/api/envelope";
++import { zId } from "@/shared/lib/zod-scalars";
++
++import type { DocumentosCostoRubro } from "../lib/archivos-costo-rubro";
++import type { Id } from "../lib/tipos";
++
++/*
++ * Archivo de respaldo por rubro con Costo por porcentaje (#653).
++ * Back: `cargar_archivo_costo_rubro` y `listar_cotizacion_documentos`
++ * (`COTIZACION_DOCUMENTOS.COTDETRUB_ID`).
++ */
++
++const documentoCotizacionSchema = z
++  .object({
++    COTDETRUB_ID: zId.nullable().optional(),
++    COTIZACION_URL_DOCUMENTO: z.string().nullable().optional(),
++  })
++  .passthrough();
++
++const archivoCargadoSchema = z
++  .object({
++    success: z.boolean().optional(),
++    mensaje: z.string().optional(),
++    error: z.string().optional(),
++  })
++  .passthrough();
++
++export const DOCUMENTOS_COSTO_RUBRO_QUERY_KEY = ["pricing", "cotizacion", "documentos-costo-rubro"];
++
++export async function cargarArchivoCostoRubro({
++  codDetalleRubro,
++  archivo,
++}: {
++  codDetalleRubro: Id;
++  archivo: File;
++}) {
++  const formData = new FormData();
++
++  formData.append("cod_detallerubro", String(codDetalleRubro));
++
++  formData.append("archivo", archivo);
++
++  const response = await http.post<unknown>("/api/appweb/cargar-archivo-costo-rubro", formData);
++  const source =
++    response && typeof response === "object" && "data" in response ? response.data : response;
++  const parsed = archivoCargadoSchema.safeParse(source);
++
++  // El back responde 200 con `success: false` si no pudo subir o registrar el archivo.
++  if (parsed.success && parsed.data.success === false) {
++    const detalle = parsed.data.mensaje ?? parsed.data.error ?? null;
++    throw new Error(
++      `No se pudo subir el archivo de ${archivo.name}${detalle ? `: ${detalle}` : "."}`,
++    );
++  }
++}
++
++export async function listarDocumentosCostoRubro({
++  codCotizacionCabecera,
++  codCotizacionDetalle,
++}: {
++  codCotizacionCabecera: Id;
++  codCotizacionDetalle: Id;
++}): Promise<DocumentosCostoRubro> {
++  const documentos = parseEnvelope(
++    await http.get<unknown>("/api/appweb/lista-cotizacion-documentos", {
++      params: {
++        cod_cotizacion_cabecera: codCotizacionCabecera,
++        cod_cotizaciondetalle: codCotizacionDetalle,
++      },
++      cache: "no-store",
++    }),
++    documentoCotizacionSchema,
++    "lista-cotizacion-documentos",
++  );
++
++  const resultado: DocumentosCostoRubro = {};
++
++  for (const documento of documentos) {
++    const codDetalleRubro = documento.COTDETRUB_ID;
++    const urlDocumento = documento.COTIZACION_URL_DOCUMENTO;
++
++    if (codDetalleRubro == null || !urlDocumento) continue;
++
++    resultado[String(codDetalleRubro)] = { codDetalleRubro: String(codDetalleRubro), urlDocumento };
++  }
++
++  return resultado;
++}
++
++export const documentosCostoRubroOptions = ({
++  codCotizacionCabecera,
++  codCotizacionDetalle,
++}: {
++  codCotizacionCabecera?: Id | null | undefined;
++  codCotizacionDetalle?: Id | null | undefined;
++}) =>
++  queryOptions({
++    queryKey: [...DOCUMENTOS_COSTO_RUBRO_QUERY_KEY, codCotizacionCabecera, codCotizacionDetalle],
++
++    queryFn: () => {
++      if (codCotizacionCabecera == null || codCotizacionDetalle == null) {
++        return Promise.resolve<DocumentosCostoRubro>({});
++      }
++
++      return listarDocumentosCostoRubro({ codCotizacionCabecera, codCotizacionDetalle });
++    },
++
++    enabled:
++      codCotizacionCabecera != null &&
++      codCotizacionDetalle != null &&
++      Number(codCotizacionDetalle) !== 0,
++
++    ...CACHE_DYNAMIC,
++  });
++
++/** Documentos guardados de una versión (solo versiones ya guardadas). */
++export function useDocumentosCostoRubro(params: {
++  codCotizacionCabecera?: Id | null | undefined;
++  codCotizacionDetalle?: Id | null | undefined;
++}) {
++  return useQuery(documentosCostoRubroOptions(params));
++}
++
++/** Descarga un archivo guardado (PDF o imagen) por su ruta en el SFTP. */
++export async function recuperarArchivoCotizacion(rutaArchivo: string) {
++  const response = await fetch("/api/proxy/api/appweb/recuperar-archivo", {
++    method: "POST",
++    headers: {
++      "Content-Type": "application/json",
++    },
++    body: JSON.stringify({
++      ruta_archivo: rutaArchivo,
++    }),
++  });
++
++  if (!response.ok) {
++    throw new Error(`No fue posible recuperar el archivo (${response.status}).`);
++  }
++
++  return response.blob();
++}
+diff --git a/src/features/pricing/cotizacion/calculo/components/calculo-cotizacion.tsx b/src/features/pricing/cotizacion/calculo/components/calculo-cotizacion.tsx
+index 5ec2b84..d3f66e3 100644
+--- a/src/features/pricing/cotizacion/calculo/components/calculo-cotizacion.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/calculo-cotizacion.tsx
+@@ -135,7 +135,6 @@ function DetalleCalculoCotizacion({
+     entidadEfectivaId,
+     entidadNombre,
+     rubrosDueCarrierConSpot,
+-    fleteCostoPorcentaje,
+     dueCarrier,
+     dueAgent,
+     dueCarrierDesdeAgent,
+@@ -167,6 +166,7 @@ function DetalleCalculoCotizacion({
+     solicitarArchivoSpot,
+     setSolicitarArchivoSpot,
+     errorReactivarCabecera,
++    archivosCostoRubro,
+     guardar,
+     handleCalcular,
+     puedeGuardar,
+@@ -182,7 +182,6 @@ function DetalleCalculoCotizacion({
+     calculo,
+     carrier,
+     dueAgent,
+-    fleteCostoPorcentaje,
+     totales,
+   });
+ 
+@@ -278,9 +277,7 @@ function DetalleCalculoCotizacion({
+                     carrier.forzarRecalculo();
+                   }}
+                   onRemoveSpot={carrier.quitarSpot}
+-                  solicitarArchivoCostoFlete={fleteCostoPorcentaje}
+-                  archivoCostoFlete={carrier.archivoCostoFlete}
+-                  onArchivoCostoFleteChange={carrier.setArchivoCostoFlete}
++                  archivosCostoRubro={archivosCostoRubro}
+                   spotRubro={totales.accionesSpotRubro}
+                 />
+               </SeccionConLoader>
+@@ -293,6 +290,7 @@ function DetalleCalculoCotizacion({
+                   lectura={isReadOnly || entidadEfectivaId == null}
+                   entidadNombre={entidadNombre}
+                   spotRubro={totales.accionesSpotRubro}
++                  archivosCostoRubro={archivosCostoRubro}
+                 />
+               </SeccionConLoader>
+ 
+@@ -310,6 +308,7 @@ function DetalleCalculoCotizacion({
+                     }
+                     lectura={isReadOnly}
+                     entidadNombre={entidadNombre}
++                    archivosCostoRubro={archivosCostoRubro}
+                   />
+                 </SeccionConLoader>
+               ) : null}
+diff --git a/src/features/pricing/cotizacion/calculo/components/celda-archivo-costo-rubro.tsx b/src/features/pricing/cotizacion/calculo/components/celda-archivo-costo-rubro.tsx
+new file mode 100644
+index 0000000..d8b6395
+--- /dev/null
++++ b/src/features/pricing/cotizacion/calculo/components/celda-archivo-costo-rubro.tsx
+@@ -0,0 +1,92 @@
++"use client";
++
++import { FileText } from "lucide-react";
++
++import { Button } from "@/shared/components/ui/button";
++import { TableCell, TableHead } from "@/shared/components/ui/table";
++import {
++  ACCEPT_ARCHIVO_COSTO_RUBRO,
++  type ControlArchivosCostoRubro,
++  claveArchivoCostoRubro,
++} from "../lib/archivos-costo-rubro";
++import { esMetodoCostoPorcentaje } from "../lib/rubros-manuales";
++import type { Id, Registro } from "../lib/tipos";
++
++/** Encabezado de la columna «Archivo» (#653). */
++export function EncabezadoArchivoCostoRubro() {
++  return <TableHead className="min-w-[180px]">Archivo</TableHead>;
++}
++
++/**
++ * Archivo de respaldo de un rubro Costo por porcentaje (#653).
++ * Edición: input obligatorio solo en esos rubros. Lectura: abre el archivo guardado.
++ */
++export function CeldaArchivoCostoRubro({
++  item,
++  lectura,
++  control,
++}: {
++  item: Registro & { value?: Id | null; cod_detallerubro?: Id | null };
++  lectura: boolean;
++  control: ControlArchivosCostoRubro;
++}) {
++  if (lectura) {
++    const guardado =
++      item.cod_detallerubro == null ? undefined : control.guardados[String(item.cod_detallerubro)];
++
++    return (
++      <TableCell>
++        {guardado ? (
++          <Button
++            type="button"
++            variant="link"
++            size="sm"
++            className="h-auto p-0"
++            onClick={() => control.ver(guardado)}
++          >
++            <FileText className="size-4" />
++            Ver archivo
++          </Button>
++        ) : (
++          <span className="text-muted-foreground">—</span>
++        )}
++      </TableCell>
++    );
++  }
++
++  if (!esMetodoCostoPorcentaje(item)) {
++    return (
++      <TableCell>
++        <span className="text-muted-foreground">—</span>
++      </TableCell>
++    );
++  }
++
++  const clave = claveArchivoCostoRubro(item.value);
++  const archivo = control.archivos[clave];
++  const id = `archivo-costo-rubro-${clave}`;
++
++  return (
++    <TableCell>
++      <div className="grid max-w-[220px] gap-1">
++        <label htmlFor={id} className="sr-only">
++          Archivo de respaldo del costo
++        </label>
++
++        <input
++          id={id}
++          type="file"
++          accept={ACCEPT_ARCHIVO_COSTO_RUBRO}
++          className="file:bg-primary file:text-primary-foreground border-input bg-background w-full rounded-md border text-xs file:mr-2 file:border-0 file:px-2 file:py-1"
++          onChange={(event) => control.cambiar(clave, event.target.files?.[0] ?? null)}
++        />
++
++        {archivo ? (
++          <p className="truncate text-xs text-muted-foreground">{archivo.name}</p>
++        ) : (
++          <p className="text-xs text-destructive">Requerido para guardar.</p>
++        )}
++      </div>
++    </TableCell>
++  );
++}
+diff --git a/src/features/pricing/cotizacion/calculo/components/due-agent.tsx b/src/features/pricing/cotizacion/calculo/components/due-agent.tsx
+index f681d64..dbd387b 100644
+--- a/src/features/pricing/cotizacion/calculo/components/due-agent.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/due-agent.tsx
+@@ -19,6 +19,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/
+ import { cn } from "@/shared/lib/utils";
+ import { useCatalogosCotizacion } from "../hooks/use-catalogos-cotizacion";
+ import type { useRubrosDueAgent } from "../hooks/use-rubros-due-agent";
++import type { ControlArchivosCostoRubro } from "../lib/archivos-costo-rubro";
+ import type { MonedaFlete } from "../lib/carrier-flete";
+ import { TIPO_CALCULO } from "../lib/constantes";
+ import type { RubroDueAgent } from "../lib/due-agent";
+@@ -32,6 +33,7 @@ import {
+ import type { AccionesSpotRubro } from "../lib/spot-rubros";
+ import { buscarMoneda, formatNumero, getSimboloMoneda } from "../lib/utils";
+ import { BotonSpotRubro, VentaSpotRubro } from "./boton-spot-rubro";
++import { CeldaArchivoCostoRubro, EncabezadoArchivoCostoRubro } from "./celda-archivo-costo-rubro";
+ import { Detalles } from "./utils";
+ 
+ type DueAgentController = ReturnType<typeof useRubrosDueAgent>;
+@@ -45,6 +47,9 @@ type Props = {
+ 
+   /** Spot por rubro (#656): mismo estado que Totales. */
+   spotRubro?: AccionesSpotRubro | undefined;
++
++  /** Archivo de respaldo por rubro Costo por porcentaje (#653). */
++  archivosCostoRubro?: ControlArchivosCostoRubro | undefined;
+ };
+ 
+ /* ==========================================================================
+@@ -141,7 +146,13 @@ function SelectorDueAgent({
+  * COMPONENTE
+  * ========================================================================== */
+ 
+-export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro }: Props) {
++export function DueAgent({
++  controller,
++  lectura = false,
++  entidadNombre,
++  spotRubro,
++  archivosCostoRubro,
++}: Props) {
+   const { monedas, metodos } = useCatalogosCotizacion().calculo;
+   const {
+     rubros: rubrosDisponibles,
+@@ -355,6 +366,8 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
+                   <TableHead className="text-right">Venta</TableHead>
+ 
+                   <TableHead>Detalle</TableHead>
++
++                  {archivosCostoRubro ? <EncabezadoArchivoCostoRubro /> : null}
+                 </TableRow>
+               </TableHeader>
+ 
+@@ -362,7 +375,7 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
+                 {seleccionados.length === 0 ? (
+                   <TableRow>
+                     <TableCell
+-                      colSpan={lectura ? 5 : 6}
++                      colSpan={lectura ? 8 : 9}
+                       className="h-20 text-center text-muted-foreground"
+                     >
+                       No hay servicios Due Agent seleccionados.
+@@ -552,6 +565,16 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
+                         <TableCell>
+                           <Detalles detalles={metodo?.detalles ?? []} />
+                         </TableCell>
++
++                        {/* ARCHIVO (COSTO POR PORCENTAJE) */}
++
++                        {archivosCostoRubro ? (
++                          <CeldaArchivoCostoRubro
++                            item={item}
++                            lectura={lectura}
++                            control={archivosCostoRubro}
++                          />
++                        ) : null}
+                       </TableRow>
+                     );
+                   })
+@@ -576,6 +599,8 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
+                       </TableCell>
+ 
+                       <TableCell />
++
++                      {archivosCostoRubro ? <TableCell /> : null}
+                     </TableRow>
+                   ))}
+                 </TableFooter>
+diff --git a/src/features/pricing/cotizacion/calculo/components/due-carrier.tsx b/src/features/pricing/cotizacion/calculo/components/due-carrier.tsx
+index fd8e6c8..1a4da53 100644
+--- a/src/features/pricing/cotizacion/calculo/components/due-carrier.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/due-carrier.tsx
+@@ -18,6 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/
+ import { cn } from "@/shared/lib/utils";
+ import { useCatalogosCotizacion } from "../hooks/use-catalogos-cotizacion";
+ import type { useRubrosDueCarrier } from "../hooks/use-rubros-due-carrier";
++import type { ControlArchivosCostoRubro } from "../lib/archivos-costo-rubro";
+ import {
+   esDueCarrierManual,
+   getCodMonedaDueCarrier,
+@@ -34,6 +35,7 @@ import {
+ import type { AccionesSpotRubro } from "../lib/spot-rubros";
+ import { formatNumero, getSimboloMoneda } from "../lib/utils";
+ import { BotonSpotRubro, VentaSpotRubro } from "./boton-spot-rubro";
++import { CeldaArchivoCostoRubro, EncabezadoArchivoCostoRubro } from "./celda-archivo-costo-rubro";
+ import { DialogoSpot } from "./dialogo-spot";
+ import { Detalles } from "./utils";
+ 
+@@ -67,12 +69,8 @@ type Props = {
+ 
+   onRemoveSpot?: () => void;
+ 
+-  /** El flete es Costo por porcentaje: se pide un archivo que respalde su costo. */
+-  solicitarArchivoCostoFlete?: boolean;
+-
+-  archivoCostoFlete?: File | null;
+-
+-  onArchivoCostoFleteChange?: (archivo: File | null) => void;
++  /** Archivo de respaldo por rubro Costo por porcentaje, incluido el flete (#653). */
++  archivosCostoRubro?: ControlArchivosCostoRubro | undefined;
+ 
+   /** Spot de los demás rubros (#656): mismo estado que Totales. */
+   spotRubro?: AccionesSpotRubro | undefined;
+@@ -98,9 +96,7 @@ export function DueCarrier({
+   valorCw,
+   onAgregarSpot,
+   onRemoveSpot,
+-  solicitarArchivoCostoFlete = false,
+-  archivoCostoFlete = null,
+-  onArchivoCostoFleteChange,
++  archivosCostoRubro,
+   spotRubro,
+ }: Props) {
+   const { monedas, metodos } = useCatalogosCotizacion().calculo;
+@@ -170,13 +166,15 @@ export function DueCarrier({
+                     <TableHead className="text-right">Venta</TableHead>
+ 
+                     <TableHead>Detalle</TableHead>
++
++                    {archivosCostoRubro ? <EncabezadoArchivoCostoRubro /> : null}
+                   </TableRow>
+                 </TableHeader>
+ 
+                 <TableBody>
+                   {rubrosProcesados.length === 0 ? (
+                     <TableRow>
+-                      <TableCell colSpan={8} className="h-20 text-center text-muted-foreground">
++                      <TableCell colSpan={9} className="h-20 text-center text-muted-foreground">
+                         No hay rubros Due Carrier.
+                       </TableCell>
+                     </TableRow>
+@@ -396,6 +394,16 @@ export function DueCarrier({
+                           <TableCell>
+                             <Detalles detalles={metodo?.detalles ?? []} />
+                           </TableCell>
++
++                          {/* ARCHIVO (COSTO POR PORCENTAJE) */}
++
++                          {archivosCostoRubro ? (
++                            <CeldaArchivoCostoRubro
++                              item={item}
++                              lectura={lectura}
++                              control={archivosCostoRubro}
++                            />
++                          ) : null}
+                         </TableRow>
+                       );
+                     })
+@@ -420,41 +428,14 @@ export function DueCarrier({
+                         </TableCell>
+ 
+                         <TableCell />
++
++                        {archivosCostoRubro ? <TableCell /> : null}
+                       </TableRow>
+                     ))}
+                   </TableFooter>
+                 ) : null}
+               </Table>
+             </div>
+-
+-            {/* ARCHIVO DEL FLETE COSTO POR PORCENTAJE */}
+-
+-            {solicitarArchivoCostoFlete && !lectura && onArchivoCostoFleteChange ? (
+-              <div className="space-y-1 rounded-md border p-3">
+-                <label htmlFor="archivo-costo-flete" className="text-sm font-medium">
+-                  Archivo de respaldo del costo del flete
+-                  <span className="text-destructive"> *</span>
+-                </label>
+-
+-                <input
+-                  id="archivo-costo-flete"
+-                  type="file"
+-                  accept="application/pdf,.pdf,image/*"
+-                  className="file:bg-primary file:text-primary-foreground border-input bg-background w-full rounded-md border text-sm file:mr-3 file:border-0 file:px-3 file:py-2"
+-                  onChange={(event) => {
+-                    onArchivoCostoFleteChange(event.target.files?.[0] ?? null);
+-                  }}
+-                />
+-
+-                {archivoCostoFlete ? (
+-                  <p className="truncate text-xs text-muted-foreground">{archivoCostoFlete.name}</p>
+-                ) : (
+-                  <p className="text-xs text-destructive">
+-                    El flete es costo por porcentaje: adjunte el archivo para poder guardar.
+-                  </p>
+-                )}
+-              </div>
+-            ) : null}
+           </div>
+         </div>
+       </section>
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-archivos-costo-rubro.ts b/src/features/pricing/cotizacion/calculo/hooks/use-archivos-costo-rubro.ts
+new file mode 100644
+index 0000000..7cdb0c2
+--- /dev/null
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-archivos-costo-rubro.ts
+@@ -0,0 +1,68 @@
++"use client";
++
++import * as React from "react";
++import { toast } from "sonner";
++
++import { recuperarArchivoCotizacion, useDocumentosCostoRubro } from "../api/documentos-costo-rubro";
++import {
++  type ArchivosCostoRubro,
++  type ControlArchivosCostoRubro,
++  cambiarArchivoCostoRubro,
++  type DocumentoCostoRubro,
++} from "../lib/archivos-costo-rubro";
++import type { Id } from "../lib/tipos";
++
++/**
++ * Archivo de respaldo por rubro con Costo por porcentaje (#653): archivos elegidos en la
++ * versión en edición y documentos ya guardados de la versión abierta.
++ */
++export function useArchivosCostoRubro({
++  codCotizacionCabecera,
++  codCotizacionDetalle,
++}: {
++  codCotizacionCabecera?: Id | null | undefined;
++  codCotizacionDetalle?: Id | null | undefined;
++}) {
++  const [archivos, setArchivos] = React.useState<ArchivosCostoRubro>({});
++
++  const documentos = useDocumentosCostoRubro({ codCotizacionCabecera, codCotizacionDetalle });
++
++  const cambiar = React.useCallback((clave: string, archivo: File | null) => {
++    setArchivos((actuales) => cambiarArchivoCostoRubro(actuales, clave, archivo));
++  }, []);
++
++  const limpiar = React.useCallback(() => setArchivos({}), []);
++
++  const ver = React.useCallback(async (documento: DocumentoCostoRubro) => {
++    // Se abre antes del await para que el navegador no la bloquee como ventana emergente.
++    const ventana = window.open("", "_blank");
++
++    try {
++      const blob = await recuperarArchivoCotizacion(documento.urlDocumento);
++      const url = URL.createObjectURL(blob);
++
++      if (ventana) {
++        ventana.location.href = url;
++      } else {
++        window.location.assign(url);
++      }
++    } catch (error) {
++      ventana?.close();
++      toast.error(error instanceof Error ? error.message : "No fue posible abrir el archivo.");
++    }
++  }, []);
++
++  const control = React.useMemo<ControlArchivosCostoRubro>(
++    () => ({
++      archivos,
++      cambiar,
++      guardados: documentos.data ?? {},
++      ver: (documento) => {
++        void ver(documento);
++      },
++    }),
++    [archivos, cambiar, documentos.data, ver],
++  );
++
++  return { archivos, control, limpiar };
++}
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-carrier-flete.ts b/src/features/pricing/cotizacion/calculo/hooks/use-carrier-flete.ts
+index 15c47e1..6d2ae79 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-carrier-flete.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-carrier-flete.ts
+@@ -115,12 +115,6 @@ export function useCarrierFlete({
+     null,
+   );
+ 
+-  /*
+-   * Archivo que respalda el costo de un flete Costo por porcentaje.
+-   * TODO: aún no hay estructura en el backend; se pide, pero no se envía.
+-   */
+-  const [archivoCostoFlete, setArchivoCostoFlete] = React.useState<File | null>(null);
+-
+   /*
+    * Sustituye tarifaReqKeyRef
+    * del Grid.
+@@ -261,8 +255,6 @@ export function useCarrierFlete({
+ 
+       setVentaFletePendiente(null);
+ 
+-      setArchivoCostoFlete(null);
+-
+       setCarrierSeleccionado(carrier ?? opcionesCarrier[0] ?? null);
+     },
+     [opcionesCarrier],
+@@ -519,8 +511,6 @@ export function useCarrierFlete({
+ 
+     setVentaFletePendiente(null);
+ 
+-    setArchivoCostoFlete(null);
+-
+     ultimaTarifaKeyRef.current = "";
+ 
+     setRecalculoToken(0);
+@@ -565,8 +555,6 @@ export function useCarrierFlete({
+ 
+     /* Flete Costo por porcentaje */
+ 
+-    archivoCostoFlete,
+-
+     /* Acciones */
+ 
+     seleccionarCarrier,
+@@ -577,8 +565,6 @@ export function useCarrierFlete({
+ 
+     cambiarVentaFleteCostoPorcentaje,
+ 
+-    setArchivoCostoFlete,
+-
+     agregarSpot,
+ 
+     quitarSpot,
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-guardado.ts b/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-guardado.ts
+index a33dccb..aff4f3c 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-guardado.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-guardado.ts
+@@ -1,8 +1,10 @@
+ "use client";
+ 
+ import * as React from "react";
++import { rubrosSinArchivoCostoRubro } from "../lib/archivos-costo-rubro";
+ import type { CalculoCotizacionProps } from "../lib/calculo-cotizacion-tipos";
+ import type { ReasonCodeSpot } from "../lib/tipos";
++import { useArchivosCostoRubro } from "./use-archivos-costo-rubro";
+ import type { useCalculoCotizacion } from "./use-calculo-cotizacion";
+ import type { useCarrierFlete } from "./use-carrier-flete";
+ import type { useCriteriosCotizacion } from "./use-criterios-cotizacion";
+@@ -23,8 +25,6 @@ type Params = {
+   calculo: ReturnType<typeof useCalculoCotizacion>;
+   carrier: ReturnType<typeof useCarrierFlete>;
+   dueAgent: ReturnType<typeof usePorcentajesRubros>["dueAgent"];
+-  /** El flete es Costo por porcentaje: se exige su archivo de respaldo para guardar. */
+-  fleteCostoPorcentaje: boolean;
+   totales: ReturnType<typeof useTotalesRubros>;
+ };
+ 
+@@ -43,7 +43,6 @@ export function useDetalleCalculoGuardado({
+   calculo,
+   carrier,
+   dueAgent,
+-  fleteCostoPorcentaje,
+   totales,
+ }: Params) {
+   const { estados } = useEstadosCalculo();
+@@ -63,6 +62,13 @@ export function useDetalleCalculoGuardado({
+ 
+   const [solicitarArchivoSpot, setSolicitarArchivoSpot] = React.useState(false);
+ 
++  // Archivo de respaldo por rubro Costo por porcentaje (#653), incluido el flete.
++  const archivosCostoRubro = useArchivosCostoRubro({
++    codCotizacionCabecera: cotizacion.cod_cotizacion_cabecera,
++    codCotizacionDetalle: versionActual?.cod_cotizaciondetalle ?? null,
++  });
++  const limpiarArchivosCostoRubro = archivosCostoRubro.limpiar;
++
+   const criteriosParaGuardar = React.useMemo(
+     () => ({
+       ...criterios.valores,
+@@ -118,6 +124,8 @@ export function useDetalleCalculoGuardado({
+ 
+     reasonCodeSpot: reasonCodeSpot?.value ?? null,
+ 
++    archivosCostoRubro: archivosCostoRubro.archivos,
++
+     estados,
+ 
+     onGuardado: async ({ codCotizacionDetalle }) => {
+@@ -144,6 +152,7 @@ export function useDetalleCalculoGuardado({
+       setDescripcionSpot("");
+       setReasonCodeSpot(null);
+       setSolicitarArchivoSpot(false);
++      limpiarArchivosCostoRubro();
+     },
+   });
+ 
+@@ -166,7 +175,14 @@ export function useDetalleCalculoGuardado({
+     setDescripcionSpot("");
+     setReasonCodeSpot(null);
+     setSolicitarArchivoSpot(false);
+-  }, [versionKey, calculo.limpiarCalculo, carrier.limpiarCarrier, setCriterioCobertura]);
++    limpiarArchivosCostoRubro();
++  }, [
++    versionKey,
++    calculo.limpiarCalculo,
++    carrier.limpiarCarrier,
++    setCriterioCobertura,
++    limpiarArchivosCostoRubro,
++  ]);
+ 
+   /* ==========================================================================
+    * ACCIONES DE UI
+@@ -188,7 +204,7 @@ export function useDetalleCalculoGuardado({
+       totales.rubrosAgrupados.length &&
+       dueAgent.isValid &&
+       datosComplementariosValidos &&
+-      (!fleteCostoPorcentaje || carrier.archivoCostoFlete != null) &&
++      !rubrosSinArchivoCostoRubro(totales.rubrosAgrupados, archivosCostoRubro.archivos).length &&
+       !guardar.guardando,
+   );
+ 
+@@ -213,6 +229,7 @@ export function useDetalleCalculoGuardado({
+     solicitarArchivoSpot,
+     setSolicitarArchivoSpot,
+     errorReactivarCabecera,
++    archivosCostoRubro: archivosCostoRubro.control,
+     guardar,
+     handleCalcular,
+     puedeGuardar,
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts b/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
+index 3627aae..0112226 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
+@@ -3,7 +3,6 @@
+ import * as React from "react";
+ import type { CalculoCotizacionProps } from "../lib/calculo-cotizacion-tipos";
+ import { RUBRO, TIPO_CALCULO } from "../lib/constantes";
+-import { esMetodoCostoPorcentaje } from "../lib/rubros-manuales";
+ import { transporteUsaScalling } from "../lib/scalling";
+ import type { EntidadCatalogo, Id } from "../lib/tipos";
+ import { useCalculoCotizacion } from "./use-calculo-cotizacion";
+@@ -379,19 +378,6 @@ export function useDetalleCalculoSecciones({
+     onVentaFleteCostoPorcentajeChange: carrier.cambiarVentaFleteCostoPorcentaje,
+   });
+ 
+-  /*
+-   * Flete (normal) con método Costo por porcentaje: su costo se escribe a mano
+-   * y debe respaldarse con un archivo para poder guardar la versión.
+-   */
+-  const fleteCostoPorcentaje = React.useMemo(
+-    () =>
+-      !isReadOnly &&
+-      dueCarrierBase.rubros.some(
+-        (item) => item.es_flete === true && !item.es_tarifa_spot && esMetodoCostoPorcentaje(item),
+-      ),
+-    [isReadOnly, dueCarrierBase.rubros],
+-  );
+-
+   const dueCarrierDesdeAgentBase = useRubrosDueCarrier({
+     rubros: calculo.dueCarrierBasadoEnDueAgent as Parameters<
+       typeof useRubrosDueCarrier
+@@ -540,7 +526,6 @@ export function useDetalleCalculoSecciones({
+     entidadEfectivaId,
+     entidadNombre,
+     rubrosDueCarrierConSpot,
+-    fleteCostoPorcentaje,
+     dueCarrier,
+     dueAgent,
+     dueCarrierDesdeAgent,
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-guardar-version-cotizacion.ts b/src/features/pricing/cotizacion/calculo/hooks/use-guardar-version-cotizacion.ts
+index 0115b97..116fead 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-guardar-version-cotizacion.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-guardar-version-cotizacion.ts
+@@ -13,7 +13,13 @@ import {
+   insertarRubroCotizacion,
+ } from "../api/cotizacion-detalle";
+ 
++import { cargarArchivoCostoRubro } from "../api/documentos-costo-rubro";
+ import { cargarArchivoTarifaSpot, eliminarTarifaSpot, insertarTarifaSpot } from "../api/spot";
++import {
++  type ArchivosCostoRubro,
++  claveArchivoCostoRubro,
++  rubrosSinArchivoCostoRubro,
++} from "../lib/archivos-costo-rubro";
+ 
+ import {
+   agruparRubrosParaGuardar,
+@@ -66,6 +72,9 @@ type Props = {
+ 
+   reasonCodeSpot?: Id | null;
+ 
++  /** Archivo de respaldo por rubro Costo por porcentaje, por `clave_rubro` (#653). */
++  archivosCostoRubro?: ArchivosCostoRubro | undefined;
++
+   estados: {
+     ACTIVO?: Id;
+     INACTIVO?: Id;
+@@ -95,6 +104,7 @@ function validarAntesDeGuardar({
+   rubros,
+   criterios,
+   archivoSpot,
++  archivosCostoRubro,
+   estados,
+ }: Props) {
+   if (
+@@ -109,6 +119,14 @@ function validarAntesDeGuardar({
+     };
+   }
+ 
++  // El botón Guardar ya se deshabilita; se revisa aquí para no guardar una versión a medias.
++  if (rubrosSinArchivoCostoRubro(rubros, archivosCostoRubro ?? {}).length) {
++    return {
++      ok: false as const,
++      motivo: "ARCHIVO_COSTO_RUBRO_REQUERIDO" as const,
++    };
++  }
++
+   const spots = obtenerSpotsVersion(rubros);
+   const { ACTIVO, INACTIVO, AUTORIZADO } = estados;
+   const estadosCompletos =
+@@ -146,6 +164,7 @@ async function persistirVersion({
+   archivoSpot,
+   descripcionSpot,
+   reasonCodeSpot,
++  archivosCostoRubro,
+   estados,
+   onGuardado,
+ }: Props) {
+@@ -255,6 +274,9 @@ async function persistirVersion({
+     codTipoTransporte: codTipoTransporte ?? null,
+   });
+ 
++  // Archivos de respaldo pendientes de subir: rubro Costo por porcentaje → COTDETRUB_ID (#653).
++  const archivosPorRubro: Array<{ codDetalleRubro: Id; archivo: File }> = [];
++
+   /*
+    * Orden secuencial entre grupos.
+    */
+@@ -263,16 +285,37 @@ async function persistirVersion({
+      * Paralelo dentro del grupo.
+      */
+     await Promise.all(
+-      grupo.map((rubro) =>
+-        insertarRubroCotizacion({
++      grupo.map(async (rubro) => {
++        const codDetalleRubro = await insertarRubroCotizacion({
+           ...rubro,
+           cod_cotizaciondetalle: codCotizacionDetalle,
+           cod_cotizacion_cabecera: codCotizacionCabecera,
+-        }),
+-      ),
++        });
++
++        const archivo =
++          rubro.costo_porcentaje === true
++            ? archivosCostoRubro?.[claveArchivoCostoRubro(rubro.clave_rubro)]
++            : undefined;
++
++        if (!archivo) return;
++
++        if (codDetalleRubro == null) {
++          throw new Error(
++            "El servidor no devolvió el código del rubro: no se pudo subir su archivo de respaldo.",
++          );
++        }
++
++        archivosPorRubro.push({ codDetalleRubro, archivo });
++      }),
+     );
+   }
+ 
++  // 3b. ARCHIVOS DE RESPALDO (COSTO POR PORCENTAJE)
++
++  for (const { codDetalleRubro, archivo } of archivosPorRubro) {
++    await cargarArchivoCostoRubro({ codDetalleRubro, archivo });
++  }
++
+   // 4. LEGS
+ 
+   await Promise.all(
+diff --git a/src/features/pricing/cotizacion/calculo/lib/archivos-costo-rubro.ts b/src/features/pricing/cotizacion/calculo/lib/archivos-costo-rubro.ts
+new file mode 100644
+index 0000000..d79da86
+--- /dev/null
++++ b/src/features/pricing/cotizacion/calculo/lib/archivos-costo-rubro.ts
+@@ -0,0 +1,66 @@
++import type { Id } from "./tipos";
++
++/**
++ * Archivo de respaldo por rubro con método Costo por porcentaje (#653).
++ *
++ * - Edición: un `File` por fila, con la clave `value` de la fila (Due Agent / Due Carrier).
++ *   Al guardar, cada archivo se sube con el `COTDETRUB_ID` que devuelve el back.
++ * - Lectura: los documentos guardados (`COTIZACION_DOCUMENTOS.COTDETRUB_ID`) por
++ *   `cod_detallerubro` de la fila.
++ */
++
++/** Formatos permitidos (igual que el archivo del flete y el documento SPOT). */
++export const ACCEPT_ARCHIVO_COSTO_RUBRO = "application/pdf,.pdf,image/*";
++
++export type ArchivosCostoRubro = Record<string, File>;
++
++export type DocumentoCostoRubro = {
++  codDetalleRubro: string;
++  urlDocumento: string;
++};
++
++/** Documentos guardados de la versión, por `cod_detallerubro`. */
++export type DocumentosCostoRubro = Record<string, DocumentoCostoRubro>;
++
++/** Lo que reciben Due Agent y Due Carrier para pintar la columna «Archivo». */
++export type ControlArchivosCostoRubro = {
++  archivos: ArchivosCostoRubro;
++  cambiar: (clave: string, archivo: File | null) => void;
++  guardados: DocumentosCostoRubro;
++  ver: (documento: DocumentoCostoRubro) => void;
++};
++
++type RubroConArchivo = {
++  clave_rubro?: string | null;
++  costo_porcentaje?: boolean | null;
++};
++
++export function claveArchivoCostoRubro(value: Id | null | undefined) {
++  return value == null ? "" : String(value);
++}
++
++/** Rubros Costo por porcentaje que aún no tienen archivo (sin ellos no se guarda). */
++export function rubrosSinArchivoCostoRubro<T extends RubroConArchivo>(
++  rubros: T[],
++  archivos: ArchivosCostoRubro,
++) {
++  return rubros.filter(
++    (rubro) =>
++      rubro.costo_porcentaje === true &&
++      archivos[claveArchivoCostoRubro(rubro.clave_rubro)] === undefined,
++  );
++}
++
++/** Quita (`null`) o reemplaza el archivo de una fila. */
++export function cambiarArchivoCostoRubro(
++  archivos: ArchivosCostoRubro,
++  clave: string,
++  archivo: File | null,
++): ArchivosCostoRubro {
++  if (archivo) {
++    return { ...archivos, [clave]: archivo };
++  }
++
++  const { [clave]: _quitado, ...resto } = archivos;
++  return resto;
++}
+diff --git a/src/features/pricing/cotizacion/calculo/lib/guardar-version.ts b/src/features/pricing/cotizacion/calculo/lib/guardar-version.ts
+index a336dd2..784a857 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/guardar-version.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/guardar-version.ts
+@@ -16,6 +16,11 @@ export type RubroGuardar = {
+   /** Spot de un rubro distinto al flete (#656). */
+   es_spot_rubro?: boolean | null;
+ 
++  /** `value` de la fila: liga el archivo de respaldo de Costo por porcentaje (#653). */
++  clave_rubro?: string | null;
++
++  costo_porcentaje?: boolean | null;
++
+   cod_rubro?: Id | null;
+ 
+   costo_rubro?: string | number | null;
+diff --git a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-payload.ts b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-payload.ts
+index 77c66d4..755812f 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-payload.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-payload.ts
+@@ -1,5 +1,6 @@
+ import { getClasificacionServicio } from "./clasificacion-rubros";
+ import { NOMBRE_RUBRO, TIPO_PAGO } from "./constantes";
++import { esMetodoCostoPorcentaje } from "./rubros-manuales";
+ import type { Id } from "./tipos";
+ import {
+   construirDetalleMetodo,
+@@ -214,6 +215,10 @@ export function construirPayloadRubrosAgrupados({
+ 
+       es_flete: item.es_flete ?? null,
+ 
++      clave_rubro: rubroId,
++
++      costo_porcentaje: esMetodoCostoPorcentaje(item),
++
+       // Valor original: el del SPOT si lo trae; si no, el propio del rubro. Con el mismo
+       // impuesto que la venta para que la comparación del SPOT no cambie (#539).
+       original_venta: multiplicarVenta(metodo?.original_venta ?? metodo?.venta, factorImpuesto),
+diff --git a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-tipos.ts b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-tipos.ts
+index e3a25e9..96985eb 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/totales-rubros-tipos.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/totales-rubros-tipos.ts
+@@ -141,6 +141,12 @@ export type RubroAgrupadoPayload = {
+   /** Spot de un rubro distinto al flete: se guarda en `TARIFA_SPOT` con `cod_rubro`. */
+   es_spot_rubro?: boolean | null;
+ 
++  /** `value` de la fila en Due Agent / Due Carrier: liga el archivo de respaldo (#653). */
++  clave_rubro?: string | null;
++
++  /** Método Costo por porcentaje: pide archivo de respaldo para guardar (#653). */
++  costo_porcentaje?: boolean | null;
++
+   original_venta?: string | number | null;
+ 
+   cod_moneda_costo?: Id | null;

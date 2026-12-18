@@ -31,10 +31,16 @@ module.exports.listar_cotizacion_documentos = async(campos) => {
             estructuraConsulta.where('COD.TIPO_DOCUMENTO_ID', `${campos.cod_tipo}`);
         }
 
+        // Archivo de respaldo de un rubro (costo por porcentaje, #653).
+        if ('cod_detallerubro' in campos) {
+            estructuraConsulta.where('COD.COTDETRUB_ID', `${campos.cod_detallerubro}`);
+        }
+
         const data = await estructuraConsulta.select(
             "COD.COTIZACIONDOCUMENTO_ID",
             "COD.COTIZACIONCABECERA_ID",
             "COD.COTIZACIONDETALLE_ID",
+            "COD.COTDETRUB_ID",
             "COD.TIPO_DOCUMENTO_ID",
             "TIPDOC.TIPO_DESCRIPCION",
             "COD.COTIZACION_FECHA",
@@ -72,6 +78,8 @@ module.exports.crear_cotizacion_documento = async (campos, usuario = global.usua
                     "COTIZACIONCABECERA_ID"     : campos.cod_cotizacion_cabecera,
                     "TIPO_DOCUMENTO_ID"         : campos.cod_tip_doc,
                     "COTIZACIONDETALLE_ID"      : campos.cod_cotizaciondetalle,
+                    // Sin rubro (null) se revisa igual que antes; con rubro, uno por rubro (#653).
+                    "COTDETRUB_ID"              : campos.cod_detallerubro ?? null,
                 })
                 .first();
 
@@ -88,6 +96,7 @@ module.exports.crear_cotizacion_documento = async (campos, usuario = global.usua
                     .insert({
                         "COTIZACIONCABECERA_ID"     : campos.cod_cotizacion_cabecera,
                         "COTIZACIONDETALLE_ID"      : campos.cod_cotizaciondetalle,
+                        "COTDETRUB_ID"              : campos.cod_detallerubro ?? null,
                         "TIPO_DOCUMENTO_ID"         : campos.cod_tip_doc,
                         "COTIZACION_FECHA"          : await cropa_fecha_hora_actual(),
                         "COTIZACION_URL_DOCUMENTO"  : campos.url_documento,
@@ -134,6 +143,96 @@ module.exports.crear_cotizacion_documento = async (campos, usuario = global.usua
             "cod_mensaje" : 1043,
             "mensaje" : "Faltan parametros requeridos, revisa tu documentacion"
         };
+    }
+}
+
+/**
+ * Archivo de respaldo de un rubro con costo por porcentaje (#653): uno por rubro de la versión.
+ * Se sube por SFTP y se registra en COTIZACION_DOCUMENTOS con COTDETRUB_ID.
+ * El tipo se busca por descripción ('COSTO DE RUBRO'), no por id.
+ */
+module.exports.cargar_archivo_costo_rubro = async (campos, usuario = global.usuario) => {
+    const archivo = campos.files ? campos.files.archivo : null;
+
+    if(!archivo){
+        return { 'success' : false, "cod_mensaje" : 1090, 'mensaje' : 'No se envio un archivo, verifique' };
+    }
+
+    if(!campos.body || !('cod_detallerubro' in campos.body)){
+        return { "success" : false, "cod_mensaje" : 1043, "mensaje" : "Faltan parametros requeridos, revisa tu documentacion" };
+    }
+
+    const mimetype = `${archivo.mimetype || ''}`.toLowerCase();
+    if(mimetype !== 'application/pdf' && !mimetype.startsWith('image/')){
+        return { "success" : false, "cod_mensaje" : 1090, "mensaje" : "Solo se permiten archivos PDF o imagenes." };
+    }
+
+    const rubro = await azureSqlClient({ CDR: "COTIZACION_DETALLE_RUBRO" })
+        .leftJoin({ CD: "COTIZACION_DETALLE" }, function () {
+            this.on( 'CD.COTIZACIONDETALLE_ID', '=', 'CDR.COTIZACIONDETALLE_ID');
+        })
+        .leftJoin({ CC: "COTIZACION_CABECERA" }, function () {
+            this.on( 'CC.COTIZACIONCABECERA_ID', '=', 'CD.COTIZACIONCABECERA_ID');
+        })
+        .where("CDR.COTDETRUB_ID", `${campos.body.cod_detallerubro}`)
+        .first(
+            "CDR.COTDETRUB_ID",
+            "CDR.COTIZACIONDETALLE_ID",
+            "CD.COTIZACIONCABECERA_ID",
+            "CC.ENTIDAD_ID",
+            "CD.COTIZACIONDETALLE_VERSION"
+        );
+
+    if(!rubro || rubro.COTIZACIONCABECERA_ID == null){
+        return { "success" : false, "cod_mensaje" : 1043, "mensaje" : "No se localizo el rubro o la cotizacion." };
+    }
+
+    const tipo = await azureSqlClient("TIPO")
+        .where("TIPO_TABLA", "COTIZACION DOCUMENTOS")
+        .where("TIPO_DESCRIPCION", "COSTO DE RUBRO")
+        .first("TIPO_ID");
+
+    if(!tipo){
+        return { "success" : false, "cod_mensaje" : 1043, "mensaje" : "No existe creado el TIPO 'COSTO DE RUBRO' para COTIZACION DOCUMENTOS." };
+    }
+
+    try {
+        const nombre_original = `${archivo.name || ''}`;
+        const punto = nombre_original.lastIndexOf('.');
+        const extension = punto >= 0 ? nombre_original.slice(punto).toLowerCase() : (mimetype === 'application/pdf' ? '.pdf' : '');
+        const ruta_destino = `/cropa/cotizaciones/entidad_${rubro.ENTIDAD_ID}/${rubro.COTIZACIONCABECERA_ID}/${tipo.TIPO_ID}/VERSION_${rubro.COTIZACIONDETALLE_VERSION}/`.replace(" ", "_");
+        const nombre_a_registrar = `${moment().unix()}_costo_rubro_${rubro.COTDETRUB_ID}${extension}`;
+
+        await sftpAzure_.writeFile(
+            {
+                dir: `${ruta_destino}`,
+                file: archivo.data,
+                nombre: `${ruta_destino}${nombre_a_registrar}`,
+            },
+            false
+        );
+
+        const resultado = await module.exports.crear_cotizacion_documento({
+            cod_cotizacion_cabecera: rubro.COTIZACIONCABECERA_ID,
+            cod_cotizaciondetalle: rubro.COTIZACIONDETALLE_ID,
+            cod_detallerubro: rubro.COTDETRUB_ID,
+            cod_tip_doc: tipo.TIPO_ID,
+            url_documento: `${ruta_destino}${nombre_a_registrar}`
+        }, usuario);
+
+        if(!resultado.success) return resultado;
+
+        return {
+            success: true,
+            cod_mensaje: 1041,
+            mensaje: 'Documento cargado correctamente',
+            cod_detallerubro: `${rubro.COTDETRUB_ID}`,
+            cotizaciondocumento_id: resultado.cotizaciondocumento_id,
+            url_documento: `${ruta_destino}${nombre_a_registrar}`
+        };
+    } catch (error) {
+        console.error(error);
+        return { "success" : false, "error" : error.toString() };
     }
 }
 

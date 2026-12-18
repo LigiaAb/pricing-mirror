@@ -16,6 +16,11 @@ export type RubroGuardar = {
   /** Spot de un rubro distinto al flete (#656). */
   es_spot_rubro?: boolean | null;
 
+  /** `value` de la fila: liga el archivo de respaldo de Costo por porcentaje (#653). */
+  clave_rubro?: string | null;
+
+  costo_porcentaje?: boolean | null;
+
   cod_rubro?: Id | null;
 
   costo_rubro?: string | number | null;

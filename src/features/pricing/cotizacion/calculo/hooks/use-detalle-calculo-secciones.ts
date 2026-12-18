@@ -3,7 +3,6 @@
 import * as React from "react";
 import type { CalculoCotizacionProps } from "../lib/calculo-cotizacion-tipos";
 import { RUBRO, TIPO_CALCULO } from "../lib/constantes";
-import { esMetodoCostoPorcentaje } from "../lib/rubros-manuales";
 import { transporteUsaScalling } from "../lib/scalling";
 import type { EntidadCatalogo, Id } from "../lib/tipos";
 import { useCalculoCotizacion } from "./use-calculo-cotizacion";
@@ -379,19 +378,6 @@ export function useDetalleCalculoSecciones({
     onVentaFleteCostoPorcentajeChange: carrier.cambiarVentaFleteCostoPorcentaje,
   });
 
-  /*
-   * Flete (normal) con método Costo por porcentaje: su costo se escribe a mano
-   * y debe respaldarse con un archivo para poder guardar la versión.
-   */
-  const fleteCostoPorcentaje = React.useMemo(
-    () =>
-      !isReadOnly &&
-      dueCarrierBase.rubros.some(
-        (item) => item.es_flete === true && !item.es_tarifa_spot && esMetodoCostoPorcentaje(item),
-      ),
-    [isReadOnly, dueCarrierBase.rubros],
-  );
-
   const dueCarrierDesdeAgentBase = useRubrosDueCarrier({
     rubros: calculo.dueCarrierBasadoEnDueAgent as Parameters<
       typeof useRubrosDueCarrier
@@ -540,7 +526,6 @@ export function useDetalleCalculoSecciones({
     entidadEfectivaId,
     entidadNombre,
     rubrosDueCarrierConSpot,
-    fleteCostoPorcentaje,
     dueCarrier,
     dueAgent,
     dueCarrierDesdeAgent,

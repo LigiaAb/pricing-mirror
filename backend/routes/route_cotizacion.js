@@ -4,7 +4,7 @@ const { getlista_cotizacion_detalle, insertar_cotizacion_detalle, actualizar_cot
 const { getlista_cotizacion_detalle_criterio, insertar_cotizacion_detalle_criterio, actualizar_cotizacion_detalle_criterio, eliminar_cotizacion_detalle_criterio } = require("../app/controllers/cotizaciones/cotizacion_detalle_criterio");
 const { getlista_cotizacion_detalle_dimension, insertar_cotizacion_detalle_dimension, actualizar_cotizacion_detalle_dimension, eliminar_cotizacion_detalle_dimension } = require("../app/controllers/cotizaciones/cotizacion_detalle_dimension");
 const { getlista_cotizacion_detalle_rubro, insertar_cotizacion_detalle_rubro, actualizar_cotizacion_detalle_rubro, eliminar_cotizacion_detalle_rubro } = require("../app/controllers/cotizaciones/cotizacion_detalle_rubro");
-const { listar_cotizacion_documentos, actualizar_cotizacion_documento, crear_cotizacion_documento, generar_pdf_cotizacion_detalle, enviar_cotizacion } = require("../app/controllers/cotizaciones/cotizacion_documentosj");
+const { listar_cotizacion_documentos, actualizar_cotizacion_documento, crear_cotizacion_documento, generar_pdf_cotizacion_detalle, enviar_cotizacion, cargar_archivo_costo_rubro } = require("../app/controllers/cotizaciones/cotizacion_documentosj");
 const { listar_cotizacion_legs, crear_cotizacion_legs, actualizar_cotizacion_legs } = require("../app/controllers/cotizaciones/cotizacion_legs");
 
 module.exports.AppCloudRoutesCotizacion = (app) => {
@@ -167,6 +167,13 @@ module.exports.AppCloudRoutesCotizacion = (app) => {
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     }); 
+
+    // Archivo de respaldo de un rubro con costo por porcentaje (#653)
+    app.post("/cargar-archivo-costo-rubro", (req, res) => {
+        cargar_archivo_costo_rubro(req, req.user)
+        .then((i) => {res.apiResponse(i)})
+        .catch(e => res.apiResponse(undefined,e.message,404));
+    });
 
     app.post("/actualizar-cotizacion-documento", (req, res) => {
         actualizar_cotizacion_documento(req.body, req.user)

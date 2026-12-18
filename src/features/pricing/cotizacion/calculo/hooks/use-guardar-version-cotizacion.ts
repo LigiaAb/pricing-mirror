@@ -13,7 +13,13 @@ import {
   insertarRubroCotizacion,
 } from "../api/cotizacion-detalle";
 
+import { cargarArchivoCostoRubro } from "../api/documentos-costo-rubro";
 import { cargarArchivoTarifaSpot, eliminarTarifaSpot, insertarTarifaSpot } from "../api/spot";
+import {
+  type ArchivosCostoRubro,
+  claveArchivoCostoRubro,
+  rubrosSinArchivoCostoRubro,
+} from "../lib/archivos-costo-rubro";
 
 import {
   agruparRubrosParaGuardar,
@@ -66,6 +72,9 @@ type Props = {
 
   reasonCodeSpot?: Id | null;
 
+  /** Archivo de respaldo por rubro Costo por porcentaje, por `clave_rubro` (#653). */
+  archivosCostoRubro?: ArchivosCostoRubro | undefined;
+
   estados: {
     ACTIVO?: Id;
     INACTIVO?: Id;
@@ -95,6 +104,7 @@ function validarAntesDeGuardar({
   rubros,
   criterios,
   archivoSpot,
+  archivosCostoRubro,
   estados,
 }: Props) {
   if (
@@ -106,6 +116,14 @@ function validarAntesDeGuardar({
     return {
       ok: false as const,
       motivo: "DATOS_INCOMPLETOS" as const,
+    };
+  }
+
+  // El botón Guardar ya se deshabilita; se revisa aquí para no guardar una versión a medias.
+  if (rubrosSinArchivoCostoRubro(rubros, archivosCostoRubro ?? {}).length) {
+    return {
+      ok: false as const,
+      motivo: "ARCHIVO_COSTO_RUBRO_REQUERIDO" as const,
     };
   }
 
@@ -146,6 +164,7 @@ async function persistirVersion({
   archivoSpot,
   descripcionSpot,
   reasonCodeSpot,
+  archivosCostoRubro,
   estados,
   onGuardado,
 }: Props) {
@@ -255,6 +274,9 @@ async function persistirVersion({
     codTipoTransporte: codTipoTransporte ?? null,
   });
 
+  // Archivos de respaldo pendientes de subir: rubro Costo por porcentaje → COTDETRUB_ID (#653).
+  const archivosPorRubro: Array<{ codDetalleRubro: Id; archivo: File }> = [];
+
   /*
    * Orden secuencial entre grupos.
    */
@@ -263,14 +285,35 @@ async function persistirVersion({
      * Paralelo dentro del grupo.
      */
     await Promise.all(
-      grupo.map((rubro) =>
-        insertarRubroCotizacion({
+      grupo.map(async (rubro) => {
+        const codDetalleRubro = await insertarRubroCotizacion({
           ...rubro,
           cod_cotizaciondetalle: codCotizacionDetalle,
           cod_cotizacion_cabecera: codCotizacionCabecera,
-        }),
-      ),
+        });
+
+        const archivo =
+          rubro.costo_porcentaje === true
+            ? archivosCostoRubro?.[claveArchivoCostoRubro(rubro.clave_rubro)]
+            : undefined;
+
+        if (!archivo) return;
+
+        if (codDetalleRubro == null) {
+          throw new Error(
+            "El servidor no devolvió el código del rubro: no se pudo subir su archivo de respaldo.",
+          );
+        }
+
+        archivosPorRubro.push({ codDetalleRubro, archivo });
+      }),
     );
+  }
+
+  // 3b. ARCHIVOS DE RESPALDO (COSTO POR PORCENTAJE)
+
+  for (const { codDetalleRubro, archivo } of archivosPorRubro) {
+    await cargarArchivoCostoRubro({ codDetalleRubro, archivo });
   }
 
   // 4. LEGS
