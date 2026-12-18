@@ -2,7 +2,6 @@ import React from "react";
 import type { Servicio } from "@/features/catalogos";
 import {
   type CentroCostoCatalog,
-  type CiudadesCatalog,
   type ContinentesCatalog,
   type EmpresaCatalog,
   type EstadoCatalog,
@@ -73,7 +72,6 @@ type CatalogosProcesados = {
   unidadesMedida: RelacionTipoCatalog[];
   unidadesPeso: RelacionTipoCatalog[];
   continentes: ContinentesCatalog[];
-  ciudades: CiudadesCatalog[];
   tiposClasificacionServicio: RelacionTipoCatalog[];
   usuarios: UsuariosCatalog[];
 };

@@ -142,6 +142,7 @@ export {
   type UsuariosCatalog,
   useCatalogosPricing,
 } from "./hooks/use-catalogos-pricing";
+export { useCiudadesPais } from "./hooks/use-ciudades-pais";
 export {
   OPCION_PERMISOS,
   type OpcionPermisosPricing,

@@ -50,7 +50,6 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
       paises: normalizarOpciones(catalogos.paises),
       tiposPuntoEnlace: normalizarOpciones(catalogos.tiposPuntoEnlace),
       puntosEnlace: normalizarOpciones(catalogos.puntosEnlace),
-      ciudades: normalizarOpciones(catalogos.ciudades),
     }),
     [
       catalogos.tiposRuta,
@@ -58,7 +57,6 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
       catalogos.paises,
       catalogos.tiposPuntoEnlace,
       catalogos.puntosEnlace,
-      catalogos.ciudades,
     ],
   );
 
@@ -125,9 +123,15 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
             (item) => String(item.value) === String(fila.cod_puntoenlace),
           ) ?? null,
 
+        // La ruta ya trae el nombre de su ciudad (no se descarga el catálogo de ciudades).
         ciudad:
-          catalogosRuta.ciudades.find((item) => String(item.value) === String(fila.cod_ciudad)) ??
-          null,
+          fila.cod_ciudad == null
+            ? null
+            : {
+                value: fila.cod_ciudad,
+                label: `${fila.siglas_ciudad ?? ""} - ${fila.nombre_ciudad ?? ""}`,
+                cod_pais: fila.cod_pais,
+              },
       })),
     [rutas.data, catalogosRuta],
   );
@@ -226,7 +230,6 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
           paises={catalogosRuta.paises}
           tiposPuntoEnlace={catalogosRuta.tiposPuntoEnlace}
           puntosEnlace={catalogosRuta.puntosEnlace}
-          ciudades={catalogosRuta.ciudades}
           onGuardar={handleGuardar}
           onCancelar={() => setFilaEditando(null)}
           isPending={insertarRuta.isPending || actualizarRuta.isPending}

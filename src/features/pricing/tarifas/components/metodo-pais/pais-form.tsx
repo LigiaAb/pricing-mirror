@@ -2,7 +2,7 @@
 
 import { Plus, Save, X } from "lucide-react";
 import React from "react";
-import { ComboboxOpcion } from "@/features/pricing/shared";
+import { ComboboxOpcion, useCiudadesPais } from "@/features/pricing/shared";
 import { Button } from "@/shared/components/ui/button";
 import { Field, FieldLabel } from "@/shared/components/ui/field";
 import { InputGroup } from "@/shared/components/ui/input-group";
@@ -18,7 +18,6 @@ type Props = {
   paises: RutaOption[];
   tiposPuntoEnlace: RutaOption[];
   puntosEnlace: RutaOption[];
-  ciudades: RutaOption[];
 
   onGuardar: (row: FilaMetodoPais) => void;
   onCancelar?: () => void;
@@ -34,7 +33,6 @@ export function PaisForm({
   paises,
   tiposPuntoEnlace,
   puntosEnlace,
-  ciudades,
   onGuardar,
   onCancelar,
   isPending = false,
@@ -51,11 +49,9 @@ export function PaisForm({
     return paises.filter((pais) => String(pais.cod_continente) === String(row.continente?.value));
   }, [paises, row.continente]);
 
-  const ciudadesFiltradas = React.useMemo(() => {
-    if (!row.pais) return [];
-
-    return ciudades.filter((ciudad) => String(ciudad.cod_pais) === String(row.pais?.value));
-  }, [ciudades, row.pais]);
+  // Solo las ciudades del país elegido (la lista completa pesa varios MB).
+  const { opciones: ciudadesPais, cargando: cargandoCiudades } = useCiudadesPais(row.pais?.value);
+  const ciudadesFiltradas = ciudadesPais as RutaOption[];
 
   const puntosFiltrados = React.useMemo(() => {
     if (!row.pais || !row.tipo_puntoenlace) return [];
@@ -162,7 +158,7 @@ export function PaisForm({
                 }))
               }
               options={ciudadesFiltradas}
-              placeholder="Seleccione..."
+              placeholder={cargandoCiudades ? "Cargando ciudades..." : "Seleccione..."}
               searchPlaceholder="Buscar ciudad..."
               disabled={!row.pais}
             />

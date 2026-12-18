@@ -1,0 +1,16 @@
+diff --git a/app/controllers/cotizaciones/cotizacion_cabecera.js b/app/controllers/cotizaciones/cotizacion_cabecera.js
+index 408cf1e..972bd91 100644
+--- a/app/controllers/cotizaciones/cotizacion_cabecera.js
++++ b/app/controllers/cotizaciones/cotizacion_cabecera.js
+@@ -292,8 +292,11 @@ module.exports.getlista_cotizacion_cabecera = async (campos) => {
+         'PED.TIPO_ID AS COD_TIPO_PUNTOENLACE_DESTINO', 
+ 
+         'CC.CIUDAD_ORIGEN_ID AS COD_CIUDAD_ORIGEN',
++        // Nombres de ciudad: el front ya no descarga el catalogo completo de ciudades.
++        'CIO.CIUDAD_NOMBRE AS NOMBRE_CIUDAD_ORIGEN',
+         'CC.DIRECCION_ORIGEN',
+         'CC.CIUDAD_DESTINO_ID AS COD_CIUDAD_DESTINO',
++        'CID.CIUDAD_NOMBRE AS NOMBRE_CIUDAD_DESTINO',
+         'CC.DIRECCION_DESTINO',
+ 
+         'ES.ESTADO_DESCRIPCION AS ESTADO_NOMBRE',

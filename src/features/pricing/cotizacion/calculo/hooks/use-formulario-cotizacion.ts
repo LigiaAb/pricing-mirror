@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { esNombre, normalizarNombre } from "@/features/pricing/shared";
+import { esNombre, normalizarNombre, useCiudadesPais } from "@/features/pricing/shared";
 import type { CotizacionCabeceraPayload } from "../api/cotizacion-cabecera";
 
 import { construirReglasFormulario } from "../lib/cabecera";
@@ -22,6 +22,7 @@ import {
 } from "../lib/formulario-cotizacion-helpers";
 import type {
   CatalogosFormularioCotizacion,
+  OpcionFormularioCotizacion,
   TipoFormularioCotizacion,
   ValoresFormulario,
 } from "../lib/formulario-cotizacion-tipos";
@@ -238,6 +239,52 @@ export function useFormularioCotizacion({
       return siguientesValores;
     });
   }, [resetKey]);
+
+  /* ==========================================================================
+   * CIUDADES: solo las de los países elegidos (la lista completa pesa varios MB)
+   * ========================================================================== */
+
+  const ciudadesOrigen = useCiudadesPais(
+    (getValue(values.paisOrigen) as Id | null) ?? (values.cod_pais_origen as Id | null) ?? null,
+  );
+  const ciudadesDestino = useCiudadesPais(
+    (getValue(values.paisDestino) as Id | null) ?? (values.cod_pais_destino as Id | null) ?? null,
+  );
+
+  const ciudades = React.useMemo<OpcionFormularioCotizacion[]>(
+    () =>
+      [...ciudadesOrigen.opciones, ...ciudadesDestino.opciones].flatMap((ciudad) =>
+        ciudad.value == null
+          ? []
+          : [{ ...ciudad, value: ciudad.value, label: String(ciudad.label) }],
+      ),
+    [ciudadesOrigen.opciones, ciudadesDestino.opciones],
+  );
+
+  const catalogosConCiudades = React.useMemo<CatalogosFormularioCotizacion>(
+    () => ({ ...catalogos, ciudades }),
+    [catalogos, ciudades],
+  );
+
+  // Ciudad guardada: se resuelve cuando llegan las ciudades de su país.
+  React.useEffect(() => {
+    setValues((prev) => {
+      let next = prev;
+
+      for (const [campo, cod] of [
+        ["ciudadOrigen", "cod_ciudad_origen"],
+        ["ciudadDestino", "cod_ciudad_destino"],
+      ] as const) {
+        if (prev[campo] != null || prev[cod] == null) continue;
+
+        const ciudad = buscarPorValue(ciudades, prev[cod]);
+
+        if (ciudad) next = { ...next, [campo]: ciudad };
+      }
+
+      return next;
+    });
+  }, [ciudades]);
   /* ==========================================================================
    * CLIENTE / CONTACTOS / ESTACIÓN (hooks/use-formulario-cotizacion-entidades.ts)
    * ========================================================================== */
@@ -319,7 +366,7 @@ export function useFormularioCotizacion({
             mismoId(getValue(next.paisOrigen), COD_PAIS_GUATEMALA)
           ) {
             const ciudadGtm =
-              (catalogos.ciudades ?? []).find(
+              ciudades.find(
                 (ciudad) =>
                   ciudad.siglas_ciudad === "GUA" && mismoId(ciudad.cod_pais, COD_PAIS_GUATEMALA),
               ) ?? null;
@@ -350,7 +397,7 @@ export function useFormularioCotizacion({
       tipoPagoDefault,
       catalogos.tiposPuntoEnlace,
       catalogos.puntosEnlace,
-      catalogos.ciudades,
+      ciudades,
       currentPaisId,
       reglasCampos,
     ],
@@ -368,7 +415,7 @@ export function useFormularioCotizacion({
     verificarSiEsRequerido,
   } = useFormularioCotizacionReglas({
     values,
-    catalogos,
+    catalogos: catalogosConCiudades,
     reglasCampos,
     tipoFormulario,
     defaultValues,

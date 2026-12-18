@@ -129,8 +129,6 @@ function construirCatalogosFormulario(base: CatalogosPricing): CatalogosFormular
     incoterms: normalizarOpciones(base.incoterms),
     tiposPago: normalizarOpciones(base.tiposPago),
 
-    ciudades: normalizarOpciones(base.ciudades),
-
     paises: normalizarOpciones(base.paises),
     tiposPuntoEnlace: normalizarOpciones(
       filtrarPorTipoTabla(base.tipos, ["PUNTO_ENLACE", "TIPO_PUNTOENLACE"]),

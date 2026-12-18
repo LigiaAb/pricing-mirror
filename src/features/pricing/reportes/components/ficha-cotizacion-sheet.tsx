@@ -173,6 +173,11 @@ function ContenidoFicha({ fila }: { fila: FilaKpi }) {
     if (valor == null || valor === "") return undefined;
     if (idCampo === "fecha") return formatFecha(valor as string);
     if (idCampo === "cliente") return texto(cabecera.entidad_nombre) ?? String(valor);
+    // Ciudades: el nombre viene de la API (no se descarga el catálogo de ciudades).
+    if (idCampo === "ciudadOrigen")
+      return texto((cabecera as Registro).nombre_ciudad_origen as string) ?? String(valor);
+    if (idCampo === "ciudadDestino")
+      return texto((cabecera as Registro).nombre_ciudad_destino as string) ?? String(valor);
     const catalogo = def.formulario?.catalogo as keyof typeof formulario | undefined;
     return catalogo ? etiquetaDe(formulario[catalogo] as readonly Opcion[], valor) : String(valor);
   };

@@ -1,0 +1,441 @@
+diff --git a/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx b/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
+index a702de6..6bee139 100644
+--- a/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
++++ b/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
+@@ -170,7 +170,6 @@ export function AutorizarTarifaSpot() {
+       paises: opciones(catalogos.paises),
+       tiposPuntoEnlace: opciones(catalogos.tiposPuntoEnlace),
+       puntosEnlace: opciones(catalogos.puntosEnlace),
+-      ciudades: opciones(catalogos.ciudades),
+     }),
+     [catalogos],
+   );
+diff --git a/src/features/pricing/carga-masiva-fletes/components/catalogo-codigos.tsx b/src/features/pricing/carga-masiva-fletes/components/catalogo-codigos.tsx
+index e27f7aa..50d8f6e 100644
+--- a/src/features/pricing/carga-masiva-fletes/components/catalogo-codigos.tsx
++++ b/src/features/pricing/carga-masiva-fletes/components/catalogo-codigos.tsx
+@@ -297,12 +297,15 @@ function PaisesYCiudades({
+   onCopiar: (clave: string, codigo: string) => void;
+ }) {
+   const paisesQuery = paises.useLista({ cod_estado: 1 });
+-  const ciudadesQuery = ciudades.useLista({ cod_estado: 1 });
+-
+   const [busquedaPais, setBusquedaPais] = React.useState("");
+   const [busquedaCiudad, setBusquedaCiudad] = React.useState("");
+   const [codPais, setCodPais] = React.useState<string | null>(null);
+ 
++  // Solo las ciudades del país elegido (la lista completa pesa varios MB).
++  const ciudadesQuery = ciudades.useLista(codPais == null ? {} : { cod_pais: codPais }, {
++    enabled: codPais != null,
++  });
++
+   const listaPaises = React.useMemo(
+     () => ordenarPorNombre(registros(paisesQuery.data).flatMap((item) => aFilaPais(item) ?? [])),
+     [paisesQuery.data],
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx b/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
+index 706bd87..927e3da 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
+@@ -129,8 +129,6 @@ function construirCatalogosFormulario(base: CatalogosPricing): CatalogosFormular
+     incoterms: normalizarOpciones(base.incoterms),
+     tiposPago: normalizarOpciones(base.tiposPago),
+ 
+-    ciudades: normalizarOpciones(base.ciudades),
+-
+     paises: normalizarOpciones(base.paises),
+     tiposPuntoEnlace: normalizarOpciones(
+       filtrarPorTipoTabla(base.tipos, ["PUNTO_ENLACE", "TIPO_PUNTOENLACE"]),
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion.ts b/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion.ts
+index bc65612..9090c5c 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion.ts
+@@ -1,7 +1,7 @@
+ "use client";
+ 
+ import * as React from "react";
+-import { esNombre, normalizarNombre } from "@/features/pricing/shared";
++import { esNombre, normalizarNombre, useCiudadesPais } from "@/features/pricing/shared";
+ import type { CotizacionCabeceraPayload } from "../api/cotizacion-cabecera";
+ 
+ import { construirReglasFormulario } from "../lib/cabecera";
+@@ -22,6 +22,7 @@ import {
+ } from "../lib/formulario-cotizacion-helpers";
+ import type {
+   CatalogosFormularioCotizacion,
++  OpcionFormularioCotizacion,
+   TipoFormularioCotizacion,
+   ValoresFormulario,
+ } from "../lib/formulario-cotizacion-tipos";
+@@ -238,6 +239,52 @@ export function useFormularioCotizacion({
+       return siguientesValores;
+     });
+   }, [resetKey]);
++
++  /* ==========================================================================
++   * CIUDADES: solo las de los países elegidos (la lista completa pesa varios MB)
++   * ========================================================================== */
++
++  const ciudadesOrigen = useCiudadesPais(
++    (getValue(values.paisOrigen) as Id | null) ?? (values.cod_pais_origen as Id | null) ?? null,
++  );
++  const ciudadesDestino = useCiudadesPais(
++    (getValue(values.paisDestino) as Id | null) ?? (values.cod_pais_destino as Id | null) ?? null,
++  );
++
++  const ciudades = React.useMemo<OpcionFormularioCotizacion[]>(
++    () =>
++      [...ciudadesOrigen.opciones, ...ciudadesDestino.opciones].flatMap((ciudad) =>
++        ciudad.value == null
++          ? []
++          : [{ ...ciudad, value: ciudad.value, label: String(ciudad.label) }],
++      ),
++    [ciudadesOrigen.opciones, ciudadesDestino.opciones],
++  );
++
++  const catalogosConCiudades = React.useMemo<CatalogosFormularioCotizacion>(
++    () => ({ ...catalogos, ciudades }),
++    [catalogos, ciudades],
++  );
++
++  // Ciudad guardada: se resuelve cuando llegan las ciudades de su país.
++  React.useEffect(() => {
++    setValues((prev) => {
++      let next = prev;
++
++      for (const [campo, cod] of [
++        ["ciudadOrigen", "cod_ciudad_origen"],
++        ["ciudadDestino", "cod_ciudad_destino"],
++      ] as const) {
++        if (prev[campo] != null || prev[cod] == null) continue;
++
++        const ciudad = buscarPorValue(ciudades, prev[cod]);
++
++        if (ciudad) next = { ...next, [campo]: ciudad };
++      }
++
++      return next;
++    });
++  }, [ciudades]);
+   /* ==========================================================================
+    * CLIENTE / CONTACTOS / ESTACIÓN (hooks/use-formulario-cotizacion-entidades.ts)
+    * ========================================================================== */
+@@ -319,7 +366,7 @@ export function useFormularioCotizacion({
+             mismoId(getValue(next.paisOrigen), COD_PAIS_GUATEMALA)
+           ) {
+             const ciudadGtm =
+-              (catalogos.ciudades ?? []).find(
++              ciudades.find(
+                 (ciudad) =>
+                   ciudad.siglas_ciudad === "GUA" && mismoId(ciudad.cod_pais, COD_PAIS_GUATEMALA),
+               ) ?? null;
+@@ -350,7 +397,7 @@ export function useFormularioCotizacion({
+       tipoPagoDefault,
+       catalogos.tiposPuntoEnlace,
+       catalogos.puntosEnlace,
+-      catalogos.ciudades,
++      ciudades,
+       currentPaisId,
+       reglasCampos,
+     ],
+@@ -368,7 +415,7 @@ export function useFormularioCotizacion({
+     verificarSiEsRequerido,
+   } = useFormularioCotizacionReglas({
+     values,
+-    catalogos,
++    catalogos: catalogosConCiudades,
+     reglasCampos,
+     tipoFormulario,
+     defaultValues,
+diff --git a/src/features/pricing/plantillas-clientes/components/gestion-plantillas-clientes.tsx b/src/features/pricing/plantillas-clientes/components/gestion-plantillas-clientes.tsx
+index 7e52628..cbea628 100644
+--- a/src/features/pricing/plantillas-clientes/components/gestion-plantillas-clientes.tsx
++++ b/src/features/pricing/plantillas-clientes/components/gestion-plantillas-clientes.tsx
+@@ -112,7 +112,6 @@ export function GestionPlantillasClientes() {
+       paises: opciones(catalogos.paises),
+       tiposPuntoEnlace,
+       puntosEnlace: opciones(catalogos.puntosEnlace),
+-      ciudades: opciones(catalogos.ciudades),
+     }),
+     [catalogos, tiposPuntoEnlace],
+   );
+diff --git a/src/features/pricing/reportes/components/ficha-cotizacion-sheet.tsx b/src/features/pricing/reportes/components/ficha-cotizacion-sheet.tsx
+index d917f36..f0d632b 100644
+--- a/src/features/pricing/reportes/components/ficha-cotizacion-sheet.tsx
++++ b/src/features/pricing/reportes/components/ficha-cotizacion-sheet.tsx
+@@ -173,6 +173,11 @@ function ContenidoFicha({ fila }: { fila: FilaKpi }) {
+     if (valor == null || valor === "") return undefined;
+     if (idCampo === "fecha") return formatFecha(valor as string);
+     if (idCampo === "cliente") return texto(cabecera.entidad_nombre) ?? String(valor);
++    // Ciudades: el nombre viene de la API (no se descarga el catálogo de ciudades).
++    if (idCampo === "ciudadOrigen")
++      return texto((cabecera as Registro).nombre_ciudad_origen as string) ?? String(valor);
++    if (idCampo === "ciudadDestino")
++      return texto((cabecera as Registro).nombre_ciudad_destino as string) ?? String(valor);
+     const catalogo = def.formulario?.catalogo as keyof typeof formulario | undefined;
+     return catalogo ? etiquetaDe(formulario[catalogo] as readonly Opcion[], valor) : String(valor);
+   };
+diff --git a/src/features/pricing/shared/ARQUITECTURA.md b/src/features/pricing/shared/ARQUITECTURA.md
+index aecc7f6..12ba778 100644
+--- a/src/features/pricing/shared/ARQUITECTURA.md
++++ b/src/features/pricing/shared/ARQUITECTURA.md
+@@ -13,6 +13,7 @@ shared/
+ │  └─ tarifa-rangos.ts   ← SOLO lectura de rangos (las mutaciones están en tarifas/api/tarifa-rangos.ts)
+ ├─ hooks/
+ │  ├─ use-catalogos-pricing.ts ← carga y normaliza los catálogos generales ({ value, label } + camel/snake)
++│  ├─ use-ciudades-pais.ts  ← ciudades de un país (`lista-ciudad?cod_pais=`); no hay catálogo completo
+ │  └─ use-permisos-pricing.ts  ← PERMISOS: usePermisosPricing(OPCION_PERMISOS.<pantalla>) (ver abajo)
+ ├─ lib/
+ │  ├─ constantes.ts      ← códigos de negocio compartidos: COD_ENTIDAD_DUE_AGENT (Cotizaciones lo reexporta)
+diff --git a/src/features/pricing/shared/hooks/use-catalogos-pricing.ts b/src/features/pricing/shared/hooks/use-catalogos-pricing.ts
+index 564d796..1771127 100644
+--- a/src/features/pricing/shared/hooks/use-catalogos-pricing.ts
++++ b/src/features/pricing/shared/hooks/use-catalogos-pricing.ts
+@@ -8,6 +8,7 @@
+  * - Tarifas: useCatalogosTarifas = esto + opción "TODOS" + mapWithCatalogo.
+  * - Cotizaciones: useCatalogosCotizacion = esto + normalización propia.
+  *
++ * Ciudades tampoco (40 000+): se consultan por país con `useCiudadesPais`.
+  * Proveedores y clientes no van aquí: se buscan en el servidor al escribir
+  * (`buscarProveedoresTarifa`, `buscarClientesTarifa`), sin descargar la lista completa.
+  *
+@@ -20,7 +21,6 @@ import {
+   type CentroCosto,
+   type Ciudad,
+   type Continente,
+-  ciudades as ciudadesFetch,
+   continentes as continentesFetch,
+   type Empresa,
+   type Estado,
+@@ -139,7 +139,6 @@ export type CatalogosPricing = {
+   unidadesMedida: RelacionTipoCatalog[];
+   unidadesPeso: RelacionTipoCatalog[];
+   continentes: ContinentesCatalog[];
+-  ciudades: CiudadesCatalog[];
+   tiposClasificacionServicio: RelacionTipoCatalog[];
+   usuarios: UsuariosCatalog[];
+ };
+@@ -158,7 +157,6 @@ export function useCatalogosPricing() {
+   const puntosEnlace = fetchPuntosEnlace.useLista();
+   const paises = fetchPaises.useLista({ cod_estado: 1 });
+   const continentes = continentesFetch.useLista();
+-  const ciudades = ciudadesFetch.useLista();
+   const usuarios = useFetchUsuarios.useLista();
+ 
+   const isLoading = React.useMemo(
+@@ -173,7 +171,6 @@ export function useCatalogosPricing() {
+       puntosEnlace.isLoading ||
+       paises.isLoading ||
+       continentes.isLoading ||
+-      ciudades.isLoading ||
+       estados.isLoading ||
+       servicios.isLoading ||
+       usuarios.isLoading ||
+@@ -189,7 +186,6 @@ export function useCatalogosPricing() {
+       puntosEnlace.isLoading,
+       paises.isLoading,
+       continentes.isLoading,
+-      ciudades.isLoading,
+       estados.isLoading,
+       servicios.isLoading,
+       usuarios.isLoading,
+@@ -291,11 +287,6 @@ export function useCatalogosPricing() {
+         value: item.cod_continente as string | number,
+         label: String(item.label ?? item.continente_nombre ?? ""),
+       })),
+-      ciudades: (ciudades.data ?? []).map((i) => ({
+-        ...i,
+-        label: `${i.siglas_ciudad} - ${i.nombre_ciudad}`,
+-        value: i.cod_ciudad,
+-      })),
+       rubros: (
+         (rubros.data ?? []).map((r) => ({
+           ...r,
+@@ -321,7 +312,6 @@ export function useCatalogosPricing() {
+     puntosEnlace.data,
+     paises.data,
+     continentes.data,
+-    ciudades.data,
+     usuarios.data,
+   ]);
+ 
+diff --git a/src/features/pricing/shared/hooks/use-ciudades-pais.ts b/src/features/pricing/shared/hooks/use-ciudades-pais.ts
+new file mode 100644
+index 0000000..75149f0
+--- /dev/null
++++ b/src/features/pricing/shared/hooks/use-ciudades-pais.ts
+@@ -0,0 +1,31 @@
++import React from "react";
++import { ciudades } from "@/features/catalogos";
++import type { CiudadesCatalog } from "./use-catalogos-pricing";
++
++/**
++ * Ciudades de un país (`lista-ciudad?cod_pais=…`). La lista completa pesa varios MB
++ * (40 000+ ciudades), así que solo se consulta la del país elegido; sin país no consulta.
++ */
++export function useCiudadesPais(codPais: string | number | null | undefined): {
++  opciones: CiudadesCatalog[];
++  cargando: boolean;
++} {
++  const conPais = codPais != null && codPais !== "";
++  const { data, isLoading } = ciudades.useLista(conPais ? { cod_pais: codPais } : {}, {
++    enabled: conPais,
++  });
++
++  const opciones = React.useMemo<CiudadesCatalog[]>(
++    () =>
++      conPais
++        ? (data ?? []).map((i) => ({
++            ...i,
++            label: `${i.siglas_ciudad} - ${i.nombre_ciudad}`,
++            value: i.cod_ciudad,
++          }))
++        : [],
++    [conPais, data],
++  );
++
++  return { opciones, cargando: conPais && isLoading };
++}
+diff --git a/src/features/pricing/shared/index.ts b/src/features/pricing/shared/index.ts
+index f73010a..ff0396c 100644
+--- a/src/features/pricing/shared/index.ts
++++ b/src/features/pricing/shared/index.ts
+@@ -142,6 +142,7 @@ export {
+   type UsuariosCatalog,
+   useCatalogosPricing,
+ } from "./hooks/use-catalogos-pricing";
++export { useCiudadesPais } from "./hooks/use-ciudades-pais";
+ export {
+   OPCION_PERMISOS,
+   type OpcionPermisosPricing,
+diff --git a/src/features/pricing/tarifas/api/tarifa-rutas.ts b/src/features/pricing/tarifas/api/tarifa-rutas.ts
+index ac6dcf0..a3c85a9 100644
+--- a/src/features/pricing/tarifas/api/tarifa-rutas.ts
++++ b/src/features/pricing/tarifas/api/tarifa-rutas.ts
+@@ -21,6 +21,8 @@ export const tarifaRutaSchema = z.object({
+   tipo_puntoenlace_desc: z.string().nullable(),
+ 
+   cod_ciudad: zId.nullish(),
++  nombre_ciudad: z.string().nullish(),
++  siglas_ciudad: z.string().nullish(),
+ 
+   cod_tipo_ruta: zId,
+   tipo_desc: z.string(),
+diff --git a/src/features/pricing/tarifas/components/metodo-pais/pais-form.tsx b/src/features/pricing/tarifas/components/metodo-pais/pais-form.tsx
+index 60ab333..4a0f663 100644
+--- a/src/features/pricing/tarifas/components/metodo-pais/pais-form.tsx
++++ b/src/features/pricing/tarifas/components/metodo-pais/pais-form.tsx
+@@ -2,7 +2,7 @@
+ 
+ import { Plus, Save, X } from "lucide-react";
+ import React from "react";
+-import { ComboboxOpcion } from "@/features/pricing/shared";
++import { ComboboxOpcion, useCiudadesPais } from "@/features/pricing/shared";
+ import { Button } from "@/shared/components/ui/button";
+ import { Field, FieldLabel } from "@/shared/components/ui/field";
+ import { InputGroup } from "@/shared/components/ui/input-group";
+@@ -18,7 +18,6 @@ type Props = {
+   paises: RutaOption[];
+   tiposPuntoEnlace: RutaOption[];
+   puntosEnlace: RutaOption[];
+-  ciudades: RutaOption[];
+ 
+   onGuardar: (row: FilaMetodoPais) => void;
+   onCancelar?: () => void;
+@@ -34,7 +33,6 @@ export function PaisForm({
+   paises,
+   tiposPuntoEnlace,
+   puntosEnlace,
+-  ciudades,
+   onGuardar,
+   onCancelar,
+   isPending = false,
+@@ -51,11 +49,9 @@ export function PaisForm({
+     return paises.filter((pais) => String(pais.cod_continente) === String(row.continente?.value));
+   }, [paises, row.continente]);
+ 
+-  const ciudadesFiltradas = React.useMemo(() => {
+-    if (!row.pais) return [];
+-
+-    return ciudades.filter((ciudad) => String(ciudad.cod_pais) === String(row.pais?.value));
+-  }, [ciudades, row.pais]);
++  // Solo las ciudades del país elegido (la lista completa pesa varios MB).
++  const { opciones: ciudadesPais, cargando: cargandoCiudades } = useCiudadesPais(row.pais?.value);
++  const ciudadesFiltradas = ciudadesPais as RutaOption[];
+ 
+   const puntosFiltrados = React.useMemo(() => {
+     if (!row.pais || !row.tipo_puntoenlace) return [];
+@@ -162,7 +158,7 @@ export function PaisForm({
+                 }))
+               }
+               options={ciudadesFiltradas}
+-              placeholder="Seleccione..."
++              placeholder={cargandoCiudades ? "Cargando ciudades..." : "Seleccione..."}
+               searchPlaceholder="Buscar ciudad..."
+               disabled={!row.pais}
+             />
+diff --git a/src/features/pricing/tarifas/components/metodo-pais/pais-table.tsx b/src/features/pricing/tarifas/components/metodo-pais/pais-table.tsx
+index cb374cc..7e33ab7 100644
+--- a/src/features/pricing/tarifas/components/metodo-pais/pais-table.tsx
++++ b/src/features/pricing/tarifas/components/metodo-pais/pais-table.tsx
+@@ -50,7 +50,6 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
+       paises: normalizarOpciones(catalogos.paises),
+       tiposPuntoEnlace: normalizarOpciones(catalogos.tiposPuntoEnlace),
+       puntosEnlace: normalizarOpciones(catalogos.puntosEnlace),
+-      ciudades: normalizarOpciones(catalogos.ciudades),
+     }),
+     [
+       catalogos.tiposRuta,
+@@ -58,7 +57,6 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
+       catalogos.paises,
+       catalogos.tiposPuntoEnlace,
+       catalogos.puntosEnlace,
+-      catalogos.ciudades,
+     ],
+   );
+ 
+@@ -125,9 +123,15 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
+             (item) => String(item.value) === String(fila.cod_puntoenlace),
+           ) ?? null,
+ 
++        // La ruta ya trae el nombre de su ciudad (no se descarga el catálogo de ciudades).
+         ciudad:
+-          catalogosRuta.ciudades.find((item) => String(item.value) === String(fila.cod_ciudad)) ??
+-          null,
++          fila.cod_ciudad == null
++            ? null
++            : {
++                value: fila.cod_ciudad,
++                label: `${fila.siglas_ciudad ?? ""} - ${fila.nombre_ciudad ?? ""}`,
++                cod_pais: fila.cod_pais,
++              },
+       })),
+     [rutas.data, catalogosRuta],
+   );
+@@ -226,7 +230,6 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
+           paises={catalogosRuta.paises}
+           tiposPuntoEnlace={catalogosRuta.tiposPuntoEnlace}
+           puntosEnlace={catalogosRuta.puntosEnlace}
+-          ciudades={catalogosRuta.ciudades}
+           onGuardar={handleGuardar}
+           onCancelar={() => setFilaEditando(null)}
+           isPending={insertarRuta.isPending || actualizarRuta.isPending}
+diff --git a/src/features/pricing/tarifas/hooks/use-catalogos-tarifas.ts b/src/features/pricing/tarifas/hooks/use-catalogos-tarifas.ts
+index 4c89e43..88510ea 100644
+--- a/src/features/pricing/tarifas/hooks/use-catalogos-tarifas.ts
++++ b/src/features/pricing/tarifas/hooks/use-catalogos-tarifas.ts
+@@ -2,7 +2,6 @@ import React from "react";
+ import type { Servicio } from "@/features/catalogos";
+ import {
+   type CentroCostoCatalog,
+-  type CiudadesCatalog,
+   type ContinentesCatalog,
+   type EmpresaCatalog,
+   type EstadoCatalog,
+@@ -73,7 +72,6 @@ type CatalogosProcesados = {
+   unidadesMedida: RelacionTipoCatalog[];
+   unidadesPeso: RelacionTipoCatalog[];
+   continentes: ContinentesCatalog[];
+-  ciudades: CiudadesCatalog[];
+   tiposClasificacionServicio: RelacionTipoCatalog[];
+   usuarios: UsuariosCatalog[];
+ };
