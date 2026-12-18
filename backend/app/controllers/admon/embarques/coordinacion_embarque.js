@@ -20,6 +20,7 @@ const { parsePositiveInteger } = require("../../../utils/parseNumero")
 const { obtenerCamposFaltantes } = require("../../../utils/revisaCampos");
 const { formatoCorreoDigital } = require("../../../utils/formatoCorreoTracking");
 const { asignar_descripciones_estado_tracking } = require("../../../utils/coordinaciones/tracking")
+const { escaparPatronLike, parsearFiltrosAtributosOpcionales } = require("../../../utils/coordinaciones/atributosOpcionales")
 
 module.exports.listar_coordinacion = async (campos) =>{
     if('cod_cc' in campos && 'cod_empresa' in campos){
@@ -156,6 +157,20 @@ module.exports.listar_coordinacion = async (campos) =>{
                 if(estadoFin !== null){
                     estructuraConsulta.whereRaw("COALESCE(CO.ESTADO_FIN_TRACKING, 0) = ?", [estadoFin])
                 }
+            }
+
+            // ? Filtros opcionales genericos sobre JSON_ATRIBUTOS_OPCIONALES
+            // ? (cualquier modulo puede mandar sus claves): coincidencia parcial,
+            // ? sin distinguir mayusculas. ISJSON evita que JSON_VALUE falle con
+            // ? filas ajenas al formato.
+            const filtros_atributos_opcionales = parsearFiltrosAtributosOpcionales(
+                campos.filtros_atributos_opcionales
+            );
+            for (const [clave, texto] of Object.entries(filtros_atributos_opcionales)) {
+                estructuraConsulta.whereRaw(
+                    `LOWER(JSON_VALUE(CASE WHEN ISJSON(CO.JSON_ATRIBUTOS_OPCIONALES) = 1 THEN CO.JSON_ATRIBUTOS_OPCIONALES ELSE NULL END, '$.${clave}')) LIKE LOWER(?) ESCAPE '!'`,
+                    [`%${escaparPatronLike(texto)}%`]
+                );
             }
 
             const total = await estructuraConsulta.clone()
@@ -410,10 +425,14 @@ module.exports.crear_coordinacion = async (campos, usuario) => {
                             .where("TIPO_ID", fila_tipo_estado.TIPO_ID)
                             .first();    
                             
-        var fecha_atra_f = null;               
-        if('fecha_atraque' in campos){
-            fecha_atra_f = moment.utc(campos.fecha_atraque).format('YYYY-MM-DD HH:mm:ss')
+        let fecha_atra_f = null;
+        if ('fecha_atraque' in campos && campos.fecha_atraque) {
+            fecha_atra_f = moment.utc(campos.fecha_atraque).format('YYYY-MM-DD HH:mm:ss');
         }
+
+        const fecha_creacion_f = 'fecha_creacion' in campos && campos.fecha_creacion
+            ? moment.utc(campos.fecha_creacion).format('YYYY-MM-DD HH:mm:ss')
+            : await cropa_fecha_hora_actual();
 
         //generar atributos opcionales segun el tipo de salida de coordinacion
         let json_atributos_opcionales = null;
@@ -436,7 +455,7 @@ module.exports.crear_coordinacion = async (campos, usuario) => {
             "TIPO_ID_EMBARQUE"   : campos.cod_tipo_embarque,
             "ENTIDAD_ID_CLI"     : campos.cod_entidad_cli,            
             "ID_FILE"            : cod_file,
-            "FECHA_CREACION"     : await cropa_fecha_hora_actual(),
+            "FECHA_CREACION"     : fecha_creacion_f,
             "PAIS_ID_ORIGEN"     : campos.cod_pais_origen,
             "PAIS_ID_DESTINO"    : campos.cod_pais_destino,            
             "PUNTOENLACE_ID_ORIGEN"   : campos.puerto_id_origen,
@@ -750,7 +769,8 @@ module.exports.actualizar_coordinacion = async (campos) => {
                             "CONTACTO_ID_CLIENTE"       : campos.cliente_contacto_id,
                             "JSON_DOCUMENTOS"           : campos.json_documentos,
                             "NOM_BARCO"                 : 'nom_barco' in campos ? campos.nom_barco : null,
-                            "FECHA_ATRAQUE"             : 'fecha_atraque' in campos ? campos.fecha_atraque : null,
+                            ...('fecha_atraque' in campos ? { "FECHA_ATRAQUE": campos.fecha_atraque } : {}),
+                            ...('fecha_creacion' in campos ? { "FECHA_CREACION": campos.fecha_creacion } : {}),
                             "TIPO_ID_COORDINACION"      : 'cod_tipo_coord' in campos ? campos.cod_tipo_coord  : null,
                         })
                         .then(async (resultado) => {
