@@ -98,6 +98,9 @@ const INPUTS_NO_VISIBLES = new Set([
   "valor_flete",
 
   "valor_factura",
+
+  // EQUIPO DESHABILITADO: quitar esta línea para mostrar el criterio Equipo.
+  "cod_equipo",
 ]);
 
 /* ==========================================================================

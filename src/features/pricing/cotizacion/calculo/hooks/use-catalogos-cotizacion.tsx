@@ -29,7 +29,7 @@ import {
   normalizarNombre,
   normalizarUnidades,
   useCatalogosPricing,
-  useEquiposOperativos,
+  // useEquiposOperativos, // EQUIPO DESHABILITADO
 } from "@/features/pricing/shared";
 
 import { filtrarPorTipoTabla, normalizarOpciones } from "../lib/catalogos";
@@ -193,16 +193,18 @@ function useConstruirCatalogosCotizacion() {
 
   // Commodities activos (mismo catálogo que la pestaña Commodities de Tarifas).
   const commoditiesFetch = catalogoCommodities.useLista({ cod_estado: COD_ESTADO_ACTIVO });
+  // EQUIPO DESHABILITADO: descomentar para habilitar el criterio Equipo.
   // Equipos operativos y activos (misma consulta que el método Equipo de Tarifas).
-  const { opciones: equipos } = useEquiposOperativos();
+  // const { opciones: equipos } = useEquiposOperativos();
   const criterios = React.useMemo<Record<string, OpcionCriterio[]>>(
     () => ({
       cod_commodity: (commoditiesFetch.data ?? [])
         .filter((item) => Number(item.cod_estado) === COD_ESTADO_ACTIVO)
         .map((item) => ({ value: item.cod_commodity, label: item.nombre })),
-      cod_equipo: equipos.map((item) => ({ value: item.value, label: item.label })),
+      // EQUIPO DESHABILITADO
+      // cod_equipo: equipos.map((item) => ({ value: item.value, label: item.label })),
     }),
-    [commoditiesFetch.data, equipos],
+    [commoditiesFetch.data /* , equipos */],
   );
 
   return React.useMemo(
