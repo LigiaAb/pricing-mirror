@@ -1,0 +1,25 @@
+diff --git a/app/controllers/cotizaciones/cotizacion_cabecera.js b/app/controllers/cotizaciones/cotizacion_cabecera.js
+index 6424194..408cf1e 100644
+--- a/app/controllers/cotizaciones/cotizacion_cabecera.js
++++ b/app/controllers/cotizaciones/cotizacion_cabecera.js
+@@ -253,6 +253,20 @@ module.exports.getlista_cotizacion_cabecera = async (campos) => {
+     if ('cod_tipo_pago' in campos) {
+         estructuraConsulta.where('CC.TIPO_PAGO_ID', `${campos.cod_tipo_pago}`);
+     }
++    // Usuario de la versión activa (Gestión de Cotizaciones): las cotizaciones sin usuario se listan siempre.
++    if ('cod_usuario' in campos && campos.cod_usuario !== '') {
++        estructuraConsulta.where(function () {
++            this.where('VERSION_ACTIVA.USUARIO_ID', `${campos.cod_usuario}`)
++            .orWhereNull('VERSION_ACTIVA.USUARIO_ID');
++        });
++    }
++    // Estados que no se listan (lista separada por comas; ej. activas = sin confirmadas, vencidas, rechazadas...).
++    if ('cod_estados_excluir' in campos) {
++        const excluir = String(campos.cod_estados_excluir).split(',').map((e) => e.trim()).filter((e) => e !== '');
++        if (excluir.length > 0) {
++            estructuraConsulta.whereNotIn('CC.ESTADO_ID', excluir);
++        }
++    }
+ 
+     const data = await estructuraConsulta.select(
+         'CC.COTIZACIONCABECERA_ID AS COD_COTIZACION_CABECERA',
