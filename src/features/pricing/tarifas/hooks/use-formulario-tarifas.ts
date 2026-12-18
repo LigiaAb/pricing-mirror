@@ -127,10 +127,6 @@ const tipoCalculoPermitido = (tipoCalculo: unknown, metodoCalculo: unknown): boo
 // marítimas (#140).
 const COD_CC_SCALLING_SOLO_AEREO = 16;
 const METODO_SCALLING = "SCALLING";
-
-// EQUIPO DESHABILITADO: el método Equipo no se ofrece todavía. Para habilitarlo, comentar o
-// quitar esta constante y el filtro que la usa en el select de método (metodoCalculo).
-const METODO_EQUIPO = "EQUIPO";
 const TRANSPORTES_SIN_SCALLING = [NOMBRE_TRANSPORTE.TERRESTRE, NOMBRE_TRANSPORTE.MARITIMO];
 
 const scallingPermitido = (centroCosto: unknown, tipoTransporte: unknown): boolean =>
@@ -434,11 +430,6 @@ export function useFormulario({
             !(
               sinScalling &&
               tieneNombre(td, METODO_SCALLING) &&
-              getPlainValue(values_inter.metodoCalculo) !== td.value
-            ) &&
-            // EQUIPO DESHABILITADO: si una tarifa guardada ya lo tiene, se sigue mostrando.
-            !(
-              tieneNombre(td, METODO_EQUIPO) &&
               getPlainValue(values_inter.metodoCalculo) !== td.value
             ),
         );

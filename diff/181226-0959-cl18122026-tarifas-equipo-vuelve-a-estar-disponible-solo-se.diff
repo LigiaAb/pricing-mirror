@@ -1,0 +1,124 @@
+diff --git a/src/features/pricing/tarifas/components/tab-tarifas.tsx b/src/features/pricing/tarifas/components/tab-tarifas.tsx
+index e7517fa..54425af 100644
+--- a/src/features/pricing/tarifas/components/tab-tarifas.tsx
++++ b/src/features/pricing/tarifas/components/tab-tarifas.tsx
+@@ -14,8 +14,7 @@ import { cn } from "@/shared/lib/utils";
+ import { useTarifaCobertura } from "../api/tarifa-cobertura";
+ import { useTarifaCostoPorcentajeje } from "../api/tarifa-costo-porcentaje";
+ import { useTarifaCostoVenta } from "../api/tarifa-costoventa";
+-// EQUIPO DESHABILITADO: descomentar para habilitar el método Equipo.
+-// import { useTarifaEquipo } from "../api/tarifa-equipo";
++import { useTarifaEquipo } from "../api/tarifa-equipo";
+ import { useTarifaPorcentaje } from "../api/tarifa-porcentaje";
+ import { useTarifaRangos } from "../api/tarifa-rangos";
+ import type { FilaServicioMetodo } from "../api/types-api";
+@@ -29,8 +28,7 @@ import { PaisTable } from "./metodo-pais/pais-table";
+ import { MetodoCobertura } from "./metodos/cobertura/cobertura";
+ import { MetodoCostoPorcentaje } from "./metodos/costo-porcentaje/costo-porcentaje";
+ import { MetodoCostoVenta } from "./metodos/costoVenta/costo-venta";
+-// EQUIPO DESHABILITADO: descomentar para habilitar el método Equipo.
+-// import { MetodoEquipo } from "./metodos/equipo/equipo";
++import { MetodoEquipo } from "./metodos/equipo/equipo";
+ import { MetodoPorcentaje } from "./metodos/porcentaje/porcentaje";
+ import { RangoTable } from "./metodos/rango/rango-table";
+ import { ScallingTable } from "./metodos/scalling/scalling-table";
+@@ -133,11 +131,10 @@ export function TarifasTabs({
+     ...(codMetodo == null ? {} : { codMetodo, cod_metodo: codMetodo }),
+   });
+   const costoVentaQuery = useTarifaCostoVenta({ ...(codMetodo == null ? {} : { codMetodo }) });
+-  // EQUIPO DESHABILITADO: descomentar para habilitar el método Equipo.
+-  // const tarifaEquipo = useTarifaEquipo({
+-  //   codEstado: 1,
+-  //   ...(codMetodo == null ? {} : { codMetodo }),
+-  // });
++  const tarifaEquipo = useTarifaEquipo({
++    codEstado: 1,
++    ...(codMetodo == null ? {} : { codMetodo }),
++  });
+   const porcentajeQuery = useTarifaPorcentaje({ ...(codMetodo == null ? {} : { codMetodo }) });
+   const costoPorcentajeQuery = useTarifaCostoPorcentajeje({
+     ...(codMetodo == null ? {} : { codMetodo }),
+@@ -190,13 +187,12 @@ export function TarifasTabs({
+         };
+         break;
+ 
+-      // EQUIPO DESHABILITADO: descomentar para habilitar el método Equipo.
+-      // case "EQUIPO":
+-      //   tabsMetodo = {
+-      //     value: "metodo",
+-      //     label: "Equipo",
+-      //   };
+-      //   break;
++      case "EQUIPO":
++        tabsMetodo = {
++          value: "metodo",
++          label: "Equipo",
++        };
++        break;
+ 
+       case "PORCENTAJE RUBRO":
+         tabsMetodo = {
+@@ -315,10 +311,9 @@ export function TarifasTabs({
+         elMetodoExiste = (costoVentaQuery.data ?? []).length > 0;
+         break;
+ 
+-      // EQUIPO DESHABILITADO: descomentar para habilitar el método Equipo.
+-      // case 103:
+-      //   elMetodoExiste = (tarifaEquipo.data ?? []).length > 0;
+-      //   break;
++      case 103:
++        elMetodoExiste = (tarifaEquipo.data ?? []).length > 0;
++        break;
+ 
+       case 148:
+         elMetodoExiste = (porcentajeQuery.data ?? []).length > 0;
+@@ -344,7 +339,7 @@ export function TarifasTabs({
+   }, [
+     rangosQuery.data,
+     costoVentaQuery.data,
+-    // tarifaEquipo.data, // EQUIPO DESHABILITADO
++    tarifaEquipo.data,
+     porcentajeQuery.data,
+     coberturaQuery.data /* scallingQuery.data */,
+     values.cod_tipo,
+@@ -373,10 +368,9 @@ export function TarifasTabs({
+         componente = <MetodoCostoVenta {...props} />;
+         break;
+ 
+-      // EQUIPO DESHABILITADO: descomentar para habilitar el método Equipo.
+-      // case 103:
+-      //   componente = <MetodoEquipo {...props} />;
+-      //   break;
++      case 103:
++        componente = <MetodoEquipo {...props} />;
++        break;
+ 
+       case 148:
+         componente = <MetodoPorcentaje {...props} />;
+diff --git a/src/features/pricing/tarifas/hooks/use-formulario-tarifas.ts b/src/features/pricing/tarifas/hooks/use-formulario-tarifas.ts
+index c4d82eb..c93453f 100644
+--- a/src/features/pricing/tarifas/hooks/use-formulario-tarifas.ts
++++ b/src/features/pricing/tarifas/hooks/use-formulario-tarifas.ts
+@@ -127,10 +127,6 @@ const tipoCalculoPermitido = (tipoCalculo: unknown, metodoCalculo: unknown): boo
+ // marítimas (#140).
+ const COD_CC_SCALLING_SOLO_AEREO = 16;
+ const METODO_SCALLING = "SCALLING";
+-
+-// EQUIPO DESHABILITADO: el método Equipo no se ofrece todavía. Para habilitarlo, comentar o
+-// quitar esta constante y el filtro que la usa en el select de método (metodoCalculo).
+-const METODO_EQUIPO = "EQUIPO";
+ const TRANSPORTES_SIN_SCALLING = [NOMBRE_TRANSPORTE.TERRESTRE, NOMBRE_TRANSPORTE.MARITIMO];
+ 
+ const scallingPermitido = (centroCosto: unknown, tipoTransporte: unknown): boolean =>
+@@ -435,11 +431,6 @@ export function useFormulario({
+               sinScalling &&
+               tieneNombre(td, METODO_SCALLING) &&
+               getPlainValue(values_inter.metodoCalculo) !== td.value
+-            ) &&
+-            // EQUIPO DESHABILITADO: si una tarifa guardada ya lo tiene, se sigue mostrando.
+-            !(
+-              tieneNombre(td, METODO_EQUIPO) &&
+-              getPlainValue(values_inter.metodoCalculo) !== td.value
+             ),
+         );
+       }
