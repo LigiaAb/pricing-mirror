@@ -1,0 +1,56 @@
+diff --git a/app/controllers/actividades/actividades.js b/app/controllers/actividades/actividades.js
+index 06419f8..f6792cd 100644
+--- a/app/controllers/actividades/actividades.js
++++ b/app/controllers/actividades/actividades.js
+@@ -28,6 +28,17 @@ const fechaLimiteCierre = (tabla) =>
+     `DATEADD(DAY, NULLIF(${diasConfiguracion("CONFIGURACION_ACTIVIDAD_DIASCIERRE", tabla)}, 0), CONVERT(date, ${tabla}.ACTIVIDAD_FECHA_PROGRAMACION))`;
+ 
+ const hoyGuatemala = () => ahoraGuatemala().format("YYYY-MM-DD");
++
++/**
++ * Filtra `query` (ACTIVIDAD con alias `tabla`) a las actividades disponibles: abiertas (no finalizadas,
++ * anuladas ni vencidas), dentro de su plazo de cierre y sin resultado registrado.
++ */
++module.exports.filtrar_actividades_disponibles = (query, tabla) => query
++    .whereIn(`${tabla}.ESTADO_ID`, ESTADOS_ACTIVIDAD_ABIERTA)
++    .whereRaw(`ISNULL(${fechaLimiteCierre(tabla)}, '9999-12-31') >= ?`, [hoyGuatemala()])
++    .whereNotExists(function () {
++        this.select(1).from({ AR: "ACTIVIDAD_RESULTADO" }).whereRaw(`AR.ACTIVIDAD_ID = ${tabla}.ACTIVIDAD_ID`);
++    });
+ const fechaLatina = (iso) => iso.slice(0, 10).split("-").reverse().join("/");
+ 
+ /**
+diff --git a/app/controllers/cotizaciones/cotizacion_cabecera.js b/app/controllers/cotizaciones/cotizacion_cabecera.js
+index 429f372..6424194 100644
+--- a/app/controllers/cotizaciones/cotizacion_cabecera.js
++++ b/app/controllers/cotizaciones/cotizacion_cabecera.js
+@@ -1,4 +1,4 @@
+-const { insertar_actividad } = require("../actividades/actividades");
++const { insertar_actividad, filtrar_actividades_disponibles } = require("../actividades/actividades");
+ const { crear_coordinacion_cotizacion } = require("../admon/embarques/coordinacion_embarque");
+ const { generar_html_cotizacion } = require("../admon/notificaciones/plantilla_html_cotizacion");
+ const { recuperaAcualizaCorrelativoTabla } = require("../admon/obtienerCorrelativoGlobal");
+@@ -1074,17 +1074,18 @@ const arbol_actividades_cotizacion = async (cod_cotizacion_cabecera) => {
+ }
+ module.exports.arbol_actividades_cotizacion = arbol_actividades_cotizacion;
+ 
+-// Actividades finales del arbol (para elegir en cual queda COTIZACION CONFIRMADA / RECHAZADA). La mas reciente primero.
++// Actividades disponibles del arbol (activas, no vencidas y sin resultado), para elegir en cual queda
++// COTIZACION CONFIRMADA / RECHAZADA. La mas reciente primero.
+ module.exports.listar_actividades_finales_cotizacion = async (campos) => {
+     if (!("cod_cotizacion_cabecera" in campos)) {
+         return { success: false, cod_mensaje: 1043, mensaje: 'faltan parametros requeridos, verifique' };
+     }
+-    const { finales } = await arbol_actividades_cotizacion(campos.cod_cotizacion_cabecera);
+-    if (!finales.length) return [];
+-    return await azureSqlClient({ AC: "ACTIVIDAD" })
++    const { ids } = await arbol_actividades_cotizacion(campos.cod_cotizacion_cabecera);
++    if (!ids.length) return [];
++    return await filtrar_actividades_disponibles(azureSqlClient({ AC: "ACTIVIDAD" }), 'AC')
+         .leftJoin({ TI: "TIPO" }, 'TI.TIPO_ID', 'AC.TIPO_ID')
+         .leftJoin({ ES: "ESTADO" }, 'ES.ESTADO_ID', 'AC.ESTADO_ID')
+-        .whereIn('AC.ACTIVIDAD_ID', finales)
++        .whereIn('AC.ACTIVIDAD_ID', ids)
+         .orderBy('AC.ACTIVIDAD_FECHA', 'desc')
+         .orderBy('AC.ACTIVIDAD_ID', 'desc')
+         .select(

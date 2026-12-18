@@ -4,6 +4,10 @@ Registro para dar seguimiento a lo hecho en el módulo **pricing**. Entradas nue
 Cada entrada: rama · módulo/submódulo · qué y por qué · diff generado (si aplica). **Máximo 2–3 líneas**; el detalle va
 en el comentario del issue. Solo la semana actual: lo anterior está en `docs/cambios/AAAA-MM.md`.
 
+## 18/12/2026
+
+- **Pricing / Cotización + backend** (`claude/18122026-work-pricing-cotizacion`) (#669, **mejora**): al confirmar o rechazar, el diálogo lista todas las actividades disponibles del árbol (activas, no vencidas y sin resultado; `filtrar_actividades_disponibles` en `actividades.js`) en lugar de solo las finales sin seguimiento. Diff: `181226-0834-cl18122026-cotizacion-confirmar-lista-las-actividades-dispon.diff` (front y `backend/`).
+
 ## 17/12/2026
 
 - **Pricing / Cotización** (`claude/17122026-work-pricing-cotizacion-spot`) (#656, **bug**): el estado «RECHAZADO» del Spot se buscaba como «RECHAZADO_GLOBAL», que no resolvía; ahora es «RECHAZADO» de tipo GLOBAL (igual que Autorización Spot). Con eso la versión muestra «Rechazado» y un rubro rechazado ya no sale SPOT con «Original». Diff: `171226-1625-cl17122026-cotizacion-spot-rechazado-se-reconoce-en-la-versi.diff`.

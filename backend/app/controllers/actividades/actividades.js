@@ -28,6 +28,17 @@ const fechaLimiteCierre = (tabla) =>
     `DATEADD(DAY, NULLIF(${diasConfiguracion("CONFIGURACION_ACTIVIDAD_DIASCIERRE", tabla)}, 0), CONVERT(date, ${tabla}.ACTIVIDAD_FECHA_PROGRAMACION))`;
 
 const hoyGuatemala = () => ahoraGuatemala().format("YYYY-MM-DD");
+
+/**
+ * Filtra `query` (ACTIVIDAD con alias `tabla`) a las actividades disponibles: abiertas (no finalizadas,
+ * anuladas ni vencidas), dentro de su plazo de cierre y sin resultado registrado.
+ */
+module.exports.filtrar_actividades_disponibles = (query, tabla) => query
+    .whereIn(`${tabla}.ESTADO_ID`, ESTADOS_ACTIVIDAD_ABIERTA)
+    .whereRaw(`ISNULL(${fechaLimiteCierre(tabla)}, '9999-12-31') >= ?`, [hoyGuatemala()])
+    .whereNotExists(function () {
+        this.select(1).from({ AR: "ACTIVIDAD_RESULTADO" }).whereRaw(`AR.ACTIVIDAD_ID = ${tabla}.ACTIVIDAD_ID`);
+    });
 const fechaLatina = (iso) => iso.slice(0, 10).split("-").reverse().join("/");
 
 /**
