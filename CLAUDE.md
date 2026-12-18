@@ -53,6 +53,7 @@ Formato de rama, título de commit, `diff:guardar` y `CAMBIOS.md`: `docs/FLUJO.m
    `node <espejo>/scripts/aplicar-diff.mjs <espejo>/diff/<archivo>.diff --check` y luego el mismo sin `--check`.
 3. Diffs que **no** se aplican y por qué; o "no hay diff que aplicar" si no cambió `src/features` ni `backend/`.
 4. Nunca indicar `git apply`, `patch` ni copiar carpetas. Detalle del flujo en `docs/FLUJO.md`.
+5. **Si un diff no aplica por un error de la usuaria** (carpeta o ruta equivocada): responder en una línea qué faltó (ej. «faltó `backend\` en la ruta») y repetir solo los comandos afectados en el **mismo formato** (`<espejo>`), sin rutas absolutas ni variantes nuevas.
 
 ## Lectura económica (tokens)
 
