@@ -63,12 +63,12 @@ export type CotizacionesTableProps = {
   /** Permiso de Autorizar: sin él no se muestran Confirmar ni Rechazar. Por defecto `true`. */
   puedeAutorizar?: boolean | undefined;
   limpiarCotizacion: () => void;
-  /** `codActividadFinal`: actividad que recibe COTIZACION RECHAZADA (si el árbol tiene varias finales). */
+  /** `codActividadFinal`: actividad que recibe COTIZACION RECHAZADA (si el árbol tiene varias disponibles). */
   rechazarCotizacion: (
     codCotizacionCabecera: Id,
     codActividadFinal?: Id | undefined,
   ) => Promise<boolean>;
-  /** `codActividadFinal`: actividad que recibe COTIZACION CONFIRMADA (si el árbol tiene varias finales). */
+  /** `codActividadFinal`: actividad que recibe COTIZACION CONFIRMADA (si el árbol tiene varias disponibles). */
   confirmarCotizacion: (
     codCotizacionCabecera: Id,
     codActividadFinal?: Id | undefined,
@@ -336,7 +336,7 @@ export function CotizacionesTable({
     ],
   );
 
-  // Árbol de actividades con varias finales: se elige cuál recibe COTIZACION CONFIRMADA / RECHAZADA.
+  // Árbol de actividades con varias disponibles: se elige cuál recibe COTIZACION CONFIRMADA / RECHAZADA.
   const [eleccionFinal, setEleccionFinal] = React.useState<{
     accion: AccionActividadFinal;
     codCotizacionCabecera: Id;
@@ -367,7 +367,7 @@ export function CotizacionesTable({
       try {
         actividades = await fetchActividadesFinalesCotizacion(codCotizacionCabecera);
       } catch {
-        // Sin la lista se sigue igual: el back usa la actividad final más reciente.
+        // Sin la lista se sigue igual: el back usa la actividad final más reciente (también sin disponibles).
       } finally {
         setBuscandoFinales(false);
       }

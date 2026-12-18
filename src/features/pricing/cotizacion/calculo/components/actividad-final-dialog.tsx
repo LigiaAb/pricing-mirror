@@ -35,8 +35,8 @@ const TEXTOS: Record<AccionActividadFinal, { titulo: string; resultado: string; 
 };
 
 /**
- * Al confirmar o rechazar una cotización cuyo árbol de actividades tiene varias actividades finales:
- * se elige en cuál queda el resultado (por defecto la más reciente, la primera).
+ * Al confirmar o rechazar una cotización cuyo árbol tiene varias actividades disponibles (activas, no vencidas y
+ * sin resultado): se elige en cuál queda el resultado (por defecto la más reciente, la primera).
  */
 export function ActividadFinalDialog({
   accion,
@@ -73,8 +73,8 @@ export function ActividadFinalDialog({
             {textos.titulo} cotización #{codCotizacionCabecera}
           </DialogTitle>
           <DialogDescription>
-            La cotización tiene varias actividades finales. Elige en cuál queda el resultado «
-            {textos.resultado}».
+            La cotización tiene varias actividades activas sin resultado. Elige en cuál queda el
+            resultado «{textos.resultado}».
           </DialogDescription>
         </DialogHeader>
         <RadioGroup value={valor} onValueChange={setSeleccion} className="gap-3">

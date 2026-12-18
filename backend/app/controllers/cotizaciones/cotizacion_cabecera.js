@@ -1,4 +1,4 @@
-const { insertar_actividad } = require("../actividades/actividades");
+const { insertar_actividad, filtrar_actividades_disponibles } = require("../actividades/actividades");
 const { crear_coordinacion_cotizacion } = require("../admon/embarques/coordinacion_embarque");
 const { generar_html_cotizacion } = require("../admon/notificaciones/plantilla_html_cotizacion");
 const { recuperaAcualizaCorrelativoTabla } = require("../admon/obtienerCorrelativoGlobal");
@@ -1074,17 +1074,18 @@ const arbol_actividades_cotizacion = async (cod_cotizacion_cabecera) => {
 }
 module.exports.arbol_actividades_cotizacion = arbol_actividades_cotizacion;
 
-// Actividades finales del arbol (para elegir en cual queda COTIZACION CONFIRMADA / RECHAZADA). La mas reciente primero.
+// Actividades disponibles del arbol (activas, no vencidas y sin resultado), para elegir en cual queda
+// COTIZACION CONFIRMADA / RECHAZADA. La mas reciente primero.
 module.exports.listar_actividades_finales_cotizacion = async (campos) => {
     if (!("cod_cotizacion_cabecera" in campos)) {
         return { success: false, cod_mensaje: 1043, mensaje: 'faltan parametros requeridos, verifique' };
     }
-    const { finales } = await arbol_actividades_cotizacion(campos.cod_cotizacion_cabecera);
-    if (!finales.length) return [];
-    return await azureSqlClient({ AC: "ACTIVIDAD" })
+    const { ids } = await arbol_actividades_cotizacion(campos.cod_cotizacion_cabecera);
+    if (!ids.length) return [];
+    return await filtrar_actividades_disponibles(azureSqlClient({ AC: "ACTIVIDAD" }), 'AC')
         .leftJoin({ TI: "TIPO" }, 'TI.TIPO_ID', 'AC.TIPO_ID')
         .leftJoin({ ES: "ESTADO" }, 'ES.ESTADO_ID', 'AC.ESTADO_ID')
-        .whereIn('AC.ACTIVIDAD_ID', finales)
+        .whereIn('AC.ACTIVIDAD_ID', ids)
         .orderBy('AC.ACTIVIDAD_FECHA', 'desc')
         .orderBy('AC.ACTIVIDAD_ID', 'desc')
         .select(

@@ -1,0 +1,85 @@
+diff --git a/src/features/pricing/cotizacion/calculo/api/cotizacion-cabecera.ts b/src/features/pricing/cotizacion/calculo/api/cotizacion-cabecera.ts
+index 6e32c0f..fd79689 100644
+--- a/src/features/pricing/cotizacion/calculo/api/cotizacion-cabecera.ts
++++ b/src/features/pricing/cotizacion/calculo/api/cotizacion-cabecera.ts
+@@ -290,7 +290,7 @@ export function useValidarElegibilidadCotizacion() {
+  * CONFIRMAR
+  * ========================================================================== */
+ 
+-/** Actividad final (sin seguimiento) del árbol de actividades de la cotización. */
++/** Actividad del árbol de actividades de la cotización disponible: activa, no vencida y sin resultado. */
+ const actividadFinalCotizacionSchema = z.looseObject({
+   cod_actividad: zId,
+   asunto: z.string().nullish().catch(null),
+@@ -301,7 +301,7 @@ const actividadFinalCotizacionSchema = z.looseObject({
+ 
+ export type ActividadFinalCotizacion = z.infer<typeof actividadFinalCotizacionSchema>;
+ 
+-/** Actividades finales del árbol de la cotización (confirmar / rechazar), la más reciente primero (sin caché: se pide al confirmar). */
++/** Actividades disponibles del árbol de la cotización (confirmar / rechazar), la más reciente primero (sin caché: se pide al confirmar). */
+ export async function fetchActividadesFinalesCotizacion(
+   codCotizacionCabecera: Id,
+ ): Promise<ActividadFinalCotizacion[]> {
+diff --git a/src/features/pricing/cotizacion/calculo/components/actividad-final-dialog.tsx b/src/features/pricing/cotizacion/calculo/components/actividad-final-dialog.tsx
+index 803f1e0..532bea4 100644
+--- a/src/features/pricing/cotizacion/calculo/components/actividad-final-dialog.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/actividad-final-dialog.tsx
+@@ -35,8 +35,8 @@ const TEXTOS: Record<AccionActividadFinal, { titulo: string; resultado: string;
+ };
+ 
+ /**
+- * Al confirmar o rechazar una cotización cuyo árbol de actividades tiene varias actividades finales:
+- * se elige en cuál queda el resultado (por defecto la más reciente, la primera).
++ * Al confirmar o rechazar una cotización cuyo árbol tiene varias actividades disponibles (activas, no vencidas y
++ * sin resultado): se elige en cuál queda el resultado (por defecto la más reciente, la primera).
+  */
+ export function ActividadFinalDialog({
+   accion,
+@@ -73,8 +73,8 @@ export function ActividadFinalDialog({
+             {textos.titulo} cotización #{codCotizacionCabecera}
+           </DialogTitle>
+           <DialogDescription>
+-            La cotización tiene varias actividades finales. Elige en cuál queda el resultado «
+-            {textos.resultado}».
++            La cotización tiene varias actividades activas sin resultado. Elige en cuál queda el
++            resultado «{textos.resultado}».
+           </DialogDescription>
+         </DialogHeader>
+         <RadioGroup value={valor} onValueChange={setSeleccion} className="gap-3">
+diff --git a/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx b/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx
+index 477af3c..303d646 100644
+--- a/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx
+@@ -63,12 +63,12 @@ export type CotizacionesTableProps = {
+   /** Permiso de Autorizar: sin él no se muestran Confirmar ni Rechazar. Por defecto `true`. */
+   puedeAutorizar?: boolean | undefined;
+   limpiarCotizacion: () => void;
+-  /** `codActividadFinal`: actividad que recibe COTIZACION RECHAZADA (si el árbol tiene varias finales). */
++  /** `codActividadFinal`: actividad que recibe COTIZACION RECHAZADA (si el árbol tiene varias disponibles). */
+   rechazarCotizacion: (
+     codCotizacionCabecera: Id,
+     codActividadFinal?: Id | undefined,
+   ) => Promise<boolean>;
+-  /** `codActividadFinal`: actividad que recibe COTIZACION CONFIRMADA (si el árbol tiene varias finales). */
++  /** `codActividadFinal`: actividad que recibe COTIZACION CONFIRMADA (si el árbol tiene varias disponibles). */
+   confirmarCotizacion: (
+     codCotizacionCabecera: Id,
+     codActividadFinal?: Id | undefined,
+@@ -336,7 +336,7 @@ export function CotizacionesTable({
+     ],
+   );
+ 
+-  // Árbol de actividades con varias finales: se elige cuál recibe COTIZACION CONFIRMADA / RECHAZADA.
++  // Árbol de actividades con varias disponibles: se elige cuál recibe COTIZACION CONFIRMADA / RECHAZADA.
+   const [eleccionFinal, setEleccionFinal] = React.useState<{
+     accion: AccionActividadFinal;
+     codCotizacionCabecera: Id;
+@@ -367,7 +367,7 @@ export function CotizacionesTable({
+       try {
+         actividades = await fetchActividadesFinalesCotizacion(codCotizacionCabecera);
+       } catch {
+-        // Sin la lista se sigue igual: el back usa la actividad final más reciente.
++        // Sin la lista se sigue igual: el back usa la actividad final más reciente (también sin disponibles).
+       } finally {
+         setBuscandoFinales(false);
+       }

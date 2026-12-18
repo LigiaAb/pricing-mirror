@@ -290,7 +290,7 @@ export function useValidarElegibilidadCotizacion() {
  * CONFIRMAR
  * ========================================================================== */
 
-/** Actividad final (sin seguimiento) del árbol de actividades de la cotización. */
+/** Actividad del árbol de actividades de la cotización disponible: activa, no vencida y sin resultado. */
 const actividadFinalCotizacionSchema = z.looseObject({
   cod_actividad: zId,
   asunto: z.string().nullish().catch(null),
@@ -301,7 +301,7 @@ const actividadFinalCotizacionSchema = z.looseObject({
 
 export type ActividadFinalCotizacion = z.infer<typeof actividadFinalCotizacionSchema>;
 
-/** Actividades finales del árbol de la cotización (confirmar / rechazar), la más reciente primero (sin caché: se pide al confirmar). */
+/** Actividades disponibles del árbol de la cotización (confirmar / rechazar), la más reciente primero (sin caché: se pide al confirmar). */
 export async function fetchActividadesFinalesCotizacion(
   codCotizacionCabecera: Id,
 ): Promise<ActividadFinalCotizacion[]> {
