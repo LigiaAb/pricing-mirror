@@ -3,7 +3,12 @@
 import { Plus, Save, X } from "lucide-react";
 import React from "react";
 
-import { ComboboxOpcion } from "@/features/pricing/shared";
+import {
+  buscarPuntosEnlace,
+  ComboboxOpcion,
+  MIN_BUSQUEDA_PUNTO_ENLACE,
+} from "@/features/pricing/shared";
+import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
 
 import { Button } from "@/shared/components/ui/button";
 
@@ -11,6 +16,7 @@ import { Field, FieldLabel } from "@/shared/components/ui/field";
 
 import { InputGroup } from "@/shared/components/ui/input-group";
 import {
+  aOpcionPuntoScalling,
   type FilaMetodoScalling,
   METODO_SCALLING,
   type MonedaScallingOption,
@@ -23,7 +29,6 @@ type Props = {
   value?: FilaMetodoScalling | null;
 
   tiposPuntoEnlace: TipoPuntoEnlaceScallingOption[];
-  puntosEnlace: PuntoEnlaceScallingOption[];
   monedas: MonedaScallingOption[];
 
   tipoPuntoEnlaceDefault?: TipoPuntoEnlaceScallingOption | null;
@@ -37,7 +42,6 @@ type Props = {
 export function ScallingForm({
   value,
   tiposPuntoEnlace,
-  puntosEnlace,
   monedas,
   tipoPuntoEnlaceDefault,
   onGuardar,
@@ -65,15 +69,13 @@ export function ScallingForm({
     setRow(value ?? crearBase());
   }, [value, crearBase]);
 
-  const puntosFiltrados = React.useMemo(() => {
-    if (!row.tipo_puntoenlace) {
-      return [];
-    }
-
-    return puntosEnlace.filter(
-      (punto) => String(punto.cod_tipo) === String(row.tipo_puntoenlace?.cod_tipo),
-    );
-  }, [puntosEnlace, row.tipo_puntoenlace]);
+  // Puntos del tipo elegido, buscados en el servidor al escribir (no hay catálogo completo).
+  const codTipo = row.tipo_puntoenlace?.cod_tipo;
+  const buscarPuntos = React.useCallback(
+    async (texto: string) =>
+      (await buscarPuntosEnlace(texto, { codTipo })).map(aOpcionPuntoScalling),
+    [codTipo],
+  );
 
   const cambiar = React.useCallback((cambio: Partial<FilaMetodoScalling>) => {
     setRow((prev) => ({ ...prev, ...cambio }));
@@ -137,7 +139,7 @@ export function ScallingForm({
 
         <InputGroup>
           <div className="w-full">
-            <ComboboxOpcion<PuntoEnlaceScallingOption>
+            <AsyncComboboxInput<PuntoEnlaceScallingOption>
               value={row.punto_enlace ?? null}
               onChange={(punto_enlace) =>
                 setRow((prev) => ({
@@ -162,9 +164,16 @@ export function ScallingForm({
                   punto_enlace: punto_enlace ?? null,
                 }))
               }
-              options={puntosFiltrados}
+              fetchOptions={buscarPuntos}
+              queryKey={`tarifas-scalling-punto-${codTipo ?? ""}`}
+              minSearchLength={MIN_BUSQUEDA_PUNTO_ENLACE}
+              fetchOnEmpty={false}
+              getOptionValue={(punto) => punto.value}
+              getOptionLabel={(punto) => punto.label}
               placeholder="Seleccione..."
-              searchPlaceholder="Buscar punto..."
+              searchPlaceholder="Buscar por código o nombre..."
+              contentClassName="z-[9999]"
+              clearable
               disabled={!row.tipo_puntoenlace}
             />
           </div>

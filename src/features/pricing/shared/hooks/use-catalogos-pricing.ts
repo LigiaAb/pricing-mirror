@@ -8,6 +8,8 @@
  * - Tarifas: useCatalogosTarifas = esto + opción "TODOS" + mapWithCatalogo.
  * - Cotizaciones: useCatalogosCotizacion = esto + normalización propia.
  *
+ * Usuarios: endpoint liviano (`useUsuariosPricing`), sin la configuración JSON de cada uno.
+ * Puntos de enlace tampoco (14 000+): `buscarPuntosEnlace` / `usePuntosEnlacePorId`.
  * Ciudades tampoco (40 000+): se consultan por país con `useCiudadesPais`.
  * Proveedores y clientes no van aquí: se buscan en el servidor al escribir
  * (`buscarProveedoresTarifa`, `buscarClientesTarifa`), sin descargar la lista completa.
@@ -28,7 +30,6 @@ import {
   empresas as fetchEmpresas,
   incoterms as fetchIncoterms,
   paises as fetchPaises,
-  puntosEnlace as fetchPuntosEnlace,
   servicios as fetchServicios,
   type Incoterm,
   type Moneda,
@@ -44,10 +45,10 @@ import {
   relacionTipo as useFetchRelacionTipo,
   rubros as useFetchRubros,
   tipos as useFetchTipos,
-  usuarios as useFetchUsuarios,
 } from "@/features/catalogos";
 import type { Entidad } from "@/features/entidades";
 import { type Metodo, useMetodos } from "../api/metodos";
+import { useUsuariosPricing } from "../api/usuarios";
 import { esUnidadEmbarque } from "../calculadora-embarque/lib/unidades";
 import { conAmbosFormatos } from "../lib/formatos";
 
@@ -134,7 +135,6 @@ export type CatalogosPricing = {
   tiposPuntoEnlace: TipoCatalog[];
   tiposRuta: TipoCatalog[];
   monedas: MonedaCatalog[];
-  puntosEnlace: PuntoEnlaceCatalog[];
   paises: PaisesCatalog[];
   unidadesMedida: RelacionTipoCatalog[];
   unidadesPeso: RelacionTipoCatalog[];
@@ -154,10 +154,9 @@ export function useCatalogosPricing() {
   const estados = useFetchEstados.useLista();
   const incoterms = fetchIncoterms.useLista();
   const monedas = useFetchMonedas.useLista({ cod_estado: 1 });
-  const puntosEnlace = fetchPuntosEnlace.useLista();
   const paises = fetchPaises.useLista({ cod_estado: 1 });
   const continentes = continentesFetch.useLista();
-  const usuarios = useFetchUsuarios.useLista();
+  const usuarios = useUsuariosPricing();
 
   const isLoading = React.useMemo(
     () =>
@@ -168,7 +167,6 @@ export function useCatalogosPricing() {
       tiposRelacion.isLoading ||
       incoterms.isLoading ||
       monedas.isLoading ||
-      puntosEnlace.isLoading ||
       paises.isLoading ||
       continentes.isLoading ||
       estados.isLoading ||
@@ -183,7 +181,6 @@ export function useCatalogosPricing() {
       tiposRelacion.isLoading,
       incoterms.isLoading,
       monedas.isLoading,
-      puntosEnlace.isLoading,
       paises.isLoading,
       continentes.isLoading,
       estados.isLoading,
@@ -266,11 +263,6 @@ export function useCatalogosPricing() {
       metodos: metodos.data ?? [],
       servicios: servicios.data ?? [],
       monedas: (monedas.data ?? []) as MonedaCatalog[],
-      puntosEnlace: ((puntosEnlace.data ?? []) as PuntoEnlaceCatalog[]).map((item) => ({
-        ...item,
-        value: item.cod_puntoenlace as string | number,
-        label: String(item.label ?? item.nombre ?? ""),
-      })),
       paises: ((paises.data ?? []) as PaisesCatalog[]).map((item) => ({
         ...item,
         value: item.cod_pais as string | number,
@@ -294,7 +286,7 @@ export function useCatalogosPricing() {
           value: r.cod_rubro,
         })) as RubroCatalog[]
       ).filter((item) => estaActivo(item.cod_estado)),
-      usuarios: (usuarios.data ?? []) as UsuariosCatalog[],
+      usuarios: usuarios.usuarios,
     };
 
     return base as CatalogosPricing;
@@ -309,10 +301,9 @@ export function useCatalogosPricing() {
     incoterms.data,
     servicios.data,
     monedas.data,
-    puntosEnlace.data,
     paises.data,
     continentes.data,
-    usuarios.data,
+    usuarios.usuarios,
   ]);
 
   return {

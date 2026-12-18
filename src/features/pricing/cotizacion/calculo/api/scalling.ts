@@ -19,6 +19,8 @@ export const rutaScallingSchema = z
 
     codigo: z.union([z.string(), z.number()]).nullable().optional(),
 
+    cod_puntoenlace: zId.nullable().optional(),
+
     punto_enlace: z.union([z.string(), z.number()]).nullable().optional(),
 
     rate: numeroNullable,

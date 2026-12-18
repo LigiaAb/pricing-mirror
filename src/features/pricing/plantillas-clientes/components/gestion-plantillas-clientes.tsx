@@ -111,7 +111,6 @@ export function GestionPlantillasClientes() {
       tiposPago: opciones(catalogos.tiposPago),
       paises: opciones(catalogos.paises),
       tiposPuntoEnlace,
-      puntosEnlace: opciones(catalogos.puntosEnlace),
     }),
     [catalogos, tiposPuntoEnlace],
   );

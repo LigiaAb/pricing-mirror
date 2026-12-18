@@ -40,7 +40,6 @@ import type {
   MetodoCatalogo,
   MonedaCatalogo,
   OpcionCriterio,
-  PuntoEnlaceCatalogo,
   ReasonCodeSpot,
   RubroCatalogo,
   ServicioCatalogo,
@@ -61,8 +60,6 @@ export type CatalogosCalculo = {
   /** Tipos de carga + clasificaciones de carga (los usa Carrier/Flete). */
   tipos: CatalogoTipo[];
   categoriasTransporte: CatalogoTipo[];
-
-  puntosEnlace: PuntoEnlaceCatalogo[];
 
   unidadesMedida: Unidad[];
   unidadesPeso: Unidad[];
@@ -92,14 +89,6 @@ function construirCatalogosCalculo(base: CatalogosPricing): CatalogosCalculo {
     monedas: (base.monedas ?? []).flatMap((moneda) =>
       moneda.cod_moneda == null ? [] : [{ ...moneda, cod_moneda: moneda.cod_moneda }],
     ),
-
-    puntosEnlace: (base.puntosEnlace ?? []).flatMap((punto) => {
-      const value = punto.value ?? punto.cod_puntoenlace;
-
-      if (value == null) return [];
-
-      return [{ ...punto, value, label: String(punto.label ?? punto.nombre ?? "") }];
-    }),
 
     unidadesMedida: normalizarUnidades(base.unidadesMedida),
     unidadesPeso: normalizarUnidades(base.unidadesPeso),
@@ -133,7 +122,6 @@ function construirCatalogosFormulario(base: CatalogosPricing): CatalogosFormular
     tiposPuntoEnlace: normalizarOpciones(
       filtrarPorTipoTabla(base.tipos, ["PUNTO_ENLACE", "TIPO_PUNTOENLACE"]),
     ),
-    puntosEnlace: normalizarOpciones(base.puntosEnlace),
   };
 }
 

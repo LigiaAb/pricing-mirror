@@ -9,7 +9,6 @@ import {
   type Metodo,
   type MonedaCatalog,
   type PaisesCatalog,
-  type PuntoEnlaceCatalog,
   type RelacionTipoCatalog,
   type RubroCatalog,
   type TipoCatalog,
@@ -67,7 +66,6 @@ type CatalogosProcesados = {
   tiposPuntoEnlace: TipoCatalog[];
   tiposRuta: RutaOption[];
   monedas: MonedaCatalog[];
-  puntosEnlace: PuntoEnlaceCatalog[];
   paises: PaisesCatalog[];
   unidadesMedida: RelacionTipoCatalog[];
   unidadesPeso: RelacionTipoCatalog[];

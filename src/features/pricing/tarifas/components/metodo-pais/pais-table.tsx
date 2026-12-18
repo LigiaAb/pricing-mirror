@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { usePuntosEnlacePorId } from "@/features/pricing/shared";
 import { DataTable } from "@/shared/components/data-table/data-table";
 import {
   type TarifaRutaMutationPayload,
@@ -49,15 +50,8 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
       continentes: normalizarOpciones(catalogos.continentes),
       paises: normalizarOpciones(catalogos.paises),
       tiposPuntoEnlace: normalizarOpciones(catalogos.tiposPuntoEnlace),
-      puntosEnlace: normalizarOpciones(catalogos.puntosEnlace),
     }),
-    [
-      catalogos.tiposRuta,
-      catalogos.continentes,
-      catalogos.paises,
-      catalogos.tiposPuntoEnlace,
-      catalogos.puntosEnlace,
-    ],
+    [catalogos.tiposRuta, catalogos.continentes, catalogos.paises, catalogos.tiposPuntoEnlace],
   );
 
   // const continentesFetch = continentes.useLista();
@@ -95,6 +89,12 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
 
   const [filaEditando, setFilaEditando] = React.useState<FilaMetodoPais | null>(null);
 
+  // Solo los puntos de las rutas del método (no se descarga el catálogo completo).
+  const { puntos: puntosRutas } = usePuntosEnlacePorId(
+    React.useMemo(() => (rutas.data ?? []).map((fila) => fila.cod_puntoenlace), [rutas.data]),
+  );
+  const puntosEnlace = React.useMemo(() => normalizarOpciones(puntosRutas), [puntosRutas]);
+
   const data = React.useMemo<FilaMetodoPais[]>(
     () =>
       (rutas.data ?? []).map((fila) => ({
@@ -119,9 +119,7 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
           ) ?? null,
 
         punto_enlace:
-          catalogosRuta.puntosEnlace.find(
-            (item) => String(item.value) === String(fila.cod_puntoenlace),
-          ) ?? null,
+          puntosEnlace.find((item) => String(item.value) === String(fila.cod_puntoenlace)) ?? null,
 
         // La ruta ya trae el nombre de su ciudad (no se descarga el catálogo de ciudades).
         ciudad:
@@ -133,7 +131,7 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
                 cod_pais: fila.cod_pais,
               },
       })),
-    [rutas.data, catalogosRuta],
+    [rutas.data, catalogosRuta, puntosEnlace],
   );
 
   const formatearFilaApi = React.useCallback(
@@ -229,7 +227,6 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
           continentes={catalogosRuta.continentes}
           paises={catalogosRuta.paises}
           tiposPuntoEnlace={catalogosRuta.tiposPuntoEnlace}
-          puntosEnlace={catalogosRuta.puntosEnlace}
           onGuardar={handleGuardar}
           onCancelar={() => setFilaEditando(null)}
           isPending={insertarRuta.isPending || actualizarRuta.isPending}

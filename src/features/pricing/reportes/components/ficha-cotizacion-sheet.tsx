@@ -29,6 +29,7 @@ import {
   useCatalogosCotizacion,
   type VersionCotizacion,
 } from "@/features/pricing/cotizacion/calculo";
+import { usePuntosEnlacePorId } from "@/features/pricing/shared";
 import { Button } from "@/shared/components/ui/button";
 import { Loader } from "@/shared/components/ui/loader";
 import {
@@ -158,6 +159,15 @@ type Opcion = { value?: unknown; label?: unknown };
 function ContenidoFicha({ fila }: { fila: FilaKpi }) {
   const ficha = useFichaCotizacion(fila);
   const { formulario, calculo, isLoading: cargandoCatalogos } = useCatalogosCotizacion();
+  // Solo los puntos de enlace de esta cotización (no se descarga el catálogo completo).
+  const { puntos: puntosEnlace } = usePuntosEnlacePorId([
+    ficha.cabecera?.cod_puntoenlace_origen,
+    ficha.cabecera?.cod_puntoenlace_destino,
+    ...(ficha.detalle?.legs ?? []).flatMap((leg) => [
+      leg.cod_puntoenlace_origen,
+      leg.cod_puntoenlace_destino,
+    ]),
+  ]);
 
   /** Texto de un código buscándolo en un catálogo `{ value, label }`. */
   const etiquetaDe = (catalogo: readonly Opcion[] | undefined, valor: unknown) => {
@@ -179,6 +189,7 @@ function ContenidoFicha({ fila }: { fila: FilaKpi }) {
     if (idCampo === "ciudadDestino")
       return texto((cabecera as Registro).nombre_ciudad_destino as string) ?? String(valor);
     const catalogo = def.formulario?.catalogo as keyof typeof formulario | undefined;
+    if (catalogo === "puntosEnlace") return etiquetaDe(puntosEnlace, valor);
     return catalogo ? etiquetaDe(formulario[catalogo] as readonly Opcion[], valor) : String(valor);
   };
 
@@ -388,8 +399,8 @@ function ContenidoFicha({ fila }: { fila: FilaKpi }) {
                 celdas: [
                   String(leg.orden),
                   etiquetaDe(formulario.tiposTransporte, leg.cod_tipo_transporte) ?? VACIO,
-                  `${etiquetaDe(formulario.puntosEnlace, leg.cod_puntoenlace_origen) ?? VACIO} → ${
-                    etiquetaDe(formulario.puntosEnlace, leg.cod_puntoenlace_destino) ?? VACIO
+                  `${etiquetaDe(puntosEnlace, leg.cod_puntoenlace_origen) ?? VACIO} → ${
+                    etiquetaDe(puntosEnlace, leg.cod_puntoenlace_destino) ?? VACIO
                   }`,
                   texto(leg.entidad_nombre) ?? VACIO,
                   formatNumero(leg.rate),

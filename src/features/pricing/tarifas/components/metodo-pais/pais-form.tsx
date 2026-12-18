@@ -2,7 +2,13 @@
 
 import { Plus, Save, X } from "lucide-react";
 import React from "react";
-import { ComboboxOpcion, useCiudadesPais } from "@/features/pricing/shared";
+import {
+  buscarPuntosEnlace,
+  ComboboxOpcion,
+  MIN_BUSQUEDA_PUNTO_ENLACE,
+  useCiudadesPais,
+} from "@/features/pricing/shared";
+import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
 import { Button } from "@/shared/components/ui/button";
 import { Field, FieldLabel } from "@/shared/components/ui/field";
 import { InputGroup } from "@/shared/components/ui/input-group";
@@ -17,7 +23,6 @@ type Props = {
   continentes: RutaOption[];
   paises: RutaOption[];
   tiposPuntoEnlace: RutaOption[];
-  puntosEnlace: RutaOption[];
 
   onGuardar: (row: FilaMetodoPais) => void;
   onCancelar?: () => void;
@@ -32,7 +37,6 @@ export function PaisForm({
   continentes,
   paises,
   tiposPuntoEnlace,
-  puntosEnlace,
   onGuardar,
   onCancelar,
   isPending = false,
@@ -53,15 +57,14 @@ export function PaisForm({
   const { opciones: ciudadesPais, cargando: cargandoCiudades } = useCiudadesPais(row.pais?.value);
   const ciudadesFiltradas = ciudadesPais as RutaOption[];
 
-  const puntosFiltrados = React.useMemo(() => {
-    if (!row.pais || !row.tipo_puntoenlace) return [];
-
-    return puntosEnlace.filter(
-      (punto) =>
-        String(punto.cod_pais) === String(row.pais?.value) &&
-        String(punto.cod_tipo) === String(row.tipo_puntoenlace?.value),
-    );
-  }, [puntosEnlace, row.pais, row.tipo_puntoenlace]);
+  // Puntos del país y tipo elegidos, buscados en el servidor al escribir (no hay catálogo completo).
+  const codPais = row.pais?.value;
+  const codTipo = row.tipo_puntoenlace?.value;
+  const buscarPuntos = React.useCallback(
+    async (texto: string) =>
+      (await buscarPuntosEnlace(texto, { codPais, codTipo })) as RutaOption[],
+    [codPais, codTipo],
+  );
 
   const guardar = () => {
     if (!row.tipo) return;
@@ -192,23 +195,28 @@ export function PaisForm({
           <Field>
             <FieldLabel>Aduana/Puerto/Aeropuerto</FieldLabel>
 
-            <InputGroup>
-              <ComboboxOpcion<RutaOption>
-                label="Aduana/Puerto/Aeropuerto"
-                value={row.punto_enlace ?? null}
-                onChange={(punto_enlace) =>
-                  setRow((prev) => ({
-                    ...prev,
-                    punto_enlace,
-                    ciudad: null,
-                  }))
-                }
-                options={puntosFiltrados}
-                placeholder="Seleccione..."
-                searchPlaceholder="Buscar punto de enlace..."
-                disabled={!row.pais || !row.tipo_puntoenlace}
-              />
-            </InputGroup>
+            <AsyncComboboxInput<RutaOption>
+              label="Aduana/Puerto/Aeropuerto"
+              value={row.punto_enlace ?? null}
+              onChange={(punto_enlace) =>
+                setRow((prev) => ({
+                  ...prev,
+                  punto_enlace,
+                  ciudad: null,
+                }))
+              }
+              fetchOptions={buscarPuntos}
+              queryKey={`tarifas-ruta-punto-${codPais ?? ""}-${codTipo ?? ""}`}
+              minSearchLength={MIN_BUSQUEDA_PUNTO_ENLACE}
+              fetchOnEmpty={false}
+              getOptionValue={(punto) => String(punto.value)}
+              getOptionLabel={(punto) => punto.label}
+              placeholder="Seleccione..."
+              searchPlaceholder="Buscar por código o nombre..."
+              contentClassName="z-[9999]"
+              clearable
+              disabled={!row.pais || !row.tipo_puntoenlace}
+            />
           </Field>
         </>
       )}

@@ -1,0 +1,44 @@
+diff --git a/app/controllers/tarifas/usuario_nombre.js b/app/controllers/tarifas/usuario_nombre.js
+new file mode 100644
+index 0000000..0b6e47e
+--- /dev/null
++++ b/app/controllers/tarifas/usuario_nombre.js
+@@ -0,0 +1,12 @@
++// Usuarios para Tarifas y Cotizaciones (nombre del ultimo usuario, solicitante/autorizador
++// de spot y filtro por usuario). listausuario trae la columna USUARIO_JSON de cada usuario
++// (~1 MB para ~200 usuarios); aqui solo van codigo, correo y estado (~15 KB).
++module.exports.lista_usuario_nombre_tarifa = async () => {
++    return azureSqlClient({ U: "USUARIO" })
++        .select(
++            "U.USUARIO_ID AS COD_USUARIO",
++            "U.USUARIO_CORREO AS USUARIO",
++            "U.ESTADO_ID AS COD_ESTADO",
++        )
++        .orderBy("U.USUARIO_CORREO");
++};
+diff --git a/routes/admon/route_tarifas.js b/routes/admon/route_tarifas.js
+index a1d163d..44f7eee 100644
+--- a/routes/admon/route_tarifas.js
++++ b/routes/admon/route_tarifas.js
+@@ -25,6 +25,7 @@ const { getlista_tarifa_rango, insertar_tarifa_rango, actualizar_tarifa_rango, e
+ const { getlista_ruta, insertar_ruta, actualizar_ruta, eliminar_ruta } = require("../../app/controllers/tarifas/tarifa_ruta");
+ const { getlista_tarifa_scalling, insertar_tarifa_scalling, actualizar_tarifa_scalling, eliminar_tarifa_scalling } = require("../../app/controllers/tarifas/tarifa_scalling");
+ const { busqueda_punto_enlace_tarifa } = require("../../app/controllers/tarifas/punto_enlace_busqueda");
++const { lista_usuario_nombre_tarifa } = require("../../app/controllers/tarifas/usuario_nombre");
+ const { getlista_tarifa_spot, insertar_tarifa_spot, actualizar_tarifa_spot, eliminar_tarifa_spot, cargar_archivo_spot } = require("../../app/controllers/tarifas/tarifa_spot");
+ const { report_hit_rate, report_realizacion_de_precio, report_kpi_cotizaciones } = require("../../app/controllers/cotizaciones/tarifa_reportes");
+ const { consultar_ultimas_tarifas } = require("../../app/controllers/tarifas/paso_tarifas_a_clipper");
+@@ -414,6 +415,13 @@ module.exports.AppCloudRoutesTarifas = (app) => {
+         .catch(e => res.apiResponse(undefined,e.message,404));
+     });
+ 
++    //Usuarios livianos (codigo y correo, sin USUARIO_JSON) para Tarifas y Cotizaciones
++    app.get("/lista-usuario-nombre-tarifa", (req, res) => {
++        lista_usuario_nombre_tarifa()
++        .then((i) => {res.apiResponse(i)})
++        .catch(e => res.apiResponse(undefined,e.message,404));
++    });
++
+     //Apis tarifa scalling
+     app.get("/lista-tarifa-scalling", (req, res) => {
+         getlista_tarifa_scalling(req.query)
