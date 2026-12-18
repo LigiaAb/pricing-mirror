@@ -1,0 +1,25 @@
+diff --git a/app/controllers/tarifas/tarifa_spot.js b/app/controllers/tarifas/tarifa_spot.js
+index 4c3bc16..21a93fc 100644
+--- a/app/controllers/tarifas/tarifa_spot.js
++++ b/app/controllers/tarifas/tarifa_spot.js
+@@ -24,16 +24,16 @@ const es_estado_rechazado = async (trx, cod_estado) => {
+ }
+ 
+ /*
+- * Rechazar un Spot rechaza la versión completa (#656): los demás Spot de la versión pasan a
+- * rechazado y la versión queda en el estado rechazado. Los totales guardados no cambian
+- * (quedan con el Spot). Solo UPDATE, dentro de la misma transacción.
++ * Rechazar un Spot rechaza la versión completa (#656): los demás Spot de la versión que aún no
++ * estén autorizados pasan a rechazado (#672) y la versión queda en el estado rechazado. Los
++ * totales guardados no cambian (quedan con el Spot). Solo UPDATE, dentro de la misma transacción.
+  */
+ const rechazar_version_spot = async (trx, spot, campos) => {
+     const otros = await trx("TARIFA_SPOT")
+         .where('COTIZACIONDETALLE_ID', `${spot.COTIZACIONDETALLE_ID}`)
+         .whereNot('TARIFASPOT_ID', `${spot.TARIFASPOT_ID}`)
+         .where(function () {
+-            this.whereNull('ESTADO_ID').orWhereNot('ESTADO_ID', `${campos.cod_estado}`);
++            this.whereNull('ESTADO_ID').orWhereNotIn('ESTADO_ID', [`${campos.cod_estado}`, `${ESTADO_SPOT_AUTORIZADO}`]);
+         });
+     for (const otro of otros) {
+         await trx("TARIFA_SPOT")
