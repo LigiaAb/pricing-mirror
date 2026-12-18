@@ -93,13 +93,17 @@ export function escribirVistaUrl(params: URLSearchParams, vista: VistaCotizacion
   else params.set(PARAM_VISTA, vista);
 }
 
-/** Reemplaza la query de la URL actual (sin navegar ni agregar historial). */
+/**
+ * Reemplaza la query de la URL actual (sin navegar ni agregar historial).
+ * El estado va en `null`: si se pasa `window.history.state` (interno de Next, `__NA`), Next no
+ * sincroniza `useSearchParams` y los filtros no se aplican.
+ */
 export function actualizarUrlCotizaciones(cambiar: (params: URLSearchParams) => void) {
   const params = new URLSearchParams(window.location.search);
   cambiar(params);
   const query = params.toString();
   window.history.replaceState(
-    window.history.state,
+    null,
     "",
     `${window.location.pathname}${query === "" ? "" : `?${query}`}${window.location.hash}`,
   );
