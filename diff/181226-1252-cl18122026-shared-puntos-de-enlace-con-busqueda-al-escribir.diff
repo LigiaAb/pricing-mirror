@@ -1,0 +1,977 @@
+diff --git a/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx b/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
+index 6bee139..2a10c8b 100644
+--- a/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
++++ b/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
+@@ -169,7 +169,6 @@ export function AutorizarTarifaSpot() {
+       tiposPago: opciones(catalogos.tiposPago),
+       paises: opciones(catalogos.paises),
+       tiposPuntoEnlace: opciones(catalogos.tiposPuntoEnlace),
+-      puntosEnlace: opciones(catalogos.puntosEnlace),
+     }),
+     [catalogos],
+   );
+diff --git a/src/features/pricing/cotizacion/calculo/api/scalling.ts b/src/features/pricing/cotizacion/calculo/api/scalling.ts
+index 017ac3e..bd4f284 100644
+--- a/src/features/pricing/cotizacion/calculo/api/scalling.ts
++++ b/src/features/pricing/cotizacion/calculo/api/scalling.ts
+@@ -19,6 +19,8 @@ export const rutaScallingSchema = z
+ 
+     codigo: z.union([z.string(), z.number()]).nullable().optional(),
+ 
++    cod_puntoenlace: zId.nullable().optional(),
++
+     punto_enlace: z.union([z.string(), z.number()]).nullable().optional(),
+ 
+     rate: numeroNullable,
+diff --git a/src/features/pricing/cotizacion/calculo/components/cotizacion-form.tsx b/src/features/pricing/cotizacion/calculo/components/cotizacion-form.tsx
+index 9fc0a6d..a95374c 100644
+--- a/src/features/pricing/cotizacion/calculo/components/cotizacion-form.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/cotizacion-form.tsx
+@@ -6,9 +6,11 @@ import * as React from "react";
+ import { NuevoContactoEntidad } from "@/features/entidades";
+ import {
+   buscarProveedoresTarifa,
++  buscarPuntosEnlace,
+   ComboboxOpcion,
+   esNombre,
+   MIN_BUSQUEDA_PROVEEDOR,
++  MIN_BUSQUEDA_PUNTO_ENLACE,
+ } from "@/features/pricing/shared";
+ import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
+ import { Button } from "@/shared/components/ui/button";
+@@ -474,6 +476,45 @@ export function CotizacionForm({
+   }
+ 
+   /** Select de un campo de la cabecera. La etiqueta y el catálogo salen de lib/cabecera.ts. */
++  /**
++   * Punto de enlace (origen/destino): se busca en el servidor al escribir, acotado al país y
++   * tipo elegidos (no hay catálogo completo de puntos).
++   */
++  const renderPuntoEnlace = (id: string, idPais: string, idTipo: string, className: string) => {
++    const codPais = obtenerOpcion(values[idPais])?.value ?? null;
++    const codTipo = obtenerOpcion(values[idTipo])?.value ?? null;
++    const buscar = async (texto: string): Promise<OpcionFormularioCotizacion[]> =>
++      (await buscarPuntosEnlace(texto, { codPais, codTipo })).flatMap((punto) =>
++        punto.value == null ? [] : [{ ...punto, value: punto.value, label: String(punto.label) }],
++      );
++
++    return (
++      <Field className={cn("flex flex-col", className, !verificarSiEsVisible(id) && "hidden")}>
++        <FieldLabel htmlFor={generarId(id)}>
++          {etiquetaCampo(id)}
++          {verificarSiEsRequerido(id) ? " *" : ""}
++        </FieldLabel>
++        <AsyncComboboxInput<OpcionFormularioCotizacion>
++          id={generarId(id)}
++          label={etiquetaCampo(id)}
++          contentClassName="z-[9999]"
++          value={obtenerOpcion(values[id])}
++          onChange={(value) => onInput({ id, val: value })}
++          fetchOptions={buscar}
++          queryKey={`cotizacion-${id}-${codPais ?? ""}-${codTipo ?? ""}`}
++          minSearchLength={MIN_BUSQUEDA_PUNTO_ENLACE}
++          fetchOnEmpty={false}
++          getOptionValue={(option) => String(option.value)}
++          getOptionLabel={(option) => String(option.label ?? "")}
++          placeholder="Seleccione..."
++          searchPlaceholder="Buscar por código o nombre..."
++          clearable
++          readOnly={verificarSiEsLectura(id)}
++        />
++      </Field>
++    );
++  };
++
+   const renderSelect = (id: string, className = "") =>
+     renderSelect_({ id, label: etiquetaCampo(id), className });
+ 
+@@ -716,7 +757,13 @@ export function CotizacionForm({
+ 
+             {!esTerrestre && renderSelect("tipoPuntoEnlaceOrigen")}
+ 
+-            {!esTerrestre && renderSelect("puntoEnlaceOrigen", "md:col-span-2")}
++            {!esTerrestre &&
++              renderPuntoEnlace(
++                "puntoEnlaceOrigen",
++                "paisOrigen",
++                "tipoPuntoEnlaceOrigen",
++                "md:col-span-2",
++              )}
+ 
+             {esTerrestre && renderSelect("ciudadOrigen")}
+ 
+@@ -728,7 +775,13 @@ export function CotizacionForm({
+ 
+             {!esTerrestre && renderSelect("tipoPuntoEnlaceDestino")}
+ 
+-            {!esTerrestre && renderSelect("puntoEnlaceDestino", "md:col-span-2")}
++            {!esTerrestre &&
++              renderPuntoEnlace(
++                "puntoEnlaceDestino",
++                "paisDestino",
++                "tipoPuntoEnlaceDestino",
++                "md:col-span-2",
++              )}
+ 
+             {esTerrestre && renderSelect("ciudadDestino")}
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx b/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
+index 927e3da..6778f6f 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
+@@ -40,7 +40,6 @@ import type {
+   MetodoCatalogo,
+   MonedaCatalogo,
+   OpcionCriterio,
+-  PuntoEnlaceCatalogo,
+   ReasonCodeSpot,
+   RubroCatalogo,
+   ServicioCatalogo,
+@@ -62,8 +61,6 @@ export type CatalogosCalculo = {
+   tipos: CatalogoTipo[];
+   categoriasTransporte: CatalogoTipo[];
+ 
+-  puntosEnlace: PuntoEnlaceCatalogo[];
+-
+   unidadesMedida: Unidad[];
+   unidadesPeso: Unidad[];
+ 
+@@ -93,14 +90,6 @@ function construirCatalogosCalculo(base: CatalogosPricing): CatalogosCalculo {
+       moneda.cod_moneda == null ? [] : [{ ...moneda, cod_moneda: moneda.cod_moneda }],
+     ),
+ 
+-    puntosEnlace: (base.puntosEnlace ?? []).flatMap((punto) => {
+-      const value = punto.value ?? punto.cod_puntoenlace;
+-
+-      if (value == null) return [];
+-
+-      return [{ ...punto, value, label: String(punto.label ?? punto.nombre ?? "") }];
+-    }),
+-
+     unidadesMedida: normalizarUnidades(base.unidadesMedida),
+     unidadesPeso: normalizarUnidades(base.unidadesPeso),
+ 
+@@ -133,7 +122,6 @@ function construirCatalogosFormulario(base: CatalogosPricing): CatalogosFormular
+     tiposPuntoEnlace: normalizarOpciones(
+       filtrarPorTipoTabla(base.tipos, ["PUNTO_ENLACE", "TIPO_PUNTOENLACE"]),
+     ),
+-    puntosEnlace: normalizarOpciones(base.puntosEnlace),
+   };
+ }
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion.ts b/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion.ts
+index 9090c5c..35fa45c 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion.ts
+@@ -1,7 +1,12 @@
+ "use client";
+ 
+ import * as React from "react";
+-import { esNombre, normalizarNombre, useCiudadesPais } from "@/features/pricing/shared";
++import {
++  esNombre,
++  normalizarNombre,
++  useCiudadesPais,
++  usePuntosEnlacePorId,
++} from "@/features/pricing/shared";
+ import type { CotizacionCabeceraPayload } from "../api/cotizacion-cabecera";
+ 
+ import { construirReglasFormulario } from "../lib/cabecera";
+@@ -285,6 +290,38 @@ export function useFormularioCotizacion({
+       return next;
+     });
+   }, [ciudades]);
++
++  /* ==========================================================================
++   * PUNTOS DE ENLACE: se buscan al escribir; el guardado (o GUA por defecto) se resuelve por id
++   * ========================================================================== */
++
++  const { puntos: puntosGuardados } = usePuntosEnlacePorId([
++    values.puntoEnlaceOrigen == null ? (values.cod_puntoenlace_origen as Id | null) : null,
++    values.puntoEnlaceDestino == null ? (values.cod_puntoenlace_destino as Id | null) : null,
++  ]);
++
++  React.useEffect(() => {
++    if (puntosGuardados.length === 0) return;
++
++    setValues((prev) => {
++      let next = prev;
++
++      for (const [campo, cod] of [
++        ["puntoEnlaceOrigen", "cod_puntoenlace_origen"],
++        ["puntoEnlaceDestino", "cod_puntoenlace_destino"],
++      ] as const) {
++        if (prev[campo] != null || prev[cod] == null) continue;
++
++        const punto = puntosGuardados.find((item) => mismoId(item.value, prev[cod]));
++
++        if (punto?.value != null) {
++          next = { ...next, [campo]: { ...punto, value: punto.value, label: String(punto.label) } };
++        }
++      }
++
++      return next;
++    });
++  }, [puntosGuardados]);
+   /* ==========================================================================
+    * CLIENTE / CONTACTOS / ESTACIÓN (hooks/use-formulario-cotizacion-entidades.ts)
+    * ========================================================================== */
+@@ -349,13 +386,9 @@ export function useFormularioCotizacion({
+           next.cod_tipo_puntoenlace_destino = tipoPunto?.value ?? null;
+ 
+           if (nombreTipoPunto === "AEROPUERTO" && mismoId(currentPaisId, COD_PAIS_GUATEMALA)) {
+-            const gua =
+-              (catalogos.puntosEnlace ?? []).find((item) =>
+-                mismoId(item.cod_puntoenlace ?? item.value, COD_PUNTO_ENLACE_GUA),
+-              ) ?? null;
+-
+-            next.puntoEnlaceOrigen = gua;
+-            next.cod_puntoenlace_origen = gua?.value ?? null;
++            // Se resuelve por id (no hay catálogo de puntos): ver PUNTOS DE ENLACE arriba.
++            next.puntoEnlaceOrigen = null;
++            next.cod_puntoenlace_origen = COD_PUNTO_ENLACE_GUA;
+           }
+           /*
+            * Las siglas de ciudad se repiten entre países: se valida que el país origen
+@@ -393,14 +426,7 @@ export function useFormularioCotizacion({
+         return next;
+       });
+     },
+-    [
+-      tipoPagoDefault,
+-      catalogos.tiposPuntoEnlace,
+-      catalogos.puntosEnlace,
+-      ciudades,
+-      currentPaisId,
+-      reglasCampos,
+-    ],
++    [tipoPagoDefault, catalogos.tiposPuntoEnlace, ciudades, currentPaisId, reglasCampos],
+   );
+   /* ==========================================================================
+    * CATÁLOGOS DEPENDIENTES / VISIBILIDAD / READONLY / REQUERIDOS
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-rubros-scalling.ts b/src/features/pricing/cotizacion/calculo/hooks/use-rubros-scalling.ts
+index 3454f90..1ea98cb 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-rubros-scalling.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-rubros-scalling.ts
+@@ -2,7 +2,7 @@
+ 
+ import React from "react";
+ 
+-import { TIPOS_TRANSPORTE } from "@/features/pricing/shared";
++import { TIPOS_TRANSPORTE, usePuntosEnlacePorId } from "@/features/pricing/shared";
+ 
+ import { useRutasScalling } from "../api/scalling";
+ 
+@@ -104,7 +104,7 @@ export function useRubrosScalling({
+   onCalcularScalling,
+   calculoContextKey = "",
+ }: Props) {
+-  const { puntosEnlace, monedas } = useCatalogosCotizacion().calculo;
++  const { monedas } = useCatalogosCotizacion().calculo;
+ 
+   const {
+     data: rutasDisponibles = [],
+@@ -112,6 +112,27 @@ export function useRubrosScalling({
+     isLoading: isLoadingRutas,
+   } = useRutasScalling(lectura ? null : entidadId);
+ 
++  // Solo los puntos de las rutas de scalling y de los legs (no se descarga el catálogo completo).
++  const idsPuntos = React.useMemo(
++    () => [
++      ...rutasDisponibles.map((ruta) => ruta.cod_puntoenlace),
++      ...legs.flatMap((leg) => [leg.cod_puntoenlace_origen, leg.cod_puntoenlace_destino]),
++    ],
++    [rutasDisponibles, legs],
++  );
++  const { puntos: puntosPorId } = usePuntosEnlacePorId(idsPuntos);
++  const puntosEnlace = React.useMemo<PuntoEnlaceScalling[]>(
++    () =>
++      puntosPorId.flatMap((punto) => {
++        const value = punto.value ?? punto.cod_puntoenlace;
++
++        if (value == null) return [];
++
++        return [{ ...punto, value, label: String(punto.label ?? punto.nombre ?? "") }];
++      }),
++    [puntosPorId],
++  );
++
+   const [puntoSeleccionado, setPuntoSeleccionado] = React.useState<PuntoEnlaceScalling | null>(
+     null,
+   );
+diff --git a/src/features/pricing/plantillas-clientes/components/gestion-plantillas-clientes.tsx b/src/features/pricing/plantillas-clientes/components/gestion-plantillas-clientes.tsx
+index cbea628..da393d8 100644
+--- a/src/features/pricing/plantillas-clientes/components/gestion-plantillas-clientes.tsx
++++ b/src/features/pricing/plantillas-clientes/components/gestion-plantillas-clientes.tsx
+@@ -111,7 +111,6 @@ export function GestionPlantillasClientes() {
+       tiposPago: opciones(catalogos.tiposPago),
+       paises: opciones(catalogos.paises),
+       tiposPuntoEnlace,
+-      puntosEnlace: opciones(catalogos.puntosEnlace),
+     }),
+     [catalogos, tiposPuntoEnlace],
+   );
+diff --git a/src/features/pricing/reportes/components/ficha-cotizacion-sheet.tsx b/src/features/pricing/reportes/components/ficha-cotizacion-sheet.tsx
+index f0d632b..54570d9 100644
+--- a/src/features/pricing/reportes/components/ficha-cotizacion-sheet.tsx
++++ b/src/features/pricing/reportes/components/ficha-cotizacion-sheet.tsx
+@@ -29,6 +29,7 @@ import {
+   useCatalogosCotizacion,
+   type VersionCotizacion,
+ } from "@/features/pricing/cotizacion/calculo";
++import { usePuntosEnlacePorId } from "@/features/pricing/shared";
+ import { Button } from "@/shared/components/ui/button";
+ import { Loader } from "@/shared/components/ui/loader";
+ import {
+@@ -158,6 +159,15 @@ type Opcion = { value?: unknown; label?: unknown };
+ function ContenidoFicha({ fila }: { fila: FilaKpi }) {
+   const ficha = useFichaCotizacion(fila);
+   const { formulario, calculo, isLoading: cargandoCatalogos } = useCatalogosCotizacion();
++  // Solo los puntos de enlace de esta cotización (no se descarga el catálogo completo).
++  const { puntos: puntosEnlace } = usePuntosEnlacePorId([
++    ficha.cabecera?.cod_puntoenlace_origen,
++    ficha.cabecera?.cod_puntoenlace_destino,
++    ...(ficha.detalle?.legs ?? []).flatMap((leg) => [
++      leg.cod_puntoenlace_origen,
++      leg.cod_puntoenlace_destino,
++    ]),
++  ]);
+ 
+   /** Texto de un código buscándolo en un catálogo `{ value, label }`. */
+   const etiquetaDe = (catalogo: readonly Opcion[] | undefined, valor: unknown) => {
+@@ -179,6 +189,7 @@ function ContenidoFicha({ fila }: { fila: FilaKpi }) {
+     if (idCampo === "ciudadDestino")
+       return texto((cabecera as Registro).nombre_ciudad_destino as string) ?? String(valor);
+     const catalogo = def.formulario?.catalogo as keyof typeof formulario | undefined;
++    if (catalogo === "puntosEnlace") return etiquetaDe(puntosEnlace, valor);
+     return catalogo ? etiquetaDe(formulario[catalogo] as readonly Opcion[], valor) : String(valor);
+   };
+ 
+@@ -388,8 +399,8 @@ function ContenidoFicha({ fila }: { fila: FilaKpi }) {
+                 celdas: [
+                   String(leg.orden),
+                   etiquetaDe(formulario.tiposTransporte, leg.cod_tipo_transporte) ?? VACIO,
+-                  `${etiquetaDe(formulario.puntosEnlace, leg.cod_puntoenlace_origen) ?? VACIO} → ${
+-                    etiquetaDe(formulario.puntosEnlace, leg.cod_puntoenlace_destino) ?? VACIO
++                  `${etiquetaDe(puntosEnlace, leg.cod_puntoenlace_origen) ?? VACIO} → ${
++                    etiquetaDe(puntosEnlace, leg.cod_puntoenlace_destino) ?? VACIO
+                   }`,
+                   texto(leg.entidad_nombre) ?? VACIO,
+                   formatNumero(leg.rate),
+diff --git a/src/features/pricing/shared/ARQUITECTURA.md b/src/features/pricing/shared/ARQUITECTURA.md
+index 12ba778..1dad7f4 100644
+--- a/src/features/pricing/shared/ARQUITECTURA.md
++++ b/src/features/pricing/shared/ARQUITECTURA.md
+@@ -8,6 +8,7 @@ Importar siempre por el barrel: `import { ... } from "@/features/pricing/shared"
+ shared/
+ ├─ api/
+ │  ├─ metodos.ts         ← catálogo de métodos de tarifa (createCatalogo)
++│  ├─ puntos-enlace.ts   ← puntos de enlace: `buscarPuntosEnlace` (al escribir) y `usePuntosEnlacePorId` (solo los que se muestran)
+ │  ├─ proveedores.ts     ← proveedores: `buscarProveedoresTarifa` (búsqueda al escribir; el paginado completo ya no se usa en pantallas)
+ │  ├─ clientes.ts        ← clientes
+ │  └─ tarifa-rangos.ts   ← SOLO lectura de rangos (las mutaciones están en tarifas/api/tarifa-rangos.ts)
+diff --git a/src/features/pricing/shared/api/puntos-enlace.ts b/src/features/pricing/shared/api/puntos-enlace.ts
+new file mode 100644
+index 0000000..7395a8a
+--- /dev/null
++++ b/src/features/pricing/shared/api/puntos-enlace.ts
+@@ -0,0 +1,99 @@
++import { useQuery } from "@tanstack/react-query";
++import React from "react";
++import { z } from "zod";
++import { CACHE_SEMI_STATIC } from "@/shared/api/cache";
++import { http } from "@/shared/api/client";
++import { parseEnvelope } from "@/shared/api/envelope";
++import type { PuntoEnlaceCatalog } from "../hooks/use-catalogos-pricing";
++
++/*
++ * Puntos de enlace sin descargar el catálogo completo (14 000+ puntos, ~3.4 MB):
++ * - `buscarPuntosEnlace`: por código o nombre al escribir (mín. 3 letras; país y tipo opcionales).
++ * - `usePuntosEnlacePorId`: solo los puntos que se muestran (guardados en rutas, scalling, legs…).
++ * Mismo formato que el catálogo: `value` = cod_puntoenlace, `label` = "CÓDIGO - NOMBRE".
++ */
++
++const ENDPOINT = "/api/appweb/busqueda-punto-enlace-tarifa";
++
++export const MIN_BUSQUEDA_PUNTO_ENLACE = 3;
++
++const puntoEnlaceSchema = z.object({
++  cod_puntoenlace: z.number(),
++  codigo: z.string().catch(""),
++  nombre: z.string().catch(""),
++  cod_pais: z.number(),
++  nombre_pais: z.string().catch(""),
++  cod_tipo: z.number(),
++  tipo_descripcion: z.string().catch(""),
++  cod_estado: z.number(),
++  estado_desc: z.string().catch(""),
++});
++
++type Id = string | number;
++
++/** Arreglo vacío estable (evita recalcular memos en cada render). */
++const SIN_PUNTOS: PuntoEnlaceCatalog[] = [];
++
++async function consultar(params: Record<string, unknown>, nombre: string) {
++  const registros = parseEnvelope(
++    await http.get<unknown>(ENDPOINT, { params }),
++    puntoEnlaceSchema,
++    nombre,
++  );
++
++  // Un punto puede venir más de una vez (varias identificaciones): se deja el primero.
++  const porId = new Map<number, PuntoEnlaceCatalog>();
++  for (const punto of registros) {
++    if (porId.has(punto.cod_puntoenlace)) continue;
++    porId.set(punto.cod_puntoenlace, {
++      ...punto,
++      value: punto.cod_puntoenlace,
++      label: `${punto.codigo} - ${punto.nombre}`,
++    });
++  }
++  return [...porId.values()];
++}
++
++/** Busca puntos por código o nombre; `codPais` / `codTipo` acotan la búsqueda. */
++export async function buscarPuntosEnlace(
++  texto: string,
++  filtros: { codPais?: Id | null | undefined; codTipo?: Id | null | undefined } = {},
++): Promise<PuntoEnlaceCatalog[]> {
++  const busqueda = texto.trim();
++  if (busqueda.length < MIN_BUSQUEDA_PUNTO_ENLACE) return [];
++
++  return consultar(
++    {
++      ref_busqueda: busqueda,
++      ...(filtros.codPais == null ? {} : { cod_pais: filtros.codPais }),
++      ...(filtros.codTipo == null ? {} : { cod_tipo: filtros.codTipo }),
++    },
++    "buscarPuntosEnlace",
++  );
++}
++
++/** Solo los puntos indicados (ids repetidos o vacíos se ignoran); sin ids no consulta. */
++export function usePuntosEnlacePorId(ids: ReadonlyArray<Id | null | undefined>): {
++  puntos: PuntoEnlaceCatalog[];
++  cargando: boolean;
++} {
++  const clave = React.useMemo(
++    () =>
++      [...new Set(ids.filter((id): id is Id => id != null && id !== "").map(String))]
++        .sort()
++        .join(","),
++    [ids],
++  );
++
++  const { data, isLoading } = useQuery({
++    queryKey: ["pricing", "puntos-enlace", "por-id", clave],
++    queryFn: () => consultar({ cod_puntoenlace: clave }, "usePuntosEnlacePorId"),
++    enabled: clave !== "",
++    ...CACHE_SEMI_STATIC,
++  });
++
++  return {
++    puntos: clave === "" ? SIN_PUNTOS : (data ?? SIN_PUNTOS),
++    cargando: clave !== "" && isLoading,
++  };
++}
+diff --git a/src/features/pricing/shared/hooks/use-catalogos-pricing.ts b/src/features/pricing/shared/hooks/use-catalogos-pricing.ts
+index 1771127..581c47c 100644
+--- a/src/features/pricing/shared/hooks/use-catalogos-pricing.ts
++++ b/src/features/pricing/shared/hooks/use-catalogos-pricing.ts
+@@ -8,6 +8,7 @@
+  * - Tarifas: useCatalogosTarifas = esto + opción "TODOS" + mapWithCatalogo.
+  * - Cotizaciones: useCatalogosCotizacion = esto + normalización propia.
+  *
++ * Puntos de enlace tampoco (14 000+): `buscarPuntosEnlace` / `usePuntosEnlacePorId`.
+  * Ciudades tampoco (40 000+): se consultan por país con `useCiudadesPais`.
+  * Proveedores y clientes no van aquí: se buscan en el servidor al escribir
+  * (`buscarProveedoresTarifa`, `buscarClientesTarifa`), sin descargar la lista completa.
+@@ -28,7 +29,6 @@ import {
+   empresas as fetchEmpresas,
+   incoterms as fetchIncoterms,
+   paises as fetchPaises,
+-  puntosEnlace as fetchPuntosEnlace,
+   servicios as fetchServicios,
+   type Incoterm,
+   type Moneda,
+@@ -134,7 +134,6 @@ export type CatalogosPricing = {
+   tiposPuntoEnlace: TipoCatalog[];
+   tiposRuta: TipoCatalog[];
+   monedas: MonedaCatalog[];
+-  puntosEnlace: PuntoEnlaceCatalog[];
+   paises: PaisesCatalog[];
+   unidadesMedida: RelacionTipoCatalog[];
+   unidadesPeso: RelacionTipoCatalog[];
+@@ -154,7 +153,6 @@ export function useCatalogosPricing() {
+   const estados = useFetchEstados.useLista();
+   const incoterms = fetchIncoterms.useLista();
+   const monedas = useFetchMonedas.useLista({ cod_estado: 1 });
+-  const puntosEnlace = fetchPuntosEnlace.useLista();
+   const paises = fetchPaises.useLista({ cod_estado: 1 });
+   const continentes = continentesFetch.useLista();
+   const usuarios = useFetchUsuarios.useLista();
+@@ -168,7 +166,6 @@ export function useCatalogosPricing() {
+       tiposRelacion.isLoading ||
+       incoterms.isLoading ||
+       monedas.isLoading ||
+-      puntosEnlace.isLoading ||
+       paises.isLoading ||
+       continentes.isLoading ||
+       estados.isLoading ||
+@@ -183,7 +180,6 @@ export function useCatalogosPricing() {
+       tiposRelacion.isLoading,
+       incoterms.isLoading,
+       monedas.isLoading,
+-      puntosEnlace.isLoading,
+       paises.isLoading,
+       continentes.isLoading,
+       estados.isLoading,
+@@ -266,11 +262,6 @@ export function useCatalogosPricing() {
+       metodos: metodos.data ?? [],
+       servicios: servicios.data ?? [],
+       monedas: (monedas.data ?? []) as MonedaCatalog[],
+-      puntosEnlace: ((puntosEnlace.data ?? []) as PuntoEnlaceCatalog[]).map((item) => ({
+-        ...item,
+-        value: item.cod_puntoenlace as string | number,
+-        label: String(item.label ?? item.nombre ?? ""),
+-      })),
+       paises: ((paises.data ?? []) as PaisesCatalog[]).map((item) => ({
+         ...item,
+         value: item.cod_pais as string | number,
+@@ -309,7 +300,6 @@ export function useCatalogosPricing() {
+     incoterms.data,
+     servicios.data,
+     monedas.data,
+-    puntosEnlace.data,
+     paises.data,
+     continentes.data,
+     usuarios.data,
+diff --git a/src/features/pricing/shared/index.ts b/src/features/pricing/shared/index.ts
+index ff0396c..c61a338 100644
+--- a/src/features/pricing/shared/index.ts
++++ b/src/features/pricing/shared/index.ts
+@@ -56,6 +56,11 @@ export {
+   proveedoresTarifaOptions,
+   useProveedoresTarifa,
+ } from "./api/proveedores";
++export {
++  buscarPuntosEnlace,
++  MIN_BUSQUEDA_PUNTO_ENLACE,
++  usePuntosEnlacePorId,
++} from "./api/puntos-enlace";
+ export {
+   type FiltrosTarifaRango,
+   TARIFA_RANGOS_QUERY_KEY,
+diff --git a/src/features/pricing/tarifas/components/metodo-pais/pais-form.tsx b/src/features/pricing/tarifas/components/metodo-pais/pais-form.tsx
+index 4a0f663..698d187 100644
+--- a/src/features/pricing/tarifas/components/metodo-pais/pais-form.tsx
++++ b/src/features/pricing/tarifas/components/metodo-pais/pais-form.tsx
+@@ -2,7 +2,13 @@
+ 
+ import { Plus, Save, X } from "lucide-react";
+ import React from "react";
+-import { ComboboxOpcion, useCiudadesPais } from "@/features/pricing/shared";
++import {
++  buscarPuntosEnlace,
++  ComboboxOpcion,
++  MIN_BUSQUEDA_PUNTO_ENLACE,
++  useCiudadesPais,
++} from "@/features/pricing/shared";
++import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
+ import { Button } from "@/shared/components/ui/button";
+ import { Field, FieldLabel } from "@/shared/components/ui/field";
+ import { InputGroup } from "@/shared/components/ui/input-group";
+@@ -17,7 +23,6 @@ type Props = {
+   continentes: RutaOption[];
+   paises: RutaOption[];
+   tiposPuntoEnlace: RutaOption[];
+-  puntosEnlace: RutaOption[];
+ 
+   onGuardar: (row: FilaMetodoPais) => void;
+   onCancelar?: () => void;
+@@ -32,7 +37,6 @@ export function PaisForm({
+   continentes,
+   paises,
+   tiposPuntoEnlace,
+-  puntosEnlace,
+   onGuardar,
+   onCancelar,
+   isPending = false,
+@@ -53,15 +57,14 @@ export function PaisForm({
+   const { opciones: ciudadesPais, cargando: cargandoCiudades } = useCiudadesPais(row.pais?.value);
+   const ciudadesFiltradas = ciudadesPais as RutaOption[];
+ 
+-  const puntosFiltrados = React.useMemo(() => {
+-    if (!row.pais || !row.tipo_puntoenlace) return [];
+-
+-    return puntosEnlace.filter(
+-      (punto) =>
+-        String(punto.cod_pais) === String(row.pais?.value) &&
+-        String(punto.cod_tipo) === String(row.tipo_puntoenlace?.value),
+-    );
+-  }, [puntosEnlace, row.pais, row.tipo_puntoenlace]);
++  // Puntos del país y tipo elegidos, buscados en el servidor al escribir (no hay catálogo completo).
++  const codPais = row.pais?.value;
++  const codTipo = row.tipo_puntoenlace?.value;
++  const buscarPuntos = React.useCallback(
++    async (texto: string) =>
++      (await buscarPuntosEnlace(texto, { codPais, codTipo })) as RutaOption[],
++    [codPais, codTipo],
++  );
+ 
+   const guardar = () => {
+     if (!row.tipo) return;
+@@ -192,23 +195,28 @@ export function PaisForm({
+           <Field>
+             <FieldLabel>Aduana/Puerto/Aeropuerto</FieldLabel>
+ 
+-            <InputGroup>
+-              <ComboboxOpcion<RutaOption>
+-                label="Aduana/Puerto/Aeropuerto"
+-                value={row.punto_enlace ?? null}
+-                onChange={(punto_enlace) =>
+-                  setRow((prev) => ({
+-                    ...prev,
+-                    punto_enlace,
+-                    ciudad: null,
+-                  }))
+-                }
+-                options={puntosFiltrados}
+-                placeholder="Seleccione..."
+-                searchPlaceholder="Buscar punto de enlace..."
+-                disabled={!row.pais || !row.tipo_puntoenlace}
+-              />
+-            </InputGroup>
++            <AsyncComboboxInput<RutaOption>
++              label="Aduana/Puerto/Aeropuerto"
++              value={row.punto_enlace ?? null}
++              onChange={(punto_enlace) =>
++                setRow((prev) => ({
++                  ...prev,
++                  punto_enlace,
++                  ciudad: null,
++                }))
++              }
++              fetchOptions={buscarPuntos}
++              queryKey={`tarifas-ruta-punto-${codPais ?? ""}-${codTipo ?? ""}`}
++              minSearchLength={MIN_BUSQUEDA_PUNTO_ENLACE}
++              fetchOnEmpty={false}
++              getOptionValue={(punto) => String(punto.value)}
++              getOptionLabel={(punto) => punto.label}
++              placeholder="Seleccione..."
++              searchPlaceholder="Buscar por código o nombre..."
++              contentClassName="z-[9999]"
++              clearable
++              disabled={!row.pais || !row.tipo_puntoenlace}
++            />
+           </Field>
+         </>
+       )}
+diff --git a/src/features/pricing/tarifas/components/metodo-pais/pais-table.tsx b/src/features/pricing/tarifas/components/metodo-pais/pais-table.tsx
+index 7e33ab7..af80639 100644
+--- a/src/features/pricing/tarifas/components/metodo-pais/pais-table.tsx
++++ b/src/features/pricing/tarifas/components/metodo-pais/pais-table.tsx
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+ import React from "react";
++import { usePuntosEnlacePorId } from "@/features/pricing/shared";
+ import { DataTable } from "@/shared/components/data-table/data-table";
+ import {
+   type TarifaRutaMutationPayload,
+@@ -49,15 +50,8 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
+       continentes: normalizarOpciones(catalogos.continentes),
+       paises: normalizarOpciones(catalogos.paises),
+       tiposPuntoEnlace: normalizarOpciones(catalogos.tiposPuntoEnlace),
+-      puntosEnlace: normalizarOpciones(catalogos.puntosEnlace),
+     }),
+-    [
+-      catalogos.tiposRuta,
+-      catalogos.continentes,
+-      catalogos.paises,
+-      catalogos.tiposPuntoEnlace,
+-      catalogos.puntosEnlace,
+-    ],
++    [catalogos.tiposRuta, catalogos.continentes, catalogos.paises, catalogos.tiposPuntoEnlace],
+   );
+ 
+   // const continentesFetch = continentes.useLista();
+@@ -95,6 +89,12 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
+ 
+   const [filaEditando, setFilaEditando] = React.useState<FilaMetodoPais | null>(null);
+ 
++  // Solo los puntos de las rutas del método (no se descarga el catálogo completo).
++  const { puntos: puntosRutas } = usePuntosEnlacePorId(
++    React.useMemo(() => (rutas.data ?? []).map((fila) => fila.cod_puntoenlace), [rutas.data]),
++  );
++  const puntosEnlace = React.useMemo(() => normalizarOpciones(puntosRutas), [puntosRutas]);
++
+   const data = React.useMemo<FilaMetodoPais[]>(
+     () =>
+       (rutas.data ?? []).map((fila) => ({
+@@ -119,9 +119,7 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
+           ) ?? null,
+ 
+         punto_enlace:
+-          catalogosRuta.puntosEnlace.find(
+-            (item) => String(item.value) === String(fila.cod_puntoenlace),
+-          ) ?? null,
++          puntosEnlace.find((item) => String(item.value) === String(fila.cod_puntoenlace)) ?? null,
+ 
+         // La ruta ya trae el nombre de su ciudad (no se descarga el catálogo de ciudades).
+         ciudad:
+@@ -133,7 +131,7 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
+                 cod_pais: fila.cod_pais,
+               },
+       })),
+-    [rutas.data, catalogosRuta],
++    [rutas.data, catalogosRuta, puntosEnlace],
+   );
+ 
+   const formatearFilaApi = React.useCallback(
+@@ -229,7 +227,6 @@ export function PaisTable({ codMetodo, codTipoTransporte }: Props) {
+           continentes={catalogosRuta.continentes}
+           paises={catalogosRuta.paises}
+           tiposPuntoEnlace={catalogosRuta.tiposPuntoEnlace}
+-          puntosEnlace={catalogosRuta.puntosEnlace}
+           onGuardar={handleGuardar}
+           onCancelar={() => setFilaEditando(null)}
+           isPending={insertarRuta.isPending || actualizarRuta.isPending}
+diff --git a/src/features/pricing/tarifas/components/metodos/scalling/scalling-form.tsx b/src/features/pricing/tarifas/components/metodos/scalling/scalling-form.tsx
+index d7d9978..33389b2 100644
+--- a/src/features/pricing/tarifas/components/metodos/scalling/scalling-form.tsx
++++ b/src/features/pricing/tarifas/components/metodos/scalling/scalling-form.tsx
+@@ -3,7 +3,12 @@
+ import { Plus, Save, X } from "lucide-react";
+ import React from "react";
+ 
+-import { ComboboxOpcion } from "@/features/pricing/shared";
++import {
++  buscarPuntosEnlace,
++  ComboboxOpcion,
++  MIN_BUSQUEDA_PUNTO_ENLACE,
++} from "@/features/pricing/shared";
++import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
+ 
+ import { Button } from "@/shared/components/ui/button";
+ 
+@@ -11,6 +16,7 @@ import { Field, FieldLabel } from "@/shared/components/ui/field";
+ 
+ import { InputGroup } from "@/shared/components/ui/input-group";
+ import {
++  aOpcionPuntoScalling,
+   type FilaMetodoScalling,
+   METODO_SCALLING,
+   type MonedaScallingOption,
+@@ -23,7 +29,6 @@ type Props = {
+   value?: FilaMetodoScalling | null;
+ 
+   tiposPuntoEnlace: TipoPuntoEnlaceScallingOption[];
+-  puntosEnlace: PuntoEnlaceScallingOption[];
+   monedas: MonedaScallingOption[];
+ 
+   tipoPuntoEnlaceDefault?: TipoPuntoEnlaceScallingOption | null;
+@@ -37,7 +42,6 @@ type Props = {
+ export function ScallingForm({
+   value,
+   tiposPuntoEnlace,
+-  puntosEnlace,
+   monedas,
+   tipoPuntoEnlaceDefault,
+   onGuardar,
+@@ -65,15 +69,13 @@ export function ScallingForm({
+     setRow(value ?? crearBase());
+   }, [value, crearBase]);
+ 
+-  const puntosFiltrados = React.useMemo(() => {
+-    if (!row.tipo_puntoenlace) {
+-      return [];
+-    }
+-
+-    return puntosEnlace.filter(
+-      (punto) => String(punto.cod_tipo) === String(row.tipo_puntoenlace?.cod_tipo),
+-    );
+-  }, [puntosEnlace, row.tipo_puntoenlace]);
++  // Puntos del tipo elegido, buscados en el servidor al escribir (no hay catálogo completo).
++  const codTipo = row.tipo_puntoenlace?.cod_tipo;
++  const buscarPuntos = React.useCallback(
++    async (texto: string) =>
++      (await buscarPuntosEnlace(texto, { codTipo })).map(aOpcionPuntoScalling),
++    [codTipo],
++  );
+ 
+   const cambiar = React.useCallback((cambio: Partial<FilaMetodoScalling>) => {
+     setRow((prev) => ({ ...prev, ...cambio }));
+@@ -137,7 +139,7 @@ export function ScallingForm({
+ 
+         <InputGroup>
+           <div className="w-full">
+-            <ComboboxOpcion<PuntoEnlaceScallingOption>
++            <AsyncComboboxInput<PuntoEnlaceScallingOption>
+               value={row.punto_enlace ?? null}
+               onChange={(punto_enlace) =>
+                 setRow((prev) => ({
+@@ -162,9 +164,16 @@ export function ScallingForm({
+                   punto_enlace: punto_enlace ?? null,
+                 }))
+               }
+-              options={puntosFiltrados}
++              fetchOptions={buscarPuntos}
++              queryKey={`tarifas-scalling-punto-${codTipo ?? ""}`}
++              minSearchLength={MIN_BUSQUEDA_PUNTO_ENLACE}
++              fetchOnEmpty={false}
++              getOptionValue={(punto) => punto.value}
++              getOptionLabel={(punto) => punto.label}
+               placeholder="Seleccione..."
+-              searchPlaceholder="Buscar punto..."
++              searchPlaceholder="Buscar por código o nombre..."
++              contentClassName="z-[9999]"
++              clearable
+               disabled={!row.tipo_puntoenlace}
+             />
+           </div>
+diff --git a/src/features/pricing/tarifas/components/metodos/scalling/scalling-table.tsx b/src/features/pricing/tarifas/components/metodos/scalling/scalling-table.tsx
+index 92796d9..ab521cd 100644
+--- a/src/features/pricing/tarifas/components/metodos/scalling/scalling-table.tsx
++++ b/src/features/pricing/tarifas/components/metodos/scalling/scalling-table.tsx
+@@ -1,11 +1,8 @@
+ "use client";
+ 
+ import React from "react";
+-import {
+-  monedas as fetchMonedas,
+-  puntosEnlace as fetchPuntosEnlace,
+-  tipos as useFetchTipos,
+-} from "@/features/catalogos";
++import { monedas as fetchMonedas, tipos as useFetchTipos } from "@/features/catalogos";
++import { usePuntosEnlacePorId } from "@/features/pricing/shared";
+ import { DataTable } from "@/shared/components/data-table/data-table";
+ 
+ import {
+@@ -18,6 +15,7 @@ import {
+ import { useOpcionesMonedas } from "../../../hooks/use-opciones-tarifa";
+ import { usePermisosTarifas } from "../../../hooks/use-permisos-tarifas";
+ import {
++  aOpcionPuntoScalling,
+   type FilaMetodoScalling,
+   METODO_SCALLING,
+   type MonedaScallingOption,
+@@ -52,7 +50,13 @@ export function ScallingTable({ codMetodo, codTipoTransporte }: Props) {
+   // La lista de tipos se filtra localmente, igual que en Países.
+   const tiposPuntoEnlaceFetch = useFetchTipos.useLista();
+ 
+-  const puntosEnlaceFetch = fetchPuntosEnlace.useLista();
++  // Solo los puntos del scalling del método (no se descarga el catálogo completo).
++  const puntosEnlaceFetch = usePuntosEnlacePorId(
++    React.useMemo(
++      () => (scallingQuery.data ?? []).map((registro) => registro.cod_puntoenlace),
++      [scallingQuery.data],
++    ),
++  );
+ 
+   const monedasFetch = fetchMonedas.useLista({ cod_estado: 1 });
+ 
+@@ -102,19 +106,8 @@ export function ScallingTable({ codMetodo, codTipoTransporte }: Props) {
+   );
+ 
+   const puntosEnlace = React.useMemo<PuntoEnlaceScallingOption[]>(
+-    () =>
+-      (puntosEnlaceFetch.data ?? []).map((item) => ({
+-        ...item,
+-
+-        value: String(item.value ?? item.cod_puntoenlace ?? ""),
+-
+-        label: String(item.label ?? item.nombre ?? ""),
+-
+-        cod_puntoenlace: item.cod_puntoenlace ?? item.value,
+-
+-        cod_tipo: item.cod_tipo,
+-      })) as PuntoEnlaceScallingOption[],
+-    [puntosEnlaceFetch.data],
++    () => puntosEnlaceFetch.puntos.map(aOpcionPuntoScalling),
++    [puntosEnlaceFetch.puntos],
+   );
+ 
+   const monedas: MonedaScallingOption[] = useOpcionesMonedas(monedasFetch.data, {
+@@ -278,7 +271,6 @@ export function ScallingTable({ codMetodo, codTipoTransporte }: Props) {
+         <ScallingForm
+           value={filaEditando}
+           tiposPuntoEnlace={tiposPuntoEnlace}
+-          puntosEnlace={puntosEnlace}
+           monedas={monedas}
+           tipoPuntoEnlaceDefault={tipoPuntoEnlaceDefault}
+           onGuardar={handleGuardar}
+@@ -295,20 +287,16 @@ export function ScallingTable({ codMetodo, codTipoTransporte }: Props) {
+         isLoading={
+           scallingQuery.isLoading ||
+           tiposPuntoEnlaceFetch.isLoading ||
+-          puntosEnlaceFetch.isLoading ||
++          puntosEnlaceFetch.cargando ||
+           monedasFetch.isLoading
+         }
+         isRefreshing={
+-          scallingQuery.isFetching ||
+-          tiposPuntoEnlaceFetch.isFetching ||
+-          puntosEnlaceFetch.isFetching ||
+-          monedasFetch.isFetching
++          scallingQuery.isFetching || tiposPuntoEnlaceFetch.isFetching || monedasFetch.isFetching
+         }
+         onRefresh={() => {
+           void Promise.all([
+             scallingQuery.refetch(),
+             tiposPuntoEnlaceFetch.refetch(),
+-            puntosEnlaceFetch.refetch(),
+             monedasFetch.refetch(),
+           ]);
+         }}
+diff --git a/src/features/pricing/tarifas/hooks/use-catalogos-tarifas.ts b/src/features/pricing/tarifas/hooks/use-catalogos-tarifas.ts
+index 88510ea..c30e016 100644
+--- a/src/features/pricing/tarifas/hooks/use-catalogos-tarifas.ts
++++ b/src/features/pricing/tarifas/hooks/use-catalogos-tarifas.ts
+@@ -9,7 +9,6 @@ import {
+   type Metodo,
+   type MonedaCatalog,
+   type PaisesCatalog,
+-  type PuntoEnlaceCatalog,
+   type RelacionTipoCatalog,
+   type RubroCatalog,
+   type TipoCatalog,
+@@ -67,7 +66,6 @@ type CatalogosProcesados = {
+   tiposPuntoEnlace: TipoCatalog[];
+   tiposRuta: RutaOption[];
+   monedas: MonedaCatalog[];
+-  puntosEnlace: PuntoEnlaceCatalog[];
+   paises: PaisesCatalog[];
+   unidadesMedida: RelacionTipoCatalog[];
+   unidadesPeso: RelacionTipoCatalog[];
+diff --git a/src/features/pricing/tarifas/lib/metodos/scalling.ts b/src/features/pricing/tarifas/lib/metodos/scalling.ts
+index 8c1951f..5f1fcf8 100644
+--- a/src/features/pricing/tarifas/lib/metodos/scalling.ts
++++ b/src/features/pricing/tarifas/lib/metodos/scalling.ts
+@@ -13,6 +13,7 @@
+  *   - En el formulario, tipo y punto (cascada) se escriben a mano; moneda y valor usan <CampoMetodo>.
+  * ========================================================================== */
+ 
++import type { PuntoEnlaceCatalog } from "@/features/pricing/shared";
+ import { zId } from "@/shared/lib/zod-scalars";
+ 
+ import type { MonedaOpcion } from "../../hooks/use-opciones-tarifa";
+@@ -39,6 +40,17 @@ export type PuntoEnlaceScallingOption = {
+   [key: string]: unknown;
+ };
+ 
++/** Punto de enlace (búsqueda o por id) como opción del select de scalling. */
++export function aOpcionPuntoScalling(punto: PuntoEnlaceCatalog): PuntoEnlaceScallingOption {
++  return {
++    ...punto,
++    value: String(punto.value ?? punto.cod_puntoenlace ?? ""),
++    label: String(punto.label ?? punto.nombre ?? ""),
++    cod_puntoenlace: punto.cod_puntoenlace ?? String(punto.value ?? ""),
++    cod_tipo: punto.cod_tipo ?? "",
++  };
++}
++
+ export type MonedaScallingOption = MonedaOpcion;
+ 
+ export const METODO_SCALLING = definirMetodo({

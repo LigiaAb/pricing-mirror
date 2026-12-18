@@ -1,7 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { esNombre, normalizarNombre, useCiudadesPais } from "@/features/pricing/shared";
+import {
+  esNombre,
+  normalizarNombre,
+  useCiudadesPais,
+  usePuntosEnlacePorId,
+} from "@/features/pricing/shared";
 import type { CotizacionCabeceraPayload } from "../api/cotizacion-cabecera";
 
 import { construirReglasFormulario } from "../lib/cabecera";
@@ -285,6 +290,38 @@ export function useFormularioCotizacion({
       return next;
     });
   }, [ciudades]);
+
+  /* ==========================================================================
+   * PUNTOS DE ENLACE: se buscan al escribir; el guardado (o GUA por defecto) se resuelve por id
+   * ========================================================================== */
+
+  const { puntos: puntosGuardados } = usePuntosEnlacePorId([
+    values.puntoEnlaceOrigen == null ? (values.cod_puntoenlace_origen as Id | null) : null,
+    values.puntoEnlaceDestino == null ? (values.cod_puntoenlace_destino as Id | null) : null,
+  ]);
+
+  React.useEffect(() => {
+    if (puntosGuardados.length === 0) return;
+
+    setValues((prev) => {
+      let next = prev;
+
+      for (const [campo, cod] of [
+        ["puntoEnlaceOrigen", "cod_puntoenlace_origen"],
+        ["puntoEnlaceDestino", "cod_puntoenlace_destino"],
+      ] as const) {
+        if (prev[campo] != null || prev[cod] == null) continue;
+
+        const punto = puntosGuardados.find((item) => mismoId(item.value, prev[cod]));
+
+        if (punto?.value != null) {
+          next = { ...next, [campo]: { ...punto, value: punto.value, label: String(punto.label) } };
+        }
+      }
+
+      return next;
+    });
+  }, [puntosGuardados]);
   /* ==========================================================================
    * CLIENTE / CONTACTOS / ESTACIÓN (hooks/use-formulario-cotizacion-entidades.ts)
    * ========================================================================== */
@@ -349,13 +386,9 @@ export function useFormularioCotizacion({
           next.cod_tipo_puntoenlace_destino = tipoPunto?.value ?? null;
 
           if (nombreTipoPunto === "AEROPUERTO" && mismoId(currentPaisId, COD_PAIS_GUATEMALA)) {
-            const gua =
-              (catalogos.puntosEnlace ?? []).find((item) =>
-                mismoId(item.cod_puntoenlace ?? item.value, COD_PUNTO_ENLACE_GUA),
-              ) ?? null;
-
-            next.puntoEnlaceOrigen = gua;
-            next.cod_puntoenlace_origen = gua?.value ?? null;
+            // Se resuelve por id (no hay catálogo de puntos): ver PUNTOS DE ENLACE arriba.
+            next.puntoEnlaceOrigen = null;
+            next.cod_puntoenlace_origen = COD_PUNTO_ENLACE_GUA;
           }
           /*
            * Las siglas de ciudad se repiten entre países: se valida que el país origen
@@ -393,14 +426,7 @@ export function useFormularioCotizacion({
         return next;
       });
     },
-    [
-      tipoPagoDefault,
-      catalogos.tiposPuntoEnlace,
-      catalogos.puntosEnlace,
-      ciudades,
-      currentPaisId,
-      reglasCampos,
-    ],
+    [tipoPagoDefault, catalogos.tiposPuntoEnlace, ciudades, currentPaisId, reglasCampos],
   );
   /* ==========================================================================
    * CATÁLOGOS DEPENDIENTES / VISIBILIDAD / READONLY / REQUERIDOS

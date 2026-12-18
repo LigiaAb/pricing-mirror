@@ -2,7 +2,7 @@
 
 import React from "react";
 
-import { TIPOS_TRANSPORTE } from "@/features/pricing/shared";
+import { TIPOS_TRANSPORTE, usePuntosEnlacePorId } from "@/features/pricing/shared";
 
 import { useRutasScalling } from "../api/scalling";
 
@@ -104,13 +104,34 @@ export function useRubrosScalling({
   onCalcularScalling,
   calculoContextKey = "",
 }: Props) {
-  const { puntosEnlace, monedas } = useCatalogosCotizacion().calculo;
+  const { monedas } = useCatalogosCotizacion().calculo;
 
   const {
     data: rutasDisponibles = [],
 
     isLoading: isLoadingRutas,
   } = useRutasScalling(lectura ? null : entidadId);
+
+  // Solo los puntos de las rutas de scalling y de los legs (no se descarga el catálogo completo).
+  const idsPuntos = React.useMemo(
+    () => [
+      ...rutasDisponibles.map((ruta) => ruta.cod_puntoenlace),
+      ...legs.flatMap((leg) => [leg.cod_puntoenlace_origen, leg.cod_puntoenlace_destino]),
+    ],
+    [rutasDisponibles, legs],
+  );
+  const { puntos: puntosPorId } = usePuntosEnlacePorId(idsPuntos);
+  const puntosEnlace = React.useMemo<PuntoEnlaceScalling[]>(
+    () =>
+      puntosPorId.flatMap((punto) => {
+        const value = punto.value ?? punto.cod_puntoenlace;
+
+        if (value == null) return [];
+
+        return [{ ...punto, value, label: String(punto.label ?? punto.nombre ?? "") }];
+      }),
+    [puntosPorId],
+  );
 
   const [puntoSeleccionado, setPuntoSeleccionado] = React.useState<PuntoEnlaceScalling | null>(
     null,

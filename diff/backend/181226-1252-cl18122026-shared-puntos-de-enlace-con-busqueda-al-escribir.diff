@@ -1,0 +1,127 @@
+diff --git a/app/controllers/tarifas/punto_enlace_busqueda.js b/app/controllers/tarifas/punto_enlace_busqueda.js
+new file mode 100644
+index 0000000..6dd5cde
+--- /dev/null
++++ b/app/controllers/tarifas/punto_enlace_busqueda.js
+@@ -0,0 +1,71 @@
++// Busqueda de puntos de enlace para Tarifas y Cotizaciones: el front ya no descarga
++// el catalogo completo (14 000+ puntos, ~3.4 MB). Dos formas de consultar:
++// - ref_busqueda (min. 3 letras): por codigo o nombre; opcional cod_pais y cod_tipo. Max. 100.
++// - cod_puntoenlace: uno o varios ids separados por coma (para mostrar los ya guardados).
++const MAX_RESULTADOS = 100;
++
++module.exports.busqueda_punto_enlace_tarifa = async (campos) => {
++    const ids = String(campos.cod_puntoenlace ?? "")
++        .split(",")
++        .map((id) => Number(id.trim()))
++        .filter((id) => Number.isInteger(id) && id > 0);
++    const texto = String(campos.ref_busqueda ?? "").trim();
++
++    if (ids.length === 0 && texto.length < 3) {
++        return [];
++    }
++
++    const estructuraConsulta = azureSqlClient({ PE: "PUNTO_ENLACE" })
++        .leftJoin({ PEI: "PUNTO_ENLACE_IDENTIFICACION" }, function () {
++            this.on("PE.PUNTOENLACE_ID", "=", "PEI.PUNTOENLACE_ID")
++            .onIn("PEI.TIPO_ID", [78, 80, 112]);
++        })
++        .leftJoin({ TI: "TIPO" }, function () {
++            this.on("TI.TIPO_ID", "=", "PE.TIPO_ID");
++        })
++        .leftJoin({ P: "PAIS" }, function () {
++            this.on("P.PAIS_ID", "=", "PE.PAIS_ID");
++        })
++        .leftJoin({ ES: "ESTADO" }, function () {
++            this.on("ES.ESTADO_ID", "=", "PE.ESTADO_ID");
++        })
++        .leftJoin({ C: "CONTINENTE" }, function () {
++            this.on("P.CONTINENTE_ID", "=", "C.CONTINENTE_ID");
++        });
++
++    if (ids.length > 0) {
++        estructuraConsulta.whereIn("PE.PUNTOENLACE_ID", ids);
++    } else {
++        estructuraConsulta
++            .where(function () {
++                this.where("PE.PUNTOENLACE_NOMBRE", "like", `%${texto}%`)
++                .orWhere("PEI.PEIDENTFICACION_CODIGO", "like", `%${texto}%`);
++            })
++            .limit(MAX_RESULTADOS);
++    }
++    if ("cod_pais" in campos) {
++        estructuraConsulta.where("PE.PAIS_ID", `${campos.cod_pais}`);
++    }
++    if ("cod_tipo" in campos) {
++        estructuraConsulta.where("PE.TIPO_ID", `${campos.cod_tipo}`);
++    }
++    if ("cod_estado" in campos) {
++        estructuraConsulta.where("PE.ESTADO_ID", `${campos.cod_estado}`);
++    }
++
++    // Mismas columnas que lista-punto_enlace.
++    const data = await estructuraConsulta.select(
++        "PE.PUNTOENLACE_ID AS COD_PUNTOENLACE",
++        "PEI.PEIDENTFICACION_CODIGO AS CODIGO",
++        "PE.PUNTOENLACE_NOMBRE AS NOMBRE",
++        "PE.PAIS_ID AS COD_PAIS",
++        "P.PAIS_NOMBRE AS NOMBRE_PAIS",
++        "C.CONTINENTE_ID AS COD_CONTINENTE",
++        "C.CONTINENTE_NOMBRE",
++        "PE.TIPO_ID AS COD_TIPO",
++        "TI.TIPO_DESCRIPCION",
++        "PE.ESTADO_ID AS COD_ESTADO",
++        "ES.ESTADO_DESCRIPCION AS ESTADO_DESC",
++    );
++    return data;
++};
+diff --git a/app/controllers/tarifas/tarifa_scalling.js b/app/controllers/tarifas/tarifa_scalling.js
+index 1e32637..137a283 100644
+--- a/app/controllers/tarifas/tarifa_scalling.js
++++ b/app/controllers/tarifas/tarifa_scalling.js
+@@ -10,6 +10,10 @@ module.exports.getlista_tarifa_scalling = async (campos) => {
+         this.on( 'PE.PUNTOENLACE_ID', '=', 'PEI.PUNTOENLACE_ID')
+         .onIn('PEI.TIPO_ID', [78, 80, 112])
+     })
++    // Tipo del punto: el front ya no descarga el catalogo completo de puntos de enlace.
++    .leftJoin({ TIPE: "TIPO" }, function () {
++        this.on( 'TIPE.TIPO_ID', '=', 'PE.TIPO_ID');
++    })
+ 
+     if(('cod_tarifa_scalling' in campos)){
+         estructuraConsulta.where('TS.SCALLING_ID',`${campos.cod_tarifa_scalling}`)
+@@ -26,6 +30,8 @@ module.exports.getlista_tarifa_scalling = async (campos) => {
+         "TS.PUNTOENLACE_ID AS COD_PUNTOENLACE",
+         'PE.PUNTOENLACE_NOMBRE AS NOMBRE', 
+         'PEI.PEIDENTFICACION_CODIGO AS CODIGO',
++        'PE.TIPO_ID AS COD_TIPO',
++        'TIPE.TIPO_DESCRIPCION',
+         "TS.SCALLING_COSTO AS COSTO",
+         "TS.MONEDA_ID AS COD_MONEDA",
+         "TS.ESTADO_ID AS COD_ESTADO",
+diff --git a/routes/admon/route_tarifas.js b/routes/admon/route_tarifas.js
+index c8621f6..a1d163d 100644
+--- a/routes/admon/route_tarifas.js
++++ b/routes/admon/route_tarifas.js
+@@ -24,6 +24,7 @@ const { getlista_tarifa_porcentaje_rubro, insertar_tarifa_porcentaje_rubro, actu
+ const { getlista_tarifa_rango, insertar_tarifa_rango, actualizar_tarifa_rango, eliminar_tarifa_rango } = require("../../app/controllers/tarifas/tarifa_rango");
+ const { getlista_ruta, insertar_ruta, actualizar_ruta, eliminar_ruta } = require("../../app/controllers/tarifas/tarifa_ruta");
+ const { getlista_tarifa_scalling, insertar_tarifa_scalling, actualizar_tarifa_scalling, eliminar_tarifa_scalling } = require("../../app/controllers/tarifas/tarifa_scalling");
++const { busqueda_punto_enlace_tarifa } = require("../../app/controllers/tarifas/punto_enlace_busqueda");
+ const { getlista_tarifa_spot, insertar_tarifa_spot, actualizar_tarifa_spot, eliminar_tarifa_spot, cargar_archivo_spot } = require("../../app/controllers/tarifas/tarifa_spot");
+ const { report_hit_rate, report_realizacion_de_precio, report_kpi_cotizaciones } = require("../../app/controllers/cotizaciones/tarifa_reportes");
+ const { consultar_ultimas_tarifas } = require("../../app/controllers/tarifas/paso_tarifas_a_clipper");
+@@ -406,6 +407,13 @@ module.exports.AppCloudRoutesTarifas = (app) => {
+         .catch(e => res.apiResponse(undefined,e.message,404));
+     }); 
+ 
++    //Busqueda de puntos de enlace (por texto o por ids) para Tarifas y Cotizaciones
++    app.get("/busqueda-punto-enlace-tarifa", (req, res) => {
++        busqueda_punto_enlace_tarifa(req.query)
++        .then((i) => {res.apiResponse(i)})
++        .catch(e => res.apiResponse(undefined,e.message,404));
++    });
++
+     //Apis tarifa scalling
+     app.get("/lista-tarifa-scalling", (req, res) => {
+         getlista_tarifa_scalling(req.query)

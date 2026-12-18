@@ -1,11 +1,8 @@
 "use client";
 
 import React from "react";
-import {
-  monedas as fetchMonedas,
-  puntosEnlace as fetchPuntosEnlace,
-  tipos as useFetchTipos,
-} from "@/features/catalogos";
+import { monedas as fetchMonedas, tipos as useFetchTipos } from "@/features/catalogos";
+import { usePuntosEnlacePorId } from "@/features/pricing/shared";
 import { DataTable } from "@/shared/components/data-table/data-table";
 
 import {
@@ -18,6 +15,7 @@ import {
 import { useOpcionesMonedas } from "../../../hooks/use-opciones-tarifa";
 import { usePermisosTarifas } from "../../../hooks/use-permisos-tarifas";
 import {
+  aOpcionPuntoScalling,
   type FilaMetodoScalling,
   METODO_SCALLING,
   type MonedaScallingOption,
@@ -52,7 +50,13 @@ export function ScallingTable({ codMetodo, codTipoTransporte }: Props) {
   // La lista de tipos se filtra localmente, igual que en Países.
   const tiposPuntoEnlaceFetch = useFetchTipos.useLista();
 
-  const puntosEnlaceFetch = fetchPuntosEnlace.useLista();
+  // Solo los puntos del scalling del método (no se descarga el catálogo completo).
+  const puntosEnlaceFetch = usePuntosEnlacePorId(
+    React.useMemo(
+      () => (scallingQuery.data ?? []).map((registro) => registro.cod_puntoenlace),
+      [scallingQuery.data],
+    ),
+  );
 
   const monedasFetch = fetchMonedas.useLista({ cod_estado: 1 });
 
@@ -102,19 +106,8 @@ export function ScallingTable({ codMetodo, codTipoTransporte }: Props) {
   );
 
   const puntosEnlace = React.useMemo<PuntoEnlaceScallingOption[]>(
-    () =>
-      (puntosEnlaceFetch.data ?? []).map((item) => ({
-        ...item,
-
-        value: String(item.value ?? item.cod_puntoenlace ?? ""),
-
-        label: String(item.label ?? item.nombre ?? ""),
-
-        cod_puntoenlace: item.cod_puntoenlace ?? item.value,
-
-        cod_tipo: item.cod_tipo,
-      })) as PuntoEnlaceScallingOption[],
-    [puntosEnlaceFetch.data],
+    () => puntosEnlaceFetch.puntos.map(aOpcionPuntoScalling),
+    [puntosEnlaceFetch.puntos],
   );
 
   const monedas: MonedaScallingOption[] = useOpcionesMonedas(monedasFetch.data, {
@@ -278,7 +271,6 @@ export function ScallingTable({ codMetodo, codTipoTransporte }: Props) {
         <ScallingForm
           value={filaEditando}
           tiposPuntoEnlace={tiposPuntoEnlace}
-          puntosEnlace={puntosEnlace}
           monedas={monedas}
           tipoPuntoEnlaceDefault={tipoPuntoEnlaceDefault}
           onGuardar={handleGuardar}
@@ -295,20 +287,16 @@ export function ScallingTable({ codMetodo, codTipoTransporte }: Props) {
         isLoading={
           scallingQuery.isLoading ||
           tiposPuntoEnlaceFetch.isLoading ||
-          puntosEnlaceFetch.isLoading ||
+          puntosEnlaceFetch.cargando ||
           monedasFetch.isLoading
         }
         isRefreshing={
-          scallingQuery.isFetching ||
-          tiposPuntoEnlaceFetch.isFetching ||
-          puntosEnlaceFetch.isFetching ||
-          monedasFetch.isFetching
+          scallingQuery.isFetching || tiposPuntoEnlaceFetch.isFetching || monedasFetch.isFetching
         }
         onRefresh={() => {
           void Promise.all([
             scallingQuery.refetch(),
             tiposPuntoEnlaceFetch.refetch(),
-            puntosEnlaceFetch.refetch(),
             monedasFetch.refetch(),
           ]);
         }}

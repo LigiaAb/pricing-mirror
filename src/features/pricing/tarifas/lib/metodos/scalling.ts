@@ -13,6 +13,7 @@
  *   - En el formulario, tipo y punto (cascada) se escriben a mano; moneda y valor usan <CampoMetodo>.
  * ========================================================================== */
 
+import type { PuntoEnlaceCatalog } from "@/features/pricing/shared";
 import { zId } from "@/shared/lib/zod-scalars";
 
 import type { MonedaOpcion } from "../../hooks/use-opciones-tarifa";
@@ -38,6 +39,17 @@ export type PuntoEnlaceScallingOption = {
 
   [key: string]: unknown;
 };
+
+/** Punto de enlace (búsqueda o por id) como opción del select de scalling. */
+export function aOpcionPuntoScalling(punto: PuntoEnlaceCatalog): PuntoEnlaceScallingOption {
+  return {
+    ...punto,
+    value: String(punto.value ?? punto.cod_puntoenlace ?? ""),
+    label: String(punto.label ?? punto.nombre ?? ""),
+    cod_puntoenlace: punto.cod_puntoenlace ?? String(punto.value ?? ""),
+    cod_tipo: punto.cod_tipo ?? "",
+  };
+}
 
 export type MonedaScallingOption = MonedaOpcion;
 

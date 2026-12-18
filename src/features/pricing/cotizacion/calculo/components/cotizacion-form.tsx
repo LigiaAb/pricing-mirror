@@ -6,9 +6,11 @@ import * as React from "react";
 import { NuevoContactoEntidad } from "@/features/entidades";
 import {
   buscarProveedoresTarifa,
+  buscarPuntosEnlace,
   ComboboxOpcion,
   esNombre,
   MIN_BUSQUEDA_PROVEEDOR,
+  MIN_BUSQUEDA_PUNTO_ENLACE,
 } from "@/features/pricing/shared";
 import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
 import { Button } from "@/shared/components/ui/button";
@@ -474,6 +476,45 @@ export function CotizacionForm({
   }
 
   /** Select de un campo de la cabecera. La etiqueta y el catálogo salen de lib/cabecera.ts. */
+  /**
+   * Punto de enlace (origen/destino): se busca en el servidor al escribir, acotado al país y
+   * tipo elegidos (no hay catálogo completo de puntos).
+   */
+  const renderPuntoEnlace = (id: string, idPais: string, idTipo: string, className: string) => {
+    const codPais = obtenerOpcion(values[idPais])?.value ?? null;
+    const codTipo = obtenerOpcion(values[idTipo])?.value ?? null;
+    const buscar = async (texto: string): Promise<OpcionFormularioCotizacion[]> =>
+      (await buscarPuntosEnlace(texto, { codPais, codTipo })).flatMap((punto) =>
+        punto.value == null ? [] : [{ ...punto, value: punto.value, label: String(punto.label) }],
+      );
+
+    return (
+      <Field className={cn("flex flex-col", className, !verificarSiEsVisible(id) && "hidden")}>
+        <FieldLabel htmlFor={generarId(id)}>
+          {etiquetaCampo(id)}
+          {verificarSiEsRequerido(id) ? " *" : ""}
+        </FieldLabel>
+        <AsyncComboboxInput<OpcionFormularioCotizacion>
+          id={generarId(id)}
+          label={etiquetaCampo(id)}
+          contentClassName="z-[9999]"
+          value={obtenerOpcion(values[id])}
+          onChange={(value) => onInput({ id, val: value })}
+          fetchOptions={buscar}
+          queryKey={`cotizacion-${id}-${codPais ?? ""}-${codTipo ?? ""}`}
+          minSearchLength={MIN_BUSQUEDA_PUNTO_ENLACE}
+          fetchOnEmpty={false}
+          getOptionValue={(option) => String(option.value)}
+          getOptionLabel={(option) => String(option.label ?? "")}
+          placeholder="Seleccione..."
+          searchPlaceholder="Buscar por código o nombre..."
+          clearable
+          readOnly={verificarSiEsLectura(id)}
+        />
+      </Field>
+    );
+  };
+
   const renderSelect = (id: string, className = "") =>
     renderSelect_({ id, label: etiquetaCampo(id), className });
 
@@ -716,7 +757,13 @@ export function CotizacionForm({
 
             {!esTerrestre && renderSelect("tipoPuntoEnlaceOrigen")}
 
-            {!esTerrestre && renderSelect("puntoEnlaceOrigen", "md:col-span-2")}
+            {!esTerrestre &&
+              renderPuntoEnlace(
+                "puntoEnlaceOrigen",
+                "paisOrigen",
+                "tipoPuntoEnlaceOrigen",
+                "md:col-span-2",
+              )}
 
             {esTerrestre && renderSelect("ciudadOrigen")}
 
@@ -728,7 +775,13 @@ export function CotizacionForm({
 
             {!esTerrestre && renderSelect("tipoPuntoEnlaceDestino")}
 
-            {!esTerrestre && renderSelect("puntoEnlaceDestino", "md:col-span-2")}
+            {!esTerrestre &&
+              renderPuntoEnlace(
+                "puntoEnlaceDestino",
+                "paisDestino",
+                "tipoPuntoEnlaceDestino",
+                "md:col-span-2",
+              )}
 
             {esTerrestre && renderSelect("ciudadDestino")}
 

@@ -169,7 +169,6 @@ export function AutorizarTarifaSpot() {
       tiposPago: opciones(catalogos.tiposPago),
       paises: opciones(catalogos.paises),
       tiposPuntoEnlace: opciones(catalogos.tiposPuntoEnlace),
-      puntosEnlace: opciones(catalogos.puntosEnlace),
     }),
     [catalogos],
   );

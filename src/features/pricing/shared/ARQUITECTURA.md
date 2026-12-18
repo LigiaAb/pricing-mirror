@@ -8,6 +8,7 @@ Importar siempre por el barrel: `import { ... } from "@/features/pricing/shared"
 shared/
 ├─ api/
 │  ├─ metodos.ts         ← catálogo de métodos de tarifa (createCatalogo)
+│  ├─ puntos-enlace.ts   ← puntos de enlace: `buscarPuntosEnlace` (al escribir) y `usePuntosEnlacePorId` (solo los que se muestran)
 │  ├─ proveedores.ts     ← proveedores: `buscarProveedoresTarifa` (búsqueda al escribir; el paginado completo ya no se usa en pantallas)
 │  ├─ clientes.ts        ← clientes
 │  └─ tarifa-rangos.ts   ← SOLO lectura de rangos (las mutaciones están en tarifas/api/tarifa-rangos.ts)

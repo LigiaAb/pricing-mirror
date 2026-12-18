@@ -24,6 +24,7 @@ const { getlista_tarifa_porcentaje_rubro, insertar_tarifa_porcentaje_rubro, actu
 const { getlista_tarifa_rango, insertar_tarifa_rango, actualizar_tarifa_rango, eliminar_tarifa_rango } = require("../../app/controllers/tarifas/tarifa_rango");
 const { getlista_ruta, insertar_ruta, actualizar_ruta, eliminar_ruta } = require("../../app/controllers/tarifas/tarifa_ruta");
 const { getlista_tarifa_scalling, insertar_tarifa_scalling, actualizar_tarifa_scalling, eliminar_tarifa_scalling } = require("../../app/controllers/tarifas/tarifa_scalling");
+const { busqueda_punto_enlace_tarifa } = require("../../app/controllers/tarifas/punto_enlace_busqueda");
 const { getlista_tarifa_spot, insertar_tarifa_spot, actualizar_tarifa_spot, eliminar_tarifa_spot, cargar_archivo_spot } = require("../../app/controllers/tarifas/tarifa_spot");
 const { report_hit_rate, report_realizacion_de_precio, report_kpi_cotizaciones } = require("../../app/controllers/cotizaciones/tarifa_reportes");
 const { consultar_ultimas_tarifas } = require("../../app/controllers/tarifas/paso_tarifas_a_clipper");
@@ -405,6 +406,13 @@ module.exports.AppCloudRoutesTarifas = (app) => {
         .then((i) => {res.apiResponse(i)})
         .catch(e => res.apiResponse(undefined,e.message,404));
     }); 
+
+    //Busqueda de puntos de enlace (por texto o por ids) para Tarifas y Cotizaciones
+    app.get("/busqueda-punto-enlace-tarifa", (req, res) => {
+        busqueda_punto_enlace_tarifa(req.query)
+        .then((i) => {res.apiResponse(i)})
+        .catch(e => res.apiResponse(undefined,e.message,404));
+    });
 
     //Apis tarifa scalling
     app.get("/lista-tarifa-scalling", (req, res) => {

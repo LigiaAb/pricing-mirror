@@ -10,6 +10,10 @@ module.exports.getlista_tarifa_scalling = async (campos) => {
         this.on( 'PE.PUNTOENLACE_ID', '=', 'PEI.PUNTOENLACE_ID')
         .onIn('PEI.TIPO_ID', [78, 80, 112])
     })
+    // Tipo del punto: el front ya no descarga el catalogo completo de puntos de enlace.
+    .leftJoin({ TIPE: "TIPO" }, function () {
+        this.on( 'TIPE.TIPO_ID', '=', 'PE.TIPO_ID');
+    })
 
     if(('cod_tarifa_scalling' in campos)){
         estructuraConsulta.where('TS.SCALLING_ID',`${campos.cod_tarifa_scalling}`)
@@ -26,6 +30,8 @@ module.exports.getlista_tarifa_scalling = async (campos) => {
         "TS.PUNTOENLACE_ID AS COD_PUNTOENLACE",
         'PE.PUNTOENLACE_NOMBRE AS NOMBRE', 
         'PEI.PEIDENTFICACION_CODIGO AS CODIGO',
+        'PE.TIPO_ID AS COD_TIPO',
+        'TIPE.TIPO_DESCRIPCION',
         "TS.SCALLING_COSTO AS COSTO",
         "TS.MONEDA_ID AS COD_MONEDA",
         "TS.ESTADO_ID AS COD_ESTADO",
