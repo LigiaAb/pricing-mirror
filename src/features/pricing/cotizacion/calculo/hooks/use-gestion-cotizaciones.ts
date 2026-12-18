@@ -1,9 +1,11 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import * as React from "react";
 
 import {
+  type CondicionesListadoCotizaciones,
   type CotizacionCabecera,
   type CotizacionCabeceraPayload,
   cotizacionCabeceraSchema,
@@ -20,6 +22,14 @@ import { VERSIONES_QUERY_KEY } from "../api/versiones";
 import { CAMPOS_CABECERA, CAMPOS_FILTRO, CAMPOS_FILTRO_API } from "../lib/cabecera";
 import { COD_ESTADO_OCULTO_LEGADO, TIPO_PAGO } from "../lib/constantes";
 import type { Id } from "../lib/tipos";
+import {
+  actualizarUrlCotizaciones,
+  escribirFiltrosUrl,
+  escribirUsuarioUrl,
+  escribirVistaUrl,
+  leerUrlCotizaciones,
+  type VistaCotizaciones,
+} from "../lib/url-gestion-cotizaciones";
 import { mismoId } from "../lib/utils";
 
 /**
@@ -54,6 +64,9 @@ export type CotizacionNueva = CotizacionCabeceraPayload & {
 
 export type CotizacionSeleccionada = CotizacionCabecera | CotizacionNueva;
 
+/** Referencia estable mientras no hay datos (evita recalcular memos en cada render). */
+const SIN_COTIZACIONES: CotizacionCabecera[] = [];
+
 type Props = {
   filtrosIniciales?: FiltrosCotizacionesCabecera;
 
@@ -70,6 +83,12 @@ type Props = {
 
   /** Usuario en sesión: valor inicial del filtro por usuario. */
   codUsuarioActual?: Id | null | undefined;
+
+  /** Sin permiso para filtrar empresa / centro de costo: se usan los del contexto aunque la URL traiga otros. */
+  fijarEmpresaCentroCosto?: boolean | undefined;
+
+  /** `false` mientras no se resuelven los estados (las condiciones de la consulta los usan). */
+  consultaHabilitada?: boolean | undefined;
 };
 
 function tieneValorLegado(value: unknown) {
@@ -175,38 +194,65 @@ export function useGestionCotizaciones({
   estados,
   onLimpiarPlantillas,
   codUsuarioActual = null,
+  fijarEmpresaCentroCosto = false,
+  consultaHabilitada = true,
 }: Props) {
   /* ==========================================================================
    * FILTROS / LISTADO
    * ========================================================================== */
 
-  const [filtros, setFiltros] = React.useState<FiltrosCotizacionesCabecera>(filtrosIniciales);
-  const [filtrosBorrador, setFiltrosBorrador] = React.useState<CotizacionCabeceraPayload>(() =>
-    filtrosABorrador(filtrosIniciales),
+  /*
+   * Los filtros viven en la URL (query): los del sheet, `usuario` y `vista`
+   * (lib/url-gestion-cotizaciones.ts). Lo que no está en la URL toma el valor inicial.
+   */
+  const searchParams = useSearchParams();
+  const url = React.useMemo(() => leerUrlCotizaciones(searchParams), [searchParams]);
+
+  const filtros = React.useMemo<FiltrosCotizacionesCabecera>(
+    () => ({
+      ...filtrosIniciales,
+      ...url.filtros,
+      ...(fijarEmpresaCentroCosto
+        ? { cod_empresa: filtrosIniciales.cod_empresa, cod_cc: filtrosIniciales.cod_cc }
+        : {}),
+    }),
+    [filtrosIniciales, url.filtros, fijarEmpresaCentroCosto],
   );
+  const filtrosBorrador = React.useMemo(() => filtrosABorrador(filtros), [filtros]);
 
   /*
    * Empresa y centro de costo siguen al contexto: si el usuario cambia de empresa o
    * de centro de costo en el shell, los filtros vuelven a los iniciales del nuevo contexto.
+   * No aplica al hidratar el contexto (clave anterior incompleta): se respeta la URL.
    */
   const claveContexto = `${filtrosIniciales.cod_empresa ?? ""}|${filtrosIniciales.cod_cc ?? ""}`;
-  const [claveContextoAplicada, setClaveContextoAplicada] = React.useState(claveContexto);
+  const claveContextoRef = React.useRef(claveContexto);
+  const filtrosInicialesRef = React.useRef(filtrosIniciales);
+  filtrosInicialesRef.current = filtrosIniciales;
 
-  if (claveContextoAplicada !== claveContexto) {
-    setClaveContextoAplicada(claveContexto);
-    setFiltros(filtrosIniciales);
-    setFiltrosBorrador(filtrosABorrador(filtrosIniciales));
-  }
+  React.useEffect(() => {
+    const anterior = claveContextoRef.current;
+    claveContextoRef.current = claveContexto;
+    if (anterior === claveContexto || anterior.split("|").includes("")) return;
+    actualizarUrlCotizaciones((params) =>
+      escribirFiltrosUrl(params, filtrosInicialesRef.current, filtrosInicialesRef.current),
+    );
+  }, [claveContexto]);
 
   /*
-   * Filtro por usuario. `undefined` = aún no se tocó: sigue al usuario en sesión (que
-   * puede llegar después del primer render, al hidratar el store). `null` = todos.
+   * Filtro por usuario. Sin `usuario` en la URL sigue al usuario en sesión (que puede
+   * llegar después del primer render, al hidratar el store). `null` = todos.
    */
-  const [usuarioElegido, setUsuarioElegido] = React.useState<Id | null | undefined>(undefined);
-  const usuarioFiltro = usuarioElegido === undefined ? codUsuarioActual : usuarioElegido;
+  const usuarioFiltro = url.usuario === undefined ? codUsuarioActual : url.usuario;
 
-  const [mostrarConfirmados, setMostrarConfirmados] = React.useState(false);
-  const [mostrarVencidas, setMostrarVencidas] = React.useState(false);
+  const setUsuarioFiltro = React.useCallback(
+    (usuario: Id | null) =>
+      actualizarUrlCotizaciones((params) => escribirUsuarioUrl(params, usuario, codUsuarioActual)),
+    [codUsuarioActual],
+  );
+
+  const mostrarConfirmados = url.vista === "confirmadas";
+  const mostrarVencidas = url.vista === "vencidas";
 
   /**
    * Regla exacta de TablaGestionCabeceraCotizacion:
@@ -222,81 +268,95 @@ export function useGestionCotizaciones({
     [filtros],
   );
 
-  const cotizacionesQuery = useCotizacionesCabecera(filtrosConsulta);
+  /*
+   * Todas las condiciones las aplica la API (lista-cotizacion-cabecera): filtros del sheet,
+   * usuario de la versión activa (sin usuario asignado se listan siempre) y estados.
+   */
+  const usuarioConsulta = usuarioFiltro ?? null;
 
   /*
-   * Con los filtros del usuario, incluidas confirmadas, finalizadas y rechazadas y sin los
-   * toggles de la tabla: base de las cards de resumen (en seguimiento, sin seguimiento,
-   * cerradas y total).
+   * Cards de resumen: filtros del sheet y usuario, con todos los estados (en seguimiento,
+   * sin seguimiento, cerradas y total). Sin periodo: se definirá después.
    */
-  const cotizacionesFiltradas = React.useMemo(() => {
-    const filtrosActivos = Object.entries(filtrosConsulta).filter(
-      ([, value]) => value != null && value !== "",
-    );
+  const condicionesResumen = React.useMemo<CondicionesListadoCotizaciones>(
+    () => ({ cod_usuario: usuarioConsulta, cod_estados_excluir: [COD_ESTADO_OCULTO_LEGADO] }),
+    [usuarioConsulta],
+  );
 
-    return (cotizacionesQuery.data ?? [])
-      .filter((cotizacion) => !mismoId(cotizacion.cod_estado, COD_ESTADO_OCULTO_LEGADO))
-      .filter((cotizacion) => {
-        const valoresCotizacion = extraerFiltros(cotizacion);
+  // Tabla: además la vista (activas, vencidas o confirmadas).
+  const condicionesTabla = React.useMemo<CondicionesListadoCotizaciones>(
+    () =>
+      url.vista === "activas"
+        ? {
+            cod_usuario: usuarioConsulta,
+            cod_estados_excluir: [
+              COD_ESTADO_OCULTO_LEGADO,
+              estados.RECHAZADO,
+              estados.FINALIZADO,
+              estados.CONFIRMADO,
+              estados.VENCIDO,
+            ],
+          }
+        : condicionesResumen,
+    [
+      url.vista,
+      usuarioConsulta,
+      condicionesResumen,
+      estados.RECHAZADO,
+      estados.FINALIZADO,
+      estados.CONFIRMADO,
+      estados.VENCIDO,
+    ],
+  );
 
-        return filtrosActivos.every(([campo, valor]) =>
-          mismoId(valoresCotizacion[campo as keyof FiltrosCotizacionesCabecera], valor),
-        );
-      });
-  }, [cotizacionesQuery.data, filtrosConsulta]);
+  const filtrosTabla = React.useMemo<FiltrosCotizacionesCabecera>(() => {
+    if (url.vista === "activas") return filtrosConsulta;
+    return {
+      ...filtrosConsulta,
+      cod_estado: url.vista === "vencidas" ? estados.VENCIDO : estados.CONFIRMADO,
+    };
+  }, [url.vista, filtrosConsulta, estados.VENCIDO, estados.CONFIRMADO]);
 
-  const cotizacionesVisibles = React.useMemo(() => {
-    // Filtro por usuario (solo la tabla, no las cards): sin usuario asignado se muestran siempre.
-    return cotizacionesFiltradas
-      .filter(
-        (cotizacion) =>
-          usuarioFiltro == null ||
-          cotizacion.cod_usuario == null ||
-          mismoId(cotizacion.cod_usuario, usuarioFiltro),
-      )
-      .filter((cotizacion) => !mismoId(cotizacion.cod_estado, estados.RECHAZADO))
-      .filter((cotizacion) => !mismoId(cotizacion.cod_estado, estados.FINALIZADO))
-      .filter((cotizacion) =>
-        mostrarConfirmados
-          ? mismoId(cotizacion.cod_estado, estados.CONFIRMADO)
-          : !mismoId(cotizacion.cod_estado, estados.CONFIRMADO),
-      )
-      .filter((cotizacion) =>
-        mostrarVencidas
-          ? mismoId(cotizacion.cod_estado, estados.VENCIDO)
-          : !mismoId(cotizacion.cod_estado, estados.VENCIDO),
-      );
-  }, [
-    cotizacionesFiltradas,
-    estados.RECHAZADO,
-    estados.FINALIZADO,
-    estados.CONFIRMADO,
-    estados.VENCIDO,
-    mostrarConfirmados,
-    mostrarVencidas,
-    usuarioFiltro,
-  ]);
+  const cotizacionesQuery = useCotizacionesCabecera(
+    filtrosTabla,
+    condicionesTabla,
+    consultaHabilitada,
+  );
+  const resumenQuery = useCotizacionesCabecera(
+    filtrosConsulta,
+    condicionesResumen,
+    consultaHabilitada,
+  );
 
-  const aplicarFiltrosFormulario = React.useCallback((values: CotizacionCabeceraPayload) => {
-    const next = extraerFiltros(values);
+  const cotizacionesVisibles = cotizacionesQuery.data ?? SIN_COTIZACIONES;
+  /** Base de las cards de resumen (todos los estados, con filtros y usuario). */
+  const cotizacionesFiltradas = resumenQuery.data ?? SIN_COTIZACIONES;
 
-    setFiltrosBorrador(values);
+  const aplicarFiltrosFormulario = React.useCallback(
+    (values: CotizacionCabeceraPayload) => {
+      const next = extraerFiltros(values);
 
-    setFiltros((prev) => {
-      if (JSON.stringify(prev) === JSON.stringify(next)) {
-        return prev;
-      }
+      actualizarUrlCotizaciones((params) => escribirFiltrosUrl(params, next, filtrosIniciales));
+    },
+    [filtrosIniciales],
+  );
 
-      return next;
+  // Leen la vista de la URL al momento: dos llamadas seguidas se encadenan bien.
+  const cambiarVista = React.useCallback((alternar: VistaCotizaciones) => {
+    actualizarUrlCotizaciones((params) => {
+      const actual = leerUrlCotizaciones(params).vista;
+      escribirVistaUrl(params, actual === alternar ? "activas" : alternar);
     });
   }, []);
+  const alternarConfirmados = React.useCallback(() => cambiarVista("confirmadas"), [cambiarVista]);
+  const alternarVencidas = React.useCallback(() => cambiarVista("vencidas"), [cambiarVista]);
 
-  const alternarConfirmados = React.useCallback(() => {
-    setMostrarConfirmados((prev) => !prev);
-  }, []);
-  const alternarVencidas = React.useCallback(() => {
-    setMostrarVencidas((prev) => !prev);
-  }, []);
+  const refetchListado = cotizacionesQuery.refetch;
+  const refetchResumen = resumenQuery.refetch;
+  const refetchCotizaciones = React.useCallback(
+    () => Promise.all([refetchListado(), refetchResumen()]),
+    [refetchListado, refetchResumen],
+  );
 
   /* ==========================================================================
    * SELECCIÓN / NUEVA COTIZACIÓN
@@ -346,21 +406,46 @@ export function useGestionCotizaciones({
     [limpiarPlantilla, queryClient],
   );
 
+  /**
+   * Busca en las listas cargadas; si no está (otra vista, otro usuario u otros filtros),
+   * la consulta por su código dentro de la empresa y centro de costo del contexto.
+   */
   const seleccionarCotizacionPorId = React.useCallback(
-    (codCotizacionCabecera: Id) => {
-      const cotizacion = (cotizacionesQuery.data ?? []).find((item) =>
-        mismoId(item.cod_cotizacion_cabecera, codCotizacionCabecera),
-      );
+    async (codCotizacionCabecera: Id) => {
+      const buscar = (lista: readonly CotizacionCabecera[] | undefined) =>
+        (lista ?? []).find((item) =>
+          mismoId(item.cod_cotizacion_cabecera, codCotizacionCabecera),
+        ) ?? null;
+
+      let cotizacion = buscar(cotizacionesQuery.data) ?? buscar(resumenQuery.data);
 
       if (!cotizacion) {
-        return null;
+        try {
+          cotizacion = buscar(
+            await queryClient.fetchQuery(
+              cotizacionesCabeceraOptions(filtrosIniciales, {
+                cod_cotizacion_cabecera: codCotizacionCabecera,
+              }),
+            ),
+          );
+        } catch {
+          cotizacion = null;
+        }
       }
 
-      seleccionarCotizacion(cotizacion);
+      if (cotizacion) {
+        seleccionarCotizacion(cotizacion);
+      }
 
       return cotizacion;
     },
-    [cotizacionesQuery.data, seleccionarCotizacion],
+    [
+      cotizacionesQuery.data,
+      resumenQuery.data,
+      queryClient,
+      filtrosIniciales,
+      seleccionarCotizacion,
+    ],
   );
 
   const aplicarPlantilla = React.useCallback((plantilla: PlantillaGestionCotizacion) => {
@@ -413,44 +498,26 @@ export function useGestionCotizaciones({
   const confirmarMutateAsync = confirmarMutation.mutateAsync;
 
   /**
-   * Consulta una cotización recién guardada.
-   *
-   * 1. Busca en el listado actual (onSuccess del insert ya lo invalidó y recargó).
-   * 2. Si no aparece (los filtros activos la excluyen), consulta el listado
-   *    con los filtros de backend que tiene la propia cotización.
+   * Consulta una cotización recién guardada por su código (la API filtra por
+   * `cod_cotizacion_cabecera`), sin depender de los filtros del listado.
    *
    * Devuelve null si no se encuentra o si la consulta falla.
    */
   const consultarCotizacion = React.useCallback(
-    async (codCotizacionCabecera: Id, payload: CotizacionCabeceraPayload) => {
-      const buscar = (lista: CotizacionCabecera[] | undefined) =>
-        (lista ?? []).find((item) =>
-          mismoId(item.cod_cotizacion_cabecera, codCotizacionCabecera),
-        ) ?? null;
-
+    async (codCotizacionCabecera: Id) => {
       try {
-        const enListado = buscar(
-          await queryClient.fetchQuery(cotizacionesCabeceraOptions(filtrosConsulta)),
+        const lista = await queryClient.fetchQuery(
+          cotizacionesCabeceraOptions({}, { cod_cotizacion_cabecera: codCotizacionCabecera }),
         );
 
-        if (enListado) return enListado;
-
-        const filtrosPropios: FiltrosCotizacionesCabecera = {};
-
-        for (const cod of CAMPOS_FILTRO_API) {
-          const value = payload[cod];
-
-          if (typeof value === "string" || typeof value === "number") {
-            filtrosPropios[cod] = value;
-          }
-        }
-
-        return buscar(await queryClient.fetchQuery(cotizacionesCabeceraOptions(filtrosPropios)));
+        return (
+          lista.find((item) => mismoId(item.cod_cotizacion_cabecera, codCotizacionCabecera)) ?? null
+        );
       } catch {
         return null;
       }
     },
-    [queryClient, filtrosConsulta],
+    [queryClient],
   );
 
   const insertarCotizacion = React.useCallback(
@@ -473,7 +540,7 @@ export function useGestionCotizaciones({
       setIsNewCotizacion(false);
       setCotizacionSeleccionada(cotizacionLocal);
 
-      const cotizacionConsultada = await consultarCotizacion(codInsertado, payload);
+      const cotizacionConsultada = await consultarCotizacion(codInsertado);
 
       if (cotizacionConsultada) {
         setCotizacionSeleccionada(cotizacionConsultada);
@@ -612,22 +679,20 @@ export function useGestionCotizaciones({
     filtros,
     filtrosBorrador,
     filtrosConsulta,
-    setFiltros,
     aplicarFiltrosFormulario,
     usuarioFiltro,
-    setUsuarioFiltro: setUsuarioElegido,
+    setUsuarioFiltro,
 
-    cotizaciones: cotizacionesQuery.data ?? [],
+    cotizaciones: cotizacionesFiltradas,
     cotizacionesVisibles,
     cotizacionesFiltradas,
 
     mostrarConfirmados,
-    setMostrarConfirmados,
     mostrarVencidas,
     alternarVencidas,
     alternarConfirmados,
 
-    refetchCotizaciones: cotizacionesQuery.refetch,
+    refetchCotizaciones,
 
     /* selección */
     cotizacionSeleccionada,

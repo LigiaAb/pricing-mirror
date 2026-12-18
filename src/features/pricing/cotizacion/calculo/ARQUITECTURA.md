@@ -11,6 +11,7 @@ cotizacion/calculo/
 │  ├─ rubros-manuales.ts← rubros con valor manual (ABIERTO / COBERTURA / COSTO_PORCENTAJE): qué rubro es manual,
 │  │                      fórmula de cobertura y detalle "Sobre valor de factura". Compartido por Due Agent y Due
 │  │                      Carrier (cualquiera puede traerlos); cada tabla solo decide cómo escribe el valor en su rubro
+│  ├─ url-gestion-cotizaciones.ts ← filtros del listado en la URL (sheet, `usuario`, `vista`); la API aplica todo
 │  ├─ archivos-costo-rubro.ts ← archivo de respaldo por rubro COSTO_PORCENTAJE (#653): clave por fila, faltantes
 │  ├─ porcentajes-rubros.ts ← método PORCENTAJE: rubro = % (entero) de otro rubro (cod_rubro), con mínimos
 │  ├─ catalogos.ts      ← normalización de catálogos a { value, label }
