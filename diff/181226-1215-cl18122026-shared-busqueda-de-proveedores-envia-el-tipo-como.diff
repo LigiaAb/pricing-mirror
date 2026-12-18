@@ -1,0 +1,14 @@
+diff --git a/src/features/pricing/shared/api/proveedores.ts b/src/features/pricing/shared/api/proveedores.ts
+index 7b64807..ea22cce 100644
+--- a/src/features/pricing/shared/api/proveedores.ts
++++ b/src/features/pricing/shared/api/proveedores.ts
+@@ -131,7 +131,8 @@ export async function buscarProveedoresTarifa(search: string): Promise<Proveedor
+   const response = await http.get<unknown>("/api/appweb/busqueda-entidad-x-criterio", {
+     params: {
+       ref_busqueda: busqueda,
+-      list_descripcion_tipo: [COD_TIPO_PROVEEDOR],
++      // Indexado: con un solo tipo, un array simple llega como texto y el back responde 1048.
++      "list_descripcion_tipo[0]": COD_TIPO_PROVEEDOR,
+       tipo_busqueda: "NOMBRE",
+     },
+   });
