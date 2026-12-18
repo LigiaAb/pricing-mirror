@@ -145,6 +145,7 @@ export const CAMPOS_CABECERA = {
     },
     calculo: true,
     filtro: true,
+    filtroApi: true,
   },
 
   tipoServicio: {
@@ -158,6 +159,7 @@ export const CAMPOS_CABECERA = {
     },
     calculo: true,
     filtro: true,
+    filtroApi: true,
   },
 
   tipoCarga: {
@@ -183,6 +185,7 @@ export const CAMPOS_CABECERA = {
     formulario: { catalogo: "incoterms" },
     calculo: true,
     filtro: true,
+    filtroApi: true,
   },
 
   tipoPago: {

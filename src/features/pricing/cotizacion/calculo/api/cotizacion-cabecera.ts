@@ -101,15 +101,37 @@ interface OpcionesMutacion {
 
 export const COTIZACIONES_CABECERA_QUERY_KEY = ["cotizaciones", "cabecera"] as const;
 
-export const cotizacionesCabeceraOptions = (filtros: FiltrosCotizacionesCabecera = {}) =>
+/** Condiciones del listado de Gestión de Cotizaciones que no son campos del formulario de filtros. */
+export type CondicionesListadoCotizaciones = {
+  /** Usuario de la versión activa; las cotizaciones sin usuario se listan siempre. */
+  cod_usuario?: Id | null | undefined;
+  /** Estados que no se listan (activas = sin confirmadas, vencidas, rechazadas ni finalizadas). */
+  cod_estados_excluir?: readonly Id[] | undefined;
+  /** Una sola cotización (p. ej. al entrar con su código en la ruta). */
+  cod_cotizacion_cabecera?: Id | null | undefined;
+};
+
+export const cotizacionesCabeceraOptions = (
+  filtros: FiltrosCotizacionesCabecera = {},
+  condiciones: CondicionesListadoCotizaciones = {},
+) =>
   queryOptions({
-    queryKey: [...COTIZACIONES_CABECERA_QUERY_KEY, filtros],
+    queryKey: [...COTIZACIONES_CABECERA_QUERY_KEY, filtros, condiciones],
 
     queryFn: async () =>
       parseEnvelope(
         await http.get<unknown>("/api/appweb/lista-cotizacion-cabecera", {
-          // Solo los campos marcados con `filtroApi` en lib/cabecera.ts.
-          params: Object.fromEntries(CAMPOS_FILTRO_API.map((cod) => [cod, filtros[cod]])),
+          params: {
+            // Solo los campos marcados con `filtroApi` en lib/cabecera.ts.
+            ...Object.fromEntries(CAMPOS_FILTRO_API.map((cod) => [cod, filtros[cod]])),
+            cod_usuario: condiciones.cod_usuario ?? undefined,
+            cod_estados_excluir:
+              condiciones.cod_estados_excluir == null ||
+              condiciones.cod_estados_excluir.length === 0
+                ? undefined
+                : condiciones.cod_estados_excluir.join(","),
+            cod_cotizacion_cabecera: condiciones.cod_cotizacion_cabecera ?? undefined,
+          },
         }),
         cotizacionCabeceraSchema,
         "lista-cotizacion-cabecera",
@@ -118,8 +140,12 @@ export const cotizacionesCabeceraOptions = (filtros: FiltrosCotizacionesCabecera
     ...CACHE_DYNAMIC,
   });
 
-export function useCotizacionesCabecera(filtros: FiltrosCotizacionesCabecera = {}) {
-  return useQuery(cotizacionesCabeceraOptions(filtros));
+export function useCotizacionesCabecera(
+  filtros: FiltrosCotizacionesCabecera = {},
+  condiciones: CondicionesListadoCotizaciones = {},
+  enabled = true,
+) {
+  return useQuery({ ...cotizacionesCabeceraOptions(filtros, condiciones), enabled });
 }
 
 /* ==========================================================================

@@ -33,7 +33,7 @@ import {
   useGestionCotizaciones,
 } from "../hooks/use-gestion-cotizaciones";
 import { construirFiltrosCalculo, etiquetaCampo } from "../lib/cabecera";
-import { hoyGuatemala, inicioUltimoMes, resumirCotizaciones } from "../lib/resumen-cotizaciones";
+import { resumirCotizaciones } from "../lib/resumen-cotizaciones";
 import type { Id } from "../lib/tipos";
 import { esRegistro, mismoId } from "../lib/utils";
 import { resolverEstadosCatalogo } from "../lib/versiones";
@@ -210,7 +210,10 @@ function CampoDetalle({
 export function GestionCotizacion(props: GestionCotizacionProps) {
   return (
     <CatalogosCotizacionProvider>
-      <GestionCotizacionContenido {...props} />
+      {/* Los filtros se leen de la URL (`useSearchParams` necesita `Suspense` en el prerender). */}
+      <React.Suspense fallback={null}>
+        <GestionCotizacionContenido {...props} />
+      </React.Suspense>
     </CatalogosCotizacionProvider>
   );
 }
@@ -288,6 +291,10 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
     [currentEmpresaId, currentCentroCostoId],
   );
 
+  /* Permisos de la opción "Información" de Cotizaciones (Autorizar = confirmar / rechazar). */
+  const { puedeAgregar, puedeEditar, puedeAutorizar, puedeFiltrarEmpresaCentroCosto } =
+    usePermisosPricing(OPCION_PERMISOS.cotizaciones);
+
   const {
     aplicarFiltrosFormulario,
     usuarioFiltro,
@@ -329,13 +336,15 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
     filtrosIniciales,
     estados: estadosGestion,
     codUsuarioActual: codUsuario,
+    fijarEmpresaCentroCosto: !puedeFiltrarEmpresaCentroCosto,
+    consultaHabilitada: faltanEstados.length === 0,
   });
 
   /*
    * Filtro por usuario: todo el catálogo de usuarios (buscable), más el usuario en sesión y
    * los que tienen cotizaciones aunque no estén en el catálogo.
    * Sin selección = todos. Las cotizaciones sin usuario asignado se muestran siempre.
-   * Solo filtra la tabla; las cards de resumen no cambian.
+   * Filtra la tabla y las cards de resumen (lo aplica la API).
    */
   const opcionesUsuario = React.useMemo<ComboboxOption[]>(() => {
     const opciones = new Map<string, string>();
@@ -358,14 +367,11 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
     ];
   }, [codUsuario, cotizaciones, nombresUsuarios]);
 
-  // Cards de resumen arriba del listado (#538): solo cotizaciones creadas en el último mes.
+  // Cards de resumen arriba del listado (#538): filtros y usuario, sin periodo (se definirá después).
   const resumen = React.useMemo(
     () => resumirCotizaciones(cotizacionesFiltradas, estadosGestion),
     [cotizacionesFiltradas, estadosGestion],
   );
-  const hoyResumen = hoyGuatemala();
-  /** AAAA-MM-DD → DD/MM/AAAA para el texto del periodo de las cards. */
-  const formatoDia = (dia: string) => dia.split("-").reverse().join("/");
 
   /*
    * La ruta solicitud-cotizacion/[id] entrega el código ya decodificado.
@@ -381,11 +387,14 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
 
     if (cotizacionInicialAplicadaRef.current === key) return;
 
-    const cotizacion = seleccionarCotizacionPorId(codCotizacionInicial);
+    // Se marca antes de consultar para no repetir la búsqueda; si no aparece, se reintenta.
+    cotizacionInicialAplicadaRef.current = key;
 
-    if (cotizacion) {
-      cotizacionInicialAplicadaRef.current = key;
-    }
+    void seleccionarCotizacionPorId(codCotizacionInicial).then((cotizacion) => {
+      if (!cotizacion && cotizacionInicialAplicadaRef.current === key) {
+        cotizacionInicialAplicadaRef.current = null;
+      }
+    });
   }, [codCotizacionInicial, seleccionarCotizacionPorId]);
 
   /* ==========================================================================
@@ -489,10 +498,6 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
   /* ==========================================================================
    * FORMULARIO SELECCIONADO
    * ========================================================================== */
-
-  /* Permisos de la opción "Información" de Cotizaciones (Autorizar = confirmar / rechazar). */
-  const { puedeAgregar, puedeEditar, puedeAutorizar, puedeFiltrarEmpresaCentroCosto } =
-    usePermisosPricing(OPCION_PERMISOS.cotizaciones);
 
   const tipoFormularioInformacion = React.useMemo(() => {
     if (!cotizacionSeleccionada) {
@@ -686,10 +691,6 @@ function GestionCotizacionContenido({ codCotizacionInicial = null }: GestionCoti
         {/* ================================================================
           INFORMACION
         ================================================================= */}
-        <p className="px-4 pt-2 text-xs text-muted-foreground xl:px-5">
-          Resumen del último mes: cotizaciones creadas del {formatoDia(inicioUltimoMes(hoyResumen))}{" "}
-          al {formatoDia(hoyResumen)}
-        </p>
         <dl className="grid gap-1.5 p-4 pt-2 sm:grid-cols-2 xl:grid-cols-4 xl:px-5 xl:pb-5">
           <CampoDetalle
             className={cn("bg-success/30 hover:bg-success/10")}
