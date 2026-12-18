@@ -6,7 +6,7 @@ en el comentario del issue. Solo la semana actual: lo anterior está en `docs/ca
 
 ## 18/12/2026
 
-- **Pricing / Autorización Spot (backend)** (`claude/18122026-work-pricing-autorizacion-spot`) (#672, **mejora**): al rechazar un Spot, los demás Spot de la versión pasan a rechazado solo si aún no están autorizados (`rechazar_version_spot` en `tarifa_spot.js`); la versión sigue quedando rechazada. Diff: pendiente.
+- **Pricing / Autorización Spot (backend)** (`claude/18122026-work-pricing-autorizacion-spot`) (#672, **mejora**): al rechazar un Spot, los demás Spot de la versión pasan a rechazado solo si aún no están autorizados (`rechazar_version_spot` en `tarifa_spot.js`); la versión sigue quedando rechazada. Diff: `backend/181226-0849-cl18122026-autorizacion-spot-rechazar-no-toca-los-spot-autor.diff`.
 - **Pricing / Cotización + backend** (`claude/18122026-work-pricing-cotizacion`) (#669, **mejora**): al confirmar o rechazar, el diálogo lista todas las actividades disponibles del árbol (activas, no vencidas y sin resultado; `filtrar_actividades_disponibles` en `actividades.js`) en lugar de solo las finales sin seguimiento. Diff: `181226-0834-cl18122026-cotizacion-confirmar-lista-las-actividades-dispon.diff` (front y `backend/`).
 
 ## 17/12/2026
