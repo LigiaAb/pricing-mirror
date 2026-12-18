@@ -122,6 +122,11 @@ function getEstadoLabel({
     return "Anulada";
   }
 
+  // Al rechazar un Spot, la versión queda en el estado rechazado (#656).
+  if (estados.RECHAZADO_GLOBAL != null && String(codEstado) === String(estados.RECHAZADO_GLOBAL)) {
+    return "Rechazada";
+  }
+
   return codEstado == null ? "—" : (nombres.get(String(codEstado)) ?? String(codEstado));
 }
 
@@ -140,6 +145,7 @@ function configurarVersion(
   const codigo = String(version.cod_estado);
   const activa = estados.ACTIVO != null && codigo === String(estados.ACTIVO);
   const inactiva = estados.INACTIVO != null && codigo === String(estados.INACTIVO);
+  const rechazada = estados.RECHAZADO_GLOBAL != null && codigo === String(estados.RECHAZADO_GLOBAL);
   // La autorización Spot se lee del detalle, no del estado de la fila ni de la cabecera.
   // Con varios Spot (flete y rubros, #656) todos deben estar autorizados.
   const spotAutorizado =
@@ -154,7 +160,7 @@ function configurarVersion(
   return {
     texto: getEstadoLabel({ codEstado: version.cod_estado ?? null, estados, nombres }),
     // Por defecto, Ver aparece en versiones activas e inactivas.
-    ver: activa || inactiva,
+    ver: activa || inactiva || rechazada,
     // Activar exige cabecera activa y autorización si la versión es Spot.
     activar:
       !version.vencida &&

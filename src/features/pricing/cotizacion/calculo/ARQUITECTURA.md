@@ -199,9 +199,8 @@ una fila de `TARIFA_SPOT` por rubro (`cod_rubro`, montos en venta / venta origin
 el Spot de flete. La versión se activa sola solo si todos los Spot superan al original. `ES_SPOT` marca cualquier Spot;
 el flete guardado solo se marca Spot si la versión tiene fila de flete (`tiene_spot_flete`, `api/versiones.ts`). Al reabrir,
 `spots_rubro` (`cod_rubro` → venta original) marca los rubros con `marcarSpotsGuardados`. Al rechazar un Spot, el back
-(`actualizar_tarifa_spot`) devuelve en `COTIZACION_DETALLE_RUBRO` la venta del rubro y el total de su grupo al
-original (`TARIFASPOT_VENTA_ORIGINAL` en rubros, `TARIFASPOT_FLETE_ORIGINAL` en flete; el IVA no lleva Spot); al reabrir,
-el Spot rechazado (`spots_detalle`, `spotsRechazadosVersion`) ya no se marca.
+(`actualizar_tarifa_spot`) rechaza todos los Spot de la versión y deja la versión en el estado rechazado; los totales
+guardados no cambian (quedan con el Spot).
 
 ## Pendientes conocidos
 
