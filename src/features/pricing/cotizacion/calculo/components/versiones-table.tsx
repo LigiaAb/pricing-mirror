@@ -145,7 +145,6 @@ function configurarVersion(
   const codigo = String(version.cod_estado);
   const activa = estados.ACTIVO != null && codigo === String(estados.ACTIVO);
   const inactiva = estados.INACTIVO != null && codigo === String(estados.INACTIVO);
-  const rechazada = estados.RECHAZADO_GLOBAL != null && codigo === String(estados.RECHAZADO_GLOBAL);
   // La autorización Spot se lee del detalle, no del estado de la fila ni de la cabecera.
   // Con varios Spot (flete y rubros, #656) todos deben estar autorizados.
   const spotAutorizado =
@@ -159,8 +158,8 @@ function configurarVersion(
 
   return {
     texto: getEstadoLabel({ codEstado: version.cod_estado ?? null, estados, nombres }),
-    // Por defecto, Ver aparece en versiones activas e inactivas.
-    ver: activa || inactiva || rechazada,
+    // Toda versión se puede ver (cualquier estado); las demás acciones son condicionales.
+    ver: true,
     // Activar exige cabecera activa y autorización si la versión es Spot.
     activar:
       !version.vencida &&
