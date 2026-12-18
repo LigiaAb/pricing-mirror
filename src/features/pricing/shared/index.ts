@@ -69,6 +69,7 @@ export {
   tarifaRangosOptions,
   useTarifaRangos,
 } from "./api/tarifa-rangos";
+export { useUsuariosPricing } from "./api/usuarios";
 export {
   CalculadoraMedidas,
   type CalculadoraMedidasProps,

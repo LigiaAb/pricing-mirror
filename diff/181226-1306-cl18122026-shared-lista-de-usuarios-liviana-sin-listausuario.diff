@@ -1,0 +1,131 @@
+diff --git a/src/features/pricing/shared/ARQUITECTURA.md b/src/features/pricing/shared/ARQUITECTURA.md
+index 1dad7f4..10878dd 100644
+--- a/src/features/pricing/shared/ARQUITECTURA.md
++++ b/src/features/pricing/shared/ARQUITECTURA.md
+@@ -9,6 +9,7 @@ shared/
+ ├─ api/
+ │  ├─ metodos.ts         ← catálogo de métodos de tarifa (createCatalogo)
+ │  ├─ puntos-enlace.ts   ← puntos de enlace: `buscarPuntosEnlace` (al escribir) y `usePuntosEnlacePorId` (solo los que se muestran)
++│  ├─ usuarios.ts        ← `useUsuariosPricing`: código y correo de los usuarios (sin `listausuario`, ~1 MB)
+ │  ├─ proveedores.ts     ← proveedores: `buscarProveedoresTarifa` (búsqueda al escribir; el paginado completo ya no se usa en pantallas)
+ │  ├─ clientes.ts        ← clientes
+ │  └─ tarifa-rangos.ts   ← SOLO lectura de rangos (las mutaciones están en tarifas/api/tarifa-rangos.ts)
+diff --git a/src/features/pricing/shared/api/usuarios.ts b/src/features/pricing/shared/api/usuarios.ts
+new file mode 100644
+index 0000000..8c7da75
+--- /dev/null
++++ b/src/features/pricing/shared/api/usuarios.ts
+@@ -0,0 +1,50 @@
++import { useQuery } from "@tanstack/react-query";
++import { z } from "zod";
++import { CACHE_SEMI_STATIC } from "@/shared/api/cache";
++import { http } from "@/shared/api/client";
++import { parseEnvelope } from "@/shared/api/envelope";
++import { zId } from "@/shared/lib/zod-scalars";
++import type { UsuariosCatalog } from "../hooks/use-catalogos-pricing";
++
++/*
++ * Usuarios para Tarifas y Cotizaciones (último usuario, solicitante / autorizador de spot y
++ * filtro por usuario). `listausuario` trae la configuración JSON de cada usuario (~1 MB);
++ * este endpoint solo devuelve código, correo y estado.
++ */
++
++const ENDPOINT = "/api/appweb/lista-usuario-nombre-tarifa";
++
++const usuarioSchema = z.object({
++  cod_usuario: zId,
++  usuario: z.string().catch(""),
++  cod_estado: zId.nullable().catch(null),
++});
++
++/** Arreglo vacío estable (evita recalcular memos en cada render). */
++const SIN_USUARIOS: UsuariosCatalog[] = [];
++
++async function consultarUsuarios(): Promise<UsuariosCatalog[]> {
++  const registros = parseEnvelope(
++    await http.get<unknown>(ENDPOINT),
++    usuarioSchema,
++    "useUsuariosPricing",
++  );
++
++  return registros.map((usuario) => ({
++    codUsuario: usuario.cod_usuario,
++    usuario: usuario.usuario,
++    ...(usuario.cod_estado == null ? {} : { codEstado: usuario.cod_estado }),
++    value: usuario.cod_usuario,
++    label: usuario.usuario,
++  }));
++}
++
++export function useUsuariosPricing(): { usuarios: UsuariosCatalog[]; isLoading: boolean } {
++  const { data, isLoading } = useQuery({
++    queryKey: ["pricing", "usuarios"],
++    queryFn: consultarUsuarios,
++    ...CACHE_SEMI_STATIC,
++  });
++
++  return { usuarios: data ?? SIN_USUARIOS, isLoading };
++}
+diff --git a/src/features/pricing/shared/hooks/use-catalogos-pricing.ts b/src/features/pricing/shared/hooks/use-catalogos-pricing.ts
+index 581c47c..5f06bd3 100644
+--- a/src/features/pricing/shared/hooks/use-catalogos-pricing.ts
++++ b/src/features/pricing/shared/hooks/use-catalogos-pricing.ts
+@@ -8,6 +8,7 @@
+  * - Tarifas: useCatalogosTarifas = esto + opción "TODOS" + mapWithCatalogo.
+  * - Cotizaciones: useCatalogosCotizacion = esto + normalización propia.
+  *
++ * Usuarios: endpoint liviano (`useUsuariosPricing`), sin la configuración JSON de cada uno.
+  * Puntos de enlace tampoco (14 000+): `buscarPuntosEnlace` / `usePuntosEnlacePorId`.
+  * Ciudades tampoco (40 000+): se consultan por país con `useCiudadesPais`.
+  * Proveedores y clientes no van aquí: se buscan en el servidor al escribir
+@@ -44,10 +45,10 @@ import {
+   relacionTipo as useFetchRelacionTipo,
+   rubros as useFetchRubros,
+   tipos as useFetchTipos,
+-  usuarios as useFetchUsuarios,
+ } from "@/features/catalogos";
+ import type { Entidad } from "@/features/entidades";
+ import { type Metodo, useMetodos } from "../api/metodos";
++import { useUsuariosPricing } from "../api/usuarios";
+ import { esUnidadEmbarque } from "../calculadora-embarque/lib/unidades";
+ import { conAmbosFormatos } from "../lib/formatos";
+ 
+@@ -155,7 +156,7 @@ export function useCatalogosPricing() {
+   const monedas = useFetchMonedas.useLista({ cod_estado: 1 });
+   const paises = fetchPaises.useLista({ cod_estado: 1 });
+   const continentes = continentesFetch.useLista();
+-  const usuarios = useFetchUsuarios.useLista();
++  const usuarios = useUsuariosPricing();
+ 
+   const isLoading = React.useMemo(
+     () =>
+@@ -285,7 +286,7 @@ export function useCatalogosPricing() {
+           value: r.cod_rubro,
+         })) as RubroCatalog[]
+       ).filter((item) => estaActivo(item.cod_estado)),
+-      usuarios: (usuarios.data ?? []) as UsuariosCatalog[],
++      usuarios: usuarios.usuarios,
+     };
+ 
+     return base as CatalogosPricing;
+@@ -302,7 +303,7 @@ export function useCatalogosPricing() {
+     monedas.data,
+     paises.data,
+     continentes.data,
+-    usuarios.data,
++    usuarios.usuarios,
+   ]);
+ 
+   return {
+diff --git a/src/features/pricing/shared/index.ts b/src/features/pricing/shared/index.ts
+index c61a338..7cb23e2 100644
+--- a/src/features/pricing/shared/index.ts
++++ b/src/features/pricing/shared/index.ts
+@@ -69,6 +69,7 @@ export {
+   tarifaRangosOptions,
+   useTarifaRangos,
+ } from "./api/tarifa-rangos";
++export { useUsuariosPricing } from "./api/usuarios";
+ export {
+   CalculadoraMedidas,
+   type CalculadoraMedidasProps,

@@ -8,6 +8,7 @@
  * - Tarifas: useCatalogosTarifas = esto + opción "TODOS" + mapWithCatalogo.
  * - Cotizaciones: useCatalogosCotizacion = esto + normalización propia.
  *
+ * Usuarios: endpoint liviano (`useUsuariosPricing`), sin la configuración JSON de cada uno.
  * Puntos de enlace tampoco (14 000+): `buscarPuntosEnlace` / `usePuntosEnlacePorId`.
  * Ciudades tampoco (40 000+): se consultan por país con `useCiudadesPais`.
  * Proveedores y clientes no van aquí: se buscan en el servidor al escribir
@@ -44,10 +45,10 @@ import {
   relacionTipo as useFetchRelacionTipo,
   rubros as useFetchRubros,
   tipos as useFetchTipos,
-  usuarios as useFetchUsuarios,
 } from "@/features/catalogos";
 import type { Entidad } from "@/features/entidades";
 import { type Metodo, useMetodos } from "../api/metodos";
+import { useUsuariosPricing } from "../api/usuarios";
 import { esUnidadEmbarque } from "../calculadora-embarque/lib/unidades";
 import { conAmbosFormatos } from "../lib/formatos";
 
@@ -155,7 +156,7 @@ export function useCatalogosPricing() {
   const monedas = useFetchMonedas.useLista({ cod_estado: 1 });
   const paises = fetchPaises.useLista({ cod_estado: 1 });
   const continentes = continentesFetch.useLista();
-  const usuarios = useFetchUsuarios.useLista();
+  const usuarios = useUsuariosPricing();
 
   const isLoading = React.useMemo(
     () =>
@@ -285,7 +286,7 @@ export function useCatalogosPricing() {
           value: r.cod_rubro,
         })) as RubroCatalog[]
       ).filter((item) => estaActivo(item.cod_estado)),
-      usuarios: (usuarios.data ?? []) as UsuariosCatalog[],
+      usuarios: usuarios.usuarios,
     };
 
     return base as CatalogosPricing;
@@ -302,7 +303,7 @@ export function useCatalogosPricing() {
     monedas.data,
     paises.data,
     continentes.data,
-    usuarios.data,
+    usuarios.usuarios,
   ]);
 
   return {
