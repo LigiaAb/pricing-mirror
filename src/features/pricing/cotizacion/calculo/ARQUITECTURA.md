@@ -11,6 +11,7 @@ cotizacion/calculo/
 │  ├─ rubros-manuales.ts← rubros con valor manual (ABIERTO / COBERTURA / COSTO_PORCENTAJE): qué rubro es manual,
 │  │                      fórmula de cobertura y detalle "Sobre valor de factura". Compartido por Due Agent y Due
 │  │                      Carrier (cualquiera puede traerlos); cada tabla solo decide cómo escribe el valor en su rubro
+│  ├─ archivos-costo-rubro.ts ← archivo de respaldo por rubro COSTO_PORCENTAJE (#653): clave por fila, faltantes
 │  ├─ porcentajes-rubros.ts ← método PORCENTAJE: rubro = % (entero) de otro rubro (cod_rubro), con mínimos
 │  ├─ catalogos.ts      ← normalización de catálogos a { value, label }
 │  ├─ cabecera.ts       ← CAMPOS DE LA CABECERA (definición única)
@@ -165,7 +166,17 @@ El cambio solo afecta lo que se calcula de ahora en adelante; las versiones guar
 El costo del flete se escribe en Due Carrier (`useRubrosDueCarrier`, `onVentaFleteCostoPorcentajeChange`) y la venta
 calculada pasa a `useCarrierFlete.cambiarVentaFleteCostoPorcentaje`, que espera `DEMORA_RECALCULO_COSTO_FLETE` ms
 (`useDebouncedValue`) y la usa como `valor_flete` para volver a calcular Due Carrier y Due Agent. Ese flete pide un
-archivo de respaldo (`carrier.archivoCostoFlete`, obligatorio para guardar; aún no se envía al backend) y no ofrece SPOT.
+archivo de respaldo como cualquier rubro Costo por porcentaje (ver abajo) y no ofrece SPOT.
+
+## Archivo de respaldo por rubro Costo por porcentaje (#653)
+
+Due Agent y Due Carrier (incluido el flete y Due Carrier desde Agent) tienen la columna «Archivo»
+(`components/celda-archivo-costo-rubro.tsx`): en edición, input obligatorio solo en los rubros COSTO_PORCENTAJE; en
+lectura, «Ver archivo» si la versión lo guardó. Estado en `hooks/use-archivos-costo-rubro.ts` (dentro de
+`useDetalleCalculoGuardado`), por `value` de la fila; el payload de rubros lleva `clave_rubro` y `costo_porcentaje`.
+Al guardar (`use-guardar-version-cotizacion.ts`), cada rubro insertado devuelve su `COTDETRUB_ID` y luego se sube
+su archivo (`api/documentos-costo-rubro.ts` → back `cargar_archivo_costo_rubro`, tabla `COTIZACION_DOCUMENTOS` con
+`COTDETRUB_ID`, tipo buscado por descripción 'COSTO DE RUBRO'). Una versión nueva vuelve a pedir los archivos.
 
 ## Estados de versiones
 

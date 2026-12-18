@@ -135,7 +135,6 @@ function DetalleCalculoCotizacion({
     entidadEfectivaId,
     entidadNombre,
     rubrosDueCarrierConSpot,
-    fleteCostoPorcentaje,
     dueCarrier,
     dueAgent,
     dueCarrierDesdeAgent,
@@ -167,6 +166,7 @@ function DetalleCalculoCotizacion({
     solicitarArchivoSpot,
     setSolicitarArchivoSpot,
     errorReactivarCabecera,
+    archivosCostoRubro,
     guardar,
     handleCalcular,
     puedeGuardar,
@@ -182,7 +182,6 @@ function DetalleCalculoCotizacion({
     calculo,
     carrier,
     dueAgent,
-    fleteCostoPorcentaje,
     totales,
   });
 
@@ -278,9 +277,7 @@ function DetalleCalculoCotizacion({
                     carrier.forzarRecalculo();
                   }}
                   onRemoveSpot={carrier.quitarSpot}
-                  solicitarArchivoCostoFlete={fleteCostoPorcentaje}
-                  archivoCostoFlete={carrier.archivoCostoFlete}
-                  onArchivoCostoFleteChange={carrier.setArchivoCostoFlete}
+                  archivosCostoRubro={archivosCostoRubro}
                   spotRubro={totales.accionesSpotRubro}
                 />
               </SeccionConLoader>
@@ -293,6 +290,7 @@ function DetalleCalculoCotizacion({
                   lectura={isReadOnly || entidadEfectivaId == null}
                   entidadNombre={entidadNombre}
                   spotRubro={totales.accionesSpotRubro}
+                  archivosCostoRubro={archivosCostoRubro}
                 />
               </SeccionConLoader>
 
@@ -310,6 +308,7 @@ function DetalleCalculoCotizacion({
                     }
                     lectura={isReadOnly}
                     entidadNombre={entidadNombre}
+                    archivosCostoRubro={archivosCostoRubro}
                   />
                 </SeccionConLoader>
               ) : null}

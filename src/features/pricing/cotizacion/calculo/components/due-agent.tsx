@@ -19,6 +19,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/
 import { cn } from "@/shared/lib/utils";
 import { useCatalogosCotizacion } from "../hooks/use-catalogos-cotizacion";
 import type { useRubrosDueAgent } from "../hooks/use-rubros-due-agent";
+import type { ControlArchivosCostoRubro } from "../lib/archivos-costo-rubro";
 import type { MonedaFlete } from "../lib/carrier-flete";
 import { TIPO_CALCULO } from "../lib/constantes";
 import type { RubroDueAgent } from "../lib/due-agent";
@@ -32,6 +33,7 @@ import {
 import type { AccionesSpotRubro } from "../lib/spot-rubros";
 import { buscarMoneda, formatNumero, getSimboloMoneda } from "../lib/utils";
 import { BotonSpotRubro, VentaSpotRubro } from "./boton-spot-rubro";
+import { CeldaArchivoCostoRubro, EncabezadoArchivoCostoRubro } from "./celda-archivo-costo-rubro";
 import { Detalles } from "./utils";
 
 type DueAgentController = ReturnType<typeof useRubrosDueAgent>;
@@ -45,6 +47,9 @@ type Props = {
 
   /** Spot por rubro (#656): mismo estado que Totales. */
   spotRubro?: AccionesSpotRubro | undefined;
+
+  /** Archivo de respaldo por rubro Costo por porcentaje (#653). */
+  archivosCostoRubro?: ControlArchivosCostoRubro | undefined;
 };
 
 /* ==========================================================================
@@ -141,7 +146,13 @@ function SelectorDueAgent({
  * COMPONENTE
  * ========================================================================== */
 
-export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro }: Props) {
+export function DueAgent({
+  controller,
+  lectura = false,
+  entidadNombre,
+  spotRubro,
+  archivosCostoRubro,
+}: Props) {
   const { monedas, metodos } = useCatalogosCotizacion().calculo;
   const {
     rubros: rubrosDisponibles,
@@ -355,6 +366,8 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
                   <TableHead className="text-right">Venta</TableHead>
 
                   <TableHead>Detalle</TableHead>
+
+                  {archivosCostoRubro ? <EncabezadoArchivoCostoRubro /> : null}
                 </TableRow>
               </TableHeader>
 
@@ -362,7 +375,7 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
                 {seleccionados.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={lectura ? 5 : 6}
+                      colSpan={lectura ? 8 : 9}
                       className="h-20 text-center text-muted-foreground"
                     >
                       No hay servicios Due Agent seleccionados.
@@ -552,6 +565,16 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
                         <TableCell>
                           <Detalles detalles={metodo?.detalles ?? []} />
                         </TableCell>
+
+                        {/* ARCHIVO (COSTO POR PORCENTAJE) */}
+
+                        {archivosCostoRubro ? (
+                          <CeldaArchivoCostoRubro
+                            item={item}
+                            lectura={lectura}
+                            control={archivosCostoRubro}
+                          />
+                        ) : null}
                       </TableRow>
                     );
                   })
@@ -576,6 +599,8 @@ export function DueAgent({ controller, lectura = false, entidadNombre, spotRubro
                       </TableCell>
 
                       <TableCell />
+
+                      {archivosCostoRubro ? <TableCell /> : null}
                     </TableRow>
                   ))}
                 </TableFooter>

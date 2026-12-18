@@ -242,6 +242,11 @@ module.exports.eliminar_cotizacion_detalle_rubro = async (campos) => {
                 .first();
 
             if (busqueda) {
+                // El archivo de respaldo del rubro (#653) tiene FK al rubro: se borra primero.
+                await azureSqlClient("COTIZACION_DOCUMENTOS")
+                    .where('COTDETRUB_ID', `${campos.cod_detallerubro}`)
+                    .del();
+
                 let eliminar = await azureSqlClient("COTIZACION_DETALLE_RUBRO")
                     .where('COTDETRUB_ID', `${campos.cod_detallerubro}`)
                     .del()

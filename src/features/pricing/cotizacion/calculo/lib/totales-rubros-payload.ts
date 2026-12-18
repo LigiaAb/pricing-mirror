@@ -1,5 +1,6 @@
 import { getClasificacionServicio } from "./clasificacion-rubros";
 import { NOMBRE_RUBRO, TIPO_PAGO } from "./constantes";
+import { esMetodoCostoPorcentaje } from "./rubros-manuales";
 import type { Id } from "./tipos";
 import {
   construirDetalleMetodo,
@@ -213,6 +214,10 @@ export function construirPayloadRubrosAgrupados({
       es_spot_rubro: item.es_spot_rubro ?? null,
 
       es_flete: item.es_flete ?? null,
+
+      clave_rubro: rubroId,
+
+      costo_porcentaje: esMetodoCostoPorcentaje(item),
 
       // Valor original: el del SPOT si lo trae; si no, el propio del rubro. Con el mismo
       // impuesto que la venta para que la comparación del SPOT no cambie (#539).

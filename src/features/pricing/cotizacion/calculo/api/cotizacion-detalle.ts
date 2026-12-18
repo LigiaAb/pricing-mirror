@@ -45,8 +45,23 @@ export async function eliminarCotizacionDetalle(codCotizacionDetalle: Id) {
   });
 }
 
+const rubroInsertadoSchema = z
+  .object({
+    cod_detallerubro: zId.nullable().optional(),
+  })
+  .passthrough();
+
+/** Devuelve el `COTDETRUB_ID` creado (para ligar el archivo de respaldo, #653). */
 export async function insertarRubroCotizacion(payload: Record<string, unknown>) {
-  await http.post("/api/appweb/insertar-cotizacion-detalle-rubro", payload);
+  const response = await http.post<unknown>(
+    "/api/appweb/insertar-cotizacion-detalle-rubro",
+    payload,
+  );
+  const source =
+    response && typeof response === "object" && "data" in response ? response.data : response;
+  const parsed = rubroInsertadoSchema.safeParse(source);
+
+  return parsed.success ? (parsed.data.cod_detallerubro ?? null) : null;
 }
 
 export async function insertarLegCotizacion(payload: Record<string, unknown>) {

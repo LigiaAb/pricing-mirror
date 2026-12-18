@@ -18,6 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/
 import { cn } from "@/shared/lib/utils";
 import { useCatalogosCotizacion } from "../hooks/use-catalogos-cotizacion";
 import type { useRubrosDueCarrier } from "../hooks/use-rubros-due-carrier";
+import type { ControlArchivosCostoRubro } from "../lib/archivos-costo-rubro";
 import {
   esDueCarrierManual,
   getCodMonedaDueCarrier,
@@ -34,6 +35,7 @@ import {
 import type { AccionesSpotRubro } from "../lib/spot-rubros";
 import { formatNumero, getSimboloMoneda } from "../lib/utils";
 import { BotonSpotRubro, VentaSpotRubro } from "./boton-spot-rubro";
+import { CeldaArchivoCostoRubro, EncabezadoArchivoCostoRubro } from "./celda-archivo-costo-rubro";
 import { DialogoSpot } from "./dialogo-spot";
 import { Detalles } from "./utils";
 
@@ -67,12 +69,8 @@ type Props = {
 
   onRemoveSpot?: () => void;
 
-  /** El flete es Costo por porcentaje: se pide un archivo que respalde su costo. */
-  solicitarArchivoCostoFlete?: boolean;
-
-  archivoCostoFlete?: File | null;
-
-  onArchivoCostoFleteChange?: (archivo: File | null) => void;
+  /** Archivo de respaldo por rubro Costo por porcentaje, incluido el flete (#653). */
+  archivosCostoRubro?: ControlArchivosCostoRubro | undefined;
 
   /** Spot de los demás rubros (#656): mismo estado que Totales. */
   spotRubro?: AccionesSpotRubro | undefined;
@@ -98,9 +96,7 @@ export function DueCarrier({
   valorCw,
   onAgregarSpot,
   onRemoveSpot,
-  solicitarArchivoCostoFlete = false,
-  archivoCostoFlete = null,
-  onArchivoCostoFleteChange,
+  archivosCostoRubro,
   spotRubro,
 }: Props) {
   const { monedas, metodos } = useCatalogosCotizacion().calculo;
@@ -170,13 +166,15 @@ export function DueCarrier({
                     <TableHead className="text-right">Venta</TableHead>
 
                     <TableHead>Detalle</TableHead>
+
+                    {archivosCostoRubro ? <EncabezadoArchivoCostoRubro /> : null}
                   </TableRow>
                 </TableHeader>
 
                 <TableBody>
                   {rubrosProcesados.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={8} className="h-20 text-center text-muted-foreground">
+                      <TableCell colSpan={9} className="h-20 text-center text-muted-foreground">
                         No hay rubros Due Carrier.
                       </TableCell>
                     </TableRow>
@@ -396,6 +394,16 @@ export function DueCarrier({
                           <TableCell>
                             <Detalles detalles={metodo?.detalles ?? []} />
                           </TableCell>
+
+                          {/* ARCHIVO (COSTO POR PORCENTAJE) */}
+
+                          {archivosCostoRubro ? (
+                            <CeldaArchivoCostoRubro
+                              item={item}
+                              lectura={lectura}
+                              control={archivosCostoRubro}
+                            />
+                          ) : null}
                         </TableRow>
                       );
                     })
@@ -420,41 +428,14 @@ export function DueCarrier({
                         </TableCell>
 
                         <TableCell />
+
+                        {archivosCostoRubro ? <TableCell /> : null}
                       </TableRow>
                     ))}
                   </TableFooter>
                 ) : null}
               </Table>
             </div>
-
-            {/* ARCHIVO DEL FLETE COSTO POR PORCENTAJE */}
-
-            {solicitarArchivoCostoFlete && !lectura && onArchivoCostoFleteChange ? (
-              <div className="space-y-1 rounded-md border p-3">
-                <label htmlFor="archivo-costo-flete" className="text-sm font-medium">
-                  Archivo de respaldo del costo del flete
-                  <span className="text-destructive"> *</span>
-                </label>
-
-                <input
-                  id="archivo-costo-flete"
-                  type="file"
-                  accept="application/pdf,.pdf,image/*"
-                  className="file:bg-primary file:text-primary-foreground border-input bg-background w-full rounded-md border text-sm file:mr-3 file:border-0 file:px-3 file:py-2"
-                  onChange={(event) => {
-                    onArchivoCostoFleteChange(event.target.files?.[0] ?? null);
-                  }}
-                />
-
-                {archivoCostoFlete ? (
-                  <p className="truncate text-xs text-muted-foreground">{archivoCostoFlete.name}</p>
-                ) : (
-                  <p className="text-xs text-destructive">
-                    El flete es costo por porcentaje: adjunte el archivo para poder guardar.
-                  </p>
-                )}
-              </div>
-            ) : null}
           </div>
         </div>
       </section>

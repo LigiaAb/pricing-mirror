@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { rubrosSinArchivoCostoRubro } from "../lib/archivos-costo-rubro";
 import type { CalculoCotizacionProps } from "../lib/calculo-cotizacion-tipos";
 import type { ReasonCodeSpot } from "../lib/tipos";
+import { useArchivosCostoRubro } from "./use-archivos-costo-rubro";
 import type { useCalculoCotizacion } from "./use-calculo-cotizacion";
 import type { useCarrierFlete } from "./use-carrier-flete";
 import type { useCriteriosCotizacion } from "./use-criterios-cotizacion";
@@ -23,8 +25,6 @@ type Params = {
   calculo: ReturnType<typeof useCalculoCotizacion>;
   carrier: ReturnType<typeof useCarrierFlete>;
   dueAgent: ReturnType<typeof usePorcentajesRubros>["dueAgent"];
-  /** El flete es Costo por porcentaje: se exige su archivo de respaldo para guardar. */
-  fleteCostoPorcentaje: boolean;
   totales: ReturnType<typeof useTotalesRubros>;
 };
 
@@ -43,7 +43,6 @@ export function useDetalleCalculoGuardado({
   calculo,
   carrier,
   dueAgent,
-  fleteCostoPorcentaje,
   totales,
 }: Params) {
   const { estados } = useEstadosCalculo();
@@ -62,6 +61,13 @@ export function useDetalleCalculoGuardado({
   const [reasonCodeSpot, setReasonCodeSpot] = React.useState<ReasonCodeSpot | null>(null);
 
   const [solicitarArchivoSpot, setSolicitarArchivoSpot] = React.useState(false);
+
+  // Archivo de respaldo por rubro Costo por porcentaje (#653), incluido el flete.
+  const archivosCostoRubro = useArchivosCostoRubro({
+    codCotizacionCabecera: cotizacion.cod_cotizacion_cabecera,
+    codCotizacionDetalle: versionActual?.cod_cotizaciondetalle ?? null,
+  });
+  const limpiarArchivosCostoRubro = archivosCostoRubro.limpiar;
 
   const criteriosParaGuardar = React.useMemo(
     () => ({
@@ -118,6 +124,8 @@ export function useDetalleCalculoGuardado({
 
     reasonCodeSpot: reasonCodeSpot?.value ?? null,
 
+    archivosCostoRubro: archivosCostoRubro.archivos,
+
     estados,
 
     onGuardado: async ({ codCotizacionDetalle }) => {
@@ -144,6 +152,7 @@ export function useDetalleCalculoGuardado({
       setDescripcionSpot("");
       setReasonCodeSpot(null);
       setSolicitarArchivoSpot(false);
+      limpiarArchivosCostoRubro();
     },
   });
 
@@ -166,7 +175,14 @@ export function useDetalleCalculoGuardado({
     setDescripcionSpot("");
     setReasonCodeSpot(null);
     setSolicitarArchivoSpot(false);
-  }, [versionKey, calculo.limpiarCalculo, carrier.limpiarCarrier, setCriterioCobertura]);
+    limpiarArchivosCostoRubro();
+  }, [
+    versionKey,
+    calculo.limpiarCalculo,
+    carrier.limpiarCarrier,
+    setCriterioCobertura,
+    limpiarArchivosCostoRubro,
+  ]);
 
   /* ==========================================================================
    * ACCIONES DE UI
@@ -188,7 +204,7 @@ export function useDetalleCalculoGuardado({
       totales.rubrosAgrupados.length &&
       dueAgent.isValid &&
       datosComplementariosValidos &&
-      (!fleteCostoPorcentaje || carrier.archivoCostoFlete != null) &&
+      !rubrosSinArchivoCostoRubro(totales.rubrosAgrupados, archivosCostoRubro.archivos).length &&
       !guardar.guardando,
   );
 
@@ -213,6 +229,7 @@ export function useDetalleCalculoGuardado({
     solicitarArchivoSpot,
     setSolicitarArchivoSpot,
     errorReactivarCabecera,
+    archivosCostoRubro: archivosCostoRubro.control,
     guardar,
     handleCalcular,
     puedeGuardar,

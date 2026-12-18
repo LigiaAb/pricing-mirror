@@ -116,12 +116,6 @@ export function useCarrierFlete({
   );
 
   /*
-   * Archivo que respalda el costo de un flete Costo por porcentaje.
-   * TODO: aún no hay estructura en el backend; se pide, pero no se envía.
-   */
-  const [archivoCostoFlete, setArchivoCostoFlete] = React.useState<File | null>(null);
-
-  /*
    * Sustituye tarifaReqKeyRef
    * del Grid.
    */
@@ -260,8 +254,6 @@ export function useCarrierFlete({
       setTarifasSpot([]);
 
       setVentaFletePendiente(null);
-
-      setArchivoCostoFlete(null);
 
       setCarrierSeleccionado(carrier ?? opcionesCarrier[0] ?? null);
     },
@@ -519,8 +511,6 @@ export function useCarrierFlete({
 
     setVentaFletePendiente(null);
 
-    setArchivoCostoFlete(null);
-
     ultimaTarifaKeyRef.current = "";
 
     setRecalculoToken(0);
@@ -565,8 +555,6 @@ export function useCarrierFlete({
 
     /* Flete Costo por porcentaje */
 
-    archivoCostoFlete,
-
     /* Acciones */
 
     seleccionarCarrier,
@@ -576,8 +564,6 @@ export function useCarrierFlete({
     cambiarFleteManual,
 
     cambiarVentaFleteCostoPorcentaje,
-
-    setArchivoCostoFlete,
 
     agregarSpot,
 
