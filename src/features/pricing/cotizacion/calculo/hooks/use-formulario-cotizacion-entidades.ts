@@ -115,16 +115,6 @@ export function useFormularioCotizacionEntidades({ values, setValues, defaultVal
     },
   );
 
-  // Opciones base del buscador de cliente (se ven al abrir sin escribir): clientes activos.
-  const clientesActivosQuery = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
-
-  const clientesEncontrados = React.useMemo<OpcionFormularioCotizacion[]>(
-    // Sin duplicados: el backend puede devolver la misma entidad más de una vez
-    // (ej. como CLIENTE y PRE-CLIENTE) y el combobox usa el value como key.
-    () => entidadesAOpcionesUnicas(clientesActivosQuery.data ?? []),
-    [clientesActivosQuery.data],
-  );
-
   React.useEffect(() => {
     if (values.cliente != null) return;
     if (clienteDefaultId == null) return;
@@ -265,7 +255,6 @@ export function useFormularioCotizacionEntidades({ values, setValues, defaultVal
     setBusquedaCliente,
     clientesQuery,
     fetchClientes,
-    clientesEncontrados,
     clienteSeleccionado,
     contactosQuery,
     contactos,

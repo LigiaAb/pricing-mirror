@@ -20,10 +20,6 @@ import type { useVersionCotizacion } from "./use-version-cotizacion";
 /** Arreglo vacío estable (evita recalcular memos en cada render). */
 const SIN_RUBROS: Record<string, unknown>[] = [];
 
-function getEntidadId(entidad?: EntidadCatalogo | null) {
-  return entidad?.entidad_id ?? entidad?.cod_entidad ?? entidad?.id ?? entidad?.value ?? null;
-}
-
 function getCampoRegistro(value: unknown, campo: string): unknown {
   if (typeof value !== "object" || value === null) return undefined;
 
@@ -216,15 +212,16 @@ export function useDetalleCalculoSecciones({
       return null;
     }
 
-    return (
-      catalogos.proveedores.find(
-        (entidad) => String(getEntidadId(entidad)) === String(entidadEfectivaId),
-      ) ??
-      ({
-        entidad_id: entidadEfectivaId,
-      } satisfies EntidadCatalogo)
+    // El nombre viene en los rubros guardados (no se descarga el catálogo de proveedores).
+    const guardado = (versiones.rubrosGuardados ?? []).find(
+      (rubro) => String(rubro.entidad_id ?? rubro.cod_entidad) === String(entidadEfectivaId),
     );
-  }, [carrier.carrierSeleccionado, isReadOnly, entidadEfectivaId, catalogos.proveedores]);
+
+    return {
+      entidad_id: entidadEfectivaId,
+      entidad_nombre: guardado?.entidad_nombre ?? null,
+    } satisfies EntidadCatalogo;
+  }, [carrier.carrierSeleccionado, isReadOnly, entidadEfectivaId, versiones.rubrosGuardados]);
 
   const entidadNombre = React.useMemo(() => {
     if (!entidadEfectiva) {

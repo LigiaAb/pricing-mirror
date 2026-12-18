@@ -1,0 +1,1015 @@
+diff --git a/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx b/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
+index f9f79e7..a702de6 100644
+--- a/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
++++ b/src/features/pricing/autorizacion-spot/components/autorizar-tarifa-spot.tsx
+@@ -171,7 +171,6 @@ export function AutorizarTarifaSpot() {
+       tiposPuntoEnlace: opciones(catalogos.tiposPuntoEnlace),
+       puntosEnlace: opciones(catalogos.puntosEnlace),
+       ciudades: opciones(catalogos.ciudades),
+-      proveedores: opciones(catalogos.proveedores),
+     }),
+     [catalogos],
+   );
+diff --git a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+index ace6482..1c84bac 100644
+--- a/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
++++ b/src/features/pricing/cotizacion/calculo/ARQUITECTURA.md
+@@ -73,7 +73,7 @@ const { monedas, metodos } = useCatalogosCotizacion().calculo;
+ 
+ | Campo                          | Qué contiene                                                                                                  |
+ | ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+-| `calculo`                      | monedas, rubros, servicios, métodos, proveedores, tipos, categorías, puntos de enlace, unidades, reason codes |
++| `calculo`                      | monedas, rubros, servicios, métodos, tipos, categorías, puntos de enlace, unidades, reason codes |
+ | `formulario`                   | opciones `{ value, label }` del formulario y de la tabla de cabeceras                                         |
+ | `criterios`                    | opciones de los criterios dinámicos por campo (equipo, commodity...)                                          |
+ | `codigosFletes`, `codRubroIVA` | valores derivados de los rubros                                                                               |
+diff --git a/src/features/pricing/cotizacion/calculo/api/plantillas-cotizacion.ts b/src/features/pricing/cotizacion/calculo/api/plantillas-cotizacion.ts
+index ab8036c..4fc3f0a 100644
+--- a/src/features/pricing/cotizacion/calculo/api/plantillas-cotizacion.ts
++++ b/src/features/pricing/cotizacion/calculo/api/plantillas-cotizacion.ts
+@@ -33,6 +33,7 @@ export const plantillaCotizacionSchema = z
+     cod_ciudad_origen: zId.nullable().optional(),
+     cod_ciudad_destino: zId.nullable().optional(),
+     carrier_id: zId.nullable().optional(),
++    carrier_nombre: z.string().nullable().optional(),
+     entidadcontacto_id: zId.nullable().optional(),
+     entidad_id_estacion: zId.nullable().optional(),
+   })
+diff --git a/src/features/pricing/cotizacion/calculo/api/versiones.ts b/src/features/pricing/cotizacion/calculo/api/versiones.ts
+index 2dc6d4d..1b380ee 100644
+--- a/src/features/pricing/cotizacion/calculo/api/versiones.ts
++++ b/src/features/pricing/cotizacion/calculo/api/versiones.ts
+@@ -65,6 +65,9 @@ export const rubroVersionSchema = z
+ 
+     cod_entidad: zId.nullable().optional(),
+ 
++    /** Nombre del proveedor (join a ENTIDAD en el back). */
++    entidad_nombre: z.string().nullable().optional(),
++
+     es_flete: z.boolean().nullable().optional(),
+ 
+     vencida: z.boolean().nullable().optional(),
+@@ -103,6 +106,9 @@ export const legVersionSchema = z
+ 
+     entidad_id: zId.nullable().optional(),
+ 
++    /** Nombre del proveedor (join a ENTIDAD en el back). */
++    entidad_nombre: z.string().nullable().optional(),
++
+     cod_estado: zId.nullable().optional(),
+   })
+   .passthrough();
+diff --git a/src/features/pricing/cotizacion/calculo/components/cotizacion-form.tsx b/src/features/pricing/cotizacion/calculo/components/cotizacion-form.tsx
+index b368236..9fc0a6d 100644
+--- a/src/features/pricing/cotizacion/calculo/components/cotizacion-form.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/cotizacion-form.tsx
+@@ -4,7 +4,12 @@ import { Check, ChevronsUpDown, Loader2, Plus, X } from "lucide-react";
+ import * as React from "react";
+ 
+ import { NuevoContactoEntidad } from "@/features/entidades";
+-import { ComboboxOpcion, esNombre } from "@/features/pricing/shared";
++import {
++  buscarProveedoresTarifa,
++  ComboboxOpcion,
++  esNombre,
++  MIN_BUSQUEDA_PROVEEDOR,
++} from "@/features/pricing/shared";
+ import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
+ import { Button } from "@/shared/components/ui/button";
+ import {
+@@ -113,6 +118,10 @@ function formatDateForInput(value: unknown) {
+   return date.toISOString().split("T")[0] ?? "";
+ }
+ 
++/** Carrier buscado en el servidor al escribir (sin descargar el catálogo de proveedores). */
++const buscarCarriers = async (texto: string): Promise<OpcionFormularioCotizacion[]> =>
++  (await buscarProveedoresTarifa(texto)).map(({ value, label }) => ({ value, label }));
++
+ function obtenerOpcion(value: unknown): OpcionFormularioCotizacion | null {
+   if (!value || typeof value !== "object") {
+     return null;
+@@ -390,7 +399,6 @@ export function CotizacionForm({
+     valoresSoloCodigos,
+     onInput,
+ 
+-    clientesEncontrados,
+     fetchClientes,
+     clienteSeleccionado,
+ 
+@@ -597,7 +605,6 @@ export function CotizacionForm({
+                 contentClassName="z-[9999]"
+                 value={obtenerOpcion(values.cliente)}
+                 onChange={(value) => onInput({ id: "cliente", val: value })}
+-                initialOptions={clientesEncontrados}
+                 fetchOptions={fetchClientes}
+                 minSearchLength={3}
+                 fetchOnEmpty={false}
+@@ -638,7 +645,29 @@ export function CotizacionForm({
+               </div>
+             ) : null}
+ 
+-            {renderSelect("carrier")}
++            <Field className={cn("flex flex-col", !verificarSiEsVisible("carrier") && "hidden")}>
++              <FieldLabel htmlFor={generarId("carrier")}>
++                {etiquetaCampo("carrier")}
++                {verificarSiEsRequerido("carrier") ? " *" : ""}
++              </FieldLabel>
++              <AsyncComboboxInput<OpcionFormularioCotizacion>
++                id={generarId("carrier")}
++                label={etiquetaCampo("carrier")}
++                contentClassName="z-[9999]"
++                value={obtenerOpcion(values.carrier)}
++                onChange={(value) => onInput({ id: "carrier", val: value })}
++                fetchOptions={buscarCarriers}
++                queryKey="cotizacion-carrier"
++                minSearchLength={MIN_BUSQUEDA_PROVEEDOR}
++                fetchOnEmpty={false}
++                getOptionValue={(option) => String(option.value ?? "")}
++                getOptionLabel={(option) => String(option.label ?? "")}
++                placeholder="Seleccione..."
++                searchPlaceholder="Buscar carrier..."
++                clearable
++                readOnly={verificarSiEsLectura("carrier")}
++              />
++            </Field>
+           </Grupo>
+ 
+           <Grupo
+diff --git a/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx b/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx
+index 303d646..1d7ad9b 100644
+--- a/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx
++++ b/src/features/pricing/cotizacion/calculo/components/cotizaciones-table.tsx
+@@ -90,15 +90,9 @@ function obtenerLabel(catalogo: OpcionCatalogoCotizacion[] | undefined, value: u
+   return catalogo?.find((item) => mismoId(item.value, value))?.label ?? "";
+ }
+ 
+-function obtenerCliente(
+-  cotizacion: CotizacionCabecera,
+-  clientes: OpcionCatalogoCotizacion[] | undefined,
+-) {
+-  if (typeof cotizacion.entidad_nombre === "string" && cotizacion.entidad_nombre.trim() !== "") {
+-    return cotizacion.entidad_nombre;
+-  }
+-
+-  return obtenerLabel(clientes, cotizacion.entidad_id);
++/** El back devuelve el nombre del cliente (no se descarga el catálogo de clientes). */
++function obtenerCliente(cotizacion: CotizacionCabecera) {
++  return typeof cotizacion.entidad_nombre === "string" ? cotizacion.entidad_nombre : "";
+ }
+ 
+ function crearCotizacionesColumns({
+@@ -311,7 +305,7 @@ export function CotizacionesTable({
+       cotizacionesVisibles
+         .map((cotizacion) => ({
+           ...cotizacion,
+-          entidad: obtenerCliente(cotizacion, catalogos.clientes),
++          entidad: obtenerCliente(cotizacion),
+           tipoTransporte: obtenerLabel(catalogos.tiposTransporte, cotizacion.cod_tipo_transporte),
+           tipoServicio: obtenerLabel(catalogos.tiposServicio, cotizacion.cod_tipo_servicio),
+           tipoCarga: obtenerLabel(catalogos.tiposCarga, cotizacion.cod_tipo_carga),
+@@ -327,7 +321,6 @@ export function CotizacionesTable({
+       cotizacionesVisibles,
+       estadosSeguimiento,
+       hoy,
+-      catalogos.clientes,
+       catalogos.tiposTransporte,
+       catalogos.tiposServicio,
+       catalogos.tiposCarga,
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx b/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
+index ec0e144..706bd87 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-catalogos-cotizacion.tsx
+@@ -37,7 +37,6 @@ import { NOMBRE_RUBRO } from "../lib/constantes";
+ import type {
+   CatalogoTipo,
+   CriterioCatalogo,
+-  EntidadCatalogo,
+   MetodoCatalogo,
+   MonedaCatalogo,
+   OpcionCriterio,
+@@ -58,7 +57,6 @@ export type CatalogosCalculo = {
+   servicios: ServicioCatalogo[];
+   monedas: MonedaCatalogo[];
+   metodos: MetodoCatalogo[];
+-  proveedores: EntidadCatalogo[];
+ 
+   /** Tipos de carga + clasificaciones de carga (los usa Carrier/Flete). */
+   tipos: CatalogoTipo[];
+@@ -90,7 +88,6 @@ function construirCatalogosCalculo(base: CatalogosPricing): CatalogosCalculo {
+      */
+     tipos: [...(base.tiposCarga ?? []), ...(base.clasificacionesCarga ?? [])],
+     categoriasTransporte: base.categoriasTransporte,
+-    proveedores: base.proveedores,
+ 
+     monedas: (base.monedas ?? []).flatMap((moneda) =>
+       moneda.cod_moneda == null ? [] : [{ ...moneda, cod_moneda: moneda.cod_moneda }],
+@@ -139,9 +136,6 @@ function construirCatalogosFormulario(base: CatalogosPricing): CatalogosFormular
+       filtrarPorTipoTabla(base.tipos, ["PUNTO_ENLACE", "TIPO_PUNTOENLACE"]),
+     ),
+     puntosEnlace: normalizarOpciones(base.puntosEnlace),
+-
+-    proveedores: normalizarOpciones(base.proveedores),
+-    clientes: normalizarOpciones(base.clientes),
+   };
+ }
+ 
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts b/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
+index 0112226..bd0250d 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-detalle-calculo-secciones.ts
+@@ -20,10 +20,6 @@ import type { useVersionCotizacion } from "./use-version-cotizacion";
+ /** Arreglo vacío estable (evita recalcular memos en cada render). */
+ const SIN_RUBROS: Record<string, unknown>[] = [];
+ 
+-function getEntidadId(entidad?: EntidadCatalogo | null) {
+-  return entidad?.entidad_id ?? entidad?.cod_entidad ?? entidad?.id ?? entidad?.value ?? null;
+-}
+-
+ function getCampoRegistro(value: unknown, campo: string): unknown {
+   if (typeof value !== "object" || value === null) return undefined;
+ 
+@@ -216,15 +212,16 @@ export function useDetalleCalculoSecciones({
+       return null;
+     }
+ 
+-    return (
+-      catalogos.proveedores.find(
+-        (entidad) => String(getEntidadId(entidad)) === String(entidadEfectivaId),
+-      ) ??
+-      ({
+-        entidad_id: entidadEfectivaId,
+-      } satisfies EntidadCatalogo)
++    // El nombre viene en los rubros guardados (no se descarga el catálogo de proveedores).
++    const guardado = (versiones.rubrosGuardados ?? []).find(
++      (rubro) => String(rubro.entidad_id ?? rubro.cod_entidad) === String(entidadEfectivaId),
+     );
+-  }, [carrier.carrierSeleccionado, isReadOnly, entidadEfectivaId, catalogos.proveedores]);
++
++    return {
++      entidad_id: entidadEfectivaId,
++      entidad_nombre: guardado?.entidad_nombre ?? null,
++    } satisfies EntidadCatalogo;
++  }, [carrier.carrierSeleccionado, isReadOnly, entidadEfectivaId, versiones.rubrosGuardados]);
+ 
+   const entidadNombre = React.useMemo(() => {
+     if (!entidadEfectiva) {
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion-entidades.ts b/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion-entidades.ts
+index 398fd15..004b6c3 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion-entidades.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion-entidades.ts
+@@ -115,16 +115,6 @@ export function useFormularioCotizacionEntidades({ values, setValues, defaultVal
+     },
+   );
+ 
+-  // Opciones base del buscador de cliente (se ven al abrir sin escribir): clientes activos.
+-  const clientesActivosQuery = useFetchEntidades({ tipo_entidad: "CLIENTE", cod_estado: 1 });
+-
+-  const clientesEncontrados = React.useMemo<OpcionFormularioCotizacion[]>(
+-    // Sin duplicados: el backend puede devolver la misma entidad más de una vez
+-    // (ej. como CLIENTE y PRE-CLIENTE) y el combobox usa el value como key.
+-    () => entidadesAOpcionesUnicas(clientesActivosQuery.data ?? []),
+-    [clientesActivosQuery.data],
+-  );
+-
+   React.useEffect(() => {
+     if (values.cliente != null) return;
+     if (clienteDefaultId == null) return;
+@@ -265,7 +255,6 @@ export function useFormularioCotizacionEntidades({ values, setValues, defaultVal
+     setBusquedaCliente,
+     clientesQuery,
+     fetchClientes,
+-    clientesEncontrados,
+     clienteSeleccionado,
+     contactosQuery,
+     contactos,
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion.ts b/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion.ts
+index fca84a7..bc65612 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-formulario-cotizacion.ts
+@@ -195,6 +195,14 @@ export function useFormularioCotizacion({
+       }
+     }
+ 
++    // Carrier: sin catálogo (se busca al escribir); el guardado se muestra con su nombre.
++    if (defaultValues.carrier_id != null) {
++      resultado.carrier = {
++        value: defaultValues.carrier_id,
++        label: String(defaultValues.carrier_nombre ?? defaultValues.carrier_id),
++      };
++    }
++
+     resultado.cod_usuario =
+       defaultValues.cod_usuario ?? codUsuario ?? resultado.cod_usuario ?? null;
+ 
+@@ -239,7 +247,6 @@ export function useFormularioCotizacion({
+     setBusquedaCliente,
+     clientesQuery,
+     fetchClientes,
+-    clientesEncontrados,
+     clienteSeleccionado,
+     contactosQuery,
+     contactos,
+@@ -489,7 +496,6 @@ export function useFormularioCotizacion({
+     /* búsqueda de entidades */
+     busquedaCliente,
+     setBusquedaCliente,
+-    clientesEncontrados,
+     fetchClientes,
+     clienteSeleccionado,
+     isLoadingClientes: clientesQuery.isFetching,
+diff --git a/src/features/pricing/cotizacion/calculo/hooks/use-rubros-cotizacion.ts b/src/features/pricing/cotizacion/calculo/hooks/use-rubros-cotizacion.ts
+index 3ad296d..1633e64 100644
+--- a/src/features/pricing/cotizacion/calculo/hooks/use-rubros-cotizacion.ts
++++ b/src/features/pricing/cotizacion/calculo/hooks/use-rubros-cotizacion.ts
+@@ -75,7 +75,6 @@ export function useRubrosCotizacion({
+     monedas,
+     rubros: rubrosCatalogo,
+     servicios: serviciosCatalogo,
+-    proveedores: entidades,
+   } = catalogos.calculo;
+ 
+   const { codigosFletes } = catalogos;
+@@ -94,8 +93,6 @@ export function useRubrosCotizacion({
+ 
+       monedas,
+ 
+-      entidades,
+-
+       versionSpot,
+ 
+       codigosFletes,
+@@ -108,7 +105,6 @@ export function useRubrosCotizacion({
+     rubrosCatalogo,
+     serviciosCatalogo,
+     monedas,
+-    entidades,
+     versionSpot,
+     codigosFletes,
+   ]);
+diff --git a/src/features/pricing/cotizacion/calculo/lib/cabecera.ts b/src/features/pricing/cotizacion/calculo/lib/cabecera.ts
+index ec3a65c..6a7caa2 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/cabecera.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/cabecera.ts
+@@ -327,7 +327,8 @@ export const CAMPOS_CABECERA = {
+     cod: "carrier_id",
+     esquema: id(),
+     label: "Carrier",
+-    formulario: { catalogo: "proveedores" },
++    // Se busca en el servidor al escribir (sin catálogo); el guardado trae `carrier_nombre`.
++    formulario: {},
+   },
+ 
+   /* ----- Solo lectura: los devuelve el backend, no están en el formulario ----- */
+diff --git a/src/features/pricing/cotizacion/calculo/lib/formulario-cotizacion-tipos.ts b/src/features/pricing/cotizacion/calculo/lib/formulario-cotizacion-tipos.ts
+index 5619901..1111493 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/formulario-cotizacion-tipos.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/formulario-cotizacion-tipos.ts
+@@ -53,14 +53,7 @@ export type CatalogosFormularioCotizacion = {
+   ciudades?: OpcionFormularioCotizacion[];
+   continentes?: OpcionFormularioCotizacion[];
+ 
+-  clientes?: OpcionFormularioCotizacion[];
+   contactos?: OpcionFormularioCotizacion[];
+-
+-  /**
+-   * Carrier existe en el formulario legado, aunque GestionCotizacion
+-   * actualmente lo oculta tanto en filtro como en información.
+-   */
+-  proveedores?: OpcionFormularioCotizacion[];
+ };
+ 
+ export type ValoresFormulario = Record<string, unknown>;
+diff --git a/src/features/pricing/cotizacion/calculo/lib/rubros-guardados.ts b/src/features/pricing/cotizacion/calculo/lib/rubros-guardados.ts
+index f856f04..cac51d7 100644
+--- a/src/features/pricing/cotizacion/calculo/lib/rubros-guardados.ts
++++ b/src/features/pricing/cotizacion/calculo/lib/rubros-guardados.ts
+@@ -1,13 +1,6 @@
+ import { esRubroDueAgent, esRubroDueCarrier } from "./clasificacion-rubros";
+ import { RUBRO } from "./constantes";
+-import type {
+-  DetalleTarifa,
+-  EntidadCatalogo,
+-  Id,
+-  MonedaCatalogo,
+-  RubroCatalogo,
+-  ServicioCatalogo,
+-} from "./tipos";
++import type { DetalleTarifa, Id, MonedaCatalogo, RubroCatalogo, ServicioCatalogo } from "./tipos";
+ 
+ export type RubroGuardado = {
+   cod_detallerubro?: Id | null;
+@@ -262,7 +255,6 @@ export function normalizarRubrosGuardados({
+   rubrosCatalogo,
+   serviciosCatalogo,
+   monedas,
+-  entidades,
+   versionSpot = false,
+   codigosFletes = [],
+ }: {
+@@ -279,8 +271,6 @@ export function normalizarRubrosGuardados({
+   serviciosCatalogo: ServicioCatalogo[];
+ 
+   monedas: MonedaCatalogo[];
+-
+-  entidades: EntidadCatalogo[];
+ }): RubroGuardadoProcesado[] {
+   const idxRubros = new Map(rubrosCatalogo.map((item) => [String(item.cod_rubro), item]));
+ 
+@@ -288,10 +278,6 @@ export function normalizarRubrosGuardados({
+ 
+   const idxMonedas = new Map(monedas.map((item) => [String(item.cod_moneda), item]));
+ 
+-  const idxEntidades = new Map(
+-    entidades.map((item) => [String(item.entidad_id ?? item.cod_entidad), item]),
+-  );
+-
+   const agrupados = new Map<string, RubroGuardadoProcesado>();
+ 
+   for (const item of rubros) {
+@@ -313,14 +299,8 @@ export function normalizarRubrosGuardados({
+ 
+     const entidadId = item.entidad_id ?? item.cod_entidad ?? null;
+ 
+-    const entidad = entidadId == null ? null : idxEntidades.get(String(entidadId));
+-
+-    const entidadNombre =
+-      (item.entidad_nombre as string | undefined) ??
+-      entidad?.entidad_nombre ??
+-      entidad?.razon_social ??
+-      entidad?.nombre ??
+-      null;
++    // El back devuelve el nombre del proveedor (no se descarga el catálogo completo).
++    const entidadNombre = (item.entidad_nombre as string | null | undefined) ?? null;
+ 
+     const codMonedaCosto = item.cod_moneda_costo ?? item.metodo_cod_moneda_costo ?? null;
+ 
+diff --git a/src/features/pricing/plantillas-clientes/api/plantillas-clientes.ts b/src/features/pricing/plantillas-clientes/api/plantillas-clientes.ts
+index 9bc0ae8..cd2d625 100644
+--- a/src/features/pricing/plantillas-clientes/api/plantillas-clientes.ts
++++ b/src/features/pricing/plantillas-clientes/api/plantillas-clientes.ts
+@@ -32,6 +32,7 @@ export const plantillaClienteSchema = z
+     cod_ciudad_origen: zId.nullable().optional(),
+     cod_ciudad_destino: zId.nullable().optional(),
+     carrier_id: zId.nullable().optional(),
++    carrier_nombre: z.string().nullable().optional(),
+     entidadcontacto_id: zId.nullable().optional(),
+     entidad_id_estacion: zId.nullable().optional(),
+   })
+diff --git a/src/features/pricing/plantillas-clientes/components/gestion-plantillas-clientes.tsx b/src/features/pricing/plantillas-clientes/components/gestion-plantillas-clientes.tsx
+index c213a00..7e52628 100644
+--- a/src/features/pricing/plantillas-clientes/components/gestion-plantillas-clientes.tsx
++++ b/src/features/pricing/plantillas-clientes/components/gestion-plantillas-clientes.tsx
+@@ -113,7 +113,6 @@ export function GestionPlantillasClientes() {
+       tiposPuntoEnlace,
+       puntosEnlace: opciones(catalogos.puntosEnlace),
+       ciudades: opciones(catalogos.ciudades),
+-      proveedores: opciones(catalogos.proveedores),
+     }),
+     [catalogos, tiposPuntoEnlace],
+   );
+diff --git a/src/features/pricing/reportes/components/ficha-cotizacion-sheet.tsx b/src/features/pricing/reportes/components/ficha-cotizacion-sheet.tsx
+index bda3ade..d917f36 100644
+--- a/src/features/pricing/reportes/components/ficha-cotizacion-sheet.tsx
++++ b/src/features/pricing/reportes/components/ficha-cotizacion-sheet.tsx
+@@ -172,8 +172,7 @@ function ContenidoFicha({ fila }: { fila: FilaKpi }) {
+     const valor = (cabecera as Registro)[def.cod];
+     if (valor == null || valor === "") return undefined;
+     if (idCampo === "fecha") return formatFecha(valor as string);
+-    if (idCampo === "cliente")
+-      return texto(cabecera.entidad_nombre) ?? etiquetaDe(formulario.clientes, valor);
++    if (idCampo === "cliente") return texto(cabecera.entidad_nombre) ?? String(valor);
+     const catalogo = def.formulario?.catalogo as keyof typeof formulario | undefined;
+     return catalogo ? etiquetaDe(formulario[catalogo] as readonly Opcion[], valor) : String(valor);
+   };
+@@ -347,7 +346,7 @@ function ContenidoFicha({ fila }: { fila: FilaKpi }) {
+                       r.cod_servicio,
+                     ) ??
+                     VACIO,
+-                  etiquetaDe(formulario.proveedores, r.entidad_id ?? r.cod_entidad) ?? VACIO,
++                  texto(r.entidad_nombre as string) ?? VACIO,
+                   detalleRubro(r) ?? VACIO,
+                   monto(
+                     r.costo ?? r.costo_rubro ?? r.precio_costo,
+@@ -387,7 +386,7 @@ function ContenidoFicha({ fila }: { fila: FilaKpi }) {
+                   `${etiquetaDe(formulario.puntosEnlace, leg.cod_puntoenlace_origen) ?? VACIO} → ${
+                     etiquetaDe(formulario.puntosEnlace, leg.cod_puntoenlace_destino) ?? VACIO
+                   }`,
+-                  etiquetaDe(formulario.proveedores, leg.entidad_id) ?? VACIO,
++                  texto(leg.entidad_nombre) ?? VACIO,
+                   formatNumero(leg.rate),
+                   formatNumero(leg.costo),
+                 ],
+diff --git a/src/features/pricing/shared/ARQUITECTURA.md b/src/features/pricing/shared/ARQUITECTURA.md
+index 5f34f61..aecc7f6 100644
+--- a/src/features/pricing/shared/ARQUITECTURA.md
++++ b/src/features/pricing/shared/ARQUITECTURA.md
+@@ -8,7 +8,7 @@ Importar siempre por el barrel: `import { ... } from "@/features/pricing/shared"
+ shared/
+ ├─ api/
+ │  ├─ metodos.ts         ← catálogo de métodos de tarifa (createCatalogo)
+-│  ├─ proveedores.ts     ← proveedores (paginado completo)
++│  ├─ proveedores.ts     ← proveedores: `buscarProveedoresTarifa` (búsqueda al escribir; el paginado completo ya no se usa en pantallas)
+ │  ├─ clientes.ts        ← clientes
+ │  └─ tarifa-rangos.ts   ← SOLO lectura de rangos (las mutaciones están en tarifas/api/tarifa-rangos.ts)
+ ├─ hooks/
+diff --git a/src/features/pricing/shared/api/proveedores.ts b/src/features/pricing/shared/api/proveedores.ts
+index affeb99..7b64807 100644
+--- a/src/features/pricing/shared/api/proveedores.ts
++++ b/src/features/pricing/shared/api/proveedores.ts
+@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
+ import { z } from "zod";
+ import { CACHE_SEMI_STATIC } from "@/shared/api/cache";
+ import { http } from "@/shared/api/client";
++import { parseEnvelope } from "@/shared/api/envelope";
+ 
+ const proveedorSchema = z
+   .object({
+@@ -115,3 +116,37 @@ export const proveedoresTarifaOptions = () =>
+ export function useProveedoresTarifa() {
+   return useQuery(proveedoresTarifaOptions());
+ }
++
++/** El backend responde 1033 ("Debe de ser mayor la ref_busqueda enviada") con menos de 3 letras. */
++export const MIN_BUSQUEDA_PROVEEDOR = 3;
++
++/**
++ * Busca proveedores por nombre en el servidor (`busqueda-entidad-x-criterio`) para los selects
++ * que consultan al escribir, en lugar de descargar la lista completa.
++ */
++export async function buscarProveedoresTarifa(search: string): Promise<ProveedorTarifa[]> {
++  const busqueda = search.trim();
++  if (busqueda.length < MIN_BUSQUEDA_PROVEEDOR) return [];
++
++  const response = await http.get<unknown>("/api/appweb/busqueda-entidad-x-criterio", {
++    params: {
++      ref_busqueda: busqueda,
++      list_descripcion_tipo: [COD_TIPO_PROVEEDOR],
++      tipo_busqueda: "NOMBRE",
++    },
++  });
++  const registros = parseEnvelope(response, proveedorSchema, "buscarProveedoresTarifa");
++
++  // El endpoint devuelve una fila por identificación de la entidad: se deja la primera.
++  const indice = new Map<string, ProveedorTarifa>();
++  for (const proveedor of registros) {
++    const key = String(proveedor.entidad_id);
++    if (indice.has(key)) continue;
++    indice.set(key, {
++      ...proveedor,
++      label: proveedor.entidad_nombre ?? "",
++      value: proveedor.entidad_id,
++    });
++  }
++  return [...indice.values()];
++}
+diff --git a/src/features/pricing/shared/hooks/use-catalogos-pricing.ts b/src/features/pricing/shared/hooks/use-catalogos-pricing.ts
+index 3ef62e8..564d796 100644
+--- a/src/features/pricing/shared/hooks/use-catalogos-pricing.ts
++++ b/src/features/pricing/shared/hooks/use-catalogos-pricing.ts
+@@ -8,6 +8,9 @@
+  * - Tarifas: useCatalogosTarifas = esto + opción "TODOS" + mapWithCatalogo.
+  * - Cotizaciones: useCatalogosCotizacion = esto + normalización propia.
+  *
++ * Proveedores y clientes no van aquí: se buscan en el servidor al escribir
++ * (`buscarProveedoresTarifa`, `buscarClientesTarifa`), sin descargar la lista completa.
++ *
+  * React Query comparte la caché: si ambas pantallas lo usan, no se repiten
+  * consultas.
+  * ========================================================================== */
+@@ -44,9 +47,7 @@ import {
+   usuarios as useFetchUsuarios,
+ } from "@/features/catalogos";
+ import type { Entidad } from "@/features/entidades";
+-import { useClientesTarifaSimple } from "../api/clientes";
+ import { type Metodo, useMetodos } from "../api/metodos";
+-import { useProveedoresTarifa } from "../api/proveedores";
+ import { esUnidadEmbarque } from "../calculadora-embarque/lib/unidades";
+ import { conAmbosFormatos } from "../lib/formatos";
+ 
+@@ -120,8 +121,6 @@ export type CatalogosPricing = {
+   rubros: RubroCatalog[];
+   estados: EstadoCatalog[];
+   incoterms: IncotermCatalog[];
+-  proveedores: OpcionEntidad[];
+-  clientes: OpcionEntidad[];
+   tiposServicio: RelacionTipoCatalog[];
+   tiposAplicacion: TipoCatalog[];
+   categoriasTransporte: TipoCatalog[];
+@@ -160,8 +159,6 @@ export function useCatalogosPricing() {
+   const paises = fetchPaises.useLista({ cod_estado: 1 });
+   const continentes = continentesFetch.useLista();
+   const ciudades = ciudadesFetch.useLista();
+-  const proveedores = useProveedoresTarifa();
+-  const clientes = useClientesTarifaSimple();
+   const usuarios = useFetchUsuarios.useLista();
+ 
+   const isLoading = React.useMemo(
+@@ -178,8 +175,6 @@ export function useCatalogosPricing() {
+       continentes.isLoading ||
+       ciudades.isLoading ||
+       estados.isLoading ||
+-      proveedores.isLoading ||
+-      clientes.isLoading ||
+       servicios.isLoading ||
+       usuarios.isLoading ||
+       metodos.isLoading,
+@@ -196,8 +191,6 @@ export function useCatalogosPricing() {
+       continentes.isLoading,
+       ciudades.isLoading,
+       estados.isLoading,
+-      proveedores.isLoading,
+-      clientes.isLoading,
+       servicios.isLoading,
+       usuarios.isLoading,
+       metodos.isLoading,
+@@ -276,8 +269,6 @@ export function useCatalogosPricing() {
+       estados: (estados.data ?? []) as EstadoCatalog[],
+       metodos: metodos.data ?? [],
+       servicios: servicios.data ?? [],
+-      proveedores: (proveedores.data ?? []) as OpcionEntidad[],
+-      clientes: (clientes.data ?? []) as OpcionEntidad[],
+       monedas: (monedas.data ?? []) as MonedaCatalog[],
+       puntosEnlace: ((puntosEnlace.data ?? []) as PuntoEnlaceCatalog[]).map((item) => ({
+         ...item,
+@@ -331,8 +322,6 @@ export function useCatalogosPricing() {
+     paises.data,
+     continentes.data,
+     ciudades.data,
+-    proveedores.data,
+-    clientes.data,
+     usuarios.data,
+   ]);
+ 
+diff --git a/src/features/pricing/shared/index.ts b/src/features/pricing/shared/index.ts
+index 32df3bb..f73010a 100644
+--- a/src/features/pricing/shared/index.ts
++++ b/src/features/pricing/shared/index.ts
+@@ -48,7 +48,9 @@ export {
+   useMetodos,
+ } from "./api/metodos";
+ export {
++  buscarProveedoresTarifa,
+   consultarProveedoresTarifa,
++  MIN_BUSQUEDA_PROVEEDOR,
+   PROVEEDORES_TARIFA_QUERY_KEY,
+   type ProveedorTarifa,
+   proveedoresTarifaOptions,
+diff --git a/src/features/pricing/tarifas/components/formulario-tarifa.tsx b/src/features/pricing/tarifas/components/formulario-tarifa.tsx
+index 53fc0ad..eeef7f9 100644
+--- a/src/features/pricing/tarifas/components/formulario-tarifa.tsx
++++ b/src/features/pricing/tarifas/components/formulario-tarifa.tsx
+@@ -1,30 +1,21 @@
+ "use client";
+ 
+-import { Check, ChevronsUpDown, Loader2, TriangleAlert, X } from "lucide-react";
++import { TriangleAlert } from "lucide-react";
+ import React from "react";
+ 
+ import { useFetchEntidades } from "@/features/entidades";
+-import { ComboboxOpcion } from "@/features/pricing/shared";
++import {
++  buscarProveedoresTarifa,
++  ComboboxOpcion,
++  MIN_BUSQUEDA_PROVEEDOR,
++} from "@/features/pricing/shared";
+ import { DynamicIcon } from "@/shared/components/dynamic-icon";
++import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
+ import { Alert, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
+ import { Button } from "@/shared/components/ui/button";
+ import { Checkbox } from "@/shared/components/ui/checkbox";
+-import {
+-  Command,
+-  CommandEmpty,
+-  CommandGroup,
+-  CommandItem,
+-  CommandList,
+-} from "@/shared/components/ui/command";
+ import { Field, FieldGroup, FieldLabel } from "@/shared/components/ui/field";
+-import { Input } from "@/shared/components/ui/input";
+ import { InputGroup, InputGroupInput } from "@/shared/components/ui/input-group";
+-import {
+-  Popover,
+-  PopoverContent,
+-  PopoverTrigger,
+-  popoverListClassName,
+-} from "@/shared/components/ui/popover";
+ import { cn } from "@/shared/lib/utils";
+ import type { FilaServicioMetodo, OptionEntidad } from "../api/types-api";
+ import { useCatalogosTarifas } from "../hooks/use-catalogos-tarifas";
+@@ -93,12 +84,6 @@ type SelectOption = {
+   label?: string | number | null;
+ };
+ 
+-type RemoteProveedorOption = {
+-  value: string;
+-  label: string;
+-  original: OptionEntidad;
+-};
+-
+ /** Vacío: sin valor, texto en blanco u opción de select sin `value`. */
+ function estaVacio(valor: unknown): boolean {
+   if (valor == null) return true;
+@@ -125,12 +110,13 @@ function entidadAProveedor(entidadOrigen: object): OptionEntidad | null {
+   } as OptionEntidad;
+ }
+ 
++const buscarProveedores = async (texto: string): Promise<OptionEntidad[]> =>
++  (await buscarProveedoresTarifa(texto)).map(({ value, label }) => ({ value, label }));
++
++/** Proveedor buscado en el servidor al escribir (sin descargar la lista completa). */
+ function ProveedorRemoteSelect({
+   id,
+   value,
+-  options,
+-  search,
+-  onSearchChange,
+   onChange,
+   loading,
+   readOnly,
+@@ -139,39 +125,12 @@ function ProveedorRemoteSelect({
+ }: {
+   id: string;
+   value: OptionEntidad | null;
+-  options: OptionEntidad[];
+-  search: string;
+-  onSearchChange: (value: string) => void;
+   onChange: (value: OptionEntidad | null) => void;
+   loading: boolean;
+   readOnly: boolean;
+   requerido: boolean;
+   visible: boolean;
+ }) {
+-  const [open, setOpen] = React.useState(false);
+-
+-  const remoteOptions = React.useMemo<RemoteProveedorOption[]>(() => {
+-    const termino = search.trim().toLocaleLowerCase();
+-
+-    return options
+-      .filter((option) => option.value != null)
+-      .filter((option) =>
+-        termino
+-          ? String(option.label ?? "")
+-              .toLocaleLowerCase()
+-              .includes(termino)
+-          : true,
+-      )
+-      .slice(0, 100)
+-      .map((option) => ({
+-        value: String(option.value),
+-        label: String(option.label ?? ""),
+-        original: option,
+-      }));
+-  }, [options, search]);
+-
+-  const selectedValue = value?.value == null ? null : String(value.value);
+-
+   return (
+     <Field className={cn("flex flex-col", !visible && "hidden")}>
+       <FieldLabel htmlFor={id}>
+@@ -179,111 +138,23 @@ function ProveedorRemoteSelect({
+         {requerido ? " *" : ""}
+       </FieldLabel>
+ 
+-      <div className="relative">
+-        <Popover
+-          open={open}
+-          onOpenChange={(nextOpen) => {
+-            if (!readOnly) setOpen(nextOpen);
+-          }}
+-        >
+-          <PopoverTrigger asChild>
+-            <Button
+-              id={id}
+-              type="button"
+-              variant="outline"
+-              role="combobox"
+-              aria-expanded={open}
+-              disabled={readOnly}
+-              className={cn(
+-                "h-9 w-full justify-between font-normal",
+-                value == null && "text-muted-foreground",
+-                value != null && !readOnly && "pr-16",
+-              )}
+-            >
+-              <span className="min-w-0 flex-1 truncate text-left">
+-                {value?.label ?? "Seleccione..."}
+-              </span>
+-              <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" aria-hidden="true" />
+-            </Button>
+-          </PopoverTrigger>
+-
+-          <PopoverContent
+-            className={cn(popoverListClassName, "z-[9999] p-0")}
+-            align="start"
+-            sideOffset={4}
+-          >
+-            <div className="border-b p-2">
+-              <div className="relative">
+-                <Input
+-                  value={search}
+-                  onChange={(event) => onSearchChange(event.target.value)}
+-                  placeholder="Buscar proveedor..."
+-                  autoFocus
+-                />
+-                {loading ? (
+-                  <Loader2
+-                    className="absolute right-2 top-2.5 size-4 animate-spin text-muted-foreground"
+-                    aria-hidden="true"
+-                  />
+-                ) : null}
+-              </div>
+-            </div>
+-
+-            <Command shouldFilter={false}>
+-              <CommandList>
+-                <CommandEmpty>
+-                  {search.trim().length < 2
+-                    ? "Escriba al menos 2 caracteres."
+-                    : "No se encontraron proveedores."}
+-                </CommandEmpty>
+-                <CommandGroup>
+-                  {remoteOptions.map((option) => {
+-                    const selected = option.value === selectedValue;
+-
+-                    return (
+-                      <CommandItem
+-                        key={option.value}
+-                        value={option.value}
+-                        onSelect={() => {
+-                          onChange(option.original);
+-                          onSearchChange("");
+-                          setOpen(false);
+-                        }}
+-                      >
+-                        <span className="min-w-0 flex-1 wrap-anywhere">{option.label}</span>
+-                        <Check
+-                          className={cn(
+-                            "ml-auto size-4 text-primary",
+-                            selected ? "opacity-100" : "opacity-0",
+-                          )}
+-                          aria-hidden="true"
+-                        />
+-                      </CommandItem>
+-                    );
+-                  })}
+-                </CommandGroup>
+-              </CommandList>
+-            </Command>
+-          </PopoverContent>
+-        </Popover>
+-
+-        {value != null && !readOnly ? (
+-          <button
+-            type="button"
+-            aria-label="Limpiar proveedor"
+-            title="Limpiar"
+-            className="absolute right-8 top-1/2 z-10 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-destructive"
+-            onClick={(event) => {
+-              event.preventDefault();
+-              event.stopPropagation();
+-              onChange(null);
+-              onSearchChange("");
+-            }}
+-          >
+-            <X className="size-4" aria-hidden="true" />
+-          </button>
+-        ) : null}
+-      </div>
++      <AsyncComboboxInput<OptionEntidad>
++        id={id}
++        value={value}
++        onChange={onChange}
++        fetchOptions={buscarProveedores}
++        queryKey="tarifas-proveedor"
++        minSearchLength={MIN_BUSQUEDA_PROVEEDOR}
++        fetchOnEmpty={false}
++        getOptionValue={(option) => String(option.value ?? "")}
++        getOptionLabel={(option) => String(option.label ?? "")}
++        placeholder={loading ? "Cargando..." : "Seleccione..."}
++        searchPlaceholder="Buscar proveedor..."
++        emptyMessage="No se encontraron proveedores."
++        contentClassName="z-[9999]"
++        clearable
++        readOnly={readOnly}
++      />
+     </Field>
+   );
+ }
+@@ -303,7 +174,6 @@ export const FormularioTarifa = ({
+ }: Props) => {
+   const { catalogos, isLoading: catalogosLoading } = useCatalogosTarifas({});
+ 
+-  const [busquedaProveedor, setBusquedaProveedor] = React.useState("");
+   const [proveedoresAcumulados, setProveedoresAcumulados] = React.useState<OptionEntidad[]>([]);
+ 
+   const proveedorDefaultId = defaultValues?.entidad_id ?? null;
+@@ -322,8 +192,7 @@ export const FormularioTarifa = ({
+     const persistidos = (proveedorPersistidoQuery.data ?? [])
+       .map(entidadAProveedor)
+       .filter((item): item is OptionEntidad => item != null);
+-    const precargados = catalogos.proveedores ?? [];
+-    const nuevos = [...precargados, ...persistidos];
++    const nuevos = persistidos;
+ 
+     if (nuevos.length === 0) return;
+ 
+@@ -349,7 +218,7 @@ export const FormularioTarifa = ({
+ 
+       return huboCambios ? [...indice.values()] : prev;
+     });
+-  }, [catalogos.proveedores, proveedorPersistidoQuery.data]);
++  }, [proveedorPersistidoQuery.data]);
+ 
+   const proveedores = proveedoresAcumulados;
+ 
+@@ -742,9 +611,6 @@ export const FormularioTarifa = ({
+           <ProveedorRemoteSelect
+             id={generarId("proveedor")}
+             value={(values.proveedor as OptionEntidad | null | undefined) ?? null}
+-            options={proveedores}
+-            search={busquedaProveedor}
+-            onSearchChange={setBusquedaProveedor}
+             onChange={(value) => onInput({ id: "proveedor", val: value })}
+             loading={catalogosLoading || proveedorPersistidoQuery.isFetching}
+             readOnly={verificarSiEsLectura("proveedor")}
+diff --git a/src/features/pricing/tarifas/components/metodo-entidad/entidad-table.tsx b/src/features/pricing/tarifas/components/metodo-entidad/entidad-table.tsx
+index 13358eb..76f5a2f 100644
+--- a/src/features/pricing/tarifas/components/metodo-entidad/entidad-table.tsx
++++ b/src/features/pricing/tarifas/components/metodo-entidad/entidad-table.tsx
+@@ -1,7 +1,6 @@
+ "use client";
+ 
+ import React from "react";
+-import { useFetchEntidades } from "@/features/entidades";
+ import { DataTable } from "@/shared/components/data-table/data-table";
+ import { buscarClientesTarifa, type EntidadTarifaOption } from "../../api/buscar-entidad";
+ import {
+@@ -27,29 +26,11 @@ export function EntidadTable({ codMetodo }: Props) {
+   const guardarEntidad = useGuardarTarifaEntidad();
+   const eliminarEntidad = useEliminarTarifaEntidad();
+ 
+-  const entidadesConsultadas = useFetchEntidades({ tipo_entidad: "CLIENTE" });
+-
+   const data = React.useMemo<FilaMetodoEntidad[]>(() => entidades.data ?? [], [entidades.data]);
+ 
++  // Solo los clientes ya buscados (no se descarga la lista completa de clientes).
+   const [entidadesLocales, setEntidadesLocales] = React.useState<EntidadTarifaOption[]>([]);
+ 
+-  React.useEffect(() => {
+-    const iniciales = entidadesConsultadas.data ?? [];
+-
+-    setEntidadesLocales((actuales) =>
+-      eliminarDuplicadosById<EntidadTarifaOption>(
+-        [
+-          ...actuales,
+-          ...iniciales.map((item) => ({
+-            entidad_id: item.entidad_id,
+-            entidad_nombre: item.entidad_nombre,
+-          })),
+-        ],
+-        "entidad_id",
+-      ),
+-    );
+-  }, [entidadesConsultadas.data]);
+-
+   const fetchOptions = React.useCallback(
+     async (search: string): Promise<EntidadTarifaOption[]> => {
+       const busqueda = search.trim().toLowerCase();
+diff --git a/src/features/pricing/tarifas/hooks/use-catalogos-tarifas.ts b/src/features/pricing/tarifas/hooks/use-catalogos-tarifas.ts
+index a65a450..4c89e43 100644
+--- a/src/features/pricing/tarifas/hooks/use-catalogos-tarifas.ts
++++ b/src/features/pricing/tarifas/hooks/use-catalogos-tarifas.ts
+@@ -55,8 +55,6 @@ type CatalogosProcesados = {
+   rubros: RubroCatalog[];
+   estados: EstadoCatalog[];
+   incoterms: IncotermCatalog[];
+-  proveedores: OptionEntidad[];
+-  clientes: OptionEntidad[];
+   tiposServicio: RelacionTipoCatalog[];
+   tiposAplicacion: TipoCatalog[];
+   categoriasTransporte: TipoCatalog[];
+@@ -201,8 +199,11 @@ export const useCatalogosTarifas = (props: UseCatalogosTarifaOptions = {}) => {
+ 
+       const empresa = catalogos?.empresas?.find((e) => e.value === item?.cod_empresa) ?? null;
+       const centroCosto = catalogos?.centrosCosto?.find((c) => c.value === item?.cod_cc) ?? null;
+-      const proveedor =
+-        catalogos?.proveedores?.find((p) => String(p.value) === String(proveedorId)) ?? null;
++      // El servicio ya trae el nombre del proveedor (no se descarga el catálogo completo).
++      const proveedor: OptionEntidad | null =
++        proveedorId == null
++          ? null
++          : { value: proveedorId, label: item?.entidad_nombre ?? String(proveedorId) };
+       const tipoTransporte =
+         catalogos?.tiposTransporte?.find((t) => t.value === item?.cod_tipo_transporte) ?? null;
+       const tipoClasificacion =
+diff --git a/src/features/pricing/tarifas/index.ts b/src/features/pricing/tarifas/index.ts
+index b77ef68..32d9133 100644
+--- a/src/features/pricing/tarifas/index.ts
++++ b/src/features/pricing/tarifas/index.ts
+@@ -1,5 +1,6 @@
+ // Métodos y proveedores viven en pricing/shared; se re-exportan aquí por compatibilidad.
+ export {
++  buscarProveedoresTarifa,
+   consultarProveedoresTarifa,
+   type FiltrosMetodos,
+   METODOS_QUERY_KEY,

@@ -75,7 +75,6 @@ export function useRubrosCotizacion({
     monedas,
     rubros: rubrosCatalogo,
     servicios: serviciosCatalogo,
-    proveedores: entidades,
   } = catalogos.calculo;
 
   const { codigosFletes } = catalogos;
@@ -94,8 +93,6 @@ export function useRubrosCotizacion({
 
       monedas,
 
-      entidades,
-
       versionSpot,
 
       codigosFletes,
@@ -108,7 +105,6 @@ export function useRubrosCotizacion({
     rubrosCatalogo,
     serviciosCatalogo,
     monedas,
-    entidades,
     versionSpot,
     codigosFletes,
   ]);

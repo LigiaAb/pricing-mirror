@@ -11,6 +11,10 @@ module.exports.getlista_plantillas = async (campos) => {
     .leftJoin({ PED: "PUNTO_ENLACE" }, function () {
         this.on( 'PED.PUNTOENLACE_ID', '=', 'TP.PUNTOENLACE_DESTINO_ID');
     }) 
+    // Nombre del carrier: el front ya no descarga el catalogo completo de proveedores.
+    .leftJoin({ CAR: "ENTIDAD" }, function () {
+        this.on( 'CAR.ENTIDAD_ID', '=', 'TP.CARRIER_ID');
+    })
 
     if ('cod_cotizacion_cabecera' in campos) {
         estructuraConsulta.where('TP.COTIZACIONCABECERA_ID', `${campos.cod_cotizacion_cabecera}`);
@@ -79,6 +83,7 @@ module.exports.getlista_plantillas = async (campos) => {
         'PED.PAIS_ID AS COD_PAIS_DESTINO', 
         'PED.TIPO_ID AS COD_TIPO_PUNTOENLACE_DESTINO', 
         'TP.CARRIER_ID',
+        'CAR.ENTIDAD_NOMBRE AS CARRIER_NOMBRE',
         'TP.ENTIDADCONTACTO_ID AS ENTIDADCONTACTO_ID',
         'TP.ENTIDAD_ID_ESTACION AS ENTIDAD_ID_ESTACION'
     );

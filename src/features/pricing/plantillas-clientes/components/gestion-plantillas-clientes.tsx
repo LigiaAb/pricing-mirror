@@ -113,7 +113,6 @@ export function GestionPlantillasClientes() {
       tiposPuntoEnlace,
       puntosEnlace: opciones(catalogos.puntosEnlace),
       ciudades: opciones(catalogos.ciudades),
-      proveedores: opciones(catalogos.proveedores),
     }),
     [catalogos, tiposPuntoEnlace],
   );

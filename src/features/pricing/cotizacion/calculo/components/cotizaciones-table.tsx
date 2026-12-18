@@ -90,15 +90,9 @@ function obtenerLabel(catalogo: OpcionCatalogoCotizacion[] | undefined, value: u
   return catalogo?.find((item) => mismoId(item.value, value))?.label ?? "";
 }
 
-function obtenerCliente(
-  cotizacion: CotizacionCabecera,
-  clientes: OpcionCatalogoCotizacion[] | undefined,
-) {
-  if (typeof cotizacion.entidad_nombre === "string" && cotizacion.entidad_nombre.trim() !== "") {
-    return cotizacion.entidad_nombre;
-  }
-
-  return obtenerLabel(clientes, cotizacion.entidad_id);
+/** El back devuelve el nombre del cliente (no se descarga el catálogo de clientes). */
+function obtenerCliente(cotizacion: CotizacionCabecera) {
+  return typeof cotizacion.entidad_nombre === "string" ? cotizacion.entidad_nombre : "";
 }
 
 function crearCotizacionesColumns({
@@ -311,7 +305,7 @@ export function CotizacionesTable({
       cotizacionesVisibles
         .map((cotizacion) => ({
           ...cotizacion,
-          entidad: obtenerCliente(cotizacion, catalogos.clientes),
+          entidad: obtenerCliente(cotizacion),
           tipoTransporte: obtenerLabel(catalogos.tiposTransporte, cotizacion.cod_tipo_transporte),
           tipoServicio: obtenerLabel(catalogos.tiposServicio, cotizacion.cod_tipo_servicio),
           tipoCarga: obtenerLabel(catalogos.tiposCarga, cotizacion.cod_tipo_carga),
@@ -327,7 +321,6 @@ export function CotizacionesTable({
       cotizacionesVisibles,
       estadosSeguimiento,
       hoy,
-      catalogos.clientes,
       catalogos.tiposTransporte,
       catalogos.tiposServicio,
       catalogos.tiposCarga,

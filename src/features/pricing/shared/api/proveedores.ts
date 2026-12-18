@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { CACHE_SEMI_STATIC } from "@/shared/api/cache";
 import { http } from "@/shared/api/client";
+import { parseEnvelope } from "@/shared/api/envelope";
 
 const proveedorSchema = z
   .object({
@@ -114,4 +115,38 @@ export const proveedoresTarifaOptions = () =>
 
 export function useProveedoresTarifa() {
   return useQuery(proveedoresTarifaOptions());
+}
+
+/** El backend responde 1033 ("Debe de ser mayor la ref_busqueda enviada") con menos de 3 letras. */
+export const MIN_BUSQUEDA_PROVEEDOR = 3;
+
+/**
+ * Busca proveedores por nombre en el servidor (`busqueda-entidad-x-criterio`) para los selects
+ * que consultan al escribir, en lugar de descargar la lista completa.
+ */
+export async function buscarProveedoresTarifa(search: string): Promise<ProveedorTarifa[]> {
+  const busqueda = search.trim();
+  if (busqueda.length < MIN_BUSQUEDA_PROVEEDOR) return [];
+
+  const response = await http.get<unknown>("/api/appweb/busqueda-entidad-x-criterio", {
+    params: {
+      ref_busqueda: busqueda,
+      list_descripcion_tipo: [COD_TIPO_PROVEEDOR],
+      tipo_busqueda: "NOMBRE",
+    },
+  });
+  const registros = parseEnvelope(response, proveedorSchema, "buscarProveedoresTarifa");
+
+  // El endpoint devuelve una fila por identificación de la entidad: se deja la primera.
+  const indice = new Map<string, ProveedorTarifa>();
+  for (const proveedor of registros) {
+    const key = String(proveedor.entidad_id);
+    if (indice.has(key)) continue;
+    indice.set(key, {
+      ...proveedor,
+      label: proveedor.entidad_nombre ?? "",
+      value: proveedor.entidad_id,
+    });
+  }
+  return [...indice.values()];
 }

@@ -1,13 +1,6 @@
 import { esRubroDueAgent, esRubroDueCarrier } from "./clasificacion-rubros";
 import { RUBRO } from "./constantes";
-import type {
-  DetalleTarifa,
-  EntidadCatalogo,
-  Id,
-  MonedaCatalogo,
-  RubroCatalogo,
-  ServicioCatalogo,
-} from "./tipos";
+import type { DetalleTarifa, Id, MonedaCatalogo, RubroCatalogo, ServicioCatalogo } from "./tipos";
 
 export type RubroGuardado = {
   cod_detallerubro?: Id | null;
@@ -262,7 +255,6 @@ export function normalizarRubrosGuardados({
   rubrosCatalogo,
   serviciosCatalogo,
   monedas,
-  entidades,
   versionSpot = false,
   codigosFletes = [],
 }: {
@@ -279,18 +271,12 @@ export function normalizarRubrosGuardados({
   serviciosCatalogo: ServicioCatalogo[];
 
   monedas: MonedaCatalogo[];
-
-  entidades: EntidadCatalogo[];
 }): RubroGuardadoProcesado[] {
   const idxRubros = new Map(rubrosCatalogo.map((item) => [String(item.cod_rubro), item]));
 
   const idxServicios = new Map(serviciosCatalogo.map((item) => [String(item.cod_servicio), item]));
 
   const idxMonedas = new Map(monedas.map((item) => [String(item.cod_moneda), item]));
-
-  const idxEntidades = new Map(
-    entidades.map((item) => [String(item.entidad_id ?? item.cod_entidad), item]),
-  );
 
   const agrupados = new Map<string, RubroGuardadoProcesado>();
 
@@ -313,14 +299,8 @@ export function normalizarRubrosGuardados({
 
     const entidadId = item.entidad_id ?? item.cod_entidad ?? null;
 
-    const entidad = entidadId == null ? null : idxEntidades.get(String(entidadId));
-
-    const entidadNombre =
-      (item.entidad_nombre as string | undefined) ??
-      entidad?.entidad_nombre ??
-      entidad?.razon_social ??
-      entidad?.nombre ??
-      null;
+    // El back devuelve el nombre del proveedor (no se descarga el catálogo completo).
+    const entidadNombre = (item.entidad_nombre as string | null | undefined) ?? null;
 
     const codMonedaCosto = item.cod_moneda_costo ?? item.metodo_cod_moneda_costo ?? null;
 

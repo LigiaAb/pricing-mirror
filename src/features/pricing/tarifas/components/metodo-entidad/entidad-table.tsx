@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import { useFetchEntidades } from "@/features/entidades";
 import { DataTable } from "@/shared/components/data-table/data-table";
 import { buscarClientesTarifa, type EntidadTarifaOption } from "../../api/buscar-entidad";
 import {
@@ -27,28 +26,10 @@ export function EntidadTable({ codMetodo }: Props) {
   const guardarEntidad = useGuardarTarifaEntidad();
   const eliminarEntidad = useEliminarTarifaEntidad();
 
-  const entidadesConsultadas = useFetchEntidades({ tipo_entidad: "CLIENTE" });
-
   const data = React.useMemo<FilaMetodoEntidad[]>(() => entidades.data ?? [], [entidades.data]);
 
+  // Solo los clientes ya buscados (no se descarga la lista completa de clientes).
   const [entidadesLocales, setEntidadesLocales] = React.useState<EntidadTarifaOption[]>([]);
-
-  React.useEffect(() => {
-    const iniciales = entidadesConsultadas.data ?? [];
-
-    setEntidadesLocales((actuales) =>
-      eliminarDuplicadosById<EntidadTarifaOption>(
-        [
-          ...actuales,
-          ...iniciales.map((item) => ({
-            entidad_id: item.entidad_id,
-            entidad_nombre: item.entidad_nombre,
-          })),
-        ],
-        "entidad_id",
-      ),
-    );
-  }, [entidadesConsultadas.data]);
 
   const fetchOptions = React.useCallback(
     async (search: string): Promise<EntidadTarifaOption[]> => {

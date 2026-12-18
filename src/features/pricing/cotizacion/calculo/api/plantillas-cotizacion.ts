@@ -33,6 +33,7 @@ export const plantillaCotizacionSchema = z
     cod_ciudad_origen: zId.nullable().optional(),
     cod_ciudad_destino: zId.nullable().optional(),
     carrier_id: zId.nullable().optional(),
+    carrier_nombre: z.string().nullable().optional(),
     entidadcontacto_id: zId.nullable().optional(),
     entidad_id_estacion: zId.nullable().optional(),
   })

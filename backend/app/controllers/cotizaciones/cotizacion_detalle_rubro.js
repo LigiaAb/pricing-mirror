@@ -1,7 +1,9 @@
 const { recuperaAcualizaCorrelativoTabla } = require("../admon/obtienerCorrelativoGlobal");
 
 module.exports.getlista_cotizacion_detalle_rubro = async (campos) => {
-    const estructuraConsulta = azureSqlClient({ CDR: "COTIZACION_DETALLE_RUBRO" });
+    const estructuraConsulta = azureSqlClient({ CDR: "COTIZACION_DETALLE_RUBRO" })
+        // Nombre del proveedor del rubro: el front ya no descarga el catalogo completo de proveedores.
+        .leftJoin({ E: "ENTIDAD" }, "E.ENTIDAD_ID", "CDR.ENTIDAD_ID");
 
     if ('cod_detallerubro' in campos) {
         estructuraConsulta.where('CDR.COTDETRUB_ID', `${campos.cod_detallerubro}`);
@@ -41,6 +43,7 @@ module.exports.getlista_cotizacion_detalle_rubro = async (campos) => {
         'CDR.MONEDA_VENTA_ID AS COD_MONEDA_VENTA', 
         'CDR.SERVICIO_ID AS COD_SERVICIO',
         'CDR.ENTIDAD_ID',
+        'E.ENTIDAD_NOMBRE',
         'CDR.SERVICIO_CLASIFICACION AS CLASIFICACION',
         'CDR.TIPO_PAGO_ID AS COD_TIPO_PAGO',
         'CDR.TIPO_FACTURACION_ID AS COD_TIPO_FACTURACION',

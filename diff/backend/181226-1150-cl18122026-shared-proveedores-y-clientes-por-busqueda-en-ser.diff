@@ -1,0 +1,69 @@
+diff --git a/app/controllers/cotizaciones/cotizacion_detalle_rubro.js b/app/controllers/cotizaciones/cotizacion_detalle_rubro.js
+index 812424f..d268306 100644
+--- a/app/controllers/cotizaciones/cotizacion_detalle_rubro.js
++++ b/app/controllers/cotizaciones/cotizacion_detalle_rubro.js
+@@ -1,7 +1,9 @@
+ const { recuperaAcualizaCorrelativoTabla } = require("../admon/obtienerCorrelativoGlobal");
+ 
+ module.exports.getlista_cotizacion_detalle_rubro = async (campos) => {
+-    const estructuraConsulta = azureSqlClient({ CDR: "COTIZACION_DETALLE_RUBRO" });
++    const estructuraConsulta = azureSqlClient({ CDR: "COTIZACION_DETALLE_RUBRO" })
++        // Nombre del proveedor del rubro: el front ya no descarga el catalogo completo de proveedores.
++        .leftJoin({ E: "ENTIDAD" }, "E.ENTIDAD_ID", "CDR.ENTIDAD_ID");
+ 
+     if ('cod_detallerubro' in campos) {
+         estructuraConsulta.where('CDR.COTDETRUB_ID', `${campos.cod_detallerubro}`);
+@@ -41,6 +43,7 @@ module.exports.getlista_cotizacion_detalle_rubro = async (campos) => {
+         'CDR.MONEDA_VENTA_ID AS COD_MONEDA_VENTA', 
+         'CDR.SERVICIO_ID AS COD_SERVICIO',
+         'CDR.ENTIDAD_ID',
++        'E.ENTIDAD_NOMBRE',
+         'CDR.SERVICIO_CLASIFICACION AS CLASIFICACION',
+         'CDR.TIPO_PAGO_ID AS COD_TIPO_PAGO',
+         'CDR.TIPO_FACTURACION_ID AS COD_TIPO_FACTURACION',
+diff --git a/app/controllers/cotizaciones/cotizacion_legs.js b/app/controllers/cotizaciones/cotizacion_legs.js
+index d5ebf11..20b7492 100644
+--- a/app/controllers/cotizaciones/cotizacion_legs.js
++++ b/app/controllers/cotizaciones/cotizacion_legs.js
+@@ -23,6 +23,10 @@ module.exports.listar_cotizacion_legs = async (campos) =>{
+         .leftJoin({ ESTCO: "ESTADO" }, function () {
+             this.on( 'ESTCO.ESTADO_ID', '=', 'COL.ESTADO_ID');
+         })
++        // Nombre del proveedor: el front ya no descarga el catalogo completo de proveedores.
++        .leftJoin({ PROV: "ENTIDAD" }, function () {
++            this.on( 'PROV.ENTIDAD_ID', '=', 'COL.ENTIDAD_ID_PROV_TRANS');
++        })
+ 
+     if("cot_legs_id" in campos){
+         estructuraConsulta.where("COL.COT_LEGS_ID", `${campos.cot_legs_id}`)
+@@ -47,6 +51,7 @@ module.exports.listar_cotizacion_legs = async (campos) =>{
+         "COL.ORDEN",
+ 
+         "COL.ENTIDAD_ID_PROV_TRANS AS ENTIDAD_ID",
++        "PROV.ENTIDAD_NOMBRE",
+        
+         "COL.TIPO_ID_TRANSPORTE AS COD_TIPO_TRANSPORTE",
+         "TIE.TIPO_DESCRIPCION AS TIPO_DESCRIPCION_TRANSPORTE",
+diff --git a/app/controllers/tarifas/tarifa_plantilla.js b/app/controllers/tarifas/tarifa_plantilla.js
+index 3ae56f8..b951d86 100644
+--- a/app/controllers/tarifas/tarifa_plantilla.js
++++ b/app/controllers/tarifas/tarifa_plantilla.js
+@@ -11,6 +11,10 @@ module.exports.getlista_plantillas = async (campos) => {
+     .leftJoin({ PED: "PUNTO_ENLACE" }, function () {
+         this.on( 'PED.PUNTOENLACE_ID', '=', 'TP.PUNTOENLACE_DESTINO_ID');
+     }) 
++    // Nombre del carrier: el front ya no descarga el catalogo completo de proveedores.
++    .leftJoin({ CAR: "ENTIDAD" }, function () {
++        this.on( 'CAR.ENTIDAD_ID', '=', 'TP.CARRIER_ID');
++    })
+ 
+     if ('cod_cotizacion_cabecera' in campos) {
+         estructuraConsulta.where('TP.COTIZACIONCABECERA_ID', `${campos.cod_cotizacion_cabecera}`);
+@@ -79,6 +83,7 @@ module.exports.getlista_plantillas = async (campos) => {
+         'PED.PAIS_ID AS COD_PAIS_DESTINO', 
+         'PED.TIPO_ID AS COD_TIPO_PUNTOENLACE_DESTINO', 
+         'TP.CARRIER_ID',
++        'CAR.ENTIDAD_NOMBRE AS CARRIER_NOMBRE',
+         'TP.ENTIDADCONTACTO_ID AS ENTIDADCONTACTO_ID',
+         'TP.ENTIDAD_ID_ESTACION AS ENTIDAD_ID_ESTACION'
+     );

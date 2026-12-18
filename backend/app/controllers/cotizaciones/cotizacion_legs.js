@@ -23,6 +23,10 @@ module.exports.listar_cotizacion_legs = async (campos) =>{
         .leftJoin({ ESTCO: "ESTADO" }, function () {
             this.on( 'ESTCO.ESTADO_ID', '=', 'COL.ESTADO_ID');
         })
+        // Nombre del proveedor: el front ya no descarga el catalogo completo de proveedores.
+        .leftJoin({ PROV: "ENTIDAD" }, function () {
+            this.on( 'PROV.ENTIDAD_ID', '=', 'COL.ENTIDAD_ID_PROV_TRANS');
+        })
 
     if("cot_legs_id" in campos){
         estructuraConsulta.where("COL.COT_LEGS_ID", `${campos.cot_legs_id}`)
@@ -47,6 +51,7 @@ module.exports.listar_cotizacion_legs = async (campos) =>{
         "COL.ORDEN",
 
         "COL.ENTIDAD_ID_PROV_TRANS AS ENTIDAD_ID",
+        "PROV.ENTIDAD_NOMBRE",
        
         "COL.TIPO_ID_TRANSPORTE AS COD_TIPO_TRANSPORTE",
         "TIE.TIPO_DESCRIPCION AS TIPO_DESCRIPCION_TRANSPORTE",

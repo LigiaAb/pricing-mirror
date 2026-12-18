@@ -65,6 +65,9 @@ export const rubroVersionSchema = z
 
     cod_entidad: zId.nullable().optional(),
 
+    /** Nombre del proveedor (join a ENTIDAD en el back). */
+    entidad_nombre: z.string().nullable().optional(),
+
     es_flete: z.boolean().nullable().optional(),
 
     vencida: z.boolean().nullable().optional(),
@@ -102,6 +105,9 @@ export const legVersionSchema = z
     costo: z.coerce.number().catch(0),
 
     entidad_id: zId.nullable().optional(),
+
+    /** Nombre del proveedor (join a ENTIDAD en el back). */
+    entidad_nombre: z.string().nullable().optional(),
 
     cod_estado: zId.nullable().optional(),
   })

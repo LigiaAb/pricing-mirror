@@ -4,7 +4,12 @@ import { Check, ChevronsUpDown, Loader2, Plus, X } from "lucide-react";
 import * as React from "react";
 
 import { NuevoContactoEntidad } from "@/features/entidades";
-import { ComboboxOpcion, esNombre } from "@/features/pricing/shared";
+import {
+  buscarProveedoresTarifa,
+  ComboboxOpcion,
+  esNombre,
+  MIN_BUSQUEDA_PROVEEDOR,
+} from "@/features/pricing/shared";
 import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -112,6 +117,10 @@ function formatDateForInput(value: unknown) {
 
   return date.toISOString().split("T")[0] ?? "";
 }
+
+/** Carrier buscado en el servidor al escribir (sin descargar el catálogo de proveedores). */
+const buscarCarriers = async (texto: string): Promise<OpcionFormularioCotizacion[]> =>
+  (await buscarProveedoresTarifa(texto)).map(({ value, label }) => ({ value, label }));
 
 function obtenerOpcion(value: unknown): OpcionFormularioCotizacion | null {
   if (!value || typeof value !== "object") {
@@ -390,7 +399,6 @@ export function CotizacionForm({
     valoresSoloCodigos,
     onInput,
 
-    clientesEncontrados,
     fetchClientes,
     clienteSeleccionado,
 
@@ -597,7 +605,6 @@ export function CotizacionForm({
                 contentClassName="z-[9999]"
                 value={obtenerOpcion(values.cliente)}
                 onChange={(value) => onInput({ id: "cliente", val: value })}
-                initialOptions={clientesEncontrados}
                 fetchOptions={fetchClientes}
                 minSearchLength={3}
                 fetchOnEmpty={false}
@@ -638,7 +645,29 @@ export function CotizacionForm({
               </div>
             ) : null}
 
-            {renderSelect("carrier")}
+            <Field className={cn("flex flex-col", !verificarSiEsVisible("carrier") && "hidden")}>
+              <FieldLabel htmlFor={generarId("carrier")}>
+                {etiquetaCampo("carrier")}
+                {verificarSiEsRequerido("carrier") ? " *" : ""}
+              </FieldLabel>
+              <AsyncComboboxInput<OpcionFormularioCotizacion>
+                id={generarId("carrier")}
+                label={etiquetaCampo("carrier")}
+                contentClassName="z-[9999]"
+                value={obtenerOpcion(values.carrier)}
+                onChange={(value) => onInput({ id: "carrier", val: value })}
+                fetchOptions={buscarCarriers}
+                queryKey="cotizacion-carrier"
+                minSearchLength={MIN_BUSQUEDA_PROVEEDOR}
+                fetchOnEmpty={false}
+                getOptionValue={(option) => String(option.value ?? "")}
+                getOptionLabel={(option) => String(option.label ?? "")}
+                placeholder="Seleccione..."
+                searchPlaceholder="Buscar carrier..."
+                clearable
+                readOnly={verificarSiEsLectura("carrier")}
+              />
+            </Field>
           </Grupo>
 
           <Grupo

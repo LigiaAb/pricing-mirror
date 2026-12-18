@@ -195,6 +195,14 @@ export function useFormularioCotizacion({
       }
     }
 
+    // Carrier: sin catálogo (se busca al escribir); el guardado se muestra con su nombre.
+    if (defaultValues.carrier_id != null) {
+      resultado.carrier = {
+        value: defaultValues.carrier_id,
+        label: String(defaultValues.carrier_nombre ?? defaultValues.carrier_id),
+      };
+    }
+
     resultado.cod_usuario =
       defaultValues.cod_usuario ?? codUsuario ?? resultado.cod_usuario ?? null;
 
@@ -239,7 +247,6 @@ export function useFormularioCotizacion({
     setBusquedaCliente,
     clientesQuery,
     fetchClientes,
-    clientesEncontrados,
     clienteSeleccionado,
     contactosQuery,
     contactos,
@@ -489,7 +496,6 @@ export function useFormularioCotizacion({
     /* búsqueda de entidades */
     busquedaCliente,
     setBusquedaCliente,
-    clientesEncontrados,
     fetchClientes,
     clienteSeleccionado,
     isLoadingClientes: clientesQuery.isFetching,

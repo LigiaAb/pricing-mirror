@@ -1,5 +1,6 @@
 // Métodos y proveedores viven en pricing/shared; se re-exportan aquí por compatibilidad.
 export {
+  buscarProveedoresTarifa,
   consultarProveedoresTarifa,
   type FiltrosMetodos,
   METODOS_QUERY_KEY,

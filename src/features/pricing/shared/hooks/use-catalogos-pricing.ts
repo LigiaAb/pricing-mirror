@@ -8,6 +8,9 @@
  * - Tarifas: useCatalogosTarifas = esto + opción "TODOS" + mapWithCatalogo.
  * - Cotizaciones: useCatalogosCotizacion = esto + normalización propia.
  *
+ * Proveedores y clientes no van aquí: se buscan en el servidor al escribir
+ * (`buscarProveedoresTarifa`, `buscarClientesTarifa`), sin descargar la lista completa.
+ *
  * React Query comparte la caché: si ambas pantallas lo usan, no se repiten
  * consultas.
  * ========================================================================== */
@@ -44,9 +47,7 @@ import {
   usuarios as useFetchUsuarios,
 } from "@/features/catalogos";
 import type { Entidad } from "@/features/entidades";
-import { useClientesTarifaSimple } from "../api/clientes";
 import { type Metodo, useMetodos } from "../api/metodos";
-import { useProveedoresTarifa } from "../api/proveedores";
 import { esUnidadEmbarque } from "../calculadora-embarque/lib/unidades";
 import { conAmbosFormatos } from "../lib/formatos";
 
@@ -120,8 +121,6 @@ export type CatalogosPricing = {
   rubros: RubroCatalog[];
   estados: EstadoCatalog[];
   incoterms: IncotermCatalog[];
-  proveedores: OpcionEntidad[];
-  clientes: OpcionEntidad[];
   tiposServicio: RelacionTipoCatalog[];
   tiposAplicacion: TipoCatalog[];
   categoriasTransporte: TipoCatalog[];
@@ -160,8 +159,6 @@ export function useCatalogosPricing() {
   const paises = fetchPaises.useLista({ cod_estado: 1 });
   const continentes = continentesFetch.useLista();
   const ciudades = ciudadesFetch.useLista();
-  const proveedores = useProveedoresTarifa();
-  const clientes = useClientesTarifaSimple();
   const usuarios = useFetchUsuarios.useLista();
 
   const isLoading = React.useMemo(
@@ -178,8 +175,6 @@ export function useCatalogosPricing() {
       continentes.isLoading ||
       ciudades.isLoading ||
       estados.isLoading ||
-      proveedores.isLoading ||
-      clientes.isLoading ||
       servicios.isLoading ||
       usuarios.isLoading ||
       metodos.isLoading,
@@ -196,8 +191,6 @@ export function useCatalogosPricing() {
       continentes.isLoading,
       ciudades.isLoading,
       estados.isLoading,
-      proveedores.isLoading,
-      clientes.isLoading,
       servicios.isLoading,
       usuarios.isLoading,
       metodos.isLoading,
@@ -276,8 +269,6 @@ export function useCatalogosPricing() {
       estados: (estados.data ?? []) as EstadoCatalog[],
       metodos: metodos.data ?? [],
       servicios: servicios.data ?? [],
-      proveedores: (proveedores.data ?? []) as OpcionEntidad[],
-      clientes: (clientes.data ?? []) as OpcionEntidad[],
       monedas: (monedas.data ?? []) as MonedaCatalog[],
       puntosEnlace: ((puntosEnlace.data ?? []) as PuntoEnlaceCatalog[]).map((item) => ({
         ...item,
@@ -331,8 +322,6 @@ export function useCatalogosPricing() {
     paises.data,
     continentes.data,
     ciudades.data,
-    proveedores.data,
-    clientes.data,
     usuarios.data,
   ]);
 
