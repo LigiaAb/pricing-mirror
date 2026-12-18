@@ -330,7 +330,8 @@ export const CAMPOS_CABECERA = {
     cod: "carrier_id",
     esquema: id(),
     label: "Carrier",
-    formulario: { catalogo: "proveedores" },
+    // Se busca en el servidor al escribir (sin catálogo); el guardado trae `carrier_nombre`.
+    formulario: {},
   },
 
   /* ----- Solo lectura: los devuelve el backend, no están en el formulario ----- */

@@ -172,8 +172,7 @@ function ContenidoFicha({ fila }: { fila: FilaKpi }) {
     const valor = (cabecera as Registro)[def.cod];
     if (valor == null || valor === "") return undefined;
     if (idCampo === "fecha") return formatFecha(valor as string);
-    if (idCampo === "cliente")
-      return texto(cabecera.entidad_nombre) ?? etiquetaDe(formulario.clientes, valor);
+    if (idCampo === "cliente") return texto(cabecera.entidad_nombre) ?? String(valor);
     const catalogo = def.formulario?.catalogo as keyof typeof formulario | undefined;
     return catalogo ? etiquetaDe(formulario[catalogo] as readonly Opcion[], valor) : String(valor);
   };
@@ -347,7 +346,7 @@ function ContenidoFicha({ fila }: { fila: FilaKpi }) {
                       r.cod_servicio,
                     ) ??
                     VACIO,
-                  etiquetaDe(formulario.proveedores, r.entidad_id ?? r.cod_entidad) ?? VACIO,
+                  texto(r.entidad_nombre as string) ?? VACIO,
                   detalleRubro(r) ?? VACIO,
                   monto(
                     r.costo ?? r.costo_rubro ?? r.precio_costo,
@@ -387,7 +386,7 @@ function ContenidoFicha({ fila }: { fila: FilaKpi }) {
                   `${etiquetaDe(formulario.puntosEnlace, leg.cod_puntoenlace_origen) ?? VACIO} → ${
                     etiquetaDe(formulario.puntosEnlace, leg.cod_puntoenlace_destino) ?? VACIO
                   }`,
-                  etiquetaDe(formulario.proveedores, leg.entidad_id) ?? VACIO,
+                  texto(leg.entidad_nombre) ?? VACIO,
                   formatNumero(leg.rate),
                   formatNumero(leg.costo),
                 ],

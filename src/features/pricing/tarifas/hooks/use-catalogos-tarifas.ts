@@ -55,8 +55,6 @@ type CatalogosProcesados = {
   rubros: RubroCatalog[];
   estados: EstadoCatalog[];
   incoterms: IncotermCatalog[];
-  proveedores: OptionEntidad[];
-  clientes: OptionEntidad[];
   tiposServicio: RelacionTipoCatalog[];
   tiposAplicacion: TipoCatalog[];
   categoriasTransporte: TipoCatalog[];
@@ -201,8 +199,11 @@ export const useCatalogosTarifas = (props: UseCatalogosTarifaOptions = {}) => {
 
       const empresa = catalogos?.empresas?.find((e) => e.value === item?.cod_empresa) ?? null;
       const centroCosto = catalogos?.centrosCosto?.find((c) => c.value === item?.cod_cc) ?? null;
-      const proveedor =
-        catalogos?.proveedores?.find((p) => String(p.value) === String(proveedorId)) ?? null;
+      // El servicio ya trae el nombre del proveedor (no se descarga el catálogo completo).
+      const proveedor: OptionEntidad | null =
+        proveedorId == null
+          ? null
+          : { value: proveedorId, label: item?.entidad_nombre ?? String(proveedorId) };
       const tipoTransporte =
         catalogos?.tiposTransporte?.find((t) => t.value === item?.cod_tipo_transporte) ?? null;
       const tipoClasificacion =

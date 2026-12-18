@@ -48,7 +48,9 @@ export {
   useMetodos,
 } from "./api/metodos";
 export {
+  buscarProveedoresTarifa,
   consultarProveedoresTarifa,
+  MIN_BUSQUEDA_PROVEEDOR,
   PROVEEDORES_TARIFA_QUERY_KEY,
   type ProveedorTarifa,
   proveedoresTarifaOptions,

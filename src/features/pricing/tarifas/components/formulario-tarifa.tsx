@@ -1,30 +1,21 @@
 "use client";
 
-import { Check, ChevronsUpDown, Loader2, TriangleAlert, X } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import React from "react";
 
 import { useFetchEntidades } from "@/features/entidades";
-import { ComboboxOpcion } from "@/features/pricing/shared";
+import {
+  buscarProveedoresTarifa,
+  ComboboxOpcion,
+  MIN_BUSQUEDA_PROVEEDOR,
+} from "@/features/pricing/shared";
 import { DynamicIcon } from "@/shared/components/dynamic-icon";
+import { AsyncComboboxInput } from "@/shared/components/form/fields/async-combobox-input";
 import { Alert, AlertDescription, AlertTitle } from "@/shared/components/ui/alert";
 import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandItem,
-  CommandList,
-} from "@/shared/components/ui/command";
 import { Field, FieldGroup, FieldLabel } from "@/shared/components/ui/field";
-import { Input } from "@/shared/components/ui/input";
 import { InputGroup, InputGroupInput } from "@/shared/components/ui/input-group";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  popoverListClassName,
-} from "@/shared/components/ui/popover";
 import { cn } from "@/shared/lib/utils";
 import type { FilaServicioMetodo, OptionEntidad } from "../api/types-api";
 import { useCatalogosTarifas } from "../hooks/use-catalogos-tarifas";
@@ -93,12 +84,6 @@ type SelectOption = {
   label?: string | number | null;
 };
 
-type RemoteProveedorOption = {
-  value: string;
-  label: string;
-  original: OptionEntidad;
-};
-
 /** Vacío: sin valor, texto en blanco u opción de select sin `value`. */
 function estaVacio(valor: unknown): boolean {
   if (valor == null) return true;
@@ -125,12 +110,13 @@ function entidadAProveedor(entidadOrigen: object): OptionEntidad | null {
   } as OptionEntidad;
 }
 
+const buscarProveedores = async (texto: string): Promise<OptionEntidad[]> =>
+  (await buscarProveedoresTarifa(texto)).map(({ value, label }) => ({ value, label }));
+
+/** Proveedor buscado en el servidor al escribir (sin descargar la lista completa). */
 function ProveedorRemoteSelect({
   id,
   value,
-  options,
-  search,
-  onSearchChange,
   onChange,
   loading,
   readOnly,
@@ -139,39 +125,12 @@ function ProveedorRemoteSelect({
 }: {
   id: string;
   value: OptionEntidad | null;
-  options: OptionEntidad[];
-  search: string;
-  onSearchChange: (value: string) => void;
   onChange: (value: OptionEntidad | null) => void;
   loading: boolean;
   readOnly: boolean;
   requerido: boolean;
   visible: boolean;
 }) {
-  const [open, setOpen] = React.useState(false);
-
-  const remoteOptions = React.useMemo<RemoteProveedorOption[]>(() => {
-    const termino = search.trim().toLocaleLowerCase();
-
-    return options
-      .filter((option) => option.value != null)
-      .filter((option) =>
-        termino
-          ? String(option.label ?? "")
-              .toLocaleLowerCase()
-              .includes(termino)
-          : true,
-      )
-      .slice(0, 100)
-      .map((option) => ({
-        value: String(option.value),
-        label: String(option.label ?? ""),
-        original: option,
-      }));
-  }, [options, search]);
-
-  const selectedValue = value?.value == null ? null : String(value.value);
-
   return (
     <Field className={cn("flex flex-col", !visible && "hidden")}>
       <FieldLabel htmlFor={id}>
@@ -179,111 +138,23 @@ function ProveedorRemoteSelect({
         {requerido ? " *" : ""}
       </FieldLabel>
 
-      <div className="relative">
-        <Popover
-          open={open}
-          onOpenChange={(nextOpen) => {
-            if (!readOnly) setOpen(nextOpen);
-          }}
-        >
-          <PopoverTrigger asChild>
-            <Button
-              id={id}
-              type="button"
-              variant="outline"
-              role="combobox"
-              aria-expanded={open}
-              disabled={readOnly}
-              className={cn(
-                "h-9 w-full justify-between font-normal",
-                value == null && "text-muted-foreground",
-                value != null && !readOnly && "pr-16",
-              )}
-            >
-              <span className="min-w-0 flex-1 truncate text-left">
-                {value?.label ?? "Seleccione..."}
-              </span>
-              <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" aria-hidden="true" />
-            </Button>
-          </PopoverTrigger>
-
-          <PopoverContent
-            className={cn(popoverListClassName, "z-[9999] p-0")}
-            align="start"
-            sideOffset={4}
-          >
-            <div className="border-b p-2">
-              <div className="relative">
-                <Input
-                  value={search}
-                  onChange={(event) => onSearchChange(event.target.value)}
-                  placeholder="Buscar proveedor..."
-                  autoFocus
-                />
-                {loading ? (
-                  <Loader2
-                    className="absolute right-2 top-2.5 size-4 animate-spin text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                ) : null}
-              </div>
-            </div>
-
-            <Command shouldFilter={false}>
-              <CommandList>
-                <CommandEmpty>
-                  {search.trim().length < 2
-                    ? "Escriba al menos 2 caracteres."
-                    : "No se encontraron proveedores."}
-                </CommandEmpty>
-                <CommandGroup>
-                  {remoteOptions.map((option) => {
-                    const selected = option.value === selectedValue;
-
-                    return (
-                      <CommandItem
-                        key={option.value}
-                        value={option.value}
-                        onSelect={() => {
-                          onChange(option.original);
-                          onSearchChange("");
-                          setOpen(false);
-                        }}
-                      >
-                        <span className="min-w-0 flex-1 wrap-anywhere">{option.label}</span>
-                        <Check
-                          className={cn(
-                            "ml-auto size-4 text-primary",
-                            selected ? "opacity-100" : "opacity-0",
-                          )}
-                          aria-hidden="true"
-                        />
-                      </CommandItem>
-                    );
-                  })}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
-
-        {value != null && !readOnly ? (
-          <button
-            type="button"
-            aria-label="Limpiar proveedor"
-            title="Limpiar"
-            className="absolute right-8 top-1/2 z-10 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-destructive"
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              onChange(null);
-              onSearchChange("");
-            }}
-          >
-            <X className="size-4" aria-hidden="true" />
-          </button>
-        ) : null}
-      </div>
+      <AsyncComboboxInput<OptionEntidad>
+        id={id}
+        value={value}
+        onChange={onChange}
+        fetchOptions={buscarProveedores}
+        queryKey="tarifas-proveedor"
+        minSearchLength={MIN_BUSQUEDA_PROVEEDOR}
+        fetchOnEmpty={false}
+        getOptionValue={(option) => String(option.value ?? "")}
+        getOptionLabel={(option) => String(option.label ?? "")}
+        placeholder={loading ? "Cargando..." : "Seleccione..."}
+        searchPlaceholder="Buscar proveedor..."
+        emptyMessage="No se encontraron proveedores."
+        contentClassName="z-[9999]"
+        clearable
+        readOnly={readOnly}
+      />
     </Field>
   );
 }
@@ -303,7 +174,6 @@ export const FormularioTarifa = ({
 }: Props) => {
   const { catalogos, isLoading: catalogosLoading } = useCatalogosTarifas({});
 
-  const [busquedaProveedor, setBusquedaProveedor] = React.useState("");
   const [proveedoresAcumulados, setProveedoresAcumulados] = React.useState<OptionEntidad[]>([]);
 
   const proveedorDefaultId = defaultValues?.entidad_id ?? null;
@@ -322,8 +192,7 @@ export const FormularioTarifa = ({
     const persistidos = (proveedorPersistidoQuery.data ?? [])
       .map(entidadAProveedor)
       .filter((item): item is OptionEntidad => item != null);
-    const precargados = catalogos.proveedores ?? [];
-    const nuevos = [...precargados, ...persistidos];
+    const nuevos = persistidos;
 
     if (nuevos.length === 0) return;
 
@@ -349,7 +218,7 @@ export const FormularioTarifa = ({
 
       return huboCambios ? [...indice.values()] : prev;
     });
-  }, [catalogos.proveedores, proveedorPersistidoQuery.data]);
+  }, [proveedorPersistidoQuery.data]);
 
   const proveedores = proveedoresAcumulados;
 
@@ -742,9 +611,6 @@ export const FormularioTarifa = ({
           <ProveedorRemoteSelect
             id={generarId("proveedor")}
             value={(values.proveedor as OptionEntidad | null | undefined) ?? null}
-            options={proveedores}
-            search={busquedaProveedor}
-            onSearchChange={setBusquedaProveedor}
             onChange={(value) => onInput({ id: "proveedor", val: value })}
             loading={catalogosLoading || proveedorPersistidoQuery.isFetching}
             readOnly={verificarSiEsLectura("proveedor")}

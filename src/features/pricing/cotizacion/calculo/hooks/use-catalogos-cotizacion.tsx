@@ -37,7 +37,6 @@ import { NOMBRE_RUBRO } from "../lib/constantes";
 import type {
   CatalogoTipo,
   CriterioCatalogo,
-  EntidadCatalogo,
   MetodoCatalogo,
   MonedaCatalogo,
   OpcionCriterio,
@@ -58,7 +57,6 @@ export type CatalogosCalculo = {
   servicios: ServicioCatalogo[];
   monedas: MonedaCatalogo[];
   metodos: MetodoCatalogo[];
-  proveedores: EntidadCatalogo[];
 
   /** Tipos de carga + clasificaciones de carga (los usa Carrier/Flete). */
   tipos: CatalogoTipo[];
@@ -90,7 +88,6 @@ function construirCatalogosCalculo(base: CatalogosPricing): CatalogosCalculo {
      */
     tipos: [...(base.tiposCarga ?? []), ...(base.clasificacionesCarga ?? [])],
     categoriasTransporte: base.categoriasTransporte,
-    proveedores: base.proveedores,
 
     monedas: (base.monedas ?? []).flatMap((moneda) =>
       moneda.cod_moneda == null ? [] : [{ ...moneda, cod_moneda: moneda.cod_moneda }],
@@ -139,9 +136,6 @@ function construirCatalogosFormulario(base: CatalogosPricing): CatalogosFormular
       filtrarPorTipoTabla(base.tipos, ["PUNTO_ENLACE", "TIPO_PUNTOENLACE"]),
     ),
     puntosEnlace: normalizarOpciones(base.puntosEnlace),
-
-    proveedores: normalizarOpciones(base.proveedores),
-    clientes: normalizarOpciones(base.clientes),
   };
 }
 

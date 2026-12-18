@@ -53,14 +53,7 @@ export type CatalogosFormularioCotizacion = {
   ciudades?: OpcionFormularioCotizacion[];
   continentes?: OpcionFormularioCotizacion[];
 
-  clientes?: OpcionFormularioCotizacion[];
   contactos?: OpcionFormularioCotizacion[];
-
-  /**
-   * Carrier existe en el formulario legado, aunque GestionCotizacion
-   * actualmente lo oculta tanto en filtro como en información.
-   */
-  proveedores?: OpcionFormularioCotizacion[];
 };
 
 export type ValoresFormulario = Record<string, unknown>;

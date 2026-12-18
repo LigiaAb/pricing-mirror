@@ -74,7 +74,7 @@ const { monedas, metodos } = useCatalogosCotizacion().calculo;
 
 | Campo                          | Qué contiene                                                                                                  |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `calculo`                      | monedas, rubros, servicios, métodos, proveedores, tipos, categorías, puntos de enlace, unidades, reason codes |
+| `calculo`                      | monedas, rubros, servicios, métodos, tipos, categorías, puntos de enlace, unidades, reason codes |
 | `formulario`                   | opciones `{ value, label }` del formulario y de la tabla de cabeceras                                         |
 | `criterios`                    | opciones de los criterios dinámicos por campo (equipo, commodity...)                                          |
 | `codigosFletes`, `codRubroIVA` | valores derivados de los rubros                                                                               |
