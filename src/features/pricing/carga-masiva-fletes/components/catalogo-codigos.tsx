@@ -297,11 +297,14 @@ function PaisesYCiudades({
   onCopiar: (clave: string, codigo: string) => void;
 }) {
   const paisesQuery = paises.useLista({ cod_estado: 1 });
-  const ciudadesQuery = ciudades.useLista({ cod_estado: 1 });
-
   const [busquedaPais, setBusquedaPais] = React.useState("");
   const [busquedaCiudad, setBusquedaCiudad] = React.useState("");
   const [codPais, setCodPais] = React.useState<string | null>(null);
+
+  // Solo las ciudades del país elegido (la lista completa pesa varios MB).
+  const ciudadesQuery = ciudades.useLista(codPais == null ? {} : { cod_pais: codPais }, {
+    enabled: codPais != null,
+  });
 
   const listaPaises = React.useMemo(
     () => ordenarPorNombre(registros(paisesQuery.data).flatMap((item) => aFilaPais(item) ?? [])),

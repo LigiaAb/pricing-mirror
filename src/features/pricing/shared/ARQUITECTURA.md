@@ -13,6 +13,7 @@ shared/
 │  └─ tarifa-rangos.ts   ← SOLO lectura de rangos (las mutaciones están en tarifas/api/tarifa-rangos.ts)
 ├─ hooks/
 │  ├─ use-catalogos-pricing.ts ← carga y normaliza los catálogos generales ({ value, label } + camel/snake)
+│  ├─ use-ciudades-pais.ts  ← ciudades de un país (`lista-ciudad?cod_pais=`); no hay catálogo completo
 │  └─ use-permisos-pricing.ts  ← PERMISOS: usePermisosPricing(OPCION_PERMISOS.<pantalla>) (ver abajo)
 ├─ lib/
 │  ├─ constantes.ts      ← códigos de negocio compartidos: COD_ENTIDAD_DUE_AGENT (Cotizaciones lo reexporta)

@@ -8,6 +8,7 @@
  * - Tarifas: useCatalogosTarifas = esto + opción "TODOS" + mapWithCatalogo.
  * - Cotizaciones: useCatalogosCotizacion = esto + normalización propia.
  *
+ * Ciudades tampoco (40 000+): se consultan por país con `useCiudadesPais`.
  * Proveedores y clientes no van aquí: se buscan en el servidor al escribir
  * (`buscarProveedoresTarifa`, `buscarClientesTarifa`), sin descargar la lista completa.
  *
@@ -20,7 +21,6 @@ import {
   type CentroCosto,
   type Ciudad,
   type Continente,
-  ciudades as ciudadesFetch,
   continentes as continentesFetch,
   type Empresa,
   type Estado,
@@ -139,7 +139,6 @@ export type CatalogosPricing = {
   unidadesMedida: RelacionTipoCatalog[];
   unidadesPeso: RelacionTipoCatalog[];
   continentes: ContinentesCatalog[];
-  ciudades: CiudadesCatalog[];
   tiposClasificacionServicio: RelacionTipoCatalog[];
   usuarios: UsuariosCatalog[];
 };
@@ -158,7 +157,6 @@ export function useCatalogosPricing() {
   const puntosEnlace = fetchPuntosEnlace.useLista();
   const paises = fetchPaises.useLista({ cod_estado: 1 });
   const continentes = continentesFetch.useLista();
-  const ciudades = ciudadesFetch.useLista();
   const usuarios = useFetchUsuarios.useLista();
 
   const isLoading = React.useMemo(
@@ -173,7 +171,6 @@ export function useCatalogosPricing() {
       puntosEnlace.isLoading ||
       paises.isLoading ||
       continentes.isLoading ||
-      ciudades.isLoading ||
       estados.isLoading ||
       servicios.isLoading ||
       usuarios.isLoading ||
@@ -189,7 +186,6 @@ export function useCatalogosPricing() {
       puntosEnlace.isLoading,
       paises.isLoading,
       continentes.isLoading,
-      ciudades.isLoading,
       estados.isLoading,
       servicios.isLoading,
       usuarios.isLoading,
@@ -291,11 +287,6 @@ export function useCatalogosPricing() {
         value: item.cod_continente as string | number,
         label: String(item.label ?? item.continente_nombre ?? ""),
       })),
-      ciudades: (ciudades.data ?? []).map((i) => ({
-        ...i,
-        label: `${i.siglas_ciudad} - ${i.nombre_ciudad}`,
-        value: i.cod_ciudad,
-      })),
       rubros: (
         (rubros.data ?? []).map((r) => ({
           ...r,
@@ -321,7 +312,6 @@ export function useCatalogosPricing() {
     puntosEnlace.data,
     paises.data,
     continentes.data,
-    ciudades.data,
     usuarios.data,
   ]);
 

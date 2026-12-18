@@ -170,7 +170,6 @@ export function AutorizarTarifaSpot() {
       paises: opciones(catalogos.paises),
       tiposPuntoEnlace: opciones(catalogos.tiposPuntoEnlace),
       puntosEnlace: opciones(catalogos.puntosEnlace),
-      ciudades: opciones(catalogos.ciudades),
     }),
     [catalogos],
   );

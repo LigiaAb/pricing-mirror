@@ -21,6 +21,8 @@ export const tarifaRutaSchema = z.object({
   tipo_puntoenlace_desc: z.string().nullable(),
 
   cod_ciudad: zId.nullish(),
+  nombre_ciudad: z.string().nullish(),
+  siglas_ciudad: z.string().nullish(),
 
   cod_tipo_ruta: zId,
   tipo_desc: z.string(),
